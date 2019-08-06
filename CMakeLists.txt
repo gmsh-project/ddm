@@ -1,0 +1,346 @@
+cmake_minimum_required(VERSION 3.0 FATAL_ERROR)
+
+project(gmshddm CXX)
+
+set(GMSHDDM_MAJOR_VERSION 1)
+set(GMSHDDM_MINOR_VERSION 0)
+set(GMSHDDM_PATCH_VERSION 0)
+set(GMSHDDM_VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION})
+
+#----------------------------------
+#
+# M A C R O S
+#
+#----------------------------------
+
+macro(opt OPTION HELP VALUE)
+  option(ENABLE_${OPTION} ${HELP} ${VALUE})
+  set(OPT_TEXI "${OPT_TEXI}\n@item ENABLE_${OPTION}\n${HELP} (default: ${VALUE})")
+endmacro()
+
+macro(append_gmshddm_src DIRNAME FILES)
+  foreach(FILE ${FILES})
+    list(APPEND LIST src/${DIRNAME}/${FILE})
+  endforeach()
+  set(GMSHDDM_SRC ${GMSHDDM_SRC};${LIST} PARENT_SCOPE)
+  set(GMSHDDM_DIRS ${GMSHDDM_DIRS};${DIRNAME} PARENT_SCOPE)
+endmacro()
+
+macro(set_config_option VARNAME STRING)
+  set(${VARNAME} TRUE)
+  list(APPEND CONFIG_OPTIONS ${STRING})
+  message(STATUS "Found " ${STRING})
+endmacro()
+
+macro(find_all_libraries VARNAME LISTNAME PATH SUFFIX)
+  set(${VARNAME})
+  list(LENGTH ${LISTNAME} NUM_LIST)
+  foreach(LIB ${${LISTNAME}})
+    if("${PATH}" STREQUAL "")
+      find_library(FOUND_LIB ${LIB} PATH_SUFFIXES ${SUFFIX})
+    else()
+      find_library(FOUND_LIB ${LIB} PATHS ${PATH} NO_DEFAULT_PATH)
+    endif()
+    if(FOUND_LIB)
+      list(APPEND ${VARNAME} ${FOUND_LIB})
+    endif()
+    unset(FOUND_LIB CACHE)
+  endforeach()
+  list(LENGTH ${VARNAME} NUM_FOUND_LIBRARIES)
+  if(NUM_FOUND_LIBRARIES LESS NUM_LIST)
+    set(${VARNAME})
+  endif()
+endmacro()
+
+#----------------------------------
+#
+# O P T I O N S
+#
+#----------------------------------
+
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag("-std=c++11" HAVE_CXX11)
+if(HAVE_CXX11)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
+else()
+  message(ERROR "The compiler ${CMAKE_CXX_COMPILER} has no C++11 support. Please use a different C++ compiler.")
+endif()
+
+check_cxx_compiler_flag("-Wall" HAVE_WALL)
+if(HAVE_WALL)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
+endif()
+
+check_cxx_compiler_flag("-O3" HAVE_O3)
+if(HAVE_O3)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
+endif()
+
+#----------------------------------
+#
+# A D D   D I R E C T O R I E S
+#
+#----------------------------------
+
+#add_subdirectory(src/Fields)
+add_subdirectory(src/Problem)
+add_subdirectory(src/Topology)
+include_directories(src/Problem src/Topology)
+include_directories(contrib/eigen/Eigen)
+
+#----------------------------------
+#
+# O T H E R   L I B S
+#
+#----------------------------------
+
+# Gmsh (Mandatory)
+
+find_library(GMSH_LIB gmsh)
+if(NOT GMSH_LIB)
+  message(FATAL_ERROR "Could not find libgmsh")
+endif()
+
+find_path(GMSH_INC gmsh.h)
+if(NOT GMSH_INC)
+  message(FATAL_ERROR "Could not find gmsh.h")
+endif()
+
+set_config_option(HAVE_GMSH "Gmsh")
+
+list(APPEND EXTRA_INCS ${GMSH_INC})
+list(APPEND EXTRA_LIBS ${GMSH_LIB})
+
+# GmshFem (Mandatory)
+
+find_library(GMSHFEM_LIB gmshfem)
+if(NOT GMSHFEM_LIB)
+  message(FATAL_ERROR "Could not find libgmshfem")
+endif()
+
+find_path(GMSHFEM_INC gmshfem/GmshFem.h)
+if(NOT GMSHFEM_INC)
+  message(FATAL_ERROR "Could not find GmshFem.h")
+endif()
+
+set_config_option(HAVE_GMSHFEM "GmshFem")
+
+list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem)
+list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
+
+# PETSc (Mandatory)
+
+if(PETSC_DIR)
+  set(ENV_PETSC_DIR ${PETSC_DIR})
+else()
+  set(ENV_PETSC_DIR $ENV{PETSC_DIR})
+endif()
+
+if(PETSC_ARCH)
+  set(ENV_PETSC_ARCH ${PETSC_ARCH})
+else()
+  set(ENV_PETSC_ARCH $ENV{PETSC_ARCH})
+endif()
+
+set(PETSC_POSSIBLE_CONF_FILES
+    ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/conf/petscvariables
+    ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib/petsc-conf/petscvariables
+    ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib/petsc/conf/petscvariables)
+
+foreach(FILE ${PETSC_POSSIBLE_CONF_FILES})
+  if(EXISTS ${FILE})
+    # old-style PETSc installations (using PETSC_DIR and PETSC_ARCH)
+    message(STATUS "Using PETSc dir: ${ENV_PETSC_DIR}")
+    message(STATUS "Using PETSc arch: ${ENV_PETSC_ARCH}")
+    # find includes by parsing the petscvariables file
+    file(STRINGS ${FILE} PETSC_VARIABLES NEWLINE_CONSUME)
+  endif()
+endforeach()
+
+if(PETSC_VARIABLES)
+  # try to find PETSC_CC_INCLUDES for PETSc >= 3.4
+  string(REGEX MATCH "PETSC_CC_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES ${PETSC_VARIABLES})
+  if(PETSC_PACKAGES_INCLUDES)
+    string(REPLACE "PETSC_CC_INCLUDES = " "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+  else()
+    # try to find PETSC_PACKAGES_INCLUDES in older versions
+    list(APPEND EXTRA_INCS ${ENV_PETSC_DIR}/include)
+    list(APPEND EXTRA_INCS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/include)
+    string(REGEX MATCH "PACKAGES_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES ${PETSC_VARIABLES})
+    string(REPLACE "PACKAGES_INCLUDES = " "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+  endif()
+
+  if(PETSC_PACKAGES_INCLUDES)
+    if(PETSC_PACKAGES_INCLUDES)
+      string(REPLACE "-I" "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+      string(REPLACE " " ";" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+      foreach(VAR ${PETSC_PACKAGES_INCLUDES})
+        list(APPEND EXTRA_INCS ${VAR})
+      endforeach()
+    endif()
+  endif()
+
+  # find libraries (<= 3.0)
+  set(PETSC_LIBS_REQUIRED petscksp petscdm petscmat petscvec petsc)
+  find_all_libraries(PETSC_LIBS PETSC_LIBS_REQUIRED ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib "")
+  # petsc 3.1 creates only one library (libpetsc)
+  if(NOT PETSC_LIBS)
+    find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib NO_DEFAULT_PATH)
+  endif()
+
+  list(APPEND EXTRA_LIBS ${PETSC_LIBS})
+
+  string(REGEX MATCH "PACKAGES_LIBS = [^\n\r]*" PLIBS ${PETSC_VARIABLES})
+  if(PLIBS)
+    string(REPLACE "PACKAGES_LIBS = " "" PLIBS ${PLIBS})
+    string(STRIP ${PLIBS} PLIBS)
+    list(APPEND EXTRA_LIBS "${PLIBS}")
+  endif()
+
+  string(REGEX MATCH "PETSC_EXTERNAL_LIB_BASIC = [^\n\r]*" PLIBS_BASIC ${PETSC_VARIABLES})
+  if(PLIBS_BASIC)
+    string(REPLACE "PETSC_EXTERNAL_LIB_BASIC = " "" PLIBS_BASIC ${PLIBS_BASIC})
+    string(STRIP ${PLIBS_BASIC} PLIBS_BASIC)
+    list(APPEND EXTRA_LIBS "${PLIBS_BASIC}")
+  endif()
+
+  string(REGEX MATCH "PCC_LINKER_LIBS = [^\n\r]*" LLIBS ${PETSC_VARIABLES})
+  if(LLIBS)
+    string(REPLACE "PCC_LINKER_LIBS = " "" LLIBS ${LLIBS})
+    string(STRIP ${LLIBS} LLIBS)
+    list(APPEND EXTRA_LIBS "${LLIBS}")
+  endif()
+
+  string(REGEX MATCH "PETSC_SCALAR = [^\n\r]*" SCALAR ${PETSC_VARIABLES})
+  if(SCALAR)
+    string(REPLACE "PETSC_SCALAR = " "" SCALAR ${SCALAR})
+    set_config_option(HAVE_PETSC "PETSc")
+    if(SCALAR STREQUAL "complex")
+      set_config_option(HAVE_COMPLEX "Scalar(complex)")
+    elseif(SCALAR STREQUAL "real")
+      set_config_option(HAVE_REAL "Scalar(real)")
+    endif()
+  endif()
+
+  string(REGEX MATCH "PETSC_PRECISION = [^\n\r]*" PRECISION ${PETSC_VARIABLES})
+  if(PRECISION)
+    string(REPLACE "PETSC_PRECISION = " "" PRECISION ${PRECISION})
+    if(PRECISION STREQUAL "single")
+      set_config_option(HAVE_FLOAT "Precision(float)")
+    elseif(PRECISION STREQUAL "double")
+      set_config_option(HAVE_DOUBLE "Precision(double)")
+    endif()
+  endif()
+
+else()
+
+  # new-style PETSc installations (in standard system directories)
+  find_library(PETSC_LIBS petsc)
+  find_path(PETSC_INC "petsc.h" PATH_SUFFIXES include/petsc)
+  if(PETSC_LIBS AND PETSC_INC)
+    list(APPEND EXTRA_LIBS ${PETSC_LIBS})
+    list(APPEND EXTRA_INCS ${PETSC_INC})
+    set_config_option(HAVE_PETSC "PETSc")
+  endif()
+endif()
+
+if(HAVE_PETSC)
+  list(APPEND EXTRA_LIBS ${PETSC_LIBS})
+endif()
+
+# OpenMP
+
+find_package(OpenMP)
+if(OPENMP_FOUND)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
+  set_config_option(HAVE_OPENMP "OpenMP")
+elseif(APPLE AND EXISTS "/usr/local/opt/libomp")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/usr/local/opt/libomp/include")
+  list(APPEND EXTRA_LIBS "-L/usr/local/opt/libomp/lib -lomp")
+  set_config_option(HAVE_OPENMP "OpenMP[usr/local]")
+elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
+  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
+  list(APPEND EXTRA_LIBS "-L/opt/local/lib/libomp -lomp")
+  set_config_option(HAVE_OPENMP "OpenMP[MacPorts]")
+endif()
+
+#----------------------------------
+#
+# F I N A L I Z E
+#
+#----------------------------------
+
+list(SORT CONFIG_OPTIONS)
+set(GMSHDDM_CONFIG_OPTIONS "")
+foreach(OPT ${CONFIG_OPTIONS})
+  set(GMSHDDM_CONFIG_OPTIONS "${GMSHDDM_CONFIG_OPTIONS} ${OPT}")
+endforeach()
+
+message(STATUS "")
+message(STATUS "GmshDdm ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} has been configured with")
+message(STATUS "")
+message(STATUS " * Build options:" ${GMSHDDM_CONFIG_OPTIONS})
+message(STATUS " * C++ compiler: " ${CMAKE_CXX_COMPILER})
+message(STATUS " * C++ flags: " ${CMAKE_CXX_FLAGS})
+message(STATUS " * Install prefix: " ${CMAKE_INSTALL_PREFIX})
+message(STATUS "")
+
+string(TIMESTAMP DATE "%Y%m%d")
+if(NOT DATE)
+  set(DATE "unknown")
+endif()
+set(GMSHDDM_DATE "${DATE}")
+
+execute_process(COMMAND hostname OUTPUT_VARIABLE HOSTNAME OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT HOSTNAME)
+  set(HOSTNAME "unknown")
+endif()
+set(GMSHDDM_HOST "${HOSTNAME}")
+
+execute_process(COMMAND whoami OUTPUT_VARIABLE PACKAGER OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT PACKAGER)
+  set(PACKAGER "unknown")
+endif()
+string(REPLACE "\\" " " PACKAGER ${PACKAGER})
+set(GMSHDDM_PACKAGER "${PACKAGER}")
+
+if(APPLE)
+  set(GMSHDDM_OS "macOS")
+elseif(CYGWIN)
+  set(GMSHDDM_OS "Windows")
+else()
+  set(GMSHDDM_OS "${CMAKE_SYSTEM_NAME}")
+endif()
+
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/Common/defines.h.in ${CMAKE_CURRENT_BINARY_DIR}/Common/defines.h)
+
+include_directories(${EXTRA_INCS} ${CMAKE_CURRENT_BINARY_DIR}/Common/)
+
+# shared lib
+
+include(GNUInstallDirs)
+set(GMSHDDM_LIB ${CMAKE_INSTALL_LIBDIR})
+set(GMSHDDM_INC ${CMAKE_INSTALL_INCLUDEDIR}/gmshddm)
+
+if(NOT APPLE)
+  set(CMAKE_SKIP_RPATH TRUE)
+endif()
+
+file(GLOB_RECURSE HEADERS src/Analytics/*.h src/Common/*.h src/Common/IO/*.h src/Dofs/*.h src/Domain/*.h src/Fields/*.h src/Functions/*.h src/Functions/ExecutionTree/*.h src/Post/*.h src/Problem/*.h src/Reorder/*.h src/System/*.h src/Terms/*.h ${CMAKE_CURRENT_BINARY_DIR}/Common/defines.h)
+
+add_library(shared SHARED ${GMSHDDM_SRC})
+set_target_properties(shared PROPERTIES OUTPUT_NAME gmshddm VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} SOVERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION})
+target_link_libraries(shared ${EXTRA_LIBS})
+
+install(TARGETS shared DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/lib/lib)
+install(FILES ${HEADERS} DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/lib/include)
+install(TARGETS shared DESTINATION ${GMSHDDM_LIB})
+install(FILES ${HEADERS} DESTINATION ${GMSHDDM_INC})
+
+# binary
+
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
+  add_executable(gmshddm ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
+  target_link_libraries(gmshddm shared)
+endif()

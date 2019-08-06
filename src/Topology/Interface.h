@@ -5,6 +5,12 @@
 
 namespace Topology
 {
+  template< class T_Scalar >
+  class Subdomain;
+}
+
+namespace Topology
+{
 
 
   template< class T_Scalar >

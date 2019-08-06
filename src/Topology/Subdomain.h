@@ -25,9 +25,9 @@ namespace Topology
     ~Subdomain();
   
     void addInterface(const int dim, const int tag, const Subdomain< T_Scalar > *const neighbor);
-    void addInterface(const Domain< T_Scalar > &domain, const Subdomain< T_Scalar > *const neighbor);
+    void addInterface(const Domains::Domain< T_Scalar > &domain, const Subdomain< T_Scalar > *const neighbor);
     void addInterfaceWithPML(const int dim, const int tag, const int tagPml, const Subdomain< T_Scalar > *const neighbor);
-    void addInterfaceWithPML(const Domain< T_Scalar > &domain, const Domain< T_Scalar > &domainPml, const Subdomain< T_Scalar > *const neighbor);
+    void addInterfaceWithPML(const Domains::Domain< T_Scalar > &domain, const Domains::Domain< T_Scalar > &domainPml, const Subdomain< T_Scalar > *const neighbor);
   };
 
 

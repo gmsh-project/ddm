@@ -1,0 +1,24 @@
+#ifndef H_DEFINES
+#define H_DEFINES
+
+#cmakedefine HAVE_BOOST
+#cmakedefine HAVE_COMPLEX
+#cmakedefine HAVE_DOUBLE
+#cmakedefine HAVE_FLOAT
+#cmakedefine HAVE_GMSH
+#cmakedefine HAVE_OPENMP
+#cmakedefine HAVE_PETSC
+#cmakedefine HAVE_PROFILE
+#cmakedefine HAVE_REAL
+
+#define GMSHDDM_MAJOR_VERSION  ${GMSHDDM_MAJOR_VERSION}
+#define GMSHDDM_MINOR_VERSION  ${GMSHDDM_MINOR_VERSION}
+#define GMSHDDM_PATCH_VERSION  ${GMSHDDM_PATCH_VERSION}
+#define GMSHDDM_DATE           "${GMSHDDM_DATE}"
+#define GMSHDDM_HOST           "${GMSHDDM_HOST}"
+#define GMSHDDM_PACKAGER       "${GMSHDDM_PACKAGER}"
+#define GMSHDDM_OS             "${GMSHDDM_OS}"
+#define GMSHDDM_CONFIG_OPTIONS "${GMSHDDM_CONFIG_OPTIONS}"
+#define GMSHDDM_CXX_FLAGS      "${CMAKE_CXX_FLAGS}"
+
+#endif // H_DEFINES

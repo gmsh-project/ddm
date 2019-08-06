@@ -38,7 +38,7 @@ namespace Topology
   }
 
   template< class T_Scalar >
-  void Subdomain< T_Scalar >::addInterface(const Domain< T_Scalar > &domain, const Subdomain< T_Scalar > *const neighbor)
+  void Subdomain< T_Scalar >::addInterface(const Domains::Domain< T_Scalar > &domain, const Subdomain< T_Scalar > *const neighbor)
   {
     Interface< T_Scalar > *interface = new Interface< T_Scalar >(domain, neighbor);
     _interfaces.insert(interface);
@@ -47,14 +47,14 @@ namespace Topology
   template< class T_Scalar >
   void Subdomain< T_Scalar >::addInterfaceWithPML(const int dim, const int tag, const int tagPml, const Subdomain< T_Scalar > *const neighbor)
   {
-    Interface< T_Scalar > *interface = new Interface< T_Scalar >(domain, neighbor);
+    InterfacePML< T_Scalar > *interface = new InterfacePML< T_Scalar >(dim, tag, tagPml, neighbor);
     _interfaces.insert(interface);
   }
 
   template< class T_Scalar >
-  void Subdomain< T_Scalar >::addInterfaceWithPML(const Domain< T_Scalar > &domain, const Domain< T_Scalar > &domainPml, const Subdomain< T_Scalar > *const neighbor)
+  void Subdomain< T_Scalar >::addInterfaceWithPML(const Domains::Domain< T_Scalar > &domain, const Domains::Domain< T_Scalar > &domainPml, const Subdomain< T_Scalar > *const neighbor)
   {
-    Interface< T_Scalar > *interface = new Interface< T_Scalar >(domain, neighbor);
+    InterfacePML< T_Scalar > *interface = new InterfacePML< T_Scalar >(domain, domainPml, neighbor);
     _interfaces.insert(interface);
   }
 
