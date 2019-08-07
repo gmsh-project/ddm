@@ -3,7 +3,7 @@
 
 #include "Domain.h"
 
-#include <unordered_set>
+#include <vector>
 
 namespace Topology
 {
@@ -19,7 +19,7 @@ namespace Topology
   class Graph
   {
    private:
-    std::unordered_set< Subdomain< T_Scalar > * > _subdomains;
+    std::vector< Subdomain< T_Scalar > * > _subdomains;
   
    public:
     Graph();
@@ -29,6 +29,8 @@ namespace Topology
   
     Subdomain< T_Scalar > *addSubdomain(const int dim, const int tag);
     Subdomain< T_Scalar > *addSubdomain(const Domains::Domain< T_Scalar > &domain);
+  
+    Subdomain< T_Scalar > *operator[](unsigned int i) const;
   };
 
 

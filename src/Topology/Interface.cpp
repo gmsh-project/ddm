@@ -21,6 +21,18 @@ namespace Topology
   {
   }
   
+  template< class T_Scalar >
+  const Subdomain< T_Scalar > *const Interface< T_Scalar >::neighbor() const
+  {
+    return _neighbor;
+  }
+  
+  template< class T_Scalar >
+  Domains::Domain< T_Scalar > Interface< T_Scalar >::getDomain() const
+  {
+    return _border;
+  }
+  
   
   template class Interface< double >;
   template class Interface< float >;

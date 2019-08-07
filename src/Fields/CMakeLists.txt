@@ -1,6 +1,7 @@
 set(SRC
-  DDMFormulation.cpp
+  DDMField.cpp
+  DDMInterfaceField.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
-append_gmshddm_src(Problem "${SRC};${HDR}")
+append_gmshddm_src(Fields "${SRC};${HDR}")

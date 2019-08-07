@@ -6,18 +6,16 @@ namespace Topology
 {
 
 
-  static unsigned int nbrSubdomain = 0;
-
   template< class T_Scalar >
-  Subdomain< T_Scalar >::Subdomain(const int dim, const int tag) :
-    _tag(nbrSubdomain++), _domain(dim, tag), _interfaces()
+  Subdomain< T_Scalar >::Subdomain(const int dim, const int tag, const unsigned int subdomainTag) :
+    _tag(subdomainTag), _domain(dim, tag), _interfaces(), _otherDomains()
   {
 
   }
 
   template< class T_Scalar >
-  Subdomain< T_Scalar >::Subdomain(const Domains::Domain< T_Scalar > &domain) :
-    _tag(nbrSubdomain++), _domain(domain), _interfaces()
+  Subdomain< T_Scalar >::Subdomain(const Domains::Domain< T_Scalar > &domain, const unsigned int subdomainTag) :
+    _tag(subdomainTag), _domain(domain), _interfaces(), _otherDomains()
   {
 
   }
@@ -28,6 +26,48 @@ namespace Topology
     for(auto it = _interfaces.begin(); it != _interfaces.end(); ++it) {
       delete *it;
     }
+  }
+  
+  template< class T_Scalar >
+  unsigned int Subdomain< T_Scalar >::tag() const
+  {
+    return _tag;
+  }
+  
+  template< class T_Scalar >
+  Domains::Domain< T_Scalar > Subdomain< T_Scalar >::getDomain() const
+  {
+    return _domain;
+  }
+  
+  template< class T_Scalar >
+  unsigned int Subdomain< T_Scalar >::numberOfNeighbor() const
+  {
+    return _interfaces.size();
+  }
+  
+  template< class T_Scalar >
+  typename std::unordered_set< Interface< T_Scalar > * >::iterator Subdomain< T_Scalar >::begin()
+  {
+    return _interfaces.begin();
+  }
+  
+  template< class T_Scalar >
+  typename std::unordered_set< Interface< T_Scalar > * >::iterator Subdomain< T_Scalar >::end()
+  {
+    return _interfaces.end();
+  }
+  
+  template< class T_Scalar >
+  typename std::unordered_set< Interface< T_Scalar > * >::const_iterator Subdomain< T_Scalar >::begin() const
+  {
+    return _interfaces.begin();
+  }
+  
+  template< class T_Scalar >
+  typename std::unordered_set< Interface< T_Scalar > * >::const_iterator Subdomain< T_Scalar >::end() const
+  {
+    return _interfaces.end();
   }
 
   template< class T_Scalar >
@@ -56,6 +96,18 @@ namespace Topology
   {
     InterfacePML< T_Scalar > *interface = new InterfacePML< T_Scalar >(domain, domainPml, neighbor);
     _interfaces.insert(interface);
+  }
+  
+  template< class T_Scalar >
+  void Subdomain< T_Scalar >::addOtherDomain(const std::string &name, const int dim, const int tag)
+  {
+    addOtherDomain(name, Domains::Domain< T_Scalar >(dim, tag));
+  }
+  
+  template< class T_Scalar >
+  void Subdomain< T_Scalar >::addOtherDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain)
+  {
+    _otherDomains[name] |= domain;
   }
 
 

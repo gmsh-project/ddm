@@ -1,33 +1,34 @@
-#ifndef H_DDMFORMULATION
-#define H_DDMFORMULATION
+#ifndef H_DDMFIELD
+#define H_DDMFIELD
 
 #include "Graph.h"
 
 #include "Formulation.h"
 #include "Resolution.h"
 
-#include <unordered_set>
+#include <vector>
+#include <string>
 
-namespace Problem
+namespace Fields
 {
   
   
-  template< class T_Scalar >
-  class DDMFormulation
+  template< class T_Scalar, Fields::Form T_Form >
+  class DDMField
   {
    private:
-    const Topology::Graph< Scalar::Precision< T_Scalar > > _graph;
-    Problem::Resolution< T_Scalar > _resolution;
-    Problem::Formulation< T_Scalar > _volume;
-    Problem::Formulation< T_Scalar > _surface;
+    const std::string _name;
+    std::vector< Field< T_Scalar, T_Form > >_fields;
   
    public:
-    DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph);
-    ~DDMFormulation();
+    DDMField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
+    ~DDMField();
   };
+  
+  
 
 
-} // namespace Problem
+} // namespace Fields
 
 
-#endif // H_DDMFORMULATION
+#endif // H_DDMFIELD

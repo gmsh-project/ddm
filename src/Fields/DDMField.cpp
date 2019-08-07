@@ -1,20 +1,31 @@
-#include "DDMFormulation.h"
+#include "DDMField.h"
 
-namespace Problem
+#include "Subdomain.h"
+
+namespace Fields
 {
 
 
-  template< class T_Scalar >
-  DDMFormulation< T_Scalar >::DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph) :
-    _graph(graph), _resolution("DDM"), _volume("volume", _resolution), _surface("surface", _resolution)
+  template< class T_Scalar, Fields::Form T_Form >
+  DDMField< T_Scalar, T_Form >::DDMField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Problem::FunctionSpaceType &type, const unsigned int degree) :
+    _name(name), _fields()
   {
-  
+    for(unsigned int i = 0; i < graph.numberOfSubdomain(); ++i) {
+      _fields.push_back(Field< T_Scalar, T_Form >(_name + "_" + std::to_string(i), graph[i]->getDomain(), type, degree));
+    }
   }
   
-  template< class T_Scalar >
-  DDMFormulation< T_Scalar >::~DDMFormulation()
+  template< class T_Scalar, Fields::Form T_Form >
+  DDMField< T_Scalar, T_Form >::~DDMField()
   {
   }
+  
+  
+  template class DDMField< std::complex< double >, Fields::Form::Form0 >;
+  template class DDMField< double, Fields::Form::Form0 >;
+
+  template class DDMField< std::complex< float >, Fields::Form::Form0 >;
+  template class DDMField< float, Fields::Form::Form0 >;
 
 
 } // namespace Problem

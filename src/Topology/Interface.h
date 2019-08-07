@@ -24,6 +24,10 @@ namespace Topology
     Interface(const int dim, const int tag, const Subdomain< T_Scalar > *const neighbor);
     Interface(const Domains::Domain< T_Scalar > &border, const Subdomain< T_Scalar > *const neighbor);
     virtual ~Interface();
+  
+    const Subdomain< T_Scalar > *const neighbor() const;
+  
+    Domains::Domain< T_Scalar > getDomain() const;
   };
 
 

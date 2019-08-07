@@ -30,17 +30,23 @@ namespace Topology
   template< class T_Scalar >
   Subdomain< T_Scalar > *Graph< T_Scalar >::addSubdomain(const int dim, const int tag)
   {
-    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(dim, tag);
-    _subdomains.insert(subdomain);
+    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(dim, tag, _subdomains.size());
+    _subdomains.push_back(subdomain);
     return subdomain;
   }
 
   template< class T_Scalar >
   Subdomain< T_Scalar > *Graph< T_Scalar >::addSubdomain(const Domains::Domain< T_Scalar > &domain)
   {
-    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(domain);
-    _subdomains.insert(subdomain);
+    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(domain, _subdomains.size());
+    _subdomains.push_back(subdomain);
     return subdomain;
+  }
+  
+  template< class T_Scalar >
+  Subdomain< T_Scalar > *Graph< T_Scalar >::operator[](unsigned int i) const
+  {
+    return _subdomains[i];
   }
   
   

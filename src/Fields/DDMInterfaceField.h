@@ -1,22 +1,35 @@
-#ifndef H_DDMFIELDS
-#define H_DDMFIELDS
+#ifndef H_DDMINTERFACEFIELD
+#define H_DDMINTERFACEFIELD
 
-#include "Fields.h"
+#include "Graph.h"
 
-namespace Problem
+#include "Formulation.h"
+#include "Resolution.h"
+
+#include <vector>
+#include <string>
+#include <unordered_map>
+
+namespace Fields
 {
   
   
-  template< class T_Scalar >
-  class DDMFormulation
+  template< class T_Scalar, Fields::Form T_Form >
+  class DDMInterfaceField
   {
    private:
+    const std::string _name;
+    std::vector< std::unordered_map< unsigned int, Field< T_Scalar, T_Form > > >_fields;
   
    public:
+    DDMInterfaceField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
+    ~DDMInterfaceField();
   };
+  
+  
 
 
-} // namespace Problem
+} // namespace Fields
 
 
-#endif // H_DDMFIELDS
+#endif // H_DDMINTERFACEFIELD
