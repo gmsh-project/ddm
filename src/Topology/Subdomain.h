@@ -17,18 +17,16 @@ namespace Topology
   {
    private:
     const unsigned int _tag;
-    const Domains::Domain< T_Scalar > _domain;
     std::unordered_set< Interface< T_Scalar > * > _interfaces;
-    std::map< std::string, Domains::Domain< T_Scalar > > _otherDomains;
+    std::map< std::string, Domains::Domain< T_Scalar > > _domains;
   
    public:
-    Subdomain(const int dim, const int tag, const unsigned int subdomainTag);
-    Subdomain(const Domains::Domain< T_Scalar > &domain, const unsigned int subdomainTag);
+    Subdomain(const unsigned int subdomainTag);
     ~Subdomain();
   
     unsigned int tag() const;
   
-    Domains::Domain< T_Scalar > getDomain() const;
+    Domains::Domain< T_Scalar > getDomain(const std::string &name) const;
     unsigned int numberOfNeighbor() const;
   
     typename std::unordered_set< Interface< T_Scalar > * >::iterator begin();
@@ -41,8 +39,8 @@ namespace Topology
     void addInterfaceWithPML(const int dim, const int tag, const int tagPml, const Subdomain< T_Scalar > *const neighbor);
     void addInterfaceWithPML(const Domains::Domain< T_Scalar > &domain, const Domains::Domain< T_Scalar > &domainPml, const Subdomain< T_Scalar > *const neighbor);
   
-    void addOtherDomain(const std::string &name, const int dim, const int tag);
-    void addOtherDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain);
+    void addDomain(const std::string &name, const int dim, const int tag);
+    void addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain);
   };
 
 

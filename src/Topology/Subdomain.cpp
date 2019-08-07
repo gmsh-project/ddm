@@ -7,15 +7,8 @@ namespace Topology
 
 
   template< class T_Scalar >
-  Subdomain< T_Scalar >::Subdomain(const int dim, const int tag, const unsigned int subdomainTag) :
-    _tag(subdomainTag), _domain(dim, tag), _interfaces(), _otherDomains()
-  {
-
-  }
-
-  template< class T_Scalar >
-  Subdomain< T_Scalar >::Subdomain(const Domains::Domain< T_Scalar > &domain, const unsigned int subdomainTag) :
-    _tag(subdomainTag), _domain(domain), _interfaces(), _otherDomains()
+  Subdomain< T_Scalar >::Subdomain(const unsigned int tag) :
+    _tag(tag)
   {
 
   }
@@ -35,9 +28,9 @@ namespace Topology
   }
   
   template< class T_Scalar >
-  Domains::Domain< T_Scalar > Subdomain< T_Scalar >::getDomain() const
+  Domains::Domain< T_Scalar > Subdomain< T_Scalar >::getDomain(const std::string &name) const
   {
-    return _domain;
+    return _domains[name];
   }
   
   template< class T_Scalar >
@@ -99,13 +92,13 @@ namespace Topology
   }
   
   template< class T_Scalar >
-  void Subdomain< T_Scalar >::addOtherDomain(const std::string &name, const int dim, const int tag)
+  void Subdomain< T_Scalar >::addDomain(const std::string &name, const int dim, const int tag)
   {
     addOtherDomain(name, Domains::Domain< T_Scalar >(dim, tag));
   }
   
   template< class T_Scalar >
-  void Subdomain< T_Scalar >::addOtherDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain)
+  void Subdomain< T_Scalar >::addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain)
   {
     _otherDomains[name] |= domain;
   }

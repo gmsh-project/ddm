@@ -1,6 +1,7 @@
 #ifndef H_DDMFIELD
 #define H_DDMFIELD
 
+#include "DDMFieldInterface.h"
 #include "Graph.h"
 
 #include "Formulation.h"
@@ -14,18 +15,15 @@ namespace Fields
   
   
   template< class T_Scalar, Fields::Form T_Form >
-  class DDMField
+  class DDMField : public DDMFieldInterface< T_Scalar >
   {
    private:
-    const std::string _name;
     std::vector< Field< T_Scalar, T_Form > >_fields;
   
    public:
     DDMField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
     ~DDMField();
   };
-  
-  
 
 
 } // namespace Fields

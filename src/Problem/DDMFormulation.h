@@ -24,6 +24,8 @@ namespace Problem
    public:
     DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph);
     ~DDMFormulation();
+  
+    void volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
   };
 
 

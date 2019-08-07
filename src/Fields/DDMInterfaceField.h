@@ -1,6 +1,7 @@
 #ifndef H_DDMINTERFACEFIELD
 #define H_DDMINTERFACEFIELD
 
+#include "DDMFieldInterface.h"
 #include "Graph.h"
 
 #include "Formulation.h"
@@ -15,10 +16,9 @@ namespace Fields
   
   
   template< class T_Scalar, Fields::Form T_Form >
-  class DDMInterfaceField
+  class DDMInterfaceField : public DDMFieldInterface< T_Scalar >
   {
    private:
-    const std::string _name;
     std::vector< std::unordered_map< unsigned int, Field< T_Scalar, T_Form > > >_fields;
   
    public:

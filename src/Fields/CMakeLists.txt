@@ -1,5 +1,7 @@
 set(SRC
   DDMField.cpp
+  DDMFieldInterface.cpp
+  DDMFieldOperator.cpp
   DDMInterfaceField.cpp
 )
 

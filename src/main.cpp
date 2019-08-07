@@ -3,6 +3,7 @@
 #include "DDMField.h"
 #include "DDMInterfaceField.h"
 #include "AnalyticalFunction.h"
+#include "DDMFieldOperator.h"
 
 using namespace Topology;
 using namespace Problem;
@@ -21,12 +22,12 @@ int main(int argc, char **argv) {
   
   const double k = 2. * 3.141592;
   const std::complex< double >I(0., 1.);
-  std::string gauss = "Gauss6";
+  const std::string gauss = "Gauss6";
   
   AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, 1., 2. * k);
   
   // Volumic
-  formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), omega, gauss);
+  formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
   /*formulation.volumeGalerkin(- k * k * dof(u), tf(u), omega, gauss);
   
   formulation.volumeGalerkin(dof(lambda), tf(u), gammaScat, gauss);

@@ -1,6 +1,8 @@
 #ifndef H_GRAPH
 #define H_GRAPH
 
+#include "DDMDomain.h"
+
 #include "Domain.h"
 
 #include <vector>
@@ -31,6 +33,8 @@ namespace Topology
     Subdomain< T_Scalar > *addSubdomain(const Domains::Domain< T_Scalar > &domain);
   
     Subdomain< T_Scalar > *operator[](unsigned int i) const;
+  
+    DDMDomain< T_Scalar > domain(const std::string &name) const;
   };
 
 

@@ -30,7 +30,8 @@ namespace Topology
   template< class T_Scalar >
   Subdomain< T_Scalar > *Graph< T_Scalar >::addSubdomain(const int dim, const int tag)
   {
-    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(dim, tag, _subdomains.size());
+    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(_subdomains.size());
+    subdomain->addDomain("omega", dim, tag);
     _subdomains.push_back(subdomain);
     return subdomain;
   }
@@ -38,7 +39,8 @@ namespace Topology
   template< class T_Scalar >
   Subdomain< T_Scalar > *Graph< T_Scalar >::addSubdomain(const Domains::Domain< T_Scalar > &domain)
   {
-    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(domain, _subdomains.size());
+    Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(_subdomains.size());
+    subdomain->addDomain("omega", domain);
     _subdomains.push_back(subdomain);
     return subdomain;
   }
@@ -47,6 +49,16 @@ namespace Topology
   Subdomain< T_Scalar > *Graph< T_Scalar >::operator[](unsigned int i) const
   {
     return _subdomains[i];
+  }
+  
+  template< class T_Scalar >
+  DDMDomain< T_Scalar > Graph< T_Scalar >::domain(const std::string &name) const
+  {
+    DDMDomain< T_Scalar > domains(_subdomains.size());
+    for(unsigned int i = 0; i < _subdomains.size(); ++i) {
+      domains[i] |= _subdomains[i]->getDomain(name);
+    }
+    return domains;
   }
   
   

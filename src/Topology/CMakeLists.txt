@@ -1,4 +1,5 @@
 set(SRC
+  DDMDomain.cpp
   Graph.cpp
   Interface.cpp
   InterfacePML.cpp
