@@ -2,6 +2,7 @@
 #define H_GRAPH
 
 #include "DDMDomain.h"
+#include "DDMInterfaceDomain.h"
 
 #include "Domain.h"
 
@@ -35,6 +36,7 @@ namespace Topology
     Subdomain< T_Scalar > *operator[](unsigned int i) const;
   
     DDMDomain< T_Scalar > domain(const std::string &name) const;
+    DDMInterfaceDomain< T_Scalar > interfaceDomain(const std::string &name) const;
   };
 
 

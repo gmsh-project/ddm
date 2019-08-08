@@ -17,7 +17,13 @@ namespace Topology
   }
   
   template< class T_Scalar >
-  Domains::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i) const
+  const Domains::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i) const
+  {
+    return _domains[i];
+  }
+  
+  template< class T_Scalar >
+  Domains::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i)
   {
     return _domains[i];
   }

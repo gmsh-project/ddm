@@ -18,9 +18,10 @@ namespace Fields
 
    public:
     DDMFieldOperator(const Fields::FieldOperation &op, const Fields::DDMFieldInterface< T_Scalar > *const field);
-    DDMFieldOperator(const DDMFieldOperator &other);
-    DDMFieldOperator(DDMFieldOperator &&other);
     ~DDMFieldOperator();
+  
+    virtual DDMFieldOperator< T_Scalar > *copy() const;
+    const Fields::DDMFieldInterface< T_Scalar > *getDDMField() const;
 
     friend Functions::Function< T_Scalar, Degree::Degree0 > operator*(const T_Scalar &a, const DDMFieldOperator< T_Scalar > &b)
     {

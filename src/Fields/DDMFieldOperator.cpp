@@ -12,20 +12,20 @@ namespace Fields
   }
 
   template< class T_Scalar >
-  DDMFieldOperator< T_Scalar >::DDMFieldOperator(const DDMFieldOperator &other) :
-    FieldOperator< T_Scalar >(other), _field(other._field)
-  {
-  }
-
-  template< class T_Scalar >
-  DDMFieldOperator< T_Scalar >::DDMFieldOperator(DDMFieldOperator &&other) :
-    FieldOperator< T_Scalar >(other), _field(other._field)
-  {
-  }
-
-  template< class T_Scalar >
   DDMFieldOperator< T_Scalar >::~DDMFieldOperator()
   {
+  }
+  
+  template< class T_Scalar >
+  DDMFieldOperator< T_Scalar > *DDMFieldOperator< T_Scalar >::copy() const
+  {
+    return new DDMFieldOperator< T_Scalar >(this->_op, _field);
+  }
+  
+  template< class T_Scalar >
+  const Fields::DDMFieldInterface< T_Scalar > *DDMFieldOperator< T_Scalar >::getDDMField() const
+  {
+    return _field;
   }
 
 

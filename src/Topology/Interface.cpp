@@ -5,32 +5,38 @@ namespace Topology
 
 
   template< class T_Scalar >
-  Interface< T_Scalar >::Interface(const int dim, const int tag, const Subdomain< T_Scalar > *const neighbor) :
-    _neighbor(neighbor), _border(dim, tag)
+  Interface< T_Scalar >::Interface(const Subdomain< T_Scalar > *const neighbor) :
+    _neighbor(neighbor)
   {
   }
-
-  template< class T_Scalar >
-  Interface< T_Scalar >::Interface(const Domains::Domain< T_Scalar > &border, const Subdomain< T_Scalar > *const neighbor) :
-    _neighbor(neighbor), _border(border)
-  {
-  }
-
+  
   template< class T_Scalar >
   Interface< T_Scalar >::~Interface()
   {
   }
   
   template< class T_Scalar >
-  const Subdomain< T_Scalar > *const Interface< T_Scalar >::neighbor() const
+  const Subdomain< T_Scalar > *Interface< T_Scalar >::neighbor() const
   {
     return _neighbor;
   }
   
   template< class T_Scalar >
-  Domains::Domain< T_Scalar > Interface< T_Scalar >::getDomain() const
+  Domains::Domain< T_Scalar > Interface< T_Scalar >::getDomain(const std::string &name) const
   {
-    return _border;
+    return _domains.at(name);
+  }
+  
+  template< class T_Scalar >
+  void Interface< T_Scalar >::addDomain(const std::string &name, const int dim, const int tag)
+  {
+    addDomain(name, Domains::Domain< T_Scalar >(dim, tag));
+  }
+  
+  template< class T_Scalar >
+  void Interface< T_Scalar >::addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain)
+  {
+    _domains[name] |= domain;
   }
   
   

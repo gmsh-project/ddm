@@ -22,7 +22,7 @@ namespace Fields
     std::vector< std::unordered_map< unsigned int, Field< T_Scalar, T_Form > > >_fields;
   
    public:
-    DDMInterfaceField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
+    DDMInterfaceField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domains, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
     ~DDMInterfaceField();
   };
   

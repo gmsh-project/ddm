@@ -18,16 +18,18 @@ namespace Topology
   {
    protected:
     const Subdomain< T_Scalar > *const _neighbor;
-    const Domains::Domain< T_Scalar > _border;
+    std::map< std::string, Domains::Domain< T_Scalar > > _domains;
     
    public:
-    Interface(const int dim, const int tag, const Subdomain< T_Scalar > *const neighbor);
-    Interface(const Domains::Domain< T_Scalar > &border, const Subdomain< T_Scalar > *const neighbor);
+    Interface(const Subdomain< T_Scalar > *const neighbor);
     virtual ~Interface();
   
-    const Subdomain< T_Scalar > *const neighbor() const;
+    const Subdomain< T_Scalar > *neighbor() const;
   
-    Domains::Domain< T_Scalar > getDomain() const;
+    Domains::Domain< T_Scalar > getDomain(const std::string &name) const;
+  
+    void addDomain(const std::string &name, const int dim, const int tag);
+    void addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain);
   };
 
 

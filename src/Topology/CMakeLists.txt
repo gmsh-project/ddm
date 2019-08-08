@@ -1,8 +1,8 @@
 set(SRC
   DDMDomain.cpp
+  DDMInterfaceDomain.cpp
   Graph.cpp
   Interface.cpp
-  InterfacePML.cpp
   Subdomain.cpp
 )
 

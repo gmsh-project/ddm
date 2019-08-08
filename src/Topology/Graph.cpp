@@ -56,7 +56,19 @@ namespace Topology
   {
     DDMDomain< T_Scalar > domains(_subdomains.size());
     for(unsigned int i = 0; i < _subdomains.size(); ++i) {
-      domains[i] |= _subdomains[i]->getDomain(name);
+      domains[i] = _subdomains[i]->getDomain(name);
+    }
+    return domains;
+  }
+  
+  template< class T_Scalar >
+  DDMInterfaceDomain< T_Scalar > Graph< T_Scalar >::interfaceDomain(const std::string &name) const
+  {
+    DDMInterfaceDomain< T_Scalar > domains(_subdomains.size());
+    for(unsigned int i = 0; i < _subdomains.size(); ++i) {
+      for(auto it = _subdomains[i]->begin(); it != _subdomains[i]->end(); ++it) {
+        domains[i].insert(std::make_pair((*it)->neighbor()->tag(), (*it)->getDomain(name)));
+      }
     }
     return domains;
   }

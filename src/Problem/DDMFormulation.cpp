@@ -1,19 +1,48 @@
 #include "DDMFormulation.h"
 
+#include "Subdomain.h"
+#include "DDMFieldOperator.h"
+
 namespace Problem
 {
 
 
   template< class T_Scalar >
   DDMFormulation< T_Scalar >::DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph) :
-    _graph(&graph), _resolution("DDM"), _volume("volume", _resolution), _surface("surface", _resolution)
+    _graph(&graph), _resolution("DDM"), _volume(), _surface(graph.numberOfSubdomain())
   {
-  
+    for(unsigned int i = 0; i < graph.numberOfSubdomain(); ++i) {
+      _volume.push_back(Problem::Formulation< T_Scalar >("volume_" + std::to_string(i), _resolution));
+      for(auto it = graph[i]->begin(); it != graph[i]->end(); ++it) {
+        _surface[i].insert(std::make_pair((*it)->neighbor()->tag(), Problem::Formulation< T_Scalar >("volume_" + std::to_string(i) + "_" + std::to_string((*it)->neighbor()->tag()), _resolution)));
+      }
+    }
   }
   
   template< class T_Scalar >
   DDMFormulation< T_Scalar >::~DDMFormulation()
   {
+  }
+  
+  template< class T_Scalar >
+  void DDMFormulation< T_Scalar >::volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  {
+    const Fields::DDMFieldOperator< T_Scalar > *fieldIOperator = static_cast< const Fields::DDMFieldOperator< T_Scalar > * >(functionI.getFieldOperator());
+    const Fields::DDMFieldOperator< T_Scalar > *fieldJOperator = static_cast< const Fields::DDMFieldOperator< T_Scalar > * >(functionJ.getFieldOperator());
+
+    for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
+      Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
+      if(fieldIOperator != nullptr) {
+        const Fields::DDMField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::DDMField< T_Scalar, Fields::Form::Form0 > * >(fieldIOperator->getDDMField());
+        functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(fieldIOperator->getOperation(), (*fields)[i]));
+      }
+      Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+      if(fieldJOperator != nullptr) {
+        const Fields::DDMField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::DDMField< T_Scalar, Fields::Form::Form0 > * >(fieldJOperator->getDDMField());
+        functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(fieldJOperator->getOperation(), (*fields)[i]));
+      }
+      _volume[i].galerkin(functionICopy, functionJCopy, domain[i], integrationType);
+    }
   }
   
   

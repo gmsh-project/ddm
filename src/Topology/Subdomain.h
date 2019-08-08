@@ -34,10 +34,7 @@ namespace Topology
     typename std::unordered_set< Interface< T_Scalar > * >::const_iterator begin() const;
     typename std::unordered_set< Interface< T_Scalar > * >::const_iterator end() const;
   
-    void addInterface(const int dim, const int tag, const Subdomain< T_Scalar > *const neighbor);
-    void addInterface(const Domains::Domain< T_Scalar > &domain, const Subdomain< T_Scalar > *const neighbor);
-    void addInterfaceWithPML(const int dim, const int tag, const int tagPml, const Subdomain< T_Scalar > *const neighbor);
-    void addInterfaceWithPML(const Domains::Domain< T_Scalar > &domain, const Domains::Domain< T_Scalar > &domainPml, const Subdomain< T_Scalar > *const neighbor);
+    Interface< T_Scalar > *addInterface(const Subdomain< T_Scalar > *const neighbor);
   
     void addDomain(const std::string &name, const int dim, const int tag);
     void addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain);

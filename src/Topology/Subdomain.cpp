@@ -1,7 +1,5 @@
 #include "Subdomain.h"
 
-#include "InterfacePML.h"
-
 namespace Topology
 {
 
@@ -30,7 +28,7 @@ namespace Topology
   template< class T_Scalar >
   Domains::Domain< T_Scalar > Subdomain< T_Scalar >::getDomain(const std::string &name) const
   {
-    return _domains[name];
+    return _domains.at(name);
   }
   
   template< class T_Scalar >
@@ -64,43 +62,23 @@ namespace Topology
   }
 
   template< class T_Scalar >
-  void Subdomain< T_Scalar >::addInterface(const int dim, const int tag, const Subdomain< T_Scalar > *const neighbor)
+  Interface< T_Scalar > *Subdomain< T_Scalar >::addInterface(const Subdomain< T_Scalar > *const neighbor)
   {
-    Interface< T_Scalar > *interface = new Interface< T_Scalar >(dim, tag, neighbor);
+    Interface< T_Scalar > *interface = new Interface< T_Scalar >(neighbor);
     _interfaces.insert(interface);
-  }
-
-  template< class T_Scalar >
-  void Subdomain< T_Scalar >::addInterface(const Domains::Domain< T_Scalar > &domain, const Subdomain< T_Scalar > *const neighbor)
-  {
-    Interface< T_Scalar > *interface = new Interface< T_Scalar >(domain, neighbor);
-    _interfaces.insert(interface);
-  }
-
-  template< class T_Scalar >
-  void Subdomain< T_Scalar >::addInterfaceWithPML(const int dim, const int tag, const int tagPml, const Subdomain< T_Scalar > *const neighbor)
-  {
-    InterfacePML< T_Scalar > *interface = new InterfacePML< T_Scalar >(dim, tag, tagPml, neighbor);
-    _interfaces.insert(interface);
-  }
-
-  template< class T_Scalar >
-  void Subdomain< T_Scalar >::addInterfaceWithPML(const Domains::Domain< T_Scalar > &domain, const Domains::Domain< T_Scalar > &domainPml, const Subdomain< T_Scalar > *const neighbor)
-  {
-    InterfacePML< T_Scalar > *interface = new InterfacePML< T_Scalar >(domain, domainPml, neighbor);
-    _interfaces.insert(interface);
+    return interface;
   }
   
   template< class T_Scalar >
   void Subdomain< T_Scalar >::addDomain(const std::string &name, const int dim, const int tag)
   {
-    addOtherDomain(name, Domains::Domain< T_Scalar >(dim, tag));
+    addDomain(name, Domains::Domain< T_Scalar >(dim, tag));
   }
   
   template< class T_Scalar >
   void Subdomain< T_Scalar >::addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain)
   {
-    _otherDomains[name] |= domain;
+    _domains[name] |= domain;
   }
 
 

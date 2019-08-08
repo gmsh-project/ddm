@@ -6,7 +6,8 @@
 #include "Formulation.h"
 #include "Resolution.h"
 
-#include <unordered_set>
+#include <vector>
+#include <unordered_map>
 
 namespace Problem
 {
@@ -18,8 +19,8 @@ namespace Problem
    private:
     const Topology::Graph< Scalar::Precision< T_Scalar > > *const _graph;
     Problem::Resolution< T_Scalar > _resolution;
-    Problem::Formulation< T_Scalar > _volume;
-    Problem::Formulation< T_Scalar > _surface;
+    std::vector< Problem::Formulation< T_Scalar > > _volume;
+    std::vector< std::unordered_map< unsigned int, Problem::Formulation< T_Scalar > > > _surface;
   
    public:
     DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph);

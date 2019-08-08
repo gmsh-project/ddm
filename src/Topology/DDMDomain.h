@@ -17,7 +17,8 @@ namespace Topology
     DDMDomain(const unsigned int size);
     ~DDMDomain();
   
-    Domains::Domain< T_Scalar > &operator[](unsigned int i) const;
+    const Domains::Domain< T_Scalar > &operator[](unsigned int i) const;
+    Domains::Domain< T_Scalar > &operator[](unsigned int i);
   };
 
 

@@ -21,8 +21,10 @@ namespace Fields
     std::vector< Field< T_Scalar, T_Form > >_fields;
   
    public:
-    DDMField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
+    DDMField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domains, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
     ~DDMField();
+  
+    const Field< T_Scalar, T_Form > *operator[](const unsigned int i) const;
   };
 
 
