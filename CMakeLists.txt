@@ -83,9 +83,10 @@ endif()
 #----------------------------------
 
 add_subdirectory(src/Fields)
+add_subdirectory(src/Functions)
 add_subdirectory(src/Problem)
 add_subdirectory(src/Topology)
-include_directories(src/Fields src/Problem src/Topology)
+include_directories(src/Fields src/Functions src/Problem src/Topology)
 include_directories(contrib/eigen/Eigen)
 
 #----------------------------------

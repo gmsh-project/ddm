@@ -1,17 +1,15 @@
 #include "DDMFieldInterface.h"
 
-#include <complex>
 
-namespace Fields
-{
+namespace Fields {
 
 
   template< class T_Scalar >
-  DDMFieldInterface< T_Scalar >::DDMFieldInterface(const std::string &name) :
-    _name(name)
+  DDMFieldInterface< T_Scalar >::DDMFieldInterface(const std::string &name, const Problem::FunctionSpaceType &type, const unsigned int degree) :
+    FieldInterface< T_Scalar >(name, Domains::Domain< Scalar::Precision< T_Scalar > >(), type, degree)
   {
   }
-  
+
   template< class T_Scalar >
   DDMFieldInterface< T_Scalar >::~DDMFieldInterface()
   {
@@ -25,5 +23,4 @@ namespace Fields
   template class DDMFieldInterface< float >;
 
 
-} // namespace Problem
-
+}

@@ -1,8 +1,7 @@
 set(SRC
-  DDMField.cpp
   DDMFieldInterface.cpp
-  DDMFieldOperator.cpp
-  DDMInterfaceField.cpp
+  VolumeField.cpp
+  InterfaceField.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
