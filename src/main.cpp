@@ -2,7 +2,7 @@
 #include "Graph.h"
 #include "DDMFieldInterface.h"
 #include "AnalyticalFunction.h"
-#include "scalarDDMFieldOperators.h"
+#include "InterfaceFieldNode.h"
 
 using namespace Topology;
 using namespace Problem;
@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
   formulation.volumeGalerkin(formulation.physicalSource(- solution), tf(lambda), graph.domain("gammaScat"), gauss);
   
   formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
-  formulation.volumeGalerkin(formulation.artificialSource(- g), tf(u), graph.interfaceDomain("sigma"), gauss);
+  formulation.volumeGalerkin(formulation.artificialSource(- my(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
   formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.interfaceDomain("sigma"), gauss);
   
   // Surfacic

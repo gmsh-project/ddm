@@ -3,6 +3,7 @@
 #include "DDMFieldInterface.h"
 
 #include "Subdomain.h"
+#include "InterfaceFieldNode.h"
 
 namespace Problem
 {
@@ -66,10 +67,28 @@ namespace Problem
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
+        if(functionI.getTree()->haveField()) {
+          for(auto itF = functionI.begin(); itF != functionI.end(); ++it) {
+            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
+            if(node != nullptr) {
+              node->setIJ(i, (*it)->neighbor()->tag());
+            }
+          }
+        }
         Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
           const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
           functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
+        }
+        
+        
+        if(functionJ.getTree()->haveField()) {
+          for(auto itF = functionI.begin(); itF != functionI.end(); ++it) {
+            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
+            if(node != nullptr) {
+              node->setIJ(i, (*it)->neighbor()->tag());
+            }
+          }
         }
         Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {

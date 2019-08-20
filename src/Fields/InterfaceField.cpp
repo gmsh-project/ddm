@@ -29,6 +29,18 @@ namespace Fields
     return T_Form;
   }
   
+  template< class T_Scalar, Fields::Form T_Form >
+  const std::unordered_map< unsigned int, Field< T_Scalar, T_Form > > &InterfaceField< T_Scalar, T_Form >::operator[](const unsigned int i) const
+  {
+    return _fields[i];
+  }
+  
+  template< class T_Scalar, Fields::Form T_Form >
+  std::unordered_map< unsigned int, Field< T_Scalar, T_Form > > &InterfaceField< T_Scalar, T_Form >::operator[](const unsigned int i)
+  {
+    return _fields[i];
+  }
+  
   
   template class InterfaceField< std::complex< double >, Fields::Form::Form0 >;
   template class InterfaceField< double, Fields::Form::Form0 >;

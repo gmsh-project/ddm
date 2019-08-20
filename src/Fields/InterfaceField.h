@@ -26,6 +26,9 @@ namespace Fields
     ~InterfaceField();
   
     virtual Fields::Form form() const;
+  
+    const std::unordered_map< unsigned int, Field< T_Scalar, T_Form > > &operator[](const unsigned int i) const;
+    std::unordered_map< unsigned int, Field< T_Scalar, T_Form > > &operator[](const unsigned int i);
   };
   
   
