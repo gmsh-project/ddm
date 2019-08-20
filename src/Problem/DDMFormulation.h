@@ -33,6 +33,8 @@ namespace Problem
   
     void volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
     void volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+  
+    void interfaceGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
   };
 
 

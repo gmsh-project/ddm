@@ -3,6 +3,8 @@
 #include "DDMFieldInterface.h"
 #include "AnalyticalFunction.h"
 #include "InterfaceFieldNode.h"
+#include "VolumeFieldNode.h"
+#include "scalarVolumeFieldOperators.h"
 
 using namespace Topology;
 using namespace Problem;
@@ -38,11 +40,11 @@ int main(int argc, char **argv) {
   formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.interfaceDomain("sigma"), gauss);
   
   // Surfacic
-  /*formulation.surfaceGalerkin(dof(g), tf(g), it->second.border, gauss);
-  formulation.surfaceGalerkin(artificialSource(neighbor(g)), tf(g), it->second.border, gauss);
-  formulation.surfaceGalerkin(2. * I * k * u, tf(g), it->second.border, gauss);
+  formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
+  formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
+  formulation.interfaceGalerkin(2. * I * k * u, tf(g), graph.interfaceDomain("sigma"), gauss);
   
-  formulation.solve();
+  /*formulation.solve();
   formulation.post();*/
   
   return 0;

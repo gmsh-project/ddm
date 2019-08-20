@@ -31,7 +31,7 @@ namespace Functions
     }
 
     InterfaceFieldNode(const T_Op &other, const Fields::InterfaceField< typename T_Op::D_Scalar, Fields::Form::Form0 > *const field) :
-      _op(other), _field(field), _i(-1), _j(-1)
+      _op(other), _field(field), _type(InterfaceFieldNodeType::My), _i(-1), _j(-1)
     {
     }
 

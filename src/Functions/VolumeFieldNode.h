@@ -1,0 +1,86 @@
+#ifndef H_VOLUMEFIELDNODE
+#define H_VOLUMEFIELDNODE
+
+#include "DDMFieldInterface.h"
+
+#include <complex>
+#include <vector>
+
+namespace Functions
+{
+
+
+  template< class T_Op >
+  class VolumeFieldNode final : public ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree >
+  {
+   private:
+    T_Op _op;
+    const Fields::VolumeField< typename T_Op::D_Scalar, Fields::Form::Form0 > *_field;
+    mutable int _i;
+
+   public:
+    VolumeFieldNode(const Fields::VolumeField< typename T_Op::D_Scalar, Fields::Form::Form0 > *const field) :
+      _op(), _field(field), _i(-1)
+    {
+    }
+
+    VolumeFieldNode(const T_Op &other, const Fields::VolumeField< typename T_Op::D_Scalar, Fields::Form::Form0 > *const field) :
+      _op(other), _field(field), _i(-1)
+    {
+    }
+
+    virtual ~VolumeFieldNode()
+    {
+    }
+
+    virtual bool isConstant(const std::pair< int, int > &entity) const override
+    {
+      return false;
+    }
+
+    virtual bool haveField() const override
+    {
+      return true;
+    }
+
+    virtual bool haveField(const std::pair< int, int > &entity) const override
+    {
+      return true;
+    }
+  
+    virtual void fixFieldPointers(const std::vector< const Fields::FieldInterface< typename T_Op::D_Scalar > * > &fields) const override
+    {
+    }
+
+    virtual void evaluate(std::vector< typename MathObject< typename T_Op::D_Scalar, T_Op::D_Degree >::Object > &values, const std::vector< Scalar::Precision< typename T_Op::D_Scalar > > &points, const std::vector< Scalar::Precision< typename T_Op::D_Scalar > > &gaussPoints, const int elementType, const std::pair< int, int > &entity) const override
+    {
+    }
+
+    virtual void convertPhysicalsToEntities() const override
+    {
+    }
+  
+    virtual void setI(const int i) const
+    {
+      _i = i;
+    }
+
+    virtual ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree > *copy() const override
+    {
+      if(_i == -1) {
+        VolumeFieldNode< T_Op > *cp = new VolumeFieldNode< T_Op >(_op, _field);
+        if(this->_memorize) cp->memorize();
+        return cp;
+      }
+      FieldNode< T_Op > *cp = new FieldNode< T_Op >(_op, (*_field)[_i]);
+      if(this->_memorize) cp->memorize();
+      return cp;
+    }
+
+  };
+
+
+} // namespace Functions
+
+
+#endif // H_VOLUMEFIELDNODE
