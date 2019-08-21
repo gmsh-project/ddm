@@ -37,6 +37,8 @@ namespace Topology
   
     DDMDomain< T_Scalar > domain(const std::string &name) const;
     DDMInterfaceDomain< T_Scalar > interfaceDomain(const std::string &name) const;
+  
+    void convertPhysicalsToEntities() const;
   };
 
 

@@ -81,26 +81,27 @@ namespace Functions
     {
       if(_i == -1 || _j == -1) {
         InterfaceFieldNode< T_Op > *cp = new InterfaceFieldNode< T_Op >(_op, _field);
+        cp->setType(_type);
         if(this->_memorize) cp->memorize();
         return cp;
       }
-      FieldNode< T_Op > *cp = new FieldNode< T_Op >(_op, (_type == InterfaceFieldNodeType::My ? &(*_field)[_i].at(_j) : &(*_field)[_j].at(_i)));
+      FieldNode< T_Op > *cp = new FieldNode< T_Op >(_type == InterfaceFieldNodeType::My ? &(*_field)[_i].at(_j) : &(*_field)[_j].at(_i));
       if(this->_memorize) cp->memorize();
       return cp;
     }
 
   };
   
-  template< class T_Scalar, Fields::Form T_Form >
-  ScalarFunction< T_Scalar > my(const Fields::InterfaceField< T_Scalar, T_Form > &field)
+  template< class T_Scalar >
+  ScalarFunction< T_Scalar > my(const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > &field)
   {
     InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > > *node = new InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > >(&field);
     node->setType(InterfaceFieldNodeType::My);
     return ScalarFunction< T_Scalar >(node);
   }
  
-  template< class T_Scalar, Fields::Form T_Form >
-  ScalarFunction< T_Scalar > neighbor(const Fields::InterfaceField< T_Scalar, T_Form > &field)
+  template< class T_Scalar >
+  ScalarFunction< T_Scalar > neighbor(const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > &field)
   {
     InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > > *node = new InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > >(&field);
     node->setType(InterfaceFieldNodeType::Neighbor);

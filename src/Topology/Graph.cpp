@@ -73,6 +73,14 @@ namespace Topology
     return domains;
   }
   
+  template< class T_Scalar >
+  void Graph< T_Scalar >::convertPhysicalsToEntities() const
+  {
+    for(unsigned int i = 0; i < _subdomains.size(); ++i) {
+      _subdomains[i]->convertPhysicalsToEntities();
+    }
+  }
+  
   
   template class Graph< double >;
   template class Graph< float >;

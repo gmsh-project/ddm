@@ -24,6 +24,10 @@ namespace Topology
   template< class T_Scalar >
   Domains::Domain< T_Scalar > Interface< T_Scalar >::getDomain(const std::string &name) const
   {
+    auto it = _domains.find(name);
+    if(it == _domains.end()) {
+      return Domains::Domain< T_Scalar >();
+    }
     return _domains.at(name);
   }
   
@@ -37,6 +41,14 @@ namespace Topology
   void Interface< T_Scalar >::addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain)
   {
     _domains[name] |= domain;
+  }
+  
+  template< class T_Scalar >
+  void Interface< T_Scalar >::convertPhysicalsToEntities() const
+  {
+    for(auto it = _domains.begin(); it != _domains.end(); ++it) {
+      it->second.convertPhysicalsToEntities();
+    }
   }
   
   

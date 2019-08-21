@@ -30,6 +30,8 @@ namespace Topology
   
     void addDomain(const std::string &name, const int dim, const int tag);
     void addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain);
+  
+    void convertPhysicalsToEntities() const;
   };
 
 

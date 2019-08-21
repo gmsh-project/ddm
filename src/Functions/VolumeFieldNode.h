@@ -72,7 +72,7 @@ namespace Functions
         if(this->_memorize) cp->memorize();
         return cp;
       }
-      FieldNode< T_Op > *cp = new FieldNode< T_Op >(_op, (*_field)[_i]);
+      FieldNode< T_Op > *cp = new FieldNode< T_Op >((*_field)[_i]);
       if(this->_memorize) cp->memorize();
       return cp;
     }
