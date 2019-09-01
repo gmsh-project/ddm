@@ -93,11 +93,133 @@ void circleConcentric(Graph< double > &graph, const unsigned int nDom, const dou
   gmsh::model::mesh::generate();
 }
 
+void simpleWaveguideWithPML(Graph< double > &graph, const double lc, const double pmlSize)
+{
+  gmsh::model::add("waveguide");
+  
+  int p[2];
+  
+  p[0] = gmsh::model::geo::addPoint(0., 0., 0., lc);
+  p[1] = gmsh::model::geo::addPoint(0., 1., 0., lc);
+  
+  int l = gmsh::model::geo::addLine(p[1], p[0]);
+  
+  std::vector< std::pair< int, int > > extrudeEntities[4];
+  
+  gmsh::model::addPhysicalGroup(1, {l}, 100);
+  gmsh::model::setPhysicalName(1, 100, "gammaDir");
+  
+  gmsh::model::geo::extrude({std::make_pair(1, l)}, 1. - pmlSize, 0., 0., extrudeEntities[0], {static_cast< int >((1. - pmlSize)/lc)}, std::vector< double >(), true);
+  gmsh::model::addPhysicalGroup(2, {extrudeEntities[0][1].second}, 1);
+  gmsh::model::setPhysicalName(2, 1, "omega_0");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[0][2].second}, 1);
+  gmsh::model::setPhysicalName(1, 1, "bottomOmega_0");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[0][3].second}, 2);
+  gmsh::model::setPhysicalName(1, 2, "topOmega_0");
+  
+  gmsh::model::geo::extrude({std::make_pair(1, extrudeEntities[0][0].second)}, pmlSize, 0., 0., extrudeEntities[1], {static_cast< int >((pmlSize)/lc)}, std::vector< double >(), true);
+  gmsh::model::addPhysicalGroup(2, {extrudeEntities[1][1].second}, 20);
+  gmsh::model::setPhysicalName(2, 20, "pml_1");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[1][2].second}, 21);
+  gmsh::model::setPhysicalName(1, 21, "bottomPml_1");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[1][3].second}, 22);
+  gmsh::model::setPhysicalName(1, 22, "topPml_1");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[1][0].second}, 300);
+  gmsh::model::setPhysicalName(1, 300, "sigma");
+  
+  gmsh::model::geo::extrude({std::make_pair(1, extrudeEntities[1][0].second)}, pmlSize, 0., 0., extrudeEntities[2], {static_cast< int >((pmlSize)/lc)}, std::vector< double >(), true);
+  gmsh::model::addPhysicalGroup(2, {extrudeEntities[2][1].second}, 10);
+  gmsh::model::setPhysicalName(2, 10, "pml_0");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[2][2].second}, 11);
+  gmsh::model::setPhysicalName(1, 11, "bottomPml_0");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[2][3].second}, 12);
+  gmsh::model::setPhysicalName(1, 12, "topPml_0");
+  
+  gmsh::model::geo::extrude({std::make_pair(1, extrudeEntities[2][0].second)}, 1. - pmlSize, 0., 0., extrudeEntities[3], {static_cast< int >((1. - pmlSize)/lc)}, std::vector< double >(), true);
+  gmsh::model::addPhysicalGroup(2, {extrudeEntities[3][1].second}, 2);
+  gmsh::model::setPhysicalName(2, 2, "omega_1");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[3][2].second}, 3);
+  gmsh::model::setPhysicalName(1, 3, "bottomOmega_1");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[3][3].second}, 4);
+  gmsh::model::setPhysicalName(1, 4, "topOmega_1");
+  gmsh::model::addPhysicalGroup(1, {extrudeEntities[3][0].second}, 200);
+  gmsh::model::setPhysicalName(1, 200, "gammaInf");
+  
+  std::vector< Subdomain< double > * > subdomains(2);
+  
+  subdomains[0] = graph.addSubdomain(2, 1);
+  subdomains[0]->addDomain("omega", 2, 20);
+  subdomains[0]->addDomain("gammaDir", 1, 100);
+  subdomains[0]->addDomain("border", 1, 1);
+  subdomains[0]->addDomain("border", 1, 2);
+  subdomains[0]->addDomain("border", 1, 21);
+  subdomains[0]->addDomain("border", 1, 22);
+  
+  subdomains[1] = graph.addSubdomain(2, 2);
+  subdomains[1]->addDomain("omega", 2, 10);
+  subdomains[1]->addDomain("gammaInf", 1, 200);
+  subdomains[1]->addDomain("border", 1, 3);
+  subdomains[1]->addDomain("border", 1, 4);
+  subdomains[1]->addDomain("border", 1, 11);
+  subdomains[1]->addDomain("border", 1, 12);
+  
+  std::vector< Interface< double > * > interfaces(2);
+  
+  interfaces[0] = subdomains[0]->addInterface(subdomains[1]);
+  interfaces[0]->addDomain("sigma", 1, 300);
+  
+  interfaces[1] = subdomains[1]->addInterface(subdomains[0]);
+  interfaces[1]->addDomain("sigma", 1, 300);
+  
+  /*
+  p[2] = gmsh::model::geo::addPoint(1. - pmlSize, 0., 0., lc);
+  p[3] = gmsh::model::geo::addPoint(1. - pmlSize, 1., 0., lc);
+  
+  p[4] = gmsh::model::geo::addPoint(1., 0., 0., lc);
+  p[5] = gmsh::model::geo::addPoint(1., 1., 0., lc);
+  
+  p[6] = gmsh::model::geo::addPoint(1. + pmlSize, 0., 0., lc);
+  p[7] = gmsh::model::geo::addPoint(1. + pmlSize, 1., 0., lc);
+  
+  p[8] = gmsh::model::geo::addPoint(2., 0., 0., lc);
+  p[9] = gmsh::model::geo::addPoint(2., 1., 0., lc);
+  
+  int l[13];
+  
+  l[0] = gmsh::model::geo::addLine(p[0], p[1]);
+  l[1] = gmsh::model::geo::addLine(p[2], p[3]);
+  l[2] = gmsh::model::geo::addLine(p[4], p[5]);
+  l[3] = gmsh::model::geo::addLine(p[6], p[7]);
+  l[4] = gmsh::model::geo::addLine(p[8], p[9]);
+  
+  l[5] = gmsh::model::geo::addLine(p[0], p[2]);
+  l[6] = gmsh::model::geo::addLine(p[2], p[4]);
+  l[7] = gmsh::model::geo::addLine(p[4], p[6]);
+  l[8] = gmsh::model::geo::addLine(p[6], p[8]);
+  
+  l[9] = gmsh::model::geo::addLine(p[1], p[3]);
+  l[10] = gmsh::model::geo::addLine(p[3], p[5]);
+  l[11] = gmsh::model::geo::addLine(p[5], p[7]);
+  l[12] = gmsh::model::geo::addLine(p[7], p[9]);
+  
+  int ll[4];
+  
+  ll[0] = gmsh::model::geo::addCurveLoop({-l[0], l[5], l[1], -l[9]});
+  ll[1] = gmsh::model::geo::addCurveLoop({-l[1], l[6], l[2], -l[10]});
+  ll[2] = gmsh::model::geo::addCurveLoop({-l[2], l[7], l[3], -l[11]});
+  ll[3] = gmsh::model::geo::addCurveLoop({-l[3], l[8], l[4], -l[12]});
+  
+  int s[4];
+  */
+  gmsh::model::geo::synchronize();
+  gmsh::model::mesh::generate();
+}
+
 int main(int argc, char **argv) {
   GmshFem gmshFem(argc, argv);
   
   Graph< double > graph;
-  circleConcentric(graph, 2, 1., 5., 0.1);
+  /*circleConcentric(graph, 2, 1., 5., 0.1);
   //gmsh::fltk::run();
   
   DDMFormulation< std::complex< double > > formulation(graph);
@@ -133,6 +255,50 @@ int main(int argc, char **argv) {
   formulation.interfaceGalerkin(2. * I * k * u, tf(g), graph.interfaceDomain("sigma"), gauss);
   
   formulation.solve("matrix");
+  
+  formulation.save(u);
+  formulation.post();
+  */
+  
+  simpleWaveguideWithPML(graph, 0.02, 0.1);
+  
+  DDMFormulation< std::complex< double > > formulation(graph);
+  
+  VolumeField< std::complex< double >, Fields::Form::Form0 > u("u", graph, graph.domain("omega"), FunctionSpaceType::Lagrange);
+  VolumeField< std::complex< double >, Fields::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
+  VolumeField< std::complex< double >, Fields::Form::Form0 > lambdaZero("lambdaZero", graph, graph.domain("border"), FunctionSpaceType::Lagrange);
+  InterfaceField< std::complex< double >, Fields::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
+  
+  const double pi = 3.14159265358979323846264338327950288;
+  const double k = 10. * pi;
+  const std::complex< double >I(0., 1.);
+  const std::string gauss = "Gauss6";
+  
+  formulation.setInterfaceField(&g);
+  formulation.setU(&u);
+  
+  // Volumic
+  formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
+  formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
+  
+  formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
+  formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
+  formulation.volumeGalerkin(formulation.physicalSource(- sin(2 * pi * y< std::complex< double > >())), tf(lambda), graph.domain("gammaDir"), gauss);
+  
+  formulation.volumeGalerkin(dof(lambdaZero), tf(u), graph.domain("border"), gauss);
+  formulation.volumeGalerkin(dof(u), tf(lambdaZero), graph.domain("border"), gauss);
+  formulation.volumeGalerkin(0., tf(lambdaZero), graph.domain("border"), gauss);
+  
+  formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
+  formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
+  formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.interfaceDomain("sigma"), gauss);
+  
+  // Surfacic
+  formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
+  formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
+  formulation.interfaceGalerkin(2. * I * k * u, tf(g), graph.interfaceDomain("sigma"), gauss);
+  
+  formulation.solve("gmres");
   
   formulation.save(u);
   formulation.post();
