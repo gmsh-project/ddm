@@ -36,6 +36,8 @@ namespace Problem
     bool _IA;
     std::vector< std::unordered_map< unsigned int, Dofs::DofsValueVector< T_Scalar > > > _valueG;
   
+    const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *_fieldU;
+  
    public:
     DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph);
     ~DDMFormulation();
@@ -59,6 +61,8 @@ namespace Problem
   
     friend PetscErrorCode iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
     friend int kspPrint< T_Scalar >(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
+  
+    void setU(const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *field) { _fieldU = field; };
   };
 
 

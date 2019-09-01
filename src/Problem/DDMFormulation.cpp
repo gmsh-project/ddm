@@ -212,6 +212,7 @@ namespace Problem
       }
     }
     b.assemblePetsc();
+    b.save("b");
   
     // ******************************************************
     // Iterative solver

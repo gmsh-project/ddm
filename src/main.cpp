@@ -106,13 +106,14 @@ int main(int argc, char **argv) {
   VolumeField< std::complex< double >, Fields::Form::Form0 > lambda("lambda", graph, graph.domain("gammaScat"), FunctionSpaceType::Lagrange);
   InterfaceField< std::complex< double >, Fields::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
   
-  const double k = 2. * 3.141592;
+  const double k = 2. * 3.14159265358979323846264338327950288;
   const std::complex< double >I(0., 1.);
   const std::string gauss = "Gauss6";
   
   AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, 1., 2. * k);
   
   formulation.setInterfaceField(&g);
+  formulation.setU(&u);
   
   // Volumic
   formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
@@ -123,7 +124,7 @@ int main(int argc, char **argv) {
   formulation.volumeGalerkin(formulation.physicalSource(- solution), tf(lambda), graph.domain("gammaScat"), gauss);
   
   formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
-  formulation.volumeGalerkin(formulation.artificialSource(- my(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
+  formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
   formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.interfaceDomain("sigma"), gauss);
   
   // Surfacic
@@ -131,7 +132,7 @@ int main(int argc, char **argv) {
   formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
   formulation.interfaceGalerkin(2. * I * k * u, tf(g), graph.interfaceDomain("sigma"), gauss);
   
-  formulation.solve("gmres");
+  formulation.solve("matrix");
   
   formulation.save(u);
   formulation.post();
