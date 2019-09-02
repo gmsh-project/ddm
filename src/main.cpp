@@ -265,7 +265,7 @@ int main(int argc, char **argv) {
   
   Graph< double > graph;
   
-  int testCase = 1;
+  int testCase = 2;
   gmshFem.userDefinedParameter(testCase, "testCase");
   
   if(testCase == 1) { // Ok: field u shows a linear descrease in the PML
@@ -286,10 +286,6 @@ int main(int argc, char **argv) {
     formulation.setInterfaceField(&g);
     formulation.setU(&u);
     
-    // Volumic
-    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
-    formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
-    
     ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 1.);
     ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
     ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
@@ -297,6 +293,10 @@ int main(int argc, char **argv) {
     ScalarFunction< std::complex< double > > kz = 1.;
     TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
     ScalarFunction< std::complex< double > > E = kx * ky * kz;
+    
+    // Volumic
+    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
+    formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
     
     formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
     formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
@@ -338,10 +338,6 @@ int main(int argc, char **argv) {
     formulation.setInterfaceField(&g);
     formulation.setU(&u);
     
-    // Volumic
-    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
-    formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
-    
     ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 1.);
     ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
     ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
@@ -350,8 +346,9 @@ int main(int argc, char **argv) {
     TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
     ScalarFunction< std::complex< double > > E = kx * ky * kz;
     
-    formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
-    formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
+    // Volumic
+    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
+    formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
     
     formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
     formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
@@ -365,17 +362,18 @@ int main(int argc, char **argv) {
     
     formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
     formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
-    formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.interfaceDomain("sigma"), gauss);
+    formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
+    formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
     
     // Surfacic
     formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
     formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
-    formulation.interfaceGalerkin(2. * I * k * u, tf(g), graph.interfaceDomain("sigma"), gauss);
+    formulation.interfaceGalerkin(- 2. * D * grad(u), grad(tf(g)), graph.interfaceDomain("pml"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E * u, tf(g), graph.interfaceDomain("pml"), gauss);
     
     formulation.solve("gmres");
     
-    formulation.save(u);
-    formulation.save(norm(+u), graph.interfaceDomain("pml"), "uPml");
+    formulation.save(u, graph.domain("omega"), "u");
     formulation.post();
   }
   

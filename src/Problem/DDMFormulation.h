@@ -63,6 +63,7 @@ namespace Problem
   
     void save(const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
     void save(const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
+    void save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
     void save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
   
     friend PetscErrorCode iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);

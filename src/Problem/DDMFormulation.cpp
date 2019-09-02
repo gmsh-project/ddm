@@ -507,21 +507,22 @@ namespace Problem
   }
   
   template< class T_Scalar >
+  void DDMFormulation< T_Scalar >::save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
+  {
+    for(unsigned int i = 0; i < _volume.size(); ++i) {
+      initializeFunctionForCopy(function, i);
+      Functions::ScalarFunction< T_Scalar > functionCopy(function.copy());
+      _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
+    }
+  }
+  
+  template< class T_Scalar >
   void DDMFormulation< T_Scalar >::save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
   {
     for(unsigned int i = 0; i < _surface.size(); ++i) {
       for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
         const unsigned int j = it->first;
-        for(auto itF = function.begin(); itF != function.end(); ++itF) {
-          const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-          if(node != nullptr) {
-            node->setIJ(i, j);
-          }
-          const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node2 = dynamic_cast< const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-          if(node2 != nullptr) {
-            node2->setI(i);
-          }
-        }
+        initializeFunctionForCopy(function, i, j);
         Functions::ScalarFunction< T_Scalar > functionCopy(function.copy());
         it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
       }
