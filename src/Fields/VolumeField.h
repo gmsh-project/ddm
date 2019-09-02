@@ -27,6 +27,8 @@ namespace Fields
     virtual Fields::Form form() const;
     
     const Field< T_Scalar, T_Form > *operator[](const unsigned int i) const;
+  
+    operator Functions::Function< T_Scalar, Degree::Degree0 >() const;
   };
 
 

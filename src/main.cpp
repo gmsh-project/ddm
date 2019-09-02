@@ -5,6 +5,7 @@
 #include "InterfaceFieldNode.h"
 #include "VolumeFieldNode.h"
 #include "scalarVolumeFieldOperators.h"
+#include "vectorVolumeFieldOperators.h"
 #include "Subdomain.h"
 #include "Interface.h"
 
@@ -297,12 +298,70 @@ int main(int argc, char **argv) {
     TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
     ScalarFunction< std::complex< double > > E = kx * ky * kz;
     
+    formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
+    formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
+    formulation.volumeGalerkin(formulation.physicalSource(- 1.), tf(lambda), graph.domain("gammaDir"), gauss);
+    
+    formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
+    formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
+    formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
+    
+    // Surfacic
+    formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
+    formulation.interfaceGalerkin(- 2. * D * grad(u), grad(tf(g)), graph.interfaceDomain("pml"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E * u, tf(g), graph.interfaceDomain("pml"), gauss);
+    
+    formulation.solve("gmres");
+    
+    formulation.save(u);
+    formulation.save(norm(+u), graph.interfaceDomain("pml"), "uPml");
+    formulation.post();
+  }
+  else if(testCase == 2) {
+    const double pmlSize = 0.1;
+    simpleWaveguideWithPML(graph, 0.02, pmlSize);
+    
+    DDMFormulation< std::complex< double > > formulation(graph);
+    
+    VolumeField< std::complex< double >, Fields::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, Fields::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, Fields::Form::Form0 > lambdaBorder("lambdaBorder", graph, graph.domain("border"), FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, Fields::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
+    
+    const double pi = 3.14159265358979323846264338327950288;
+    const double k = 10. * pi;
+    const std::complex< double >I(0., 1.);
+    const std::string gauss = "Gauss6";
+    
+    formulation.setInterfaceField(&g);
+    formulation.setU(&u);
+    
+    // Volumic
+    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
+    formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
+    
+    ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 1.);
+    ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
+    ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
+    ScalarFunction< std::complex< double > > ky = 1.;
+    ScalarFunction< std::complex< double > > kz = 1.;
+    TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
+    ScalarFunction< std::complex< double > > E = kx * ky * kz;
+    
     formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
     formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
     
     formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
     formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
-    formulation.volumeGalerkin(formulation.physicalSource(- 1.), tf(lambda), graph.domain("gammaDir"), gauss);
+    int n = 1;
+    gmshFem.userDefinedParameter(n, "n");
+    formulation.volumeGalerkin(formulation.physicalSource(- sin(n * pi * y< std::complex< double > >())), tf(lambda), graph.domain("gammaDir"), gauss);
+    
+    formulation.volumeGalerkin(dof(lambdaBorder), tf(u), graph.domain("border"), gauss);
+    formulation.volumeGalerkin(dof(u), tf(lambdaBorder), graph.domain("border"), gauss);
+    formulation.volumeGalerkin(formulation.physicalSource(0.), tf(lambdaBorder), graph.domain("border"), gauss);
     
     formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
     formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);

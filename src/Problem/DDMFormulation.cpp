@@ -50,6 +50,32 @@ namespace Problem
     _interfaceField = interfaceField;
   }
   
+  template< class T_Scalar, Degree T_Degree >
+  static void initializeFunctionForCopy(const Functions::Function< T_Scalar, T_Degree > &function, const int i, const int j = 0)
+  {
+    if(function.getTree()->haveField()) {
+      for(auto it = function.begin(); it != function.end(); ++it) {
+        const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *nodeInterfaceNone = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*it);
+        if(nodeInterfaceNone != nullptr) {
+          nodeInterfaceNone->setIJ(i, j);
+        }
+        const Functions::InterfaceFieldNode< Functions::Grad< T_Scalar > > *nodeInterfaceGrad = dynamic_cast< const Functions::InterfaceFieldNode< Functions::Grad< T_Scalar > > * >(*it);
+        if(nodeInterfaceGrad != nullptr) {
+          nodeInterfaceGrad->setIJ(i, j);
+        }
+        
+        const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *nodeVolumeNone = dynamic_cast< const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*it);
+        if(nodeVolumeNone != nullptr) {
+          nodeVolumeNone->setI(i);
+        }
+        const Functions::VolumeFieldNode< Functions::Grad< T_Scalar > > *nodeVolumeGrad = dynamic_cast< const Functions::VolumeFieldNode< Functions::Grad< T_Scalar > > * >(*it);
+        if(nodeVolumeGrad != nullptr) {
+          nodeVolumeGrad->setI(i);
+        }
+      }
+    }
+  }
+  
   template< class T_Scalar >
   void DDMFormulation< T_Scalar >::volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
@@ -57,16 +83,20 @@ namespace Problem
     const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
+      initializeFunctionForCopy(functionI, i);
       Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
       if(fieldI != nullptr) {
         const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
         functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
       }
+      
+      initializeFunctionForCopy(functionJ, i);
       Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
       if(fieldJ != nullptr) {
         const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
         functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
       }
+      
       _volume[i]->galerkin(functionICopy, functionJCopy, domain[i], integrationType);
     }
   }
@@ -78,16 +108,20 @@ namespace Problem
     const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
+      initializeFunctionForCopy(functionI, i);
       Functions::TensorFunction< T_Scalar > functionICopy(functionI.copy());
       if(fieldI != nullptr) {
         const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
         functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
       }
+      
+      initializeFunctionForCopy(functionJ, i);
       Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
       if(fieldJ != nullptr) {
         const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
         functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
       }
+      
       _volume[i]->galerkin(functionICopy, functionJCopy, domain[i], integrationType);
     }
   }
@@ -101,34 +135,21 @@ namespace Problem
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
-        if(functionI.getTree()->haveField()) {
-          for(auto itF = functionI.begin(); itF != functionI.end(); ++itF) {
-            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node != nullptr) {
-              node->setIJ(i, j);
-            }
-          }
-        }
+        
+        initializeFunctionForCopy(functionI, i, j);
         Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
           const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
           functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
         }
         
-        
-        if(functionJ.getTree()->haveField()) {
-          for(auto itF = functionJ.begin(); itF != functionJ.end(); ++itF) {
-            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node != nullptr) {
-              node->setIJ(i, j);
-            }
-          }
-        }
+        initializeFunctionForCopy(functionJ, i, j);
         Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
           const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
           functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
         }
+        
         _volume[i]->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
       }
     }
@@ -143,34 +164,21 @@ namespace Problem
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
-        if(functionI.getTree()->haveField()) {
-          for(auto itF = functionI.begin(); itF != functionI.end(); ++itF) {
-            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node != nullptr) {
-              node->setIJ(i, j);
-            }
-          }
-        }
+        
+        initializeFunctionForCopy(functionI, i, j);
         Functions::TensorFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
           const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
           functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
         }
         
-        
-        if(functionJ.getTree()->haveField()) {
-          for(auto itF = functionJ.begin(); itF != functionJ.end(); ++itF) {
-            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node != nullptr) {
-              node->setIJ(i, j);
-            }
-          }
-        }
+        initializeFunctionForCopy(functionI, i, j);
         Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
           const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
           functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
         }
+        
         _volume[i]->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
       }
     }
@@ -185,42 +193,79 @@ namespace Problem
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
-        if(functionI.getTree()->haveField()) {
-          for(auto itF = functionI.begin(); itF != functionI.end(); ++itF) {
-            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node != nullptr) {
-              node->setIJ(i, j);
-            }
-            const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node2 = dynamic_cast< const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node2 != nullptr) {
-              node2->setI(i);
-            }
-          }
-        }
+        
+        initializeFunctionForCopy(functionI, i, j);
         Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
           const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
           functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
         }
         
-        
-        if(functionJ.getTree()->haveField()) {
-          for(auto itF = functionJ.begin(); itF != functionJ.end(); ++itF) {
-            const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node != nullptr) {
-              node->setIJ(i, j);
-            }
-            const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *node2 = dynamic_cast< const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*itF);
-            if(node2 != nullptr) {
-              node2->setI(i);
-            }
-          }
-        }
+        initializeFunctionForCopy(functionJ, i, j);
         Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
           const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
           functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
         }
+        
+        _surface[i].at(j)->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
+      }
+    }
+  }
+  
+  template< class T_Scalar >
+  void DDMFormulation< T_Scalar >::interfaceGalerkin(const Functions::VectorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  {
+    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+
+    for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
+      for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
+        const unsigned int j = (*it)->neighbor()->tag();
+        
+        initializeFunctionForCopy(functionI, i, j);
+        Functions::VectorFunction< T_Scalar > functionICopy(functionI.copy());
+        if(fieldI != nullptr) {
+          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
+          functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
+        }
+        
+        initializeFunctionForCopy(functionJ, i, j);
+        Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+        if(fieldJ != nullptr) {
+          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
+          functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
+        }
+        
+        _surface[i].at(j)->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
+      }
+    }
+  }
+  
+  template< class T_Scalar >
+  void DDMFormulation< T_Scalar >::interfaceGalerkin(const Functions::TensorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  {
+    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+
+    for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
+      for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
+        const unsigned int j = (*it)->neighbor()->tag();
+        
+        initializeFunctionForCopy(functionI, i, j);
+        Functions::TensorFunction< T_Scalar > functionICopy(functionI.copy());
+        if(fieldI != nullptr) {
+          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
+          functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
+        }
+        
+        initializeFunctionForCopy(functionJ, i, j);
+        Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+        if(fieldJ != nullptr) {
+          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
+          functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
+        }
+        
         _surface[i].at(j)->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
       }
     }

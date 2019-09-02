@@ -1,6 +1,7 @@
 #include "VolumeField.h"
 
 #include "Subdomain.h"
+#include "VolumeFieldNode.h"
 
 namespace Fields
 {
@@ -30,6 +31,12 @@ namespace Fields
   const Field< T_Scalar, T_Form > *VolumeField< T_Scalar, T_Form >::operator[](const unsigned int i) const
   {
     return &_fields[i];
+  }
+  
+  template< class T_Scalar, Fields::Form T_Form >
+  VolumeField< T_Scalar, T_Form >::operator Functions::Function< T_Scalar, Degree::Degree0 >() const
+  {
+    return Functions::Function< T_Scalar, Degree::Degree0 >(new Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > >(this));
   }
   
   
