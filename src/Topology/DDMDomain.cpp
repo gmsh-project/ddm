@@ -1,5 +1,6 @@
 #include "DDMDomain.h"
 
+#include "DDMInterfaceDomain.h"
 
 namespace Topology
 {
@@ -26,6 +27,26 @@ namespace Topology
   Domains::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i)
   {
     return _domains[i];
+  }
+  
+  template< class T_Scalar >
+  DDMDomain< T_Scalar > &DDMDomain< T_Scalar >::operator|(const DDMDomain< T_Scalar > & other)
+  {
+    for(unsigned int i = 0; i < _domains.size(); ++i) {
+      _domains[i] |= other._domains[i];
+    }
+    return *this;
+  }
+  
+  template< class T_Scalar >
+  DDMDomain< T_Scalar > &DDMDomain< T_Scalar >::operator|(const DDMInterfaceDomain< T_Scalar > & other)
+  {
+    for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
+        _domains[i] |= it->second;
+      }
+    }
+    return *this;
   }
   
 

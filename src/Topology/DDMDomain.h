@@ -3,6 +3,11 @@
 
 #include "Domain.h"
 
+namespace Topology {
+  template< class T_Scalar >
+  class DDMInterfaceDomain;
+}
+
 namespace Topology
 {
 
@@ -19,6 +24,11 @@ namespace Topology
   
     const Domains::Domain< T_Scalar > &operator[](unsigned int i) const;
     Domains::Domain< T_Scalar > &operator[](unsigned int i);
+  
+    DDMDomain< T_Scalar > &operator|(const DDMDomain< T_Scalar > & other);
+    DDMDomain< T_Scalar > &operator|(const DDMInterfaceDomain< T_Scalar > & other);
+  
+    friend class DDMInterfaceDomain< T_Scalar >;
   };
 
 

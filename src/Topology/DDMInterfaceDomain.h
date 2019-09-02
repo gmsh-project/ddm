@@ -5,6 +5,11 @@
 
 #include <unordered_map>
 
+namespace Topology {
+  template< class T_Scalar >
+  class DDMDomain;
+}
+
 namespace Topology
 {
 
@@ -21,6 +26,8 @@ namespace Topology
   
     const std::unordered_map< unsigned int, Domains::Domain< T_Scalar > > &operator[](unsigned int i) const;
     std::unordered_map< unsigned int, Domains::Domain< T_Scalar > > &operator[](unsigned int i);
+  
+    friend class DDMDomain< T_Scalar >;
   };
 
 
