@@ -3,7 +3,7 @@
 #include "DDMFieldInterface.h"
 #include "AnalyticalFunction.h"
 #include "InterfaceFieldNode.h"
-#include "VolumeFieldNode.h"
+#include "FieldNode.h"
 #include "scalarVolumeFieldOperators.h"
 #include "vectorVolumeFieldOperators.h"
 #include "Subdomain.h"
@@ -12,24 +12,28 @@
 #include "GmshFem.h"
 
 using namespace Topology;
-using namespace Problem;
-using namespace Fields;
-using namespace Analytics;
-using namespace Analytics::Helmholtz2D;
+using namespace gmshfem::problem;
+using namespace gmshfem::field;
+using namespace gmshfem::analytics;
+using namespace gmshfem::analytics::helmholtz2D;
+using namespace gmshfem::function;
+using namespace gmshfem::common;
 using namespace Functions;
-using namespace Common;
+using namespace Fields;
+using namespace Problem;
+using namespace gmshfem;
 
 void waveguide(Graph< double > &graph, const unsigned int nDom, const double l, const double L, const double lc, const double pmlSize)
 {
   if(nDom < 2) {
-    Msg::error << "nDom should be at least equal to 2." << Msg::endl;
+    gmshfem::msg::error << "nDom should be at least equal to 2." << gmshfem::msg::endl;
     exit(0);
   }
   gmsh::model::add("waveguide");
   
   const double domainSize = L / nDom;
   if(domainSize - 2. * pmlSize < 0) {
-    Msg::error << "The pml size is too big." << Msg::endl;
+    gmshfem::msg::error << "The pml size is too big." << gmshfem::msg::endl;
     exit(0);
   }
   
@@ -161,9 +165,9 @@ int main(int argc, char **argv) {
     
     DDMFormulation< std::complex< double > > formulation(graph);
     
-    VolumeField< std::complex< double >, Fields::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, Fields::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
-    InterfaceField< std::complex< double >, Fields::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
     
     const double pi = 3.14159265358979323846264338327950288;
     const double k = 10. * pi;
@@ -173,13 +177,13 @@ int main(int argc, char **argv) {
     formulation.setInterfaceField(&g);
     formulation.setU(&u);
     
-    ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
-    ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
-    ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
-    ScalarFunction< std::complex< double > > ky = 1.;
-    ScalarFunction< std::complex< double > > kz = 1.;
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
+    gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
+    gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
+    gmshfem::function::ScalarFunction< std::complex< double > > kz = 1.;
     TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
-    ScalarFunction< std::complex< double > > E = kx * ky * kz;
+    gmshfem::function::ScalarFunction< std::complex< double > > E = kx * ky * kz;
     
     // Volumic
     formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
@@ -212,10 +216,10 @@ int main(int argc, char **argv) {
     
     DDMFormulation< std::complex< double > > formulation(graph);
     
-    VolumeField< std::complex< double >, Fields::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, Fields::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, Fields::Form::Form0 > lambdaBorder("lambdaBorder", graph, graph.domain("border"), FunctionSpaceType::Lagrange);
-    InterfaceField< std::complex< double >, Fields::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambdaBorder("lambdaBorder", graph, graph.domain("border"), FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
     
     const double pi = 3.14159265358979323846264338327950288;
     const double k = 10. * pi;
@@ -225,13 +229,13 @@ int main(int argc, char **argv) {
     formulation.setInterfaceField(&g);
     formulation.setU(&u);
     
-    ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
-    ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
-    ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
-    ScalarFunction< std::complex< double > > ky = 1.;
-    ScalarFunction< std::complex< double > > kz = 1.;
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
+    gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
+    gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
+    gmshfem::function::ScalarFunction< std::complex< double > > kz = 1.;
     TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
-    ScalarFunction< std::complex< double > > E = kx * ky * kz;
+    gmshfem::function::ScalarFunction< std::complex< double > > E = kx * ky * kz;
     
     // Volumic
     formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
@@ -270,10 +274,10 @@ int main(int argc, char **argv) {
     
     DDMFormulation< std::complex< double > > formulation(graph);
     
-    VolumeField< std::complex< double >, Fields::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, Fields::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, Fields::Form::Form0 > lambdaBorder("lambdaBorder", graph, graph.domain("border"), FunctionSpaceType::Lagrange);
-    InterfaceField< std::complex< double >, Fields::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambdaBorder("lambdaBorder", graph, graph.domain("border"), FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
     
     const double pi = 3.14159265358979323846264338327950288;
     const std::complex< double >I(0., 1.);
@@ -283,16 +287,16 @@ int main(int argc, char **argv) {
     formulation.setU(&u);
     
     double om = 20. * pi;
-    ScalarFunction< std::complex< double > > c = 1.25 * (1. - 0.4 * exp(-32 * (y< std::complex< double > >() - l / 2.) * (y< std::complex< double > >() - l / 2.)));
-    ScalarFunction< std::complex< double > > k = om / c;
+    gmshfem::function::ScalarFunction< std::complex< double > > c = 1.25 * (1. - 0.4 * exp(-32 * (y< std::complex< double > >() - l / 2.) * (y< std::complex< double > >() - l / 2.)));
+    gmshfem::function::ScalarFunction< std::complex< double > > k = om / c;
     
-    ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 1.9);
-    ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
-    ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
-    ScalarFunction< std::complex< double > > ky = 1.;
-    ScalarFunction< std::complex< double > > kz = 1.;
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 1.9);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
+    gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
+    gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
+    gmshfem::function::ScalarFunction< std::complex< double > > kz = 1.;
     TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
-    ScalarFunction< std::complex< double > > E = kx * ky * kz;
+    gmshfem::function::ScalarFunction< std::complex< double > > E = kx * ky * kz;
     
     // Volumic
     formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);

@@ -22,11 +22,11 @@ namespace Topology
   }
   
   template< class T_Scalar >
-  Domains::Domain< T_Scalar > Interface< T_Scalar >::getDomain(const std::string &name) const
+  gmshfem::domain::Domain< T_Scalar > Interface< T_Scalar >::getDomain(const std::string &name) const
   {
     auto it = _domains.find(name);
     if(it == _domains.end()) {
-      return Domains::Domain< T_Scalar >();
+      return gmshfem::domain::Domain< T_Scalar >();
     }
     return _domains.at(name);
   }
@@ -34,11 +34,11 @@ namespace Topology
   template< class T_Scalar >
   void Interface< T_Scalar >::addDomain(const std::string &name, const int dim, const int tag)
   {
-    addDomain(name, Domains::Domain< T_Scalar >(dim, tag));
+    addDomain(name, gmshfem::domain::Domain< T_Scalar >(dim, tag));
   }
   
   template< class T_Scalar >
-  void Interface< T_Scalar >::addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain)
+  void Interface< T_Scalar >::addDomain(const std::string &name, const gmshfem::domain::Domain< T_Scalar > &domain)
   {
     _domains[name] |= domain;
   }

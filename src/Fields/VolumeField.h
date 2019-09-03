@@ -14,21 +14,21 @@ namespace Fields
 {
   
   
-  template< class T_Scalar, Fields::Form T_Form >
+  template< class T_Scalar, gmshfem::field::Form T_Form >
   class VolumeField : public DDMFieldInterface< T_Scalar >
   {
    private:
-    std::vector< Field< T_Scalar, T_Form > >_fields;
+    std::vector< gmshfem::field::Field< T_Scalar, T_Form > >_fields;
   
    public:
-    VolumeField(const std::string &name, const Topology::Graph< Scalar::Precision< T_Scalar > > &graph, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domains, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
+    VolumeField(const std::string &name, const Topology::Graph< gmshfem::scalar::Precision< T_Scalar > > &graph, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
     ~VolumeField();
   
-    virtual Fields::Form form() const;
+    virtual gmshfem::field::Form form() const;
     
-    const Field< T_Scalar, T_Form > *operator[](const unsigned int i) const;
+    const gmshfem::field::Field< T_Scalar, T_Form > *operator[](const unsigned int i) const;
   
-    operator Functions::Function< T_Scalar, Degree::Degree0 >() const;
+    operator gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >() const;
   };
 
 

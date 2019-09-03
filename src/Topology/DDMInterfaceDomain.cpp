@@ -17,13 +17,13 @@ namespace Topology
   }
   
   template< class T_Scalar >
-  const std::unordered_map< unsigned int, Domains::Domain< T_Scalar > > &DDMInterfaceDomain< T_Scalar >::operator[](unsigned int i) const
+  const std::unordered_map< unsigned int, gmshfem::domain::Domain< T_Scalar > > &DDMInterfaceDomain< T_Scalar >::operator[](unsigned int i) const
   {
     return _domains[i];
   }
   
   template< class T_Scalar >
-  std::unordered_map< unsigned int, Domains::Domain< T_Scalar > > &DDMInterfaceDomain< T_Scalar >::operator[](unsigned int i)
+  std::unordered_map< unsigned int, gmshfem::domain::Domain< T_Scalar > > &DDMInterfaceDomain< T_Scalar >::operator[](unsigned int i)
   {
     return _domains[i];
   }

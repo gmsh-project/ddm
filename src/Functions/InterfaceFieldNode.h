@@ -15,22 +15,22 @@ namespace Functions
   };
 
   template< class T_Op >
-  class InterfaceFieldNode final : public ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree >
+  class InterfaceFieldNode final : public gmshfem::function::ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree >
   {
    private:
     T_Op _op;
-    const Fields::InterfaceField< typename T_Op::D_Scalar, Fields::Form::Form0 > *_field;
+    const Fields::InterfaceField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *_field;
     mutable InterfaceFieldNodeType _type;
     mutable int _i;
     mutable int _j;
 
    public:
-    InterfaceFieldNode(const Fields::InterfaceField< typename T_Op::D_Scalar, Fields::Form::Form0 > *const field) :
+    InterfaceFieldNode(const Fields::InterfaceField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *const field) :
       _op(), _field(field), _type(InterfaceFieldNodeType::My), _i(-1), _j(-1)
     {
     }
 
-    InterfaceFieldNode(const T_Op &other, const Fields::InterfaceField< typename T_Op::D_Scalar, Fields::Form::Form0 > *const field) :
+    InterfaceFieldNode(const T_Op &other, const Fields::InterfaceField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *const field) :
       _op(other), _field(field), _type(InterfaceFieldNodeType::My), _i(-1), _j(-1)
     {
     }
@@ -54,11 +54,11 @@ namespace Functions
       return true;
     }
   
-    virtual void fixFieldPointers(const std::vector< const Fields::FieldInterface< typename T_Op::D_Scalar > * > &fields) const override
+    virtual void fixFieldPointers(const std::vector< const gmshfem::field::FieldInterface< typename T_Op::D_Scalar > * > &fields) const override
     {
     }
 
-    virtual void evaluate(std::vector< typename MathObject< typename T_Op::D_Scalar, T_Op::D_Degree >::Object > &values, const std::vector< Scalar::Precision< typename T_Op::D_Scalar > > &points, const std::vector< Scalar::Precision< typename T_Op::D_Scalar > > &gaussPoints, const int elementType, const std::pair< int, int > &entity) const override
+    virtual void evaluate(std::vector< typename gmshfem::MathObject< typename T_Op::D_Scalar, T_Op::D_Degree >::Object > &values, const std::vector< gmshfem::scalar::Precision< typename T_Op::D_Scalar > > &points, const std::vector< gmshfem::scalar::Precision< typename T_Op::D_Scalar > > &gaussPoints, const int elementType, const std::pair< int, int > &entity) const override
     {
     }
 
@@ -77,7 +77,7 @@ namespace Functions
       _j = j;
     }
 
-    virtual ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree > *copy() const override
+    virtual gmshfem::function::ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree > *copy() const override
     {
       if(_i == -1 || _j == -1) {
         InterfaceFieldNode< T_Op > *cp = new InterfaceFieldNode< T_Op >(_op, _field);
@@ -85,7 +85,7 @@ namespace Functions
         if(this->_memorize) cp->memorize();
         return cp;
       }
-      FieldNode< T_Op > *cp = new FieldNode< T_Op >(_type == InterfaceFieldNodeType::My ? &(*_field)[_i].at(_j) : &(*_field)[_j].at(_i));
+      gmshfem::function::FieldNode< T_Op > *cp = new gmshfem::function::FieldNode< T_Op >(_type == InterfaceFieldNodeType::My ? &(*_field)[_i].at(_j) : &(*_field)[_j].at(_i));
       if(this->_memorize) cp->memorize();
       return cp;
     }
@@ -93,19 +93,19 @@ namespace Functions
   };
   
   template< class T_Scalar >
-  ScalarFunction< T_Scalar > my(const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > &field)
+  gmshfem::function::ScalarFunction< T_Scalar > my(const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field)
   {
-    InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > > *node = new InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > >(&field);
+    InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > *node = new InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > >(&field);
     node->setType(InterfaceFieldNodeType::My);
-    return ScalarFunction< T_Scalar >(node);
+    return gmshfem::function::ScalarFunction< T_Scalar >(node);
   }
  
   template< class T_Scalar >
-  ScalarFunction< T_Scalar > neighbor(const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > &field)
+  gmshfem::function::ScalarFunction< T_Scalar > neighbor(const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field)
   {
-    InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > > *node = new InterfaceFieldNode< None< T_Scalar, Degree::Degree0 > >(&field);
+    InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > *node = new InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > >(&field);
     node->setType(InterfaceFieldNodeType::Neighbor);
-    return ScalarFunction< T_Scalar >(node);
+    return gmshfem::function::ScalarFunction< T_Scalar >(node);
   }
   
   

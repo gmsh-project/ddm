@@ -37,7 +37,7 @@ namespace Topology
   }
 
   template< class T_Scalar >
-  Subdomain< T_Scalar > *Graph< T_Scalar >::addSubdomain(const Domains::Domain< T_Scalar > &domain)
+  Subdomain< T_Scalar > *Graph< T_Scalar >::addSubdomain(const gmshfem::domain::Domain< T_Scalar > &domain)
   {
     Subdomain< T_Scalar > *subdomain = new Subdomain< T_Scalar >(_subdomains.size());
     subdomain->addDomain("omega", domain);

@@ -6,7 +6,7 @@
 #include "Formulation.h"
 #include "Resolution.h"
 #include "InterfaceFieldNode.h"
-#include "VolumeFieldNode.h"
+#include "FieldNode.h"
 
 #include <vector>
 #include <unordered_map>
@@ -26,50 +26,50 @@ namespace Problem
   class DDMFormulation
   {
    private:
-    const Topology::Graph< Scalar::Precision< T_Scalar > > *const _graph;
-    Problem::Resolution< T_Scalar > _resolution;
-    std::vector< Problem::Formulation< T_Scalar > * > _volume;
-    std::vector< std::unordered_map< unsigned int, Problem::Formulation< T_Scalar > * > > _surface;
-    Fields::FieldInterface< T_Scalar > *_interfaceField;
+    const Topology::Graph< gmshfem::scalar::Precision< T_Scalar > > *const _graph;
+    gmshfem::problem::Resolution< T_Scalar > _resolution;
+    std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
+    std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
+    gmshfem::field::FieldInterface< T_Scalar > *_interfaceField;
     bool _physicalCommutator;
     bool _artificialCommutator;
     bool _IA;
-    std::vector< std::unordered_map< unsigned int, Dofs::DofsValueVector< T_Scalar > > > _valueG;
+    std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > _valueG;
   
-    const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *_fieldU;
+    const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *_fieldU;
   
    public:
-    DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph);
+    DDMFormulation(const Topology::Graph< gmshfem::scalar::Precision< T_Scalar > > &graph);
     ~DDMFormulation();
   
-    const Functions::ScalarFunction< T_Scalar > physicalSource(const Functions::ScalarFunction< T_Scalar > &f);
-    const Functions::ScalarFunction< T_Scalar > artificialSource(const Functions::ScalarFunction< T_Scalar > &f);
+    const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
+    const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
   
-    void setInterfaceField(Fields::FieldInterface< T_Scalar > *interfaceField);
+    void setInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField);
   
-    void volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-    void volumeGalerkin(const Functions::TensorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+    void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+    void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
   
-    void volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-    void volumeGalerkin(const Functions::TensorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+    void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+    void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
   
-    void interfaceGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-    void interfaceGalerkin(const Functions::VectorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-    void interfaceGalerkin(const Functions::TensorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+    void interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+    void interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+    void interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
   
-    Common::Timer solve(const std::string &solver);
+    gmshfem::common::Timer solve(const std::string &solver);
   
-    Common::Timer post();
+    gmshfem::common::Timer post();
   
-    void save(const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
-    void save(const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
-    void save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
-    void save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
+    void save(const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
+    void save(const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
+    void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
+    void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
   
     friend PetscErrorCode iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
     friend int kspPrint< T_Scalar >(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
   
-    void setU(const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *field) { _fieldU = field; };
+    void setU(const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *field) { _fieldU = field; };
   };
 
 

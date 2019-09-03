@@ -18,13 +18,13 @@ namespace Topology
   }
   
   template< class T_Scalar >
-  const Domains::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i) const
+  const gmshfem::domain::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i) const
   {
     return _domains[i];
   }
   
   template< class T_Scalar >
-  Domains::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i)
+  gmshfem::domain::Domain< T_Scalar > &DDMDomain< T_Scalar >::operator[](unsigned int i)
   {
     return _domains[i];
   }

@@ -15,23 +15,23 @@ namespace Fields
   
   
   template< class T_Scalar >
-  class DDMFieldInterface : public FieldInterface< T_Scalar >
+  class DDMFieldInterface : public gmshfem::field::FieldInterface< T_Scalar >
   {
    public:
-    DDMFieldInterface(const std::string &name, const Problem::FunctionSpaceType &type, const unsigned int degree = 1);
+    DDMFieldInterface(const std::string &name, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
     virtual ~DDMFieldInterface();
   };
   
   template< class T_Scalar >
-  FieldOperator< T_Scalar > &dof(const DDMFieldInterface< T_Scalar > &field)
+  gmshfem::field::FieldOperator< T_Scalar > &dof(const DDMFieldInterface< T_Scalar > &field)
   {
-    return *(new FieldOperator< T_Scalar >(FieldOperation::None, &field));
+    return *(new gmshfem::field::FieldOperator< T_Scalar >(gmshfem::field::FieldOperation::None, &field));
   }
 
   template< class T_Scalar >
-  FieldOperator< T_Scalar > &tf(const DDMFieldInterface< T_Scalar > &field)
+  gmshfem::field::FieldOperator< T_Scalar > &tf(const DDMFieldInterface< T_Scalar > &field)
   {
-    return *(new FieldOperator< T_Scalar >(FieldOperation::None, &field));
+    return *(new gmshfem::field::FieldOperator< T_Scalar >(gmshfem::field::FieldOperation::None, &field));
   }
 
 

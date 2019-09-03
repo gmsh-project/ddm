@@ -5,8 +5,8 @@ namespace Fields {
 
 
   template< class T_Scalar >
-  DDMFieldInterface< T_Scalar >::DDMFieldInterface(const std::string &name, const Problem::FunctionSpaceType &type, const unsigned int degree) :
-    FieldInterface< T_Scalar >(name, Domains::Domain< Scalar::Precision< T_Scalar > >(), type, degree)
+  DDMFieldInterface< T_Scalar >::DDMFieldInterface(const std::string &name, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree) :
+    gmshfem::field::FieldInterface< T_Scalar >(name, gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > >(), type, degree)
   {
   }
 

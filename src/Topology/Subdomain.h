@@ -18,7 +18,7 @@ namespace Topology
    private:
     const unsigned int _tag;
     std::unordered_set< Interface< T_Scalar > * > _interfaces;
-    std::map< std::string, Domains::Domain< T_Scalar > > _domains;
+    std::map< std::string, gmshfem::domain::Domain< T_Scalar > > _domains;
   
    public:
     Subdomain(const unsigned int subdomainTag);
@@ -26,7 +26,7 @@ namespace Topology
   
     unsigned int tag() const;
   
-    Domains::Domain< T_Scalar > getDomain(const std::string &name) const;
+    gmshfem::domain::Domain< T_Scalar > getDomain(const std::string &name) const;
     unsigned int numberOfNeighbor() const;
   
     typename std::unordered_set< Interface< T_Scalar > * >::iterator begin();
@@ -37,7 +37,7 @@ namespace Topology
     Interface< T_Scalar > *addInterface(const Subdomain< T_Scalar > *const neighbor);
   
     void addDomain(const std::string &name, const int dim, const int tag);
-    void addDomain(const std::string &name, const Domains::Domain< T_Scalar > &domain);
+    void addDomain(const std::string &name, const gmshfem::domain::Domain< T_Scalar > &domain);
   
     void convertPhysicalsToEntities() const;
   };

@@ -2,6 +2,7 @@
 
 #include "DDMFieldInterface.h"
 #include "Subdomain.h"
+#include "VolumeFieldNode.h"
 
 #include "Vector.h"
 #include "MatrixCOO.h"
@@ -13,15 +14,15 @@ namespace Problem
 
 
   template< class T_Scalar >
-  DDMFormulation< T_Scalar >::DDMFormulation(const Topology::Graph< Scalar::Precision< T_Scalar > > &graph) :
+  DDMFormulation< T_Scalar >::DDMFormulation(const Topology::Graph< gmshfem::scalar::Precision< T_Scalar > > &graph) :
     _graph(&graph), _resolution("DDM"), _volume(), _surface(graph.numberOfSubdomain()), _interfaceField(nullptr), _physicalCommutator(false), _artificialCommutator(false)
   {
     _graph->convertPhysicalsToEntities();
     PetscInitialize(nullptr, nullptr, nullptr, nullptr);
     for(unsigned int i = 0; i < graph.numberOfSubdomain(); ++i) {
-      _volume.push_back(new Problem::Formulation< T_Scalar >("volume_" + std::to_string(i), _resolution));
+      _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), _resolution));
       for(auto it = graph[i]->begin(); it != graph[i]->end(); ++it) {
-        _surface[i].insert(std::make_pair((*it)->neighbor()->tag(), new Problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string((*it)->neighbor()->tag()), _resolution)));
+        _surface[i].insert(std::make_pair((*it)->neighbor()->tag(), new gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string((*it)->neighbor()->tag()), _resolution)));
       }
     }
   }
@@ -33,42 +34,42 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  const Functions::ScalarFunction< T_Scalar > DDMFormulation< T_Scalar >::physicalSource(const Functions::ScalarFunction< T_Scalar > &f)
+  const gmshfem::function::ScalarFunction< T_Scalar > DDMFormulation< T_Scalar >::physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
   {
     return commutator(f, &_physicalCommutator);
   }
   
   template< class T_Scalar >
-  const Functions::ScalarFunction< T_Scalar > DDMFormulation< T_Scalar >::artificialSource(const Functions::ScalarFunction< T_Scalar > &f)
+  const gmshfem::function::ScalarFunction< T_Scalar > DDMFormulation< T_Scalar >::artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
   {
     return commutator(f, &_artificialCommutator);
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::setInterfaceField(Fields::FieldInterface< T_Scalar > *interfaceField)
+  void DDMFormulation< T_Scalar >::setInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField)
   {
     _interfaceField = interfaceField;
   }
   
-  template< class T_Scalar, Degree T_Degree >
-  static void initializeFunctionForCopy(const Functions::Function< T_Scalar, T_Degree > &function, const int i, const int j = 0)
+  template< class T_Scalar, gmshfem::Degree T_Degree >
+  static void initializeFunctionForCopy(const gmshfem::function::Function< T_Scalar, T_Degree > &function, const int i, const int j = 0)
   {
     if(function.getTree()->haveField()) {
       for(auto it = function.begin(); it != function.end(); ++it) {
-        const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *nodeInterfaceNone = dynamic_cast< const Functions::InterfaceFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*it);
+        const Functions::InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > *nodeInterfaceNone = dynamic_cast< const Functions::InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > * >(*it);
         if(nodeInterfaceNone != nullptr) {
           nodeInterfaceNone->setIJ(i, j);
         }
-        const Functions::InterfaceFieldNode< Functions::Grad< T_Scalar > > *nodeInterfaceGrad = dynamic_cast< const Functions::InterfaceFieldNode< Functions::Grad< T_Scalar > > * >(*it);
+        const Functions::InterfaceFieldNode< gmshfem::function::Grad< T_Scalar > > *nodeInterfaceGrad = dynamic_cast< const Functions::InterfaceFieldNode< gmshfem::function::Grad< T_Scalar > > * >(*it);
         if(nodeInterfaceGrad != nullptr) {
           nodeInterfaceGrad->setIJ(i, j);
         }
         
-        const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > *nodeVolumeNone = dynamic_cast< const Functions::VolumeFieldNode< Functions::None< T_Scalar, Degree::Degree0 > > * >(*it);
+        const Functions::VolumeFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > *nodeVolumeNone = dynamic_cast< const Functions::VolumeFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > * >(*it);
         if(nodeVolumeNone != nullptr) {
           nodeVolumeNone->setI(i);
         }
-        const Functions::VolumeFieldNode< Functions::Grad< T_Scalar > > *nodeVolumeGrad = dynamic_cast< const Functions::VolumeFieldNode< Functions::Grad< T_Scalar > > * >(*it);
+        const Functions::VolumeFieldNode< gmshfem::function::Grad< T_Scalar > > *nodeVolumeGrad = dynamic_cast< const Functions::VolumeFieldNode< gmshfem::function::Grad< T_Scalar > > * >(*it);
         if(nodeVolumeGrad != nullptr) {
           nodeVolumeGrad->setI(i);
         }
@@ -77,24 +78,24 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  void DDMFormulation< T_Scalar >::volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
-    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
-    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       initializeFunctionForCopy(functionI, i);
-      Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
+      gmshfem::function::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
       if(fieldI != nullptr) {
-        const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
-        functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
+        const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldI);
+        functionICopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
       }
       
       initializeFunctionForCopy(functionJ, i);
-      Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+      gmshfem::function::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
       if(fieldJ != nullptr) {
-        const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
-        functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
+        const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldJ);
+        functionJCopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
       }
       
       _volume[i]->galerkin(functionICopy, functionJCopy, domain[i], integrationType);
@@ -102,24 +103,24 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::volumeGalerkin(const Functions::TensorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  void DDMFormulation< T_Scalar >::volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
-    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
-    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       initializeFunctionForCopy(functionI, i);
-      Functions::TensorFunction< T_Scalar > functionICopy(functionI.copy());
+      gmshfem::function::TensorFunction< T_Scalar > functionICopy(functionI.copy());
       if(fieldI != nullptr) {
-        const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
-        functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
+        const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldI);
+        functionICopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
       }
       
       initializeFunctionForCopy(functionJ, i);
-      Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+      gmshfem::function::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
       if(fieldJ != nullptr) {
-        const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
-        functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
+        const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldJ);
+        functionJCopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
       }
       
       _volume[i]->galerkin(functionICopy, functionJCopy, domain[i], integrationType);
@@ -127,27 +128,27 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::volumeGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  void DDMFormulation< T_Scalar >::volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
-    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
-    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
         
         initializeFunctionForCopy(functionI, i, j);
-        Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
-          const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
-          functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
+          const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldI);
+          functionICopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
         }
         
         initializeFunctionForCopy(functionJ, i, j);
-        Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
-          const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
-          functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
+          const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldJ);
+          functionJCopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
         }
         
         _volume[i]->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
@@ -156,27 +157,27 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::volumeGalerkin(const Functions::TensorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  void DDMFormulation< T_Scalar >::volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
-    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
-    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
         
         initializeFunctionForCopy(functionI, i, j);
-        Functions::TensorFunction< T_Scalar > functionICopy(functionI.copy());
+        gmshfem::function::TensorFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
-          const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
-          functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
+          const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldI);
+          functionICopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionI.getFieldOperation(), (*fields)[i]));
         }
         
         initializeFunctionForCopy(functionI, i, j);
-        Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
-          const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
-          functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
+          const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldJ);
+          functionJCopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), (*fields)[i]));
         }
         
         _volume[i]->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
@@ -185,27 +186,27 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::interfaceGalerkin(const Functions::ScalarFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  void DDMFormulation< T_Scalar >::interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
-    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
-    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
         
         initializeFunctionForCopy(functionI, i, j);
-        Functions::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
-          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
-          functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
+          const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldI);
+          functionICopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
         }
         
         initializeFunctionForCopy(functionJ, i, j);
-        Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
-          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
-          functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
+          const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldJ);
+          functionJCopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
         }
         
         _surface[i].at(j)->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
@@ -214,27 +215,27 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::interfaceGalerkin(const Functions::VectorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  void DDMFormulation< T_Scalar >::interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
-    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
-    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
         
         initializeFunctionForCopy(functionI, i, j);
-        Functions::VectorFunction< T_Scalar > functionICopy(functionI.copy());
+        gmshfem::function::VectorFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
-          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
-          functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
+          const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldI);
+          functionICopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
         }
         
         initializeFunctionForCopy(functionJ, i, j);
-        Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
-          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
-          functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
+          const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldJ);
+          functionJCopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
         }
         
         _surface[i].at(j)->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
@@ -243,27 +244,27 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::interfaceGalerkin(const Functions::TensorFunction< T_Scalar > &functionI, const Functions::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+  void DDMFormulation< T_Scalar >::interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
   {
-    const Fields::FieldInterface< T_Scalar > *fieldI = functionI.getField();
-    const Fields::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
+    const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
 
     for(unsigned int i = 0; i < _graph->numberOfSubdomain(); ++i) {
       for(auto it = (*_graph)[i]->begin(); it != (*_graph)[i]->end(); ++it) {
         const unsigned int j = (*it)->neighbor()->tag();
         
         initializeFunctionForCopy(functionI, i, j);
-        Functions::TensorFunction< T_Scalar > functionICopy(functionI.copy());
+        gmshfem::function::TensorFunction< T_Scalar > functionICopy(functionI.copy());
         if(fieldI != nullptr) {
-          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldI);
-          functionICopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
+          const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldI);
+          functionICopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionI.getFieldOperation(), &(*fields)[i].at(j)));
         }
         
         initializeFunctionForCopy(functionJ, i, j);
-        Functions::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionJCopy(functionJ.copy());
         if(fieldJ != nullptr) {
-          const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(fieldJ);
-          functionJCopy.setFieldOperator(Fields::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
+          const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > *fields = static_cast< const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(fieldJ);
+          functionJCopy.setFieldOperator(gmshfem::field::FieldOperator< T_Scalar >(functionJ.getFieldOperation(), &(*fields)[i].at(j)));
         }
         
         _surface[i].at(j)->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
@@ -272,9 +273,9 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  Common::Timer DDMFormulation< T_Scalar >::solve(const std::string &solver)
+  gmshfem::common::Timer DDMFormulation< T_Scalar >::solve(const std::string &solver)
   {
-    Common::Timer time;
+    gmshfem::common::Timer time;
     time.tick();
   
     // ******************************************************
@@ -312,10 +313,10 @@ namespace Problem
     }
   
     _valueG.resize(_surface.size());
-    System::Vector< T_Scalar > b;
+    gmshfem::system::Vector< T_Scalar > b;
     for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
       for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-        _valueG[idom].insert(std::make_pair(it->first, (*static_cast< Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(_interfaceField))[idom].at(it->first).getValues()));
+        _valueG[idom].insert(std::make_pair(it->first, (*static_cast< Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceField))[idom].at(it->first).getValues()));
         b.concatenate(_valueG[idom].at(it->first).getVector());
       }
     }
@@ -381,7 +382,7 @@ namespace Problem
         
         PetscReal norm;
         VecNorm(W, NORM_2, &norm);
-        Msg::debug << i << " Jacobi residual norm " << norm << Msg::endl;
+        gmshfem::msg::debug << i << " Jacobi residual norm " << norm << gmshfem::msg::endl;
         i++;
       }
       VecDestroy(&W);
@@ -403,15 +404,15 @@ namespace Problem
     }
     else if(solver == "matrix") { // print the A operator
       _IA = true;
-      System::MatrixCOO< std::complex< double > > mat(b.size());
-      System::Vector< std::complex< double > > vec(b.size());
+      gmshfem::system::MatrixCOO< std::complex< double > > mat(b.size());
+      gmshfem::system::Vector< std::complex< double > > vec(b.size());
       std::vector< PetscInt > ai(b.size());
       for(int i = 0; i < b.size(); ++i) {
         ai[i] = i;
       }
       std::vector< PetscScalar > a(b.size());
       for(int i = 0; i < b.size(); ++i) {
-        Msg::debug << "Column number " << i << " over " << b.size() << "." << Msg::endl;
+        gmshfem::msg::debug << "Column number " << i << " over " << b.size() << "." << gmshfem::msg::endl;
         vec.addValue(i, 1.);
         vec.assemblePetsc();
         iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
@@ -438,7 +439,7 @@ namespace Problem
     _physicalCommutator = true;
     _artificialCommutator = true;
   
-    System::Vector< std::complex< double > > gTot;
+    gmshfem::system::Vector< std::complex< double > > gTot;
     PetscScalar *array;
     VecGetArray(Y, &array);
     unsigned int pos = 0;
@@ -446,7 +447,7 @@ namespace Problem
       _volume[idom]->pre();
       for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
         _valueG[idom].at(it->first).replace(&array[pos]);
-        (*static_cast< Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(_interfaceField))[idom].at(it->first).setValues(_valueG[idom].at(it->first));
+        (*static_cast< Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceField))[idom].at(it->first).setValues(_valueG[idom].at(it->first));
         pos += _valueG[idom].at(it->first).size();
       }
     }
@@ -469,9 +470,9 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  Common::Timer DDMFormulation< T_Scalar >::post()
+  gmshfem::common::Timer DDMFormulation< T_Scalar >::post()
   {
-    Common::Timer time;
+    gmshfem::common::Timer time;
     time.tick();
   
     for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
@@ -489,7 +490,7 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::save(const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > &field, const std::string &format, const std::string &path)
+  void DDMFormulation< T_Scalar >::save(const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format, const std::string &path)
   {
     for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
       _volume[idom]->save(*field[idom], format, path);
@@ -497,7 +498,7 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::save(const Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > &field, const std::string &format, const std::string &path)
+  void DDMFormulation< T_Scalar >::save(const Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format, const std::string &path)
   {
     for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
       for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
@@ -507,23 +508,23 @@ namespace Problem
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
+  void DDMFormulation< T_Scalar >::save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
   {
     for(unsigned int i = 0; i < _volume.size(); ++i) {
       initializeFunctionForCopy(function, i);
-      Functions::ScalarFunction< T_Scalar > functionCopy(function.copy());
+      gmshfem::function::ScalarFunction< T_Scalar > functionCopy(function.copy());
       _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
     }
   }
   
   template< class T_Scalar >
-  void DDMFormulation< T_Scalar >::save(const Functions::ScalarFunction< T_Scalar > &function, const Topology::DDMInterfaceDomain< Scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
+  void DDMFormulation< T_Scalar >::save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
   {
     for(unsigned int i = 0; i < _surface.size(); ++i) {
       for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
         const unsigned int j = it->first;
         initializeFunctionForCopy(function, i, j);
-        Functions::ScalarFunction< T_Scalar > functionCopy(function.copy());
+        gmshfem::function::ScalarFunction< T_Scalar > functionCopy(function.copy());
         it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
       }
     }
@@ -541,7 +542,7 @@ namespace Problem
     for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
       for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
         formulation->_valueG[idom].at(it->first).replace(&array[pos]);
-        (*static_cast< Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(formulation->_interfaceField))[idom].at(it->first).setValues(formulation->_valueG[idom].at(it->first));
+        (*static_cast< Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceField))[idom].at(it->first).setValues(formulation->_valueG[idom].at(it->first));
         pos += formulation->_valueG[idom].at(it->first).size();
       }
     }
@@ -571,10 +572,10 @@ namespace Problem
       }
     }
   
-    System::Vector< std::complex< double > > gTot;
+    gmshfem::system::Vector< std::complex< double > > gTot;
     for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
       for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-        formulation->_valueG[idom].at(it->first) = (*static_cast< Fields::InterfaceField< T_Scalar, Fields::Form::Form0 > * >(formulation->_interfaceField))[idom].at(it->first).getValues();
+        formulation->_valueG[idom].at(it->first) = (*static_cast< Fields::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceField))[idom].at(it->first).getValues();
         gTot.concatenate(formulation->_valueG[idom].at(it->first).getVector());
       }
     }
@@ -589,7 +590,7 @@ namespace Problem
   template< class T_Scalar >
   static int kspPrint(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx)
   {
-    Msg::debug << it << " KSP residual norm " << rnorm << "." << Msg::endl;
+    gmshfem::msg::debug << it << " KSP residual norm " << rnorm << "." << gmshfem::msg::endl;
     return 0;
   }
   

@@ -8,9 +8,9 @@ namespace Functions {
 
 
   template< class T_Scalar >
-  Function< T_Scalar, Degree::Degree1 > grad(const Fields::VolumeField< T_Scalar, Fields::Form::Form0 > &field)
+  gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree1 > grad(const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > &field)
   {
-    return Function< T_Scalar, Degree::Degree1 >(new VolumeFieldNode< Grad< T_Scalar > >(&field));
+    return gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree1 >(new VolumeFieldNode< gmshfem::function::Grad< T_Scalar > >(&field));
   }
 
 

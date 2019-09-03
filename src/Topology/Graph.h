@@ -31,7 +31,7 @@ namespace Topology
     unsigned int numberOfSubdomain() const;
   
     Subdomain< T_Scalar > *addSubdomain(const int dim, const int tag);
-    Subdomain< T_Scalar > *addSubdomain(const Domains::Domain< T_Scalar > &domain);
+    Subdomain< T_Scalar > *addSubdomain(const gmshfem::domain::Domain< T_Scalar > &domain);
   
     Subdomain< T_Scalar > *operator[](unsigned int i) const;
   

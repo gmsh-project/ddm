@@ -11,20 +11,20 @@ namespace Functions
 
 
   template< class T_Op >
-  class VolumeFieldNode final : public ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree >
+  class VolumeFieldNode final : public gmshfem::function::ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree >
   {
    private:
     T_Op _op;
-    const Fields::VolumeField< typename T_Op::D_Scalar, Fields::Form::Form0 > *_field;
+    const Fields::VolumeField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *_field;
     mutable int _i;
 
    public:
-    VolumeFieldNode(const Fields::VolumeField< typename T_Op::D_Scalar, Fields::Form::Form0 > *const field) :
+    VolumeFieldNode(const Fields::VolumeField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *const field) :
       _op(), _field(field), _i(-1)
     {
     }
 
-    VolumeFieldNode(const T_Op &other, const Fields::VolumeField< typename T_Op::D_Scalar, Fields::Form::Form0 > *const field) :
+    VolumeFieldNode(const T_Op &other, const Fields::VolumeField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *const field) :
       _op(other), _field(field), _i(-1)
     {
     }
@@ -48,11 +48,11 @@ namespace Functions
       return true;
     }
   
-    virtual void fixFieldPointers(const std::vector< const Fields::FieldInterface< typename T_Op::D_Scalar > * > &fields) const override
+    virtual void fixFieldPointers(const std::vector< const gmshfem::field::FieldInterface< typename T_Op::D_Scalar > * > &fields) const override
     {
     }
 
-    virtual void evaluate(std::vector< typename MathObject< typename T_Op::D_Scalar, T_Op::D_Degree >::Object > &values, const std::vector< Scalar::Precision< typename T_Op::D_Scalar > > &points, const std::vector< Scalar::Precision< typename T_Op::D_Scalar > > &gaussPoints, const int elementType, const std::pair< int, int > &entity) const override
+    virtual void evaluate(std::vector< typename gmshfem::MathObject< typename T_Op::D_Scalar, T_Op::D_Degree >::Object > &values, const std::vector< gmshfem::scalar::Precision< typename T_Op::D_Scalar > > &points, const std::vector< gmshfem::scalar::Precision< typename T_Op::D_Scalar > > &gaussPoints, const int elementType, const std::pair< int, int > &entity) const override
     {
     }
 
@@ -65,14 +65,14 @@ namespace Functions
       _i = i;
     }
 
-    virtual ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree > *copy() const override
+    virtual gmshfem::function::ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree > *copy() const override
     {
       if(_i == -1) {
         VolumeFieldNode< T_Op > *cp = new VolumeFieldNode< T_Op >(_op, _field);
         if(this->_memorize) cp->memorize();
         return cp;
       }
-      FieldNode< T_Op > *cp = new FieldNode< T_Op >((*_field)[_i]);
+      gmshfem::function::FieldNode< T_Op > *cp = new gmshfem::function::FieldNode< T_Op >((*_field)[_i]);
       if(this->_memorize) cp->memorize();
       return cp;
     }
