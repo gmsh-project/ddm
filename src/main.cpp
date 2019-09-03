@@ -43,7 +43,7 @@ void waveguide(Graph< double > &graph, const unsigned int nDom, const double l, 
   p[0] = gmsh::model::geo::addPoint(0., l, 0., lc);
   p[1] = gmsh::model::geo::addPoint(0., 0., 0., lc);
   
-  int line = gmsh::model::geo::addLine(p[1], p[0]);
+  int line = gmsh::model::geo::addLine(p[0], p[1]);
   gmsh::model::addPhysicalGroup(1, {line}, 1);
   gmsh::model::setPhysicalName(1, 1, "gammaDir");
   
@@ -321,6 +321,7 @@ int main(int argc, char **argv) {
     
     formulation.solve("gmres");
     
+    formulation.save(k, graph.domain("omega"), "k");
     formulation.save(u, graph.domain("omega"), "u");
     formulation.post();
   }
