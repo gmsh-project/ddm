@@ -145,6 +145,381 @@ void waveguide(Graph< double > &graph, const unsigned int nDom, const double l, 
   }
 }
 
+void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsigned int nDomY, const double xSize, const double ySize, const double circleSize, const double pmlSize, const double lc, const bool pml = false)
+{
+  std::vector< std::vector< int > > omega(nDomX);
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    omega[i].resize(nDomY);
+  }
+  
+  //  ****(2)****
+  //  *         *
+  // (3)       (1)
+  //  *         *
+  //  ****(0)****
+  std::vector< std::vector< std::vector< int > > > borders(nDomX);
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    borders[i].resize(nDomY);
+    for(unsigned int j = 0; j < nDomY; ++j) {
+      borders[i][j].resize(4);
+    }
+  }
+  // ******************
+  // initial square
+  // ******************
+  
+  // square
+  int p[4];
+  p[0] = gmsh::model::geo::addPoint(0., 0., 0., lc);
+  p[1] = gmsh::model::geo::addPoint(xSize, 0., 0., lc);
+  p[2] = gmsh::model::geo::addPoint(xSize, ySize, 0., lc);
+  p[3] = gmsh::model::geo::addPoint(0., ySize, 0., lc);
+  
+  int l[4];
+  l[0] = gmsh::model::geo::addLine(p[0], p[1]);
+  l[1] = gmsh::model::geo::addLine(p[1], p[2]);
+  l[2] = gmsh::model::geo::addLine(p[2], p[3]);
+  l[3] = gmsh::model::geo::addLine(p[3], p[0]);
+  
+  // circle
+  int pC[5];
+  pC[0] = gmsh::model::geo::addPoint(xSize / 2., ySize / 2., 0., lc);
+  pC[1] = gmsh::model::geo::addPoint(xSize / 2. + circleSize, ySize / 2., 0., lc);
+  pC[2] = gmsh::model::geo::addPoint(xSize / 2., ySize / 2. + circleSize, 0., lc);
+  pC[3] = gmsh::model::geo::addPoint(xSize / 2. - circleSize, ySize / 2., 0., lc);
+  pC[4] = gmsh::model::geo::addPoint(xSize / 2., ySize / 2. - circleSize, 0., lc);
+  
+  int lC[4];
+  lC[0] = gmsh::model::geo::addCircleArc(pC[1], pC[0], pC[2]);
+  lC[1] = gmsh::model::geo::addCircleArc(pC[2], pC[0], pC[3]);
+  lC[2] = gmsh::model::geo::addCircleArc(pC[3], pC[0], pC[4]);
+  lC[3] = gmsh::model::geo::addCircleArc(pC[4], pC[0], pC[1]);
+  
+  // surface
+  int ll[2];
+  ll[0] = gmsh::model::geo::addCurveLoop({l[0], l[1], l[2], l[3]});
+  ll[1] = gmsh::model::geo::addCurveLoop({lC[0], lC[1], lC[2], lC[3]});
+  
+  int surface = gmsh::model::geo::addPlaneSurface({ll[0], ll[1]});
+  omega[0][0] = surface;
+  
+  borders[0][0][0] = abs(l[0]);
+  borders[0][0][1] = abs(l[1]);
+  borders[0][0][2] = abs(l[2]);
+  borders[0][0][3] = abs(l[3]);
+  
+  // ******************
+  // other squares
+  // ******************
+  
+  std::pair< int, int > lineX = std::make_pair(1, -borders[0][0][1]);
+  std::pair< int, int > lineY = std::make_pair(1, -borders[0][0][2]);
+  
+  for(unsigned int j = 1; j < nDomY; ++j) {
+    std::vector< std::pair< int, int > > extrudeEntities;
+    gmsh::model::geo::extrude({lineY}, 0., ySize, 0., extrudeEntities, std::vector< int >(), std::vector< double >(), false);
+    borders[0][j][0] = abs(lineY.second);
+    lineY = extrudeEntities[0];
+    borders[0][j][2] = abs(extrudeEntities[0].second);
+    omega[0][j] = extrudeEntities[1].second;
+    if(abs(borders[0][j - 1][2]) == abs(extrudeEntities[2].second)) {
+      borders[0][j][1] = abs(extrudeEntities[3].second);
+      borders[0][j][3] = abs(extrudeEntities[4].second);
+    }
+    else {
+      borders[0][j][1] = abs(extrudeEntities[2].second);
+      borders[0][j][3] = abs(extrudeEntities[3].second);
+    }
+  }
+
+  for(unsigned int i = 1; i < nDomX; ++i) {
+    std::vector< std::pair< int, int > > extrudeEntities;
+    gmsh::model::geo::extrude({lineX}, xSize, 0., 0., extrudeEntities, std::vector< int >(), std::vector< double >(), false);
+    borders[i][0][3] = abs(lineX.second);
+    lineX = extrudeEntities[0];
+    borders[i][0][1] = abs(extrudeEntities[0].second);
+    omega[i][0] = extrudeEntities[1].second;
+    if(abs(borders[i - 1][0][1]) == abs(extrudeEntities[2].second)) {
+      borders[i][0][0] = abs(extrudeEntities[3].second);
+      borders[i][0][2] = abs(extrudeEntities[4].second);
+      lineY = std::make_pair(extrudeEntities[4].first, abs(extrudeEntities[4].second));
+    }
+    else {
+      borders[i][0][0] = abs(extrudeEntities[2].second);
+      borders[i][0][2] = abs(extrudeEntities[3].second);
+      lineY = std::make_pair(extrudeEntities[3].first, abs(extrudeEntities[3].second));
+    }
+    for(unsigned int j = 1; j < nDomY; ++j) {
+      std::vector< std::pair< int, int > > extrudeEntities;
+      gmsh::model::geo::extrude({lineY}, 0., ySize, 0., extrudeEntities, std::vector< int >(), std::vector< double >(), false);
+      borders[i][j][0] = abs(lineY.second);
+      lineY = extrudeEntities[0];
+      borders[i][j][2] = abs(extrudeEntities[0].second);
+      omega[i][j] = extrudeEntities[1].second;
+      if(abs(borders[0][j - 1][2]) == abs(extrudeEntities[2].second)) {
+        borders[i][j][1] = abs(extrudeEntities[3].second);
+        borders[i][j][3] = abs(extrudeEntities[4].second);
+      }
+      else {
+        borders[i][j][1] = abs(extrudeEntities[2].second);
+        borders[i][j][3] = abs(extrudeEntities[3].second);
+      }
+    }
+  }
+  
+  // ******************
+  // pml
+  // ******************
+  
+  //  ****(2)****
+  //  *         *
+  // (3)       (1)
+  //  *         *
+  //  ****(0)****
+  
+  std::vector< std::vector< std::vector< int > > > pmls(nDomX);
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    pmls[i].resize(nDomY);
+    for(unsigned int j = 0; j < nDomY; ++j) {
+      pmls[i][j].resize(4);
+    }
+  }
+  
+  std::vector< std::vector< std::vector< std::vector< int > > > > pmlsBnd(nDomX);
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    pmlsBnd[i].resize(nDomY);
+    for(unsigned int j = 0; j < nDomY; ++j) {
+      pmlsBnd[i][j].resize(4);
+      for(unsigned int k = 0; k < 4; ++k) {
+        pmlsBnd[i][j][k].resize(2);
+      }
+    }
+  }
+  
+  // (2)*******(1)
+  //  *         *
+  //  *         *
+  //  *         *
+  // (3)*******(0)
+  
+  std::vector< std::vector< std::vector< int > > > pmlsSquare(nDomX);
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    pmlsSquare[i].resize(nDomY);
+    for(unsigned int j = 0; j < nDomY; ++j) {
+      pmlsSquare[i][j].resize(4);
+    }
+  }
+  
+  if(pml) {
+    for(unsigned int i = 0; i < nDomX; ++i) {
+      for(unsigned int j = 0; j < nDomY; ++j) {
+        std::vector< std::pair< int, int > > extrudeEntities;
+        // bottom
+        gmsh::model::geo::extrude({ std::make_pair(1, (i == 0 & j == 1 ? 1 : -1) * borders[i][j][0]) }, 0., -pmlSize, 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmls[i][j][0] = extrudeEntities[1].second;
+        if(abs(borders[i][j][0]) == abs(extrudeEntities[2].second)) {
+          pmlsBnd[i][j][0][0] = abs(extrudeEntities[3].second);
+          pmlsBnd[i][j][0][1] = abs(extrudeEntities[4].second);
+        }
+        else {
+          pmlsBnd[i][j][0][0] = abs(extrudeEntities[2].second);
+          pmlsBnd[i][j][0][1] = abs(extrudeEntities[3].second);
+        }
+        // right
+        gmsh::model::geo::extrude({ std::make_pair(1, (i != 0 && j == 0 ? 1 : -1) * borders[i][j][1]) }, pmlSize, 0., 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmls[i][j][1] = extrudeEntities[1].second;
+        if(abs(borders[i][j][1]) == abs(extrudeEntities[2].second)) {
+          pmlsBnd[i][j][1][0] = abs(extrudeEntities[3].second);
+          pmlsBnd[i][j][1][1] = abs(extrudeEntities[4].second);
+        }
+        else {
+          pmlsBnd[i][j][1][0] = abs(extrudeEntities[2].second);
+          pmlsBnd[i][j][1][1] = abs(extrudeEntities[3].second);
+        }
+        // top
+        gmsh::model::geo::extrude({ std::make_pair(1, (i == 0 & j == 0 ? -1 : 1) * borders[i][j][2]) }, 0., pmlSize, 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmls[i][j][2] = extrudeEntities[1].second;
+        if(abs(borders[i][j][2]) == abs(extrudeEntities[2].second)) {
+          pmlsBnd[i][j][2][0] = abs(extrudeEntities[3].second);
+          pmlsBnd[i][j][2][1] = abs(extrudeEntities[4].second);
+        }
+        else {
+          pmlsBnd[i][j][2][0] = abs(extrudeEntities[2].second);
+          pmlsBnd[i][j][2][1] = abs(extrudeEntities[3].second);
+        }
+        // left
+        gmsh::model::geo::extrude({ std::make_pair(1, (i != 1 && j == 0 ? -1 : 1) * borders[i][j][3]) }, -pmlSize, 0., 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmls[i][j][3] = extrudeEntities[1].second;
+        if(abs(borders[i][j][3]) == abs(extrudeEntities[2].second)) {
+          pmlsBnd[i][j][3][0] = abs(extrudeEntities[3].second);
+          pmlsBnd[i][j][3][1] = abs(extrudeEntities[4].second);
+        }
+        else {
+          pmlsBnd[i][j][3][0] = abs(extrudeEntities[2].second);
+          pmlsBnd[i][j][3][1] = abs(extrudeEntities[3].second);
+        }
+      }
+    }
+    
+    for(unsigned int i = 0; i < nDomX; ++i) {
+      for(unsigned int j = 0; j < nDomY; ++j) {
+        std::vector< std::pair< int, int > > extrudeEntities;
+        gmsh::model::geo::extrude({ std::make_pair(1, -pmlsBnd[i][j][1][0]) }, 0., -pmlSize, 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmlsSquare[i][j][0] = extrudeEntities[1].second;
+        gmsh::model::geo::extrude({ std::make_pair(1, pmlsBnd[i][j][1][1]) }, 0., pmlSize, 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmlsSquare[i][j][1] = extrudeEntities[1].second;
+        gmsh::model::geo::extrude({ std::make_pair(1, -pmlsBnd[i][j][3][0]) }, 0., pmlSize, 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmlsSquare[i][j][2] = extrudeEntities[1].second;
+        gmsh::model::geo::extrude({ std::make_pair(1, pmlsBnd[i][j][3][1]) }, 0., -pmlSize, 0., extrudeEntities, { static_cast< int >(pmlSize / lc) }, std::vector< double >(), true);
+        pmlsSquare[i][j][3] = extrudeEntities[1].second;
+      }
+    }
+  }
+  
+  // ******************
+  // physicals
+  // ******************
+  
+  gmsh::model::addPhysicalGroup(1, {lC[0], lC[1], lC[2], lC[3]}, 1);
+  gmsh::model::setPhysicalName(1, 1, "gammaScat");
+  
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    for(unsigned int j = 0; j < nDomY; ++j) {
+      gmsh::model::addPhysicalGroup(2, {omega[i][j]}, j * nDomX + i + 1);
+      gmsh::model::setPhysicalName(2, j * nDomX + i + 1, "omega_" + std::to_string(i) + "_" + std::to_string(j));
+      
+      for(unsigned int k = 0; k < 4; ++k) {
+        gmsh::model::addPhysicalGroup(1, {borders[i][j][k]}, (k + 1) * 1000 + j * nDomX + i + 1);
+        gmsh::model::setPhysicalName(1, (k + 1) * 1000 + j * nDomX + i + 1, "border_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+      }
+      
+      if(pml) {
+        for(unsigned int k = 0; k < 4; ++k) {
+          gmsh::model::addPhysicalGroup(2, {pmls[i][j][k]}, (k + 1) * 1000 + j * nDomX + i + 1);
+          gmsh::model::setPhysicalName(2, (k + 1) * 1000 + j * nDomX + i + 1, "pml_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          
+          gmsh::model::addPhysicalGroup(2, {pmlsSquare[i][j][k]}, (k + 1) * 10000 + j * nDomX + i + 1);
+          gmsh::model::setPhysicalName(2, (k + 1) * 10000 + j * nDomX + i + 1, "pmlSquare_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          
+          gmsh::model::addPhysicalGroup(1, {pmlsBnd[i][j][k][0]}, 10000 + (k + 1) * 1000 + j * nDomX + i + 1);
+          gmsh::model::setPhysicalName(1, 10000 + (k + 1) * 1000 + j * nDomX + i + 1, "pmlBnd_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k) + "_0");
+          
+          gmsh::model::addPhysicalGroup(1, {pmlsBnd[i][j][k][1]}, 20000 + (k + 1) * 1000 + j * nDomX + i + 1);
+          gmsh::model::setPhysicalName(1, 20000 + (k + 1) * 1000 + j * nDomX + i + 1, "pmlBnd_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k) + "_1");
+        }
+      }
+    }
+  }
+  
+  gmsh::model::geo::synchronize();
+  gmsh::model::mesh::generate();
+  
+  std::vector< std::vector< Subdomain< double > * > > subdomains(nDomX);
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    subdomains[i].resize(nDomY);
+    for(unsigned int j = 0; j < nDomY; ++j) {
+      subdomains[i][j] = graph.addSubdomain(2, j * nDomX + i + 1);
+      if(i == 0 && j == 0) {
+        subdomains[i][j]->addDomain("gammaScat", 1, 1);
+      }
+      
+      if(i == 0) {
+        // abc
+        if(pml) {
+          subdomains[i][j]->addDomain("pml", 2, (3 + 1) * 1000 + j * nDomX + i + 1);
+        }
+        else {
+          subdomains[i][j]->addDomain("gammaInf", 1, (3 + 1) * 1000 + j * nDomX + i + 1);
+        }
+      }
+      if(i == nDomX - 1) {
+        // abc
+        if(pml) {
+          subdomains[i][j]->addDomain("pml", 2, (1 + 1) * 1000 + j * nDomX + i + 1);
+        }
+        else {
+          subdomains[i][j]->addDomain("gammaInf", 1, (1 + 1) * 1000 + j * nDomX + i + 1);
+        }
+      }
+      
+      if(j == 0) {
+        // abc
+        if(pml) {
+          subdomains[i][j]->addDomain("pml", 2, (0 + 1) * 1000 + j * nDomX + i + 1);
+        }
+        else {
+          subdomains[i][j]->addDomain("gammaInf", 1, (0 + 1) * 1000 + j * nDomX + i + 1);
+        }
+      }
+      if(j == nDomY - 1) {
+        // abc
+        if(pml) {
+          subdomains[i][j]->addDomain("pml", 2, (2 + 1) * 1000 + j * nDomX + i + 1);
+        }
+        else {
+          subdomains[i][j]->addDomain("gammaInf", 1, (2 + 1) * 1000 + j * nDomX + i + 1);
+        }
+      }
+    }
+  }
+  
+  std::vector< std::vector< std::vector< Interface< double > * > > > interfaces(nDomX);
+  for(unsigned int i = 0; i < nDomX; ++i) {
+    interfaces[i].resize(nDomY);
+    for(unsigned int j = 0; j < nDomY; ++j) {
+      interfaces[i][j].resize(4);
+      
+      if(j != 0) {
+        interfaces[i][j][0] = subdomains[i][j]->addInterface(subdomains[i][j - 1]);
+        interfaces[i][j][0]->addDomain("sigma", 1, (0 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][0]->addDomain("sigma", 1, 10000 + (1 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][0]->addDomain("sigma", 1, 20000 + (3 + 1) * 1000 + j * nDomX + i + 1);
+        if(pml) {
+          interfaces[i][j][0]->addDomain("pml", 2, (0 + 1) * 1000 + j * nDomX + i + 1);
+          interfaces[i][j][0]->addDomain("pml", 2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][0]->addDomain("pml", 2, (0 + 1) * 10000 + j * nDomX + i + 1);
+        }
+      }
+      
+      if(i != nDomX - 1) {
+        interfaces[i][j][1] = subdomains[i][j]->addInterface(subdomains[i + 1][j]);
+        interfaces[i][j][1]->addDomain("sigma", 1, (1 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][1]->addDomain("sigma", 1, 10000 + (2 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][1]->addDomain("sigma", 1, 20000 + (0 + 1) * 1000 + j * nDomX + i + 1);
+        if(pml) {
+          interfaces[i][j][1]->addDomain("pml", 2, (1 + 1) * 1000 + j * nDomX + i + 1);
+          interfaces[i][j][1]->addDomain("pml", 2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][1]->addDomain("pml", 2, (1 + 1) * 10000 + j * nDomX + i + 1);
+        }
+      }
+      
+      if(j != nDomY - 1) {
+        interfaces[i][j][2] = subdomains[i][j]->addInterface(subdomains[i][j + 1]);
+        interfaces[i][j][2]->addDomain("sigma", 1, (2 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][2]->addDomain("sigma", 1, 10000 + (3 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][2]->addDomain("sigma", 1, 20000 + (1 + 1) * 1000 + j * nDomX + i + 1);
+        if(pml) {
+          interfaces[i][j][2]->addDomain("pml", 2, (2 + 1) * 1000 + j * nDomX + i + 1);
+          interfaces[i][j][2]->addDomain("pml", 2, (1 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][2]->addDomain("pml", 2, (2 + 1) * 10000 + j * nDomX + i + 1);
+        }
+      }
+      
+      if(i != 0) {
+        interfaces[i][j][3] = subdomains[i][j]->addInterface(subdomains[i- 1][j]);
+        interfaces[i][j][3]->addDomain("sigma", 1, (3 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][3]->addDomain("sigma", 1, 10000 + (0 + 1) * 1000 + j * nDomX + i + 1);
+        interfaces[i][j][3]->addDomain("sigma", 1, 20000 + (2 + 1) * 1000 + j * nDomX + i + 1);
+        if(pml) {
+          interfaces[i][j][3]->addDomain("pml", 2, (3 + 1) * 1000 + j * nDomX + i + 1);
+          interfaces[i][j][3]->addDomain("pml", 2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][3]->addDomain("pml", 2, (3 + 1) * 10000 + j * nDomX + i + 1);
+        }
+      }
+    }
+  }
+}
+
 int main(int argc, char **argv) {
   GmshFem gmshFem(argc, argv);
   
@@ -326,6 +701,61 @@ int main(int argc, char **argv) {
     formulation.solve("gmres");
     
     formulation.save(k, graph.domain("omega"), "k");
+    formulation.save(u, graph.domain("omega"), "u");
+    formulation.post();
+  }
+  else if(testCase == 4) { // Todo
+    checkerboard(graph, 1, 1, 1., 1., 0.2, 0.1, 0.05, true);
+    
+    DDMFormulation< std::complex< double > > formulation(graph);
+    
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
+    
+    const double pi = 3.14159265358979323846264338327950288;
+    const double k = 5. * pi;
+    const std::complex< double >I(0., 1.);
+    const std::string gauss = "Gauss6";
+    
+    formulation.setInterfaceField(&g);
+    formulation.setU(&u);
+    
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
+    gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
+    gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
+    gmshfem::function::ScalarFunction< std::complex< double > > kz = 1.;
+    TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
+    gmshfem::function::ScalarFunction< std::complex< double > > E = kx * ky * kz;
+    
+    // Volumic
+    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
+    formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
+    
+    formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
+    formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
+    int n = 1;
+    gmshFem.userDefinedParameter(n, "n");
+    formulation.volumeGalerkin(formulation.physicalSource(- sin(n / l * pi * y< std::complex< double > >())), tf(lambda), graph.domain("gammaDir"), gauss);
+    
+    formulation.volumeGalerkin(dof(lambdaBorder), tf(u), graph.domain("border"), gauss);
+    formulation.volumeGalerkin(dof(u), tf(lambdaBorder), graph.domain("border"), gauss);
+    formulation.volumeGalerkin(formulation.physicalSource(0.), tf(lambdaBorder), graph.domain("border"), gauss);
+    
+    formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
+    formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
+    formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
+    
+    // Surfacic
+    formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
+    formulation.interfaceGalerkin(- 2. * D * grad(u), grad(tf(g)), graph.interfaceDomain("pml"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E * u, tf(g), graph.interfaceDomain("pml"), gauss);
+    
+    formulation.solve("gmres");
+    
     formulation.save(u, graph.domain("omega"), "u");
     formulation.post();
   }
