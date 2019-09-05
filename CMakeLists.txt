@@ -82,11 +82,12 @@ endif()
 #
 #----------------------------------
 
+add_subdirectory(src/common)
 add_subdirectory(src/Fields)
 add_subdirectory(src/Functions)
 add_subdirectory(src/Problem)
 add_subdirectory(src/Topology)
-include_directories(src/Fields src/Functions src/Problem src/Topology)
+include_directories(src/common src/Fields src/Functions src/Problem src/Topology)
 include_directories(contrib/eigen/Eigen)
 
 #----------------------------------
@@ -314,9 +315,9 @@ else()
   set(GMSHDDM_OS "${CMAKE_SYSTEM_NAME}")
 endif()
 
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/Common/defines.h.in ${CMAKE_CURRENT_BINARY_DIR}/Common/defines.h)
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/gmshddmDefines.h.in ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
 
-include_directories(${EXTRA_INCS} ${CMAKE_CURRENT_BINARY_DIR}/Common/)
+include_directories(${EXTRA_INCS} ${CMAKE_CURRENT_BINARY_DIR}/common/)
 
 # shared lib
 
@@ -328,7 +329,7 @@ if(NOT APPLE)
   set(CMAKE_SKIP_RPATH TRUE)
 endif()
 
-file(GLOB_RECURSE HEADERS src/Analytics/*.h src/Common/*.h src/Common/IO/*.h src/Dofs/*.h src/Domain/*.h src/Fields/*.h src/Functions/*.h src/Functions/ExecutionTree/*.h src/Post/*.h src/Problem/*.h src/Reorder/*.h src/System/*.h src/Terms/*.h ${CMAKE_CURRENT_BINARY_DIR}/Common/defines.h)
+file(GLOB_RECURSE HEADERS src/Analytics/*.h src/common/*.h src/Common/IO/*.h src/Dofs/*.h src/Domain/*.h src/Fields/*.h src/Functions/*.h src/Functions/ExecutionTree/*.h src/Post/*.h src/Problem/*.h src/Reorder/*.h src/System/*.h src/Terms/*.h ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
 
 add_library(shared SHARED ${GMSHDDM_SRC})
 set_target_properties(shared PROPERTIES OUTPUT_NAME gmshddm VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} SOVERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION})

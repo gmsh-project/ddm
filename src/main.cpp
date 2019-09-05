@@ -1,3 +1,4 @@
+#include "GmshDdm.h"
 #include "DDMFormulation.h"
 #include "Graph.h"
 #include "DDMFieldInterface.h"
@@ -542,18 +543,18 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
 }
 
 int main(int argc, char **argv) {
-  GmshFem gmshFem(argc, argv);
+  gmshddm::common::GmshDdm gmshDdm(argc, argv);
   
   Graph< double > graph;
   
   int testCase = 2;
-  gmshFem.userDefinedParameter(testCase, "testCase");
+  gmshDdm.userDefinedParameter(testCase, "testCase");
   
   int nDom = 2;
-  gmshFem.userDefinedParameter(nDom, "nDom");
+  gmshDdm.userDefinedParameter(nDom, "nDom");
   
   double pmlSize = 0.1;
-  gmshFem.userDefinedParameter(pmlSize, "pmlSize");
+  gmshDdm.userDefinedParameter(pmlSize, "pmlSize");
   
   if(testCase == 1) { // Ok: field u shows a linear descrease in the PML
     waveguide(graph, nDom, 1., 2., 0.01, pmlSize);
@@ -640,7 +641,7 @@ int main(int argc, char **argv) {
     formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
     formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
     int n = 1;
-    gmshFem.userDefinedParameter(n, "n");
+    gmshDdm.userDefinedParameter(n, "n");
     formulation.volumeGalerkin(formulation.physicalSource(- sin(n / l * pi * y< std::complex< double > >())), tf(lambda), graph.domain("gammaDir"), gauss);
     
     formulation.volumeGalerkin(dof(lambdaBorder), tf(u), graph.domain("border"), gauss);
@@ -701,7 +702,7 @@ int main(int argc, char **argv) {
     formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
     formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
     int n = 2;
-    gmshFem.userDefinedParameter(n, "n");
+    gmshDdm.userDefinedParameter(n, "n");
     formulation.volumeGalerkin(formulation.physicalSource(- sin(n / l * pi * y< std::complex< double > >())), tf(lambda), graph.domain("gammaDir"), gauss);
     
     formulation.volumeGalerkin(dof(lambdaBorder), tf(u), graph.domain("border"), gauss);
@@ -727,18 +728,18 @@ int main(int argc, char **argv) {
   }
   else if(testCase == 4) { // Todo
     int nDomX = 2, nDomY = 1;
-    gmshFem.userDefinedParameter(nDomX, "nDomX");
-    gmshFem.userDefinedParameter(nDomY, "nDomY");
+    gmshDdm.userDefinedParameter(nDomX, "nDomX");
+    gmshDdm.userDefinedParameter(nDomY, "nDomY");
     
     double xSize = 1., ySize = 1.;
-    gmshFem.userDefinedParameter(xSize, "xSize");
-    gmshFem.userDefinedParameter(ySize, "ySize");
+    gmshDdm.userDefinedParameter(xSize, "xSize");
+    gmshDdm.userDefinedParameter(ySize, "ySize");
     
     double rScat = 0.1;
-    gmshFem.userDefinedParameter(rScat, "rScat");
+    gmshDdm.userDefinedParameter(rScat, "rScat");
     
     bool errorMono = false;
-    gmshFem.userDefinedParameter(errorMono, "errorMono");
+    gmshDdm.userDefinedParameter(errorMono, "errorMono");
     
     checkerboard(graph, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true);
     

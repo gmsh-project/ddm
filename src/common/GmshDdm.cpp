@@ -1,0 +1,119 @@
+#include "GmshDdm.h"
+
+#include "gmshddmDefines.h"
+
+#include "GmshFem.h"
+#include "Exception.h"
+#include "ArgsManager.h"
+#include "Message.h"
+
+namespace gmshddm
+{
+
+
+  namespace common
+  {
+
+  
+    void info(gmshfem::common::ArgsManager *argsManager)
+    {
+      gmshfem::msg::print << gmshfem::msg::endl;
+      gmshfem::msg::print << "###################" << gmshfem::msg::endl;
+      gmshfem::msg::print << "#  G M S H D D M  #" << gmshfem::msg::endl;
+      gmshfem::msg::print << "###################" << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Version: " << GMSHDDM_MAJOR_VERSION << "." << GMSHDDM_MINOR_VERSION << "." << GMSHDDM_PATCH_VERSION << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Build date: " << GMSHDDM_DATE << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Build host: " << GMSHDDM_HOST << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Packager: " << GMSHDDM_PACKAGER << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Build OS: " << GMSHDDM_OS << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Build options: " << GMSHDDM_CONFIG_OPTIONS << gmshfem::msg::endl;
+      gmshfem::msg::print << "# CXX flags: " << GMSHDDM_CXX_FLAGS << gmshfem::msg::endl;
+      gmshfem::msg::print << "#" << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> GmshFem:" << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> Version: " << argsManager->gmshFem()->version() << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> Build date: " << argsManager->gmshFem()->date() << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> Build host: " << argsManager->gmshFem()->host() << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> Packager: " << argsManager->gmshFem()->packager() << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> Build OS: " << argsManager->gmshFem()->os() << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> Build options: " << argsManager->gmshFem()->configOptions() << gmshfem::msg::endl;
+      gmshfem::msg::print << "#> CXX flags: " << argsManager->gmshFem()->cxxFalgs() << gmshfem::msg::endl;
+    
+      gmshfem::msg::print << gmshfem::msg::endl;
+    }
+  
+    void updateCommand(gmshfem::common::GmshFem *gmshfem)
+    {
+      gmshfem::common::ArgsManager *argsManager = gmshfem->getArgsManager();
+      for(auto it = argsManager->begin(); it != argsManager->end(); ++it) {
+        if((*it)->name() == "info") {
+          static_cast< gmshfem::common::UnaryCL * >(*it)->action(info);
+        }
+      }
+    }
+  
+    GmshDdm::GmshDdm(int argc, char **argv) :
+      _gmshFem(nullptr)
+    {
+      _gmshFem = new gmshfem::common::GmshFem(argc, argv, "GmshDdm", updateCommand);
+    }
+
+    GmshDdm::~GmshDdm()
+    {
+      if(_gmshFem) {
+        delete _gmshFem;
+      }
+    }
+
+    void GmshDdm::setVerbosity(const int verbose)
+    {
+      if(!_gmshFem) {
+        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+      }
+      _gmshFem->setVerbosity(verbose);
+    }
+
+    void GmshDdm::userDefinedParameter(int &value, const std::string &name) const
+    {
+      if(!_gmshFem) {
+        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+      }
+      _gmshFem->userDefinedParameter(value, name);
+    }
+
+    void GmshDdm::userDefinedParameter(double &value, const std::string &name) const
+    {
+      if(!_gmshFem) {
+        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+      }
+      _gmshFem->userDefinedParameter(value, name);
+    }
+
+    void GmshDdm::userDefinedParameter(float &value, const std::string &name) const
+    {
+      if(!_gmshFem) {
+        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+      }
+      _gmshFem->userDefinedParameter(value, name);
+    }
+
+    void GmshDdm::userDefinedParameter(std::string &value, const std::string &name) const
+    {
+      if(!_gmshFem) {
+        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+      }
+      _gmshFem->userDefinedParameter(value, name);
+    }
+
+    void GmshDdm::userDefinedParameter(bool &value, const std::string &name) const
+    {
+      if(!_gmshFem) {
+        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+      }
+      _gmshFem->userDefinedParameter(value, name);
+    }
+
+
+  } // namespace common
+
+
+} // namespace gmshfem
