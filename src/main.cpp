@@ -726,7 +726,21 @@ int main(int argc, char **argv) {
     formulation.post();
   }
   else if(testCase == 4) { // Todo
-    checkerboard(graph, 2, 1, 1., 1., 0.1, pmlSize, 0.02, true);
+    int nDomX = 2, nDomY = 1;
+    gmshFem.userDefinedParameter(nDomX, "nDomX");
+    gmshFem.userDefinedParameter(nDomY, "nDomY");
+    
+    double xSize = 1., ySize = 1.;
+    gmshFem.userDefinedParameter(xSize, "xSize");
+    gmshFem.userDefinedParameter(ySize, "ySize");
+    
+    double rScat = 0.1;
+    gmshFem.userDefinedParameter(rScat, "rScat");
+    
+    bool errorMono = false;
+    gmshFem.userDefinedParameter(errorMono, "errorMono");
+    
+    checkerboard(graph, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true);
     
     DDMFormulation< std::complex< double > > formulation(graph);
     
@@ -741,7 +755,7 @@ int main(int argc, char **argv) {
     formulation.setInterfaceField(&g);
     formulation.setU(&u);
     
-    AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, 0.1, 2 * k);
+    AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
     
     gmshfem::function::TensorFunction< std::complex< double > > D_inter = getPmlDParameter(k, pmlSize, 1., true);
     gmshfem::function::ScalarFunction< std::complex< double > > E_inter = getPmlEParameter(k, pmlSize, 1., true);
@@ -764,7 +778,7 @@ int main(int argc, char **argv) {
     
     formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaScat"), gauss);
     formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaScat"), gauss);
-    formulation.volumeGalerkin(formulation.physicalSource(- 1.), tf(lambda), graph.domain("gammaScat"), gauss);
+    formulation.volumeGalerkin(formulation.physicalSource(- solution), tf(lambda), graph.domain("gammaScat"), gauss);
     
     formulation.volumeGalerkin(D_S * grad(dof(u)), grad(tf(u)), graph.domain("pmlS"), gauss);
     formulation.volumeGalerkin(- k * k * E_S * dof(u), tf(u), graph.domain("pmlS"), gauss);
@@ -826,7 +840,93 @@ int main(int argc, char **argv) {
   
     formulation.solve("gmres");
     
-    formulation.save(u, graph.domain("omega"), "u");
+    if(errorMono) {
+      /*gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
+      
+      gmshfem::domain::Domain< double > gammaScat = graph.domain("gammaScat")[0];
+      gmshfem::domain::Domain< double > omega;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        omega |= graph.domain("omega")[i];
+      }
+      gmshfem::domain::Domain< double > pmlS;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlS |= graph.domain("pmlS")[i];
+      }
+      gmshfem::domain::Domain< double > pmlE;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlE |= graph.domain("pmlE")[i];
+      }
+      gmshfem::domain::Domain< double > pmlN;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlN |= graph.domain("pmlN")[i];
+      }
+      gmshfem::domain::Domain< double > pmlW;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlW |= graph.domain("pmlW")[i];
+      }
+      gmshfem::domain::Domain< double > pmlSE;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlSE |= graph.domain("pmlSE")[i];
+      }
+      gmshfem::domain::Domain< double > pmlNE;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlNE |= graph.domain("pmlNE")[i];
+      }
+      gmshfem::domain::Domain< double > pmlNW;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlNW |= graph.domain("pmlNW")[i];
+      }
+      gmshfem::domain::Domain< double > pmlSW;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        pmlSW |= graph.domain("pmlSW")[i];
+      }
+      
+      gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > uMono("uMono", gammaScat | omega | pmlS | pmlE | pmlN | pmlW | pmlSE | pmlNE | pmlNW | pmlSW, FunctionSpaceType::Lagrange);
+      gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambdaMono("lambdaMono", gammaScat, FunctionSpaceType::Lagrange);
+      
+      monodomain.galerkin(grad(dof(uMono)), grad(tf(uMono)), omega, gauss);
+      monodomain.galerkin(- k * k * dof(uMono), tf(uMono), omega, gauss);
+    
+      monodomain.galerkin(dof(lambdaMono), tf(uMono), gammaScat, gauss);
+      monodomain.galerkin(dof(uMono), tf(lambdaMono), gammaScat, gauss);
+      monodomain.galerkin(- solution, tf(lambdaMono), gammaScat, gauss);
+      
+      monodomain.galerkin(D_S * grad(dof(uMono)), grad(tf(uMono)), pmlS, gauss);
+      monodomain.galerkin(- k * k * E_S * dof(uMono), tf(uMono), pmlS, gauss);
+      
+      monodomain.galerkin(D_E * grad(dof(uMono)), grad(tf(uMono)), pmlE, gauss);
+      monodomain.galerkin(- k * k * E_E * dof(uMono), tf(uMono), pmlE, gauss);
+      
+      monodomain.galerkin(D_N * grad(dof(uMono)), grad(tf(uMono)), pmlN, gauss);
+      monodomain.galerkin(- k * k * E_N * dof(uMono), tf(uMono), pmlN, gauss);
+      
+      monodomain.galerkin(D_W * grad(dof(uMono)), grad(tf(uMono)), pmlW, gauss);
+      monodomain.galerkin(- k * k * E_W * dof(uMono), tf(uMono), pmlW, gauss);
+      
+      monodomain.galerkin(D_S * D_E * grad(dof(uMono)), grad(tf(uMono)), pmlSE, gauss);
+      monodomain.galerkin(- k * k * E_S * E_E * dof(uMono), tf(uMono), pmlSE, gauss);
+      
+      monodomain.galerkin(D_N * D_E * grad(dof(uMono)), grad(tf(uMono)), pmlNE, gauss);
+      monodomain.galerkin(- k * k * E_N * E_E * dof(uMono), tf(uMono), pmlNE, gauss);
+      
+      monodomain.galerkin(D_N * D_W * grad(dof(uMono)), grad(tf(uMono)), pmlNW, gauss);
+      monodomain.galerkin(- k * k * E_N * E_W * dof(uMono), tf(uMono), pmlNW, gauss);
+      
+      monodomain.galerkin(D_S * D_W * grad(dof(uMono)), grad(tf(uMono)), pmlSW, gauss);
+      monodomain.galerkin(- k * k * E_S * E_W * dof(uMono), tf(uMono), pmlSW, gauss);
+      
+      monodomain.assemble();
+      monodomain.solve();
+      
+      monodomain.save(uMono);
+      monodomain.post();
+      
+      formulation.save(uMono - (+u), graph.domain("omega"), "eMono");
+      */
+    }
+    
+    formulation.save(u, graph.domain("omega") | graph.domain("pmlN") | graph.domain("pmlW") | graph.domain("pmlS") | graph.domain("pmlE") | graph.domain("pmlSE") | graph.domain("pmlNE") | graph.domain("pmlNW") | graph.domain("pmlSW") , "u");
+    formulation.save(solution - u, graph.domain("omega"), "e");
     formulation.post();
   }
   

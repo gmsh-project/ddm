@@ -365,7 +365,7 @@ namespace Problem
     }
   
     double tol = 1e-6;
-    int iterMax = 1000;
+    int iterMax = 10000;
   
     if(solver == "jacobi") { // Jacobi
       _IA = false;
@@ -528,6 +528,12 @@ namespace Problem
         it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
       }
     }
+  }
+  
+  template< class T_Scalar >
+  gmshfem::problem::Resolution< T_Scalar > &DDMFormulation< T_Scalar >::getResolution()
+  {
+    return _resolution;
   }
   
   template< class T_Scalar >

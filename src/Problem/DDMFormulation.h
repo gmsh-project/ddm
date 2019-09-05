@@ -36,7 +36,7 @@ namespace Problem
     bool _IA;
     std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > _valueG;
   
-    const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *_fieldU;
+    const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *_fieldU; // for debug
   
    public:
     DDMFormulation(const Topology::Graph< gmshfem::scalar::Precision< T_Scalar > > &graph);
@@ -66,10 +66,12 @@ namespace Problem
     void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const Topology::DDMDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
     void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
   
+    gmshfem::problem::Resolution< T_Scalar > &getResolution();
+  
     friend PetscErrorCode iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
     friend int kspPrint< T_Scalar >(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
   
-    void setU(const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *field) { _fieldU = field; };
+    void setU(const Fields::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > *field) { _fieldU = field; }; // for debug
   };
 
 
