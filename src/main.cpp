@@ -23,6 +23,9 @@ using namespace Fields;
 using namespace Problem;
 using namespace gmshfem;
 
+gmshfem::function::TensorFunction< std::complex< double > > getPmlDParameter(const double k, const double pmlSize, const double pos, const bool onX);
+gmshfem::function::ScalarFunction< std::complex< double > > getPmlEParameter(const double k, const double pmlSize, const double pos, const bool onX);
+
 void waveguide(Graph< double > &graph, const unsigned int nDom, const double l, const double L, const double lc, const double pmlSize)
 {
   if(nDom < 2) {
@@ -426,7 +429,7 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
       if(i == 0) {
         // abc
         if(pml) {
-          subdomains[i][j]->addDomain("pml", 2, (3 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains[i][j]->addDomain("pmlW", 2, (3 + 1) * 1000 + j * nDomX + i + 1);
         }
         else {
           subdomains[i][j]->addDomain("gammaInf", 1, (3 + 1) * 1000 + j * nDomX + i + 1);
@@ -435,7 +438,7 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
       if(i == nDomX - 1) {
         // abc
         if(pml) {
-          subdomains[i][j]->addDomain("pml", 2, (1 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains[i][j]->addDomain("pmlE", 2, (1 + 1) * 1000 + j * nDomX + i + 1);
         }
         else {
           subdomains[i][j]->addDomain("gammaInf", 1, (1 + 1) * 1000 + j * nDomX + i + 1);
@@ -445,7 +448,7 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
       if(j == 0) {
         // abc
         if(pml) {
-          subdomains[i][j]->addDomain("pml", 2, (0 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains[i][j]->addDomain("pmlS", 2, (0 + 1) * 1000 + j * nDomX + i + 1);
         }
         else {
           subdomains[i][j]->addDomain("gammaInf", 1, (0 + 1) * 1000 + j * nDomX + i + 1);
@@ -454,10 +457,28 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
       if(j == nDomY - 1) {
         // abc
         if(pml) {
-          subdomains[i][j]->addDomain("pml", 2, (2 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains[i][j]->addDomain("pmlN", 2, (2 + 1) * 1000 + j * nDomX + i + 1);
         }
         else {
           subdomains[i][j]->addDomain("gammaInf", 1, (2 + 1) * 1000 + j * nDomX + i + 1);
+        }
+      }
+      
+      if(pml) {
+        if(i == 0 && j == 0) {
+          subdomains[i][j]->addDomain("pmlSW", 2, (3 + 1) * 10000 + j * nDomX + i + 1);
+        }
+        
+        if(i == nDomX - 1 && j == 0) {
+          subdomains[i][j]->addDomain("pmlSE", 2, (0 + 1) * 10000 + j * nDomX + i + 1);
+        }
+        
+        if(i == 0 && j == nDomY - 1) {
+          subdomains[i][j]->addDomain("pmlNW", 2, (2 + 1) * 10000 + j * nDomX + i + 1);
+        }
+        
+        if(i == nDomX - 1 && j == nDomY - 1) {
+          subdomains[i][j]->addDomain("pmlNE", 2, (1 + 1) * 10000 + j * nDomX + i + 1);
         }
       }
     }
@@ -705,54 +726,79 @@ int main(int argc, char **argv) {
     formulation.post();
   }
   else if(testCase == 4) { // Todo
-    checkerboard(graph, 1, 1, 1., 1., 0.2, 0.1, 0.05, true);
+    checkerboard(graph, 2, 1, 1., 1., 0.1, pmlSize, 0.02, true);
     
     DDMFormulation< std::complex< double > > formulation(graph);
     
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.domain("pmlN") | graph.domain("pmlW") | graph.domain("pmlS") | graph.domain("pmlE") | graph.domain("pmlSE") | graph.domain("pmlNE") | graph.domain("pmlNW") | graph.domain("pmlSW"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaScat"), FunctionSpaceType::Lagrange);
     InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
     
     const double pi = 3.14159265358979323846264338327950288;
-    const double k = 5. * pi;
-    const std::complex< double >I(0., 1.);
+    const double k = 10. * pi;
     const std::string gauss = "Gauss6";
     
     formulation.setInterfaceField(&g);
     formulation.setU(&u);
     
-    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
-    gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
-    gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
-    gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
-    gmshfem::function::ScalarFunction< std::complex< double > > kz = 1.;
-    TensorFunction< std::complex< double > > D = tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
-    gmshfem::function::ScalarFunction< std::complex< double > > E = kx * ky * kz;
+    AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, 0.1, 2 * k);
+    
+    gmshfem::function::TensorFunction< std::complex< double > > D_inter = getPmlDParameter(k, pmlSize, 1., true);
+    gmshfem::function::ScalarFunction< std::complex< double > > E_inter = getPmlEParameter(k, pmlSize, 1., true);
+    
+    gmshfem::function::TensorFunction< std::complex< double > > D_S = getPmlDParameter(k, pmlSize, 0., false);
+    gmshfem::function::ScalarFunction< std::complex< double > > E_S = getPmlEParameter(k, pmlSize, 0., false);
+    
+    gmshfem::function::TensorFunction< std::complex< double > > D_E = getPmlDParameter(k, pmlSize, 2., true);
+    gmshfem::function::ScalarFunction< std::complex< double > > E_E = getPmlEParameter(k, pmlSize, 2., true);
+    
+    gmshfem::function::TensorFunction< std::complex< double > > D_N = getPmlDParameter(k, pmlSize, 1., false);
+    gmshfem::function::ScalarFunction< std::complex< double > > E_N = getPmlEParameter(k, pmlSize, 1., false);
+    
+    gmshfem::function::TensorFunction< std::complex< double > > D_W = getPmlDParameter(k, pmlSize, 0., true);
+    gmshfem::function::ScalarFunction< std::complex< double > > E_W = getPmlEParameter(k, pmlSize, 0., true);
     
     // Volumic
     formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
     formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
     
-    formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
-    formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
-    int n = 1;
-    gmshFem.userDefinedParameter(n, "n");
-    formulation.volumeGalerkin(formulation.physicalSource(- sin(n / l * pi * y< std::complex< double > >())), tf(lambda), graph.domain("gammaDir"), gauss);
+    formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaScat"), gauss);
+    formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaScat"), gauss);
+    formulation.volumeGalerkin(formulation.physicalSource(- 1.), tf(lambda), graph.domain("gammaScat"), gauss);
     
-    formulation.volumeGalerkin(dof(lambdaBorder), tf(u), graph.domain("border"), gauss);
-    formulation.volumeGalerkin(dof(u), tf(lambdaBorder), graph.domain("border"), gauss);
-    formulation.volumeGalerkin(formulation.physicalSource(0.), tf(lambdaBorder), graph.domain("border"), gauss);
+    formulation.volumeGalerkin(D_S * grad(dof(u)), grad(tf(u)), graph.domain("pmlS"), gauss);
+    formulation.volumeGalerkin(- k * k * E_S * dof(u), tf(u), graph.domain("pmlS"), gauss);
     
-    formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
+    formulation.volumeGalerkin(D_E * grad(dof(u)), grad(tf(u)), graph.domain("pmlE"), gauss);
+    formulation.volumeGalerkin(- k * k * E_E * dof(u), tf(u), graph.domain("pmlE"), gauss);
+    
+    formulation.volumeGalerkin(D_N * grad(dof(u)), grad(tf(u)), graph.domain("pmlN"), gauss);
+    formulation.volumeGalerkin(- k * k * E_N * dof(u), tf(u), graph.domain("pmlN"), gauss);
+    
+    formulation.volumeGalerkin(D_W * grad(dof(u)), grad(tf(u)), graph.domain("pmlW"), gauss);
+    formulation.volumeGalerkin(- k * k * E_W * dof(u), tf(u), graph.domain("pmlW"), gauss);
+    
+    formulation.volumeGalerkin(D_S * D_E * grad(dof(u)), grad(tf(u)), graph.domain("pmlSE"), gauss);
+    formulation.volumeGalerkin(- k * k * E_S * E_E * dof(u), tf(u), graph.domain("pmlSE"), gauss);
+    
+    formulation.volumeGalerkin(D_N * D_E * grad(dof(u)), grad(tf(u)), graph.domain("pmlNE"), gauss);
+    formulation.volumeGalerkin(- k * k * E_N * E_E * dof(u), tf(u), graph.domain("pmlNE"), gauss);
+    
+    formulation.volumeGalerkin(D_N * D_W * grad(dof(u)), grad(tf(u)), graph.domain("pmlNW"), gauss);
+    formulation.volumeGalerkin(- k * k * E_N * E_W * dof(u), tf(u), graph.domain("pmlNW"), gauss);
+    
+    formulation.volumeGalerkin(D_S * D_W * grad(dof(u)), grad(tf(u)), graph.domain("pmlSW"), gauss);
+    formulation.volumeGalerkin(- k * k * E_S * E_W * dof(u), tf(u), graph.domain("pmlSW"), gauss);
+    
     formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
-    formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
-    formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
+    formulation.volumeGalerkin(D_inter * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
+    formulation.volumeGalerkin(- k * k * E_inter * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
     
     // Surfacic
     formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
     formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
-    formulation.interfaceGalerkin(- 2. * D * grad(u), grad(tf(g)), graph.interfaceDomain("pml"), gauss);
-    formulation.interfaceGalerkin(2. * k * k * E * u, tf(g), graph.interfaceDomain("pml"), gauss);
+    formulation.interfaceGalerkin(- 2. * D_inter * grad(u), grad(tf(g)), graph.interfaceDomain("pml"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E_inter * u, tf(g), graph.interfaceDomain("pml"), gauss);
     
     formulation.solve("gmres");
     
@@ -761,5 +807,47 @@ int main(int argc, char **argv) {
   }
   
   return 0;
+}
+
+gmshfem::function::TensorFunction< std::complex< double > > getPmlDParameter(const double k, const double pmlSize, const double pos, const bool onX)
+{
+  gmshfem::function::ScalarFunction< std::complex< double > > kx = 1.;
+  gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
+  gmshfem::function::ScalarFunction< std::complex< double > > kz = 1.;
+  
+  std::complex< double > I(0., 1.);
+  if(onX) {
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - pos);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
+    kx = 1. + I * sigmaX/k;
+  }
+  else { // onY
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(y< std::complex< double > >() - pos);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaY = 1./(pmlSize - distSigma);
+    ky = 1. + I * sigmaY/k;
+  }
+  
+  return tensorDiag< std::complex <double > >(ky * kz / kx, kx * kz / ky, kx * ky / kz);
+}
+
+gmshfem::function::ScalarFunction< std::complex< double > > getPmlEParameter(const double k, const double pmlSize, const double pos, const bool onX)
+{
+  gmshfem::function::ScalarFunction< std::complex< double > > kx = 1.;
+  gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
+  gmshfem::function::ScalarFunction< std::complex< double > > kz = 1.;
+  
+  std::complex< double > I(0., 1.);
+  if(onX) {
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - pos);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
+    kx = 1. + I * sigmaX/k;
+  }
+  else { // onY
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(y< std::complex< double > >() - pos);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaY = 1./(pmlSize - distSigma);
+    ky = 1. + I * sigmaY/k;
+  }
+  
+  return kx * ky * kz;
 }
 
