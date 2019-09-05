@@ -497,8 +497,8 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
         interfaces[i][j][0]->addDomain("sigma", 1, 20000 + (3 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
           interfaces[i][j][0]->addDomain("pml", 2, (0 + 1) * 1000 + j * nDomX + i + 1);
-          interfaces[i][j][0]->addDomain("pml", 2, (3 + 1) * 10000 + j * nDomX + i + 1);
-          interfaces[i][j][0]->addDomain("pml", 2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][0]->addDomain("pmlSW", 2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][0]->addDomain("pmlSE", 2, (0 + 1) * 10000 + j * nDomX + i + 1);
         }
       }
       
@@ -509,8 +509,8 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
         interfaces[i][j][1]->addDomain("sigma", 1, 20000 + (0 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
           interfaces[i][j][1]->addDomain("pml", 2, (1 + 1) * 1000 + j * nDomX + i + 1);
-          interfaces[i][j][1]->addDomain("pml", 2, (0 + 1) * 10000 + j * nDomX + i + 1);
-          interfaces[i][j][1]->addDomain("pml", 2, (1 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][1]->addDomain("pmlSE", 2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][1]->addDomain("pmlNE", 2, (1 + 1) * 10000 + j * nDomX + i + 1);
         }
       }
       
@@ -521,8 +521,8 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
         interfaces[i][j][2]->addDomain("sigma", 1, 20000 + (1 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
           interfaces[i][j][2]->addDomain("pml", 2, (2 + 1) * 1000 + j * nDomX + i + 1);
-          interfaces[i][j][2]->addDomain("pml", 2, (1 + 1) * 10000 + j * nDomX + i + 1);
-          interfaces[i][j][2]->addDomain("pml", 2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][2]->addDomain("pmlNE", 2, (1 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][2]->addDomain("pmlNW", 2, (2 + 1) * 10000 + j * nDomX + i + 1);
         }
       }
       
@@ -533,8 +533,8 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
         interfaces[i][j][3]->addDomain("sigma", 1, 20000 + (2 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
           interfaces[i][j][3]->addDomain("pml", 2, (3 + 1) * 1000 + j * nDomX + i + 1);
-          interfaces[i][j][3]->addDomain("pml", 2, (2 + 1) * 10000 + j * nDomX + i + 1);
-          interfaces[i][j][3]->addDomain("pml", 2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][3]->addDomain("pmlNW", 2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          interfaces[i][j][3]->addDomain("pmlSW", 2, (3 + 1) * 10000 + j * nDomX + i + 1);
         }
       }
     }
@@ -730,7 +730,7 @@ int main(int argc, char **argv) {
     
     DDMFormulation< std::complex< double > > formulation(graph);
     
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.domain("pmlN") | graph.domain("pmlW") | graph.domain("pmlS") | graph.domain("pmlE") | graph.domain("pmlSE") | graph.domain("pmlNE") | graph.domain("pmlNW") | graph.domain("pmlSW"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.domain("pmlN") | graph.domain("pmlW") | graph.domain("pmlS") | graph.domain("pmlE") | graph.domain("pmlSE") | graph.domain("pmlNE") | graph.domain("pmlNW") | graph.domain("pmlSW") | graph.interfaceDomain("pml") | graph.interfaceDomain("pmlSE") | graph.interfaceDomain("pmlNE") | graph.interfaceDomain("pmlNW") | graph.interfaceDomain("pmlSW"), FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaScat"), FunctionSpaceType::Lagrange);
     InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
     
@@ -794,12 +794,36 @@ int main(int argc, char **argv) {
     formulation.volumeGalerkin(D_inter * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
     formulation.volumeGalerkin(- k * k * E_inter * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
     
+    formulation.volumeGalerkin(D_inter * D_S * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pmlSE"), gauss);
+    formulation.volumeGalerkin(- k * k * E_inter * E_S * dof(u), tf(u), graph.interfaceDomain("pmlSE"), gauss);
+    
+    formulation.volumeGalerkin(D_inter * D_N * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pmlNE"), gauss);
+    formulation.volumeGalerkin(- k * k * E_inter * E_N * dof(u), tf(u), graph.interfaceDomain("pmlNE"), gauss);
+    
+    formulation.volumeGalerkin(D_inter * D_N * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pmlNW"), gauss);
+    formulation.volumeGalerkin(- k * k * E_inter * E_N * dof(u), tf(u), graph.interfaceDomain("pmlNW"), gauss);
+    
+    formulation.volumeGalerkin(D_inter * D_S * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pmlSW"), gauss);
+    formulation.volumeGalerkin(- k * k * E_inter * E_S * dof(u), tf(u), graph.interfaceDomain("pmlSW"), gauss);
+    
     // Surfacic
     formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
     formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
     formulation.interfaceGalerkin(- 2. * D_inter * grad(u), grad(tf(g)), graph.interfaceDomain("pml"), gauss);
     formulation.interfaceGalerkin(2. * k * k * E_inter * u, tf(g), graph.interfaceDomain("pml"), gauss);
     
+    formulation.interfaceGalerkin(- 2. * D_inter * D_S * grad(u), grad(tf(g)), graph.interfaceDomain("pmlSE"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E_inter * E_S * u, tf(g), graph.interfaceDomain("pmlSE"), gauss);
+    
+    formulation.interfaceGalerkin(- 2. * D_inter * D_N * grad(u), grad(tf(g)), graph.interfaceDomain("pmlNE"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E_inter * E_N * u, tf(g), graph.interfaceDomain("pmlNE"), gauss);
+    
+    formulation.interfaceGalerkin(- 2. * D_inter * D_N * grad(u), grad(tf(g)), graph.interfaceDomain("pmlNW"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E_inter * E_N * u, tf(g), graph.interfaceDomain("pmlNW"), gauss);
+    
+    formulation.interfaceGalerkin(- 2. * D_inter * D_S * grad(u), grad(tf(g)), graph.interfaceDomain("pmlSW"), gauss);
+    formulation.interfaceGalerkin(2. * k * k * E_inter * E_S * u, tf(g), graph.interfaceDomain("pmlSW"), gauss);
+  
     formulation.solve("gmres");
     
     formulation.save(u, graph.domain("omega"), "u");
