@@ -1,6 +1,4 @@
 set(SRC
-  DDMDomain.cpp
-  DDMInterfaceDomain.cpp
   Graph.cpp
   Interface.cpp
   Subdomain.cpp
