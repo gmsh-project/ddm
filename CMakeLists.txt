@@ -83,11 +83,11 @@ endif()
 #----------------------------------
 
 add_subdirectory(src/common)
-add_subdirectory(src/Fields)
-add_subdirectory(src/Functions)
-add_subdirectory(src/Problem)
-add_subdirectory(src/Topology)
-include_directories(src/common src/Fields src/Functions src/Problem src/Topology)
+add_subdirectory(src/field)
+add_subdirectory(src/function)
+add_subdirectory(src/problem)
+add_subdirectory(src/topology)
+include_directories(src/common src/field src/function src/problem src/topology)
 include_directories(contrib/eigen/Eigen)
 
 #----------------------------------
@@ -329,7 +329,7 @@ if(NOT APPLE)
   set(CMAKE_SKIP_RPATH TRUE)
 endif()
 
-file(GLOB_RECURSE HEADERS src/Analytics/*.h src/common/*.h src/Common/IO/*.h src/Dofs/*.h src/Domain/*.h src/Fields/*.h src/Functions/*.h src/Functions/ExecutionTree/*.h src/Post/*.h src/Problem/*.h src/Reorder/*.h src/System/*.h src/Terms/*.h ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
+file(GLOB_RECURSE HEADERS src/common/*.h src/field/*.h src/function/*.h src/problem/*.h src/topology/*.h ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
 
 add_library(shared SHARED ${GMSHDDM_SRC})
 set_target_properties(shared PROPERTIES OUTPUT_NAME gmshddm VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} SOVERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION})

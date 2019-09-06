@@ -7,4 +7,4 @@ set(SRC
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
-append_gmshddm_src(Topology "${SRC};${HDR}")
+append_gmshddm_src(topology "${SRC};${HDR}")

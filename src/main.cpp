@@ -1,7 +1,6 @@
 #include "GmshDdm.h"
-#include "DDMFormulation.h"
+#include "FormulationDDM.h"
 #include "Graph.h"
-#include "DDMFieldInterface.h"
 #include "AnalyticalFunction.h"
 #include "InterfaceFieldNode.h"
 #include "FieldNode.h"
@@ -9,20 +8,25 @@
 #include "vectorVolumeFieldOperators.h"
 #include "Subdomain.h"
 #include "Interface.h"
+#include "FieldOperatorDDM.h"
 
 #include "GmshFem.h"
 
 using namespace Topology;
+
 using namespace gmshfem::problem;
 using namespace gmshfem::field;
 using namespace gmshfem::analytics;
 using namespace gmshfem::analytics::helmholtz2D;
 using namespace gmshfem::function;
 using namespace gmshfem::common;
-using namespace Functions;
-using namespace Fields;
-using namespace Problem;
 using namespace gmshfem;
+
+using namespace gmshddm::problem;
+using namespace gmshddm::field;
+using namespace gmshddm::function;
+using namespace gmshddm::common;
+using namespace gmshddm;
 
 gmshfem::function::TensorFunction< std::complex< double > > getPmlDParameter(const double k, const double pmlSize, const double pos, const bool onX);
 gmshfem::function::ScalarFunction< std::complex< double > > getPmlEParameter(const double k, const double pmlSize, const double pos, const bool onX);
@@ -560,7 +564,7 @@ int main(int argc, char **argv) {
     waveguide(graph, nDom, 1., 2., 0.01, pmlSize);
     // gmsh::fltk::run();
     
-    DDMFormulation< std::complex< double > > formulation(graph);
+    FormulationDDM< std::complex< double > > formulation(graph);
     
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
@@ -572,7 +576,6 @@ int main(int argc, char **argv) {
     const std::string gauss = "Gauss6";
     
     formulation.setInterfaceField(&g);
-    formulation.setU(&u);
     
     gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
@@ -611,7 +614,7 @@ int main(int argc, char **argv) {
     const double l = 1.;
     waveguide(graph, nDom, l, 2., 0.01, pmlSize);
     
-    DDMFormulation< std::complex< double > > formulation(graph);
+    FormulationDDM< std::complex< double > > formulation(graph);
     
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
@@ -624,7 +627,6 @@ int main(int argc, char **argv) {
     const std::string gauss = "Gauss6";
     
     formulation.setInterfaceField(&g);
-    formulation.setU(&u);
     
     gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
@@ -669,7 +671,7 @@ int main(int argc, char **argv) {
     const double L = 4.;
     waveguide(graph, nDom, l, L, 0.01, pmlSize);
     
-    DDMFormulation< std::complex< double > > formulation(graph);
+    FormulationDDM< std::complex< double > > formulation(graph);
     
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
@@ -681,7 +683,6 @@ int main(int argc, char **argv) {
     const std::string gauss = "Gauss6";
     
     formulation.setInterfaceField(&g);
-    formulation.setU(&u);
     
     double om = 20. * pi;
     gmshfem::function::ScalarFunction< std::complex< double > > c = 1.25 * (1. - 0.4 * exp(-32 * (y< std::complex< double > >() - l / 2.) * (y< std::complex< double > >() - l / 2.)));
@@ -743,7 +744,7 @@ int main(int argc, char **argv) {
     
     checkerboard(graph, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true);
     
-    DDMFormulation< std::complex< double > > formulation(graph);
+    FormulationDDM< std::complex< double > > formulation(graph);
     
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.domain("pmlN") | graph.domain("pmlW") | graph.domain("pmlS") | graph.domain("pmlE") | graph.domain("pmlSE") | graph.domain("pmlNE") | graph.domain("pmlNW") | graph.domain("pmlSW") | graph.interfaceDomain("pml") | graph.interfaceDomain("pmlSE") | graph.interfaceDomain("pmlNE") | graph.interfaceDomain("pmlNW") | graph.interfaceDomain("pmlSW"), FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaScat"), FunctionSpaceType::Lagrange);
@@ -754,7 +755,6 @@ int main(int argc, char **argv) {
     const std::string gauss = "Gauss6";
     
     formulation.setInterfaceField(&g);
-    formulation.setU(&u);
     
     AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
     
