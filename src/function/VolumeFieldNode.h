@@ -59,10 +59,6 @@ namespace gmshddm
       virtual void evaluate(std::vector< typename gmshfem::MathObject< typename T_Op::D_Scalar, T_Op::D_Degree >::Object > &values, const std::vector< gmshfem::scalar::Precision< typename T_Op::D_Scalar > > &points, const std::vector< gmshfem::scalar::Precision< typename T_Op::D_Scalar > > &gaussPoints, const int elementType, const std::pair< int, int > &entity) const override
       {
       }
-
-      virtual void convertPhysicalsToEntities() const override
-      {
-      }
     
       virtual void setI(const int i) const
       {

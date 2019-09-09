@@ -66,10 +66,6 @@ namespace gmshddm
       {
       }
 
-      virtual void convertPhysicalsToEntities() const override
-      {
-      }
-    
       virtual void setType(const InterfaceFieldNodeType &type) const
       {
         _type = type;

@@ -14,6 +14,18 @@ namespace gmshddm
       _domains(nDom)
     {
     }
+  
+    template< class T_PScalar >
+    VolumeDomain< T_PScalar >::VolumeDomain(const VolumeDomain &other) :
+      _domains(other._domains)
+    {
+    }
+  
+    template< class T_PScalar >
+    VolumeDomain< T_PScalar >::VolumeDomain(VolumeDomain &&other) :
+      _domains(std::move(other._domains))
+    {
+    }
 
     template< class T_PScalar >
     VolumeDomain< T_PScalar >::~VolumeDomain()
@@ -39,7 +51,7 @@ namespace gmshddm
     }
   
     template< class T_PScalar >
-    VolumeDomain< T_PScalar > &VolumeDomain< T_PScalar >::operator|(const VolumeDomain< T_PScalar > & other)
+    VolumeDomain< T_PScalar > &VolumeDomain< T_PScalar >::operator|=(const VolumeDomain< T_PScalar > &other)
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
         _domains[i] |= other._domains[i];
@@ -48,7 +60,16 @@ namespace gmshddm
     }
   
     template< class T_PScalar >
-    VolumeDomain< T_PScalar > &VolumeDomain< T_PScalar >::operator|(const InterfaceDomain< T_PScalar > & other)
+    VolumeDomain< T_PScalar > VolumeDomain< T_PScalar >::operator|(const VolumeDomain< T_PScalar > &other) const
+    {
+      VolumeDomain domain(*this);
+      domain |= other;
+
+      return domain;
+    }
+  
+    template< class T_PScalar >
+    VolumeDomain< T_PScalar > &VolumeDomain< T_PScalar >::operator|=(const InterfaceDomain< T_PScalar > &other)
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
@@ -56,6 +77,15 @@ namespace gmshddm
         }
       }
       return *this;
+    }
+  
+    template< class T_PScalar >
+    VolumeDomain< T_PScalar > VolumeDomain< T_PScalar >::operator|(const InterfaceDomain< T_PScalar > &other) const
+    {
+      VolumeDomain domain(*this);
+      domain |= other;
+
+      return domain;
     }
   
 

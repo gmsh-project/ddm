@@ -23,7 +23,8 @@ namespace gmshddm
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
         _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), _resolution));
-        for(unsigned int j = 0; j < topology[i].size(); ++j) {
+        for(unsigned int ii = 0; ii < topology[i].size(); ++ii) {
+          const unsigned int j = topology[i][ii];
           _surface[i].insert(std::make_pair(j, new gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j), _resolution)));
         }
       }
@@ -167,7 +168,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < domain.numberOfSubdomains(); ++i) {
         for(auto it = domain[i].begin(); it != domain[i].end(); ++it) {
           const unsigned int j = it->first;
-          
+                    
           initializeFunctionForCopy(functionI, i, j);
           gmshfem::function::TensorFunction< T_Scalar > functionICopy(functionI.copy());
           if(fieldI != nullptr) {
