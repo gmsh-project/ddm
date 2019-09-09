@@ -561,7 +561,7 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
 int main(int argc, char **argv) {
   gmshddm::common::GmshDdm gmshDdm(argc, argv);
   
-  int testCase = 1;
+  int testCase = 2;
   gmshDdm.userDefinedParameter(testCase, "testCase");
   
   int nDom = 2;
@@ -630,16 +630,26 @@ int main(int argc, char **argv) {
     formulation.save(norm(+u), subdomains.pml, "uPml");
     formulation.post();
   }
-  /*else if(testCase == 2) {
+  else if(testCase == 2) {
     const double l = 1.;
-    waveguide(graph, nDom, l, 2., 0.01, pmlSize);
+    Subdomains< double > subdomains(nDom);
+    waveguide(subdomains, nDom, l, 2., 0.01, pmlSize);
     
-    FormulationDDM< std::complex< double > > formulation(graph);
+    std::vector< std::vector< unsigned int > > topology(nDom);
+    for(unsigned int i = 0; i < nDom; ++i) {
+      if(i != 0) {
+        topology[i].push_back(i - 1);
+      }
+      if(i != nDom - 1) {
+        topology[i].push_back(i + 1);
+      }
+    }
+    FormulationDDM< std::complex< double > > formulation(topology);
     
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", graph, graph.domain("omega") | graph.interfaceDomain("pml"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", graph, graph.domain("gammaDir"), FunctionSpaceType::Lagrange);
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambdaBorder("lambdaBorder", graph, graph.domain("border"), FunctionSpaceType::Lagrange);
-    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", graph, graph.interfaceDomain("sigma"), FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", subdomains.omega | subdomains.pml, FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", subdomains.gammaDir, FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambdaBorder("lambdaBorder", subdomains.border, FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", subdomains.sigma, FunctionSpaceType::Lagrange);
     
     const double pi = 3.14159265358979323846264338327950288;
     const double k = 10. * pi;
@@ -657,36 +667,36 @@ int main(int argc, char **argv) {
     gmshfem::function::ScalarFunction< std::complex< double > > E = kx * ky * kz;
     
     // Volumic
-    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), graph.domain("omega"), gauss);
-    formulation.volumeGalerkin(- k * k * dof(u), tf(u), graph.domain("omega"), gauss);
+    formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), subdomains.omega, gauss);
+    formulation.volumeGalerkin(- k * k * dof(u), tf(u), subdomains.omega, gauss);
     
-    formulation.volumeGalerkin(dof(lambda), tf(u), graph.domain("gammaDir"), gauss);
-    formulation.volumeGalerkin(dof(u), tf(lambda), graph.domain("gammaDir"), gauss);
+    formulation.volumeGalerkin(dof(lambda), tf(u), subdomains.gammaDir, gauss);
+    formulation.volumeGalerkin(dof(u), tf(lambda), subdomains.gammaDir, gauss);
     int n = 1;
     gmshDdm.userDefinedParameter(n, "n");
-    formulation.volumeGalerkin(formulation.physicalSource(- sin(n / l * pi * y< std::complex< double > >())), tf(lambda), graph.domain("gammaDir"), gauss);
+    formulation.volumeGalerkin(formulation.physicalSource(- sin(n / l * pi * y< std::complex< double > >())), tf(lambda), subdomains.gammaDir, gauss);
     
-    formulation.volumeGalerkin(dof(lambdaBorder), tf(u), graph.domain("border"), gauss);
-    formulation.volumeGalerkin(dof(u), tf(lambdaBorder), graph.domain("border"), gauss);
-    formulation.volumeGalerkin(formulation.physicalSource(0.), tf(lambdaBorder), graph.domain("border"), gauss);
+    formulation.volumeGalerkin(dof(lambdaBorder), tf(u), subdomains.border, gauss);
+    formulation.volumeGalerkin(dof(u), tf(lambdaBorder), subdomains.border, gauss);
+    formulation.volumeGalerkin(formulation.physicalSource(0.), tf(lambdaBorder), subdomains.border, gauss);
     
-    formulation.volumeGalerkin(- I * k * dof(u), tf(u), graph.domain("gammaInf"), gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), graph.interfaceDomain("sigma"), gauss);
-    formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), graph.interfaceDomain("pml"), gauss);
-    formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), graph.interfaceDomain("pml"), gauss);
+    formulation.volumeGalerkin(- I * k * dof(u), tf(u), subdomains.gammaInf, gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), subdomains.sigma, gauss);
+    formulation.volumeGalerkin(D * grad(dof(u)), grad(tf(u)), subdomains.pml, gauss);
+    formulation.volumeGalerkin(- k * k * E * dof(u), tf(u), subdomains.pml, gauss);
     
     // Surfacic
-    formulation.interfaceGalerkin(dof(g), tf(g), graph.interfaceDomain("sigma"), gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), graph.interfaceDomain("sigma"), gauss);
-    formulation.interfaceGalerkin(- 2. * D * grad(u), grad(tf(g)), graph.interfaceDomain("pml"), gauss);
-    formulation.interfaceGalerkin(2. * k * k * E * u, tf(g), graph.interfaceDomain("pml"), gauss);
+    formulation.interfaceGalerkin(dof(g), tf(g), subdomains.sigma, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), subdomains.sigma, gauss);
+    formulation.interfaceGalerkin(- 2. * D * grad(u), grad(tf(g)), subdomains.pml, gauss);
+    formulation.interfaceGalerkin(2. * k * k * E * u, tf(g), subdomains.pml, gauss);
     
     formulation.solve("gmres");
     
-    formulation.save(u, graph.domain("omega"), "u");
+    formulation.save(u, subdomains.omega, "u");
     formulation.post();
   }
-  else if(testCase == 3) {
+  /*else if(testCase == 3) {
     const double l = 1.;
     const double L = 4.;
     waveguide(graph, nDom, l, L, 0.01, pmlSize);
