@@ -21,6 +21,18 @@ namespace gmshddm
     }
   
     template< class T_PScalar >
+    unsigned int InterfaceDomain< T_PScalar >::numberOfSubdomains() const
+    {
+      return _domains.size();
+    }
+  
+    template< class T_PScalar >
+    unsigned int InterfaceDomain< T_PScalar >::numberOfNeighbors(unsigned int i) const
+    {
+      return _domains[i].size();
+    }
+  
+    template< class T_PScalar >
     const std::unordered_map< unsigned int, gmshfem::domain::Domain< T_PScalar > > &InterfaceDomain< T_PScalar >::operator[](unsigned int i) const
     {
       return _domains[i];

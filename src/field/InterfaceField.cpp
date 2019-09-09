@@ -1,6 +1,5 @@
 #include "InterfaceField.h"
 
-#include "Subdomain.h"
 #include "FieldNode.h"
 #include "InterfaceFieldNode.h"
 
@@ -15,12 +14,12 @@ namespace gmshddm
 
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const Topology::Graph< gmshfem::scalar::Precision< T_Scalar > > &graph, const Topology::DDMInterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree) :
-      gmshfem::field::FieldInterface< T_Scalar >(name, gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > >(), type, degree), _fields(graph.numberOfSubdomain())
+    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree) :
+      gmshfem::field::FieldInterface< T_Scalar >(name, gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > >(), type, degree), _fields(domains.numberOfSubdomains())
     {
-      for(unsigned int i = 0; i < graph.numberOfSubdomain(); ++i) {
-        for(auto it = graph[i]->begin(); it != graph[i]->end(); ++it) {
-          _fields[i].insert(std::make_pair((*it)->neighbor()->tag(), gmshfem::field::Field< T_Scalar, T_Form >(this->name() + "_" + std::to_string(i) + "_" + std::to_string((*it)->neighbor()->tag()), domains[i].at((*it)->neighbor()->tag()), type, degree)));
+      for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
+        for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
+          _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->name() + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree)));
         }
       }
     }

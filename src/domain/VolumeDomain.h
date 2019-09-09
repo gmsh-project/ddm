@@ -29,6 +29,8 @@ namespace gmshddm
       VolumeDomain(const unsigned int nDom);
       ~VolumeDomain();
     
+      unsigned int numberOfSubdomains() const;
+    
       const gmshfem::domain::Domain< T_PScalar > &operator[](unsigned int i) const;
       gmshfem::domain::Domain< T_PScalar > &operator[](unsigned int i);
     

@@ -21,6 +21,12 @@ namespace gmshddm
     }
   
     template< class T_PScalar >
+    unsigned int VolumeDomain< T_PScalar >::numberOfSubdomains() const
+    {
+      return _domains.size();
+    }
+  
+    template< class T_PScalar >
     const gmshfem::domain::Domain< T_PScalar > &VolumeDomain< T_PScalar >::operator[](unsigned int i) const
     {
       return _domains[i];
