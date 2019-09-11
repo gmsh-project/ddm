@@ -635,7 +635,6 @@ int main(int argc, char **argv) {
     formulation.save(norm(+u), subdomains.pml, "uPml");
     formulation.post();
   }
-  /*
   else if(testCase == 2) {
     const double l = 1.;
     Subdomains< double > subdomains(nDom);
@@ -664,7 +663,7 @@ int main(int argc, char **argv) {
     
     formulation.setInterfaceField(&g);
     
-    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - x< std::complex< double > >(subdomains.sigma));
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
     gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
     gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
@@ -734,7 +733,7 @@ int main(int argc, char **argv) {
     gmshfem::function::ScalarFunction< std::complex< double > > c = 1.25 * (1. - 0.4 * exp(-32 * (y< std::complex< double > >() - l / 2.) * (y< std::complex< double > >() - l / 2.)));
     gmshfem::function::ScalarFunction< std::complex< double > > k = om / c;
     
-    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 1.9);
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - x< std::complex< double > >(subdomains.sigma));
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
     gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
     gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
@@ -773,7 +772,7 @@ int main(int argc, char **argv) {
     formulation.save(u, subdomains.omega, "u");
     formulation.post();
   }
-  else if(testCase == 4) {
+  /*else if(testCase == 4) {
    
     int nDomX = 2, nDomY = 1;
     gmshDdm.userDefinedParameter(nDomX, "nDomX");
