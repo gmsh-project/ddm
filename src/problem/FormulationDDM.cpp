@@ -57,25 +57,15 @@ namespace gmshddm
     template< class T_Scalar, gmshfem::Degree T_Degree >
     static void initializeFunctionForCopy(const gmshfem::function::Function< T_Scalar, T_Degree > &function, const int i, const int j = 0)
     {
-      if(function.getTree()->haveField()) {
-        for(auto it = function.begin(); it != function.end(); ++it) {
-          const function::InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > *nodeInterfaceNone = dynamic_cast< const function::InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > * >(*it);
-          if(nodeInterfaceNone != nullptr) {
-            nodeInterfaceNone->setIJ(i, j);
-          }
-          const function::InterfaceFieldNode< gmshfem::function::Grad< T_Scalar > > *nodeInterfaceGrad = dynamic_cast< const function::InterfaceFieldNode< gmshfem::function::Grad< T_Scalar > > * >(*it);
-          if(nodeInterfaceGrad != nullptr) {
-            nodeInterfaceGrad->setIJ(i, j);
-          }
+      for(auto it = function.begin(); it != function.end(); ++it) {
+        const function::InterfaceNode *interfaceNode = dynamic_cast< const function::InterfaceNode * >(*it);
+        if(interfaceNode != nullptr) {
+          interfaceNode->setIJ(i, j);
+        }
           
-          const function::VolumeFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > *nodeVolumeNone = dynamic_cast< const function::VolumeFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > > * >(*it);
-          if(nodeVolumeNone != nullptr) {
-            nodeVolumeNone->setI(i);
-          }
-          const function::VolumeFieldNode< gmshfem::function::Grad< T_Scalar > > *nodeVolumeGrad = dynamic_cast< const function::VolumeFieldNode< gmshfem::function::Grad< T_Scalar > > * >(*it);
-          if(nodeVolumeGrad != nullptr) {
-            nodeVolumeGrad->setI(i);
-          }
+        const function::VolumeNode *volumeNode = dynamic_cast< const function::VolumeNode * >(*it);
+        if(volumeNode != nullptr) {
+          volumeNode->setI(i);
         }
       }
     }
@@ -168,7 +158,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < domain.numberOfSubdomains(); ++i) {
         for(auto it = domain[i].begin(); it != domain[i].end(); ++it) {
           const unsigned int j = it->first;
-                    
+          
           initializeFunctionForCopy(functionI, i, j);
           gmshfem::function::TensorFunction< T_Scalar > functionICopy(functionI.copy());
           if(fieldI != nullptr) {

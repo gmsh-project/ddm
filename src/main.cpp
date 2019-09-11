@@ -4,6 +4,7 @@
 #include "InterfaceFieldNode.h"
 #include "FieldNode.h"
 #include "scalarVolumeFieldOperators.h"
+#include "scalarNullaryOperatorsDDM.h"
 #include "vectorVolumeFieldOperators.h"
 #include "FieldOperatorDDM.h"
 
@@ -165,7 +166,7 @@ void waveguide(Subdomains< double > &subdomains, const unsigned int nDom, const 
 }
 
 /*
-void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsigned int nDomY, const double xSize, const double ySize, const double circleSize, const double pmlSize, const double lc, const bool pml = false)
+void checkerboard(Subdomains< double > &subdomains, const unsigned int nDomX, const unsigned int nDomY, const double xSize, const double ySize, const double circleSize, const double pmlSize, const double lc, const bool pml = false)
 {
   std::vector< std::vector< int > > omega(nDomX);
   for(unsigned int i = 0; i < nDomX; ++i) {
@@ -558,10 +559,14 @@ void checkerboard(Graph< double > &graph, const unsigned int nDomX, const unsign
   }
 }
 */
+//
+// ############################################################################################################################
+//
+
 int main(int argc, char **argv) {
   gmshddm::common::GmshDdm gmshDdm(argc, argv);
   
-  int testCase = 3;
+  int testCase = 1;
   gmshDdm.userDefinedParameter(testCase, "testCase");
   
   int nDom = 2;
@@ -597,7 +602,7 @@ int main(int argc, char **argv) {
     
     formulation.setInterfaceField(&g);
     
-    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - 0.9);
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - x< std::complex< double > >(subdomains.sigma));
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigma);
     gmshfem::function::ScalarFunction< std::complex< double > > kx = 1. + I * sigmaX/k;
     gmshfem::function::ScalarFunction< std::complex< double > > ky = 1.;
@@ -630,6 +635,7 @@ int main(int argc, char **argv) {
     formulation.save(norm(+u), subdomains.pml, "uPml");
     formulation.post();
   }
+  /*
   else if(testCase == 2) {
     const double l = 1.;
     Subdomains< double > subdomains(nDom);
@@ -767,7 +773,8 @@ int main(int argc, char **argv) {
     formulation.save(u, subdomains.omega, "u");
     formulation.post();
   }
-  /*else if(testCase == 4) {
+  else if(testCase == 4) {
+   
     int nDomX = 2, nDomY = 1;
     gmshDdm.userDefinedParameter(nDomX, "nDomX");
     gmshDdm.userDefinedParameter(nDomY, "nDomY");
@@ -782,7 +789,9 @@ int main(int argc, char **argv) {
     bool errorMono = false;
     gmshDdm.userDefinedParameter(errorMono, "errorMono");
     
-    checkerboard(graph, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true);
+    Subdomains< double > subdomains(nDomX * nDomY);
+    checkerboard(subdomains, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true);
+    
     
     FormulationDDM< std::complex< double > > formulation(graph);
     
@@ -882,6 +891,7 @@ int main(int argc, char **argv) {
     formulation.solve("gmres");
     
     if(errorMono) {
+     
       gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
       
       gmshfem::domain::Domain< double > gammaScat = graph.domain("gammaScat")[0];
@@ -963,12 +973,13 @@ int main(int argc, char **argv) {
       monodomain.post();
       
       formulation.save(uMono - (+u), graph.domain("omega"), "eMono");
-      *
+     
     }
     
     formulation.save(u, graph.domain("omega") | graph.domain("pmlN") | graph.domain("pmlW") | graph.domain("pmlS") | graph.domain("pmlE") | graph.domain("pmlSE") | graph.domain("pmlNE") | graph.domain("pmlNW") | graph.domain("pmlSW") , "u");
     formulation.save(solution - u, graph.domain("omega"), "e");
     formulation.post();
+   
   }*/
   
   return 0;

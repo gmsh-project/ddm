@@ -2,6 +2,7 @@
 #define H_INTERFACEFIELDNODE
 
 #include "InterfaceField.h"
+#include "InterfaceNode.h"
 
 #include <complex>
 #include <vector>
@@ -19,23 +20,21 @@ namespace gmshddm
     };
 
     template< class T_Op >
-    class InterfaceFieldNode final : public gmshfem::function::ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree >
+    class InterfaceFieldNode final : public gmshfem::function::ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree >, public InterfaceNode
     {
      private:
       T_Op _op;
       const field::InterfaceField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *_field;
       mutable InterfaceFieldNodeType _type;
-      mutable int _i;
-      mutable int _j;
 
      public:
       InterfaceFieldNode(const field::InterfaceField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *const field) :
-        _op(), _field(field), _type(InterfaceFieldNodeType::My), _i(-1), _j(-1)
+        InterfaceNode(), _op(), _field(field), _type(InterfaceFieldNodeType::My)
       {
       }
 
       InterfaceFieldNode(const T_Op &other, const field::InterfaceField< typename T_Op::D_Scalar, gmshfem::field::Form::Form0 > *const field) :
-        _op(other), _field(field), _type(InterfaceFieldNodeType::My), _i(-1), _j(-1)
+        InterfaceNode(), _op(other), _field(field), _type(InterfaceFieldNodeType::My)
       {
       }
 
@@ -69,12 +68,6 @@ namespace gmshddm
       virtual void setType(const InterfaceFieldNodeType &type) const
       {
         _type = type;
-      }
-    
-      virtual void setIJ(const int i, const int j) const
-      {
-        _i = i;
-        _j = j;
       }
 
       virtual gmshfem::function::ExecutionTreeWithDegreeAndLeaves< typename T_Op::D_Scalar, T_Op::D_Degree > *copy() const override
