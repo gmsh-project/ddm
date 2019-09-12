@@ -47,15 +47,15 @@ namespace gmshddm
     
       void setInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField);
     
-      void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-      void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+      void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
+      void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
     
-      void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-      void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+      void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
+      void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
     
-      void interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-      void interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
-      void interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType);
+      void interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
+      void interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
+      void interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
     
       gmshfem::common::Timer solve(const std::string &solver);
     
@@ -63,8 +63,8 @@ namespace gmshddm
     
       void save(const field::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
       void save(const field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
-      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
-      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
+      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
+      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
     
       gmshfem::problem::Resolution< T_Scalar > &getResolution();
     

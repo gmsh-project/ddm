@@ -24,7 +24,7 @@ namespace gmshddm
       std::vector< std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > > _fields;
     
      public:
-      InterfaceField(const std::string &name, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
+      InterfaceField(const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
       ~InterfaceField();
     
       virtual gmshfem::field::Form form() const;

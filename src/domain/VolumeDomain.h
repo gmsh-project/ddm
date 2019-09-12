@@ -11,7 +11,6 @@ namespace gmshddm
 
   namespace domain
   {
-    template< class T_PScalar >
     class InterfaceDomain;
   }
 
@@ -19,11 +18,10 @@ namespace gmshddm
   {
 
 
-    template< class T_PScalar >
     class VolumeDomain
     {
      private:
-      std::vector< gmshfem::domain::Domain< T_PScalar > > _domains;
+      std::vector< gmshfem::domain::Domain > _domains;
     
      public:
       VolumeDomain(const unsigned int nDom);
@@ -33,15 +31,15 @@ namespace gmshddm
     
       unsigned int numberOfSubdomains() const;
     
-      const gmshfem::domain::Domain< T_PScalar > &operator[](unsigned int i) const;
-      gmshfem::domain::Domain< T_PScalar > &operator[](unsigned int i);
+      const gmshfem::domain::Domain &operator[](unsigned int i) const;
+      gmshfem::domain::Domain &operator[](unsigned int i);
     
-      VolumeDomain< T_PScalar > &operator|=(const VolumeDomain< T_PScalar > & other);
-      VolumeDomain< T_PScalar > operator|(const VolumeDomain< T_PScalar > & other) const;
-      VolumeDomain< T_PScalar > &operator|=(const InterfaceDomain< T_PScalar > & other);
-      VolumeDomain< T_PScalar > operator|(const InterfaceDomain< T_PScalar > & other) const;
+      VolumeDomain &operator|=(const VolumeDomain &other);
+      VolumeDomain operator|(const VolumeDomain &other) const;
+      VolumeDomain &operator|=(const InterfaceDomain &other);
+      VolumeDomain operator|(const InterfaceDomain &other) const;
     
-      friend class InterfaceDomain< T_PScalar >;
+      friend class InterfaceDomain;
     };
 
 

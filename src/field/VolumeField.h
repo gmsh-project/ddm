@@ -21,7 +21,7 @@ namespace gmshddm {
       std::vector< gmshfem::field::Field< T_Scalar, T_Form > > _fields;
     
      public:
-      VolumeField(const std::string &name, const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
+      VolumeField(const std::string &name, const domain::VolumeDomain &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
       ~VolumeField();
     
       virtual gmshfem::field::Form form() const;

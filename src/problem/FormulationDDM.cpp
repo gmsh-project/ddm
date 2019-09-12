@@ -71,7 +71,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType)
     {
       const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
       const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
@@ -96,7 +96,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType)
     {
       const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
       const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
@@ -121,7 +121,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType)
     {
       const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
       const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
@@ -150,7 +150,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+    void FormulationDDM< T_Scalar >::volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType)
     {
       const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
       const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
@@ -179,7 +179,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+    void FormulationDDM< T_Scalar >::interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType)
     {
       const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
       const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
@@ -208,7 +208,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+    void FormulationDDM< T_Scalar >::interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType)
     {
       const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
       const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
@@ -237,7 +237,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &integrationType)
+    void FormulationDDM< T_Scalar >::interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType)
     {
       const gmshfem::field::FieldInterface< T_Scalar > *fieldI = functionI.getField();
       const gmshfem::field::FieldInterface< T_Scalar > *fieldJ = functionJ.getField();
@@ -500,7 +500,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
+    void FormulationDDM< T_Scalar >::save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &name, const std::string &format,  const std::string &path)
     {
       for(unsigned int i = 0; i < _volume.size(); ++i) {
         initializeFunctionForCopy(function, i);
@@ -510,7 +510,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain, const std::string &name, const std::string &format,  const std::string &path)
+    void FormulationDDM< T_Scalar >::save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format,  const std::string &path)
     {
       for(unsigned int i = 0; i < _surface.size(); ++i) {
         for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {

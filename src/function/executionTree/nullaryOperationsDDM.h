@@ -17,12 +17,12 @@ namespace gmshddm
     class XInterfaceDomain final : public gmshfem::function::NullaryOperation< T_Scalar, gmshfem::Degree::Degree0 >
     {
      private:
-      const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > _domain;
+      const domain::InterfaceDomain _domain;
     
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
     
-      XInterfaceDomain(const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain) :
+      XInterfaceDomain(const domain::InterfaceDomain &domain) :
         _domain(domain)
       {
       }
@@ -43,7 +43,7 @@ namespace gmshddm
     
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
-        gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > > domain = _domain[i].at(j);
+        gmshfem::domain::Domain domain = _domain[i].at(j);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -72,12 +72,12 @@ namespace gmshddm
     class XVolumeDomain final : public gmshfem::function::NullaryOperation< T_Scalar, gmshfem::Degree::Degree0 >
     {
      private:
-      const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > _domain;
+      const domain::VolumeDomain _domain;
     
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
     
-      XVolumeDomain(const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain) :
+      XVolumeDomain(const domain::VolumeDomain &domain) :
         _domain(domain)
       {
       }
@@ -98,7 +98,7 @@ namespace gmshddm
     
       D_GmshFemOp gmshFemOp(const int i) const
       {
-        gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > > domain = _domain[i];
+        gmshfem::domain::Domain domain = _domain[i];
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -127,12 +127,12 @@ namespace gmshddm
     class YInterfaceDomain final : public gmshfem::function::NullaryOperation< T_Scalar, gmshfem::Degree::Degree0 >
     {
      private:
-      const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > _domain;
+      const domain::InterfaceDomain _domain;
     
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
     
-      YInterfaceDomain(const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain) :
+      YInterfaceDomain(const domain::InterfaceDomain &domain) :
         _domain(domain)
       {
       }
@@ -153,7 +153,7 @@ namespace gmshddm
     
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
-        gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > > domain = _domain[i].at(j);
+        gmshfem::domain::Domain domain = _domain[i].at(j);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -182,12 +182,12 @@ namespace gmshddm
     class YVolumeDomain final : public gmshfem::function::NullaryOperation< T_Scalar, gmshfem::Degree::Degree0 >
     {
      private:
-      const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > _domain;
+      const domain::VolumeDomain _domain;
     
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
     
-      YVolumeDomain(const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain) :
+      YVolumeDomain(const domain::VolumeDomain &domain) :
         _domain(domain)
       {
       }
@@ -208,7 +208,7 @@ namespace gmshddm
     
       D_GmshFemOp gmshFemOp(const int i) const
       {
-        gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > > domain = _domain[i];
+        gmshfem::domain::Domain domain = _domain[i];
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -237,12 +237,12 @@ namespace gmshddm
     class ZInterfaceDomain final : public gmshfem::function::NullaryOperation< T_Scalar, gmshfem::Degree::Degree0 >
     {
      private:
-      const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > _domain;
+      const domain::InterfaceDomain _domain;
     
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
     
-      ZInterfaceDomain(const domain::InterfaceDomain< gmshfem::scalar::Precision< T_Scalar > > &domain) :
+      ZInterfaceDomain(const domain::InterfaceDomain &domain) :
         _domain(domain)
       {
       }
@@ -263,7 +263,7 @@ namespace gmshddm
     
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
-        gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > > domain = _domain[i].at(j);
+        gmshfem::domain::Domain domain = _domain[i].at(j);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -292,12 +292,12 @@ namespace gmshddm
     class ZVolumeDomain final : public gmshfem::function::NullaryOperation< T_Scalar, gmshfem::Degree::Degree0 >
     {
      private:
-      const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > _domain;
+      const domain::VolumeDomain _domain;
     
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
     
-      ZVolumeDomain(const domain::VolumeDomain< gmshfem::scalar::Precision< T_Scalar > > &domain) :
+      ZVolumeDomain(const domain::VolumeDomain &domain) :
         _domain(domain)
       {
       }
@@ -318,7 +318,7 @@ namespace gmshddm
     
       D_GmshFemOp gmshFemOp(const int i) const
       {
-        gmshfem::domain::Domain< gmshfem::scalar::Precision< T_Scalar > > domain = _domain[i];
+        gmshfem::domain::Domain domain = _domain[i];
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
