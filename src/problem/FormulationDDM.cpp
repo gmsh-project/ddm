@@ -365,7 +365,7 @@ namespace gmshddm
         Vec W;
         VecDuplicate(b.getPetsc(), &W);
         VecSet(X, 0.);
-        PetscReal norm = 1000;
+        PetscReal norm = 1;
         int i = 1;
         while(norm > tol && i < iterMax) {
           iterativeSolver< T_Scalar >(A, X, Y);
@@ -373,9 +373,8 @@ namespace gmshddm
           VecWAXPY(W, -1., X, Y);
           VecCopy(Y, X);
           
-          PetscReal norm;
           VecNorm(W, NORM_2, &norm);
-          gmshfem::msg::debug << i << " Jacobi residual norm " << norm << gmshfem::msg::endl;
+          gmshfem::msg::debug << i << " Jacobi residual norm " << norm << " " << gmshfem::msg::endl;
           i++;
         }
         VecDestroy(&W);

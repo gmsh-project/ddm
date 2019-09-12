@@ -47,10 +47,12 @@ struct Subdomains
   InterfaceDomain< T_Scalar > pmlY;
   InterfaceDomain< T_Scalar > pmlXTop;
   InterfaceDomain< T_Scalar > pmlXBottom;
+  InterfaceDomain< T_Scalar > pmlYRight;
+  InterfaceDomain< T_Scalar > pmlYLeft;
   
   
   Subdomains(const unsigned int nDom) :
-    omega(nDom), gammaDir(nDom), gammaInf(nDom), border(nDom), pmlS(nDom), pmlE(nDom), pmlN(nDom), pmlW(nDom), pmlSE(nDom), pmlNE(nDom), pmlNW(nDom), pmlSW(nDom), sigma(nDom), pmlX(nDom), pmlY(nDom), pmlXTop(nDom), pmlXBottom(nDom)
+    omega(nDom), gammaDir(nDom), gammaInf(nDom), border(nDom), pmlS(nDom), pmlE(nDom), pmlN(nDom), pmlW(nDom), pmlSE(nDom), pmlNE(nDom), pmlNW(nDom), pmlSW(nDom), sigma(nDom), pmlX(nDom), pmlY(nDom), pmlXTop(nDom), pmlXBottom(nDom), pmlYRight(nDom), pmlYLeft(nDom)
   {
   
   }
@@ -506,46 +508,62 @@ void checkerboard(Subdomains< double > &subdomains, const unsigned int nDomX, co
   for(unsigned int i = 0; i < nDomX; ++i) {
     for(unsigned int j = 0; j < nDomY; ++j) {
       if(j != 0) {
-        subdomains.sigma[i].insert(std::make_pair(i * nDomY + j - 1, Domain< double >(1, (0 + 1) * 1000 + j * nDomX + i + 1)));
-        subdomains.sigma[i][i * nDomY + j - 1] |= Domain< double >(1, 10000 + (1 + 1) * 1000 + j * nDomX + i + 1);
-        subdomains.sigma[i][i * nDomY + j - 1] |= Domain< double >(1, 20000 + (3 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j].insert(std::make_pair(i * nDomY + j - 1, Domain< double >(1, (0 + 1) * 1000 + j * nDomX + i + 1)));
+        subdomains.sigma[i * nDomY + j][i * nDomY + j - 1] |= Domain< double >(1, 10000 + (1 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j][i * nDomY + j - 1] |= Domain< double >(1, 20000 + (3 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
-          subdomains.pmlY[i].insert(std::make_pair(i * nDomY + j - 1, Domain< double >(2, (0 + 1) * 1000 + j * nDomX + i + 1)));
-//          subdomains.pmlXY[i].insert(std::make_pair(i * nDomY + j - 1, Domain< double >(2, (3 + 1) * 10000 + j * nDomX + i + 1)));
-//          subdomains.pmlXY[i][i * nDomY + j - 1] |= Domain< double >(2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          subdomains.pmlS[i * nDomY + j] |= Domain< double >(2, (0 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlSE[i * nDomY + j] |= Domain< double >(2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          subdomains.pmlSW[i * nDomY + j] |= Domain< double >(2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          
+          subdomains.pmlY[i * nDomY + j].insert(std::make_pair(i * nDomY + j - 1, Domain< double >(2, (0 + 1) * 1000 + j * nDomX + i + 1)));
+          subdomains.pmlYLeft[i * nDomY + j].insert(std::make_pair(i * nDomY + j - 1, Domain< double >(2, (3 + 1) * 10000 + j * nDomX + i + 1)));
+          subdomains.pmlYRight[i * nDomY + j].insert(std::make_pair(i * nDomY + j - 1, Domain< double >(2, (0 + 1) * 10000 + j * nDomX + i + 1)));
         }
       }
       
       if(i != nDomX - 1) {
-        subdomains.sigma[i].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(1, (1 + 1) * 1000 + j * nDomX + i + 1)));
-        subdomains.sigma[i][(i + 1) * nDomY + j] |= Domain< double >(1, 10000 + (2 + 1) * 1000 + j * nDomX + i + 1);
-        subdomains.sigma[i][(i + 1) * nDomY + j] |= Domain< double >(1, 20000 + (0 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(1, (1 + 1) * 1000 + j * nDomX + i + 1)));
+        subdomains.sigma[i * nDomY + j][(i + 1) * nDomY + j] |= Domain< double >(1, 10000 + (2 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j][(i + 1) * nDomY + j] |= Domain< double >(1, 20000 + (0 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
-          subdomains.pmlX[i].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(2, (1 + 1) * 1000 + j * nDomX + i + 1)));
-          subdomains.pmlXTop[i].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(2, (1 + 1) * 10000 + j * nDomX + i + 1)));
-          subdomains.pmlXBottom[i].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(2, (0 + 1) * 10000 + j * nDomX + i + 1)));
+          subdomains.pmlE[i * nDomY + j] |= Domain< double >(2, (1 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlNE[i * nDomY + j] |= Domain< double >(2, (1 + 1) * 10000 + j * nDomX + i + 1);
+          subdomains.pmlSE[i * nDomY + j] |= Domain< double >(2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          
+          subdomains.pmlX[i * nDomY + j].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(2, (1 + 1) * 1000 + j * nDomX + i + 1)));
+          subdomains.pmlXTop[i * nDomY + j].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(2, (1 + 1) * 10000 + j * nDomX + i + 1)));
+          subdomains.pmlXBottom[i * nDomY + j].insert(std::make_pair((i + 1) * nDomY + j, Domain< double >(2, (0 + 1) * 10000 + j * nDomX + i + 1)));
         }
       }
       
       if(j != nDomY - 1) {
-        subdomains.sigma[i].insert(std::make_pair(i * nDomY + j + 1, Domain< double >(1, (2 + 1) * 1000 + j * nDomX + i + 1)));
-        subdomains.sigma[i][i * nDomY + j + 1] |= Domain< double >(1, 10000 + (3 + 1) * 1000 + j * nDomX + i + 1);
-        subdomains.sigma[i][i * nDomY + j + 1] |= Domain< double >(1, 20000 + (1 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j].insert(std::make_pair(i * nDomY + j + 1, Domain< double >(1, (2 + 1) * 1000 + j * nDomX + i + 1)));
+        subdomains.sigma[i * nDomY + j][i * nDomY + j + 1] |= Domain< double >(1, 10000 + (3 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j][i * nDomY + j + 1] |= Domain< double >(1, 20000 + (1 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
-          subdomains.pmlY[i].insert(std::make_pair(i * nDomY + j + 1, Domain< double >(2, (2 + 1) * 1000 + j * nDomX + i + 1)));
-//          subdomains.pmlXY[i].insert(std::make_pair(i * nDomY + j + 1, Domain< double >(2, (1 + 1) * 10000 + j * nDomX + i + 1)));
-//          subdomains.pmlXY[i][i * nDomY + j + 1] |= Domain< double >(2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          subdomains.pmlN[i * nDomY + j] |= Domain< double >(2, (2 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlNE[i * nDomY + j] |= Domain< double >(2, (1 + 1) * 10000 + j * nDomX + i + 1);
+          subdomains.pmlNW[i * nDomY + j] |= Domain< double >(2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          
+          subdomains.pmlY[i * nDomY + j].insert(std::make_pair(i * nDomY + j + 1, Domain< double >(2, (2 + 1) * 1000 + j * nDomX + i + 1)));
+          subdomains.pmlYRight[i * nDomY + j].insert(std::make_pair(i * nDomY + j + 1, Domain< double >(2, (1 + 1) * 10000 + j * nDomX + i + 1)));
+          subdomains.pmlYLeft[i * nDomY + j].insert(std::make_pair(i * nDomY + j + 1, Domain< double >(2, (2 + 1) * 10000 + j * nDomX + i + 1)));
         }
       }
       
       if(i != 0) {
-        subdomains.sigma[i].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(1, (3 + 1) * 1000 + j * nDomX + i + 1)));
-        subdomains.sigma[i][(i - 1) * nDomY + j] |= Domain< double >(1, 10000 + (0 + 1) * 1000 + j * nDomX + i + 1);
-        subdomains.sigma[i][(i - 1) * nDomY + j] |= Domain< double >(1, 20000 + (2 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(1, (3 + 1) * 1000 + j * nDomX + i + 1)));
+        subdomains.sigma[i * nDomY + j][(i - 1) * nDomY + j] |= Domain< double >(1, 10000 + (0 + 1) * 1000 + j * nDomX + i + 1);
+        subdomains.sigma[i * nDomY + j][(i - 1) * nDomY + j] |= Domain< double >(1, 20000 + (2 + 1) * 1000 + j * nDomX + i + 1);
         if(pml) {
-          subdomains.pmlX[i].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(2, (3 + 1) * 1000 + j * nDomX + i + 1)));
-          subdomains.pmlXTop[i].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(2, (2 + 1) * 10000 + j * nDomX + i + 1)));
-          subdomains.pmlXBottom[i].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(2, (3 + 1) * 10000 + j * nDomX + i + 1)));
+          subdomains.pmlW[i * nDomY + j] |= Domain< double >(2, (3 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlNW[i * nDomY + j] |= Domain< double >(2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          subdomains.pmlSW[i * nDomY + j] |= Domain< double >(2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          
+          subdomains.pmlX[i * nDomY + j].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(2, (3 + 1) * 1000 + j * nDomX + i + 1)));
+          subdomains.pmlXTop[i * nDomY + j].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(2, (2 + 1) * 10000 + j * nDomX + i + 1)));
+          subdomains.pmlXBottom[i * nDomY + j].insert(std::make_pair((i - 1) * nDomY + j, Domain< double >(2, (3 + 1) * 10000 + j * nDomX + i + 1)));
         }
       }
     }
@@ -781,7 +799,7 @@ int main(int argc, char **argv) {
     gmshDdm.userDefinedParameter(errorMono, "errorMono");
     
     Subdomains< double > subdomains(nDomX * nDomY);
-    checkerboard(subdomains, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.03, true);
+    checkerboard(subdomains, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true);
     
     std::vector< std::vector< unsigned int > > topology(nDomX * nDomY);
     for(unsigned int i = 0; i < nDomX; ++i) {
@@ -803,7 +821,7 @@ int main(int argc, char **argv) {
     }
     FormulationDDM< std::complex< double > > formulation(topology);
     
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", subdomains.omega | subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW | subdomains.pmlX | subdomains.pmlY | subdomains.pmlXTop | subdomains.pmlXBottom, FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", subdomains.omega | subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW | subdomains.pmlX | subdomains.pmlY /*| subdomains.pmlXTop | subdomains.pmlXBottom | subdomains.pmlYRight | subdomains.pmlYLeft*/, FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", subdomains.gammaDir, FunctionSpaceType::Lagrange);
     InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", subdomains.sigma, FunctionSpaceType::Lagrange);
     
@@ -816,6 +834,33 @@ int main(int argc, char **argv) {
     
     AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
     
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigmaS = abs(y< std::complex< double > >() - (y< std::complex< double > >(subdomains.omega) - ySize / 2.));
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigmaE = abs(x< std::complex< double > >() - (x< std::complex< double > >(subdomains.omega) + xSize / 2.));
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigmaN = abs(y< std::complex< double > >() - (y< std::complex< double > >(subdomains.omega) + ySize / 2.));
+    gmshfem::function::ScalarFunction< std::complex< double > > distSigmaW = abs(x< std::complex< double > >() - (x< std::complex< double > >(subdomains.omega) - xSize / 2.));
+    
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaS = 1./(pmlSize - distSigmaS);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaE = 1./(pmlSize - distSigmaE);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaN = 1./(pmlSize - distSigmaN);
+    gmshfem::function::ScalarFunction< std::complex< double > > sigmaW = 1./(pmlSize - distSigmaW);
+    
+    gmshfem::function::ScalarFunction< std::complex< double > > kyS = 1. + I * sigmaS/k;
+    gmshfem::function::ScalarFunction< std::complex< double > > kxE = 1. + I * sigmaE/k;
+    gmshfem::function::ScalarFunction< std::complex< double > > kyN = 1. + I * sigmaN/k;
+    gmshfem::function::ScalarFunction< std::complex< double > > kxW = 1. + I * sigmaW/k;
+    
+    gmshfem::function::TensorFunction< std::complex< double > > DS = tensorDiag< std::complex <double > >(kyS, 1. / kyS, kyS);
+    gmshfem::function::ScalarFunction< std::complex< double > > ES = kyS;
+    
+    gmshfem::function::TensorFunction< std::complex< double > > DE = tensorDiag< std::complex <double > >(1. / kxE, kxE, kxE);
+    gmshfem::function::ScalarFunction< std::complex< double > > EE = kxE;
+    
+    gmshfem::function::TensorFunction< std::complex< double > > DN = tensorDiag< std::complex <double > >(kyN, 1. / kyN, kyN);
+    gmshfem::function::ScalarFunction< std::complex< double > > EN = kyN;
+    
+    gmshfem::function::TensorFunction< std::complex< double > > DW = tensorDiag< std::complex <double > >(1. / kxW, kxW, kxW);
+    gmshfem::function::ScalarFunction< std::complex< double > > EW = kxW;
+    
     gmshfem::function::ScalarFunction< std::complex< double > > distSigmaX = abs(x< std::complex< double > >() - x< std::complex< double > >(subdomains.sigma));
     gmshfem::function::ScalarFunction< std::complex< double > > distSigmaY = abs(y< std::complex< double > >() - y< std::complex< double > >(subdomains.sigma));
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1./(pmlSize - distSigmaX);
@@ -827,18 +872,6 @@ int main(int argc, char **argv) {
     gmshfem::function::TensorFunction< std::complex< double > > DY = tensorDiag< std::complex <double > >(ky, 1. / ky, ky);
     gmshfem::function::ScalarFunction< std::complex< double > > EY = ky;
     
-    gmshfem::function::TensorFunction< std::complex< double > > DS = getPmlDParameter(k, pmlSize, 0., false);
-    gmshfem::function::ScalarFunction< std::complex< double > > ES = getPmlEParameter(k, pmlSize, 0., false);
-    
-    gmshfem::function::TensorFunction< std::complex< double > > DE = getPmlDParameter(k, pmlSize, xSize * nDomX, true);
-    gmshfem::function::ScalarFunction< std::complex< double > > EE = getPmlEParameter(k, pmlSize, xSize * nDomX, true);
-    
-    gmshfem::function::TensorFunction< std::complex< double > > DN = getPmlDParameter(k, pmlSize, ySize * nDomY, false);
-    gmshfem::function::ScalarFunction< std::complex< double > > EN = getPmlEParameter(k, pmlSize, ySize * nDomY, false);
-    
-    gmshfem::function::TensorFunction< std::complex< double > > DW = getPmlDParameter(k, pmlSize, 0., true);
-    gmshfem::function::ScalarFunction< std::complex< double > > EW = getPmlEParameter(k, pmlSize, 0., true);
-    
     // Volumic
     formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), subdomains.omega, gauss);
     formulation.volumeGalerkin(- k * k * dof(u), tf(u), subdomains.omega, gauss);
@@ -847,7 +880,7 @@ int main(int argc, char **argv) {
     formulation.volumeGalerkin(dof(u), tf(lambda), subdomains.gammaDir, gauss);
     formulation.volumeGalerkin(formulation.physicalSource(- solution), tf(lambda), subdomains.gammaDir, gauss);
     
-    // PML ext
+    // PML
     
     formulation.volumeGalerkin(DS * grad(dof(u)), grad(tf(u)), subdomains.pmlS, gauss);
     formulation.volumeGalerkin(- k * k * ES * dof(u), tf(u), subdomains.pmlS, gauss);
@@ -861,7 +894,7 @@ int main(int argc, char **argv) {
     formulation.volumeGalerkin(DW * grad(dof(u)), grad(tf(u)), subdomains.pmlW, gauss);
     formulation.volumeGalerkin(- k * k * EW * dof(u), tf(u), subdomains.pmlW, gauss);
     
-    // PML square ext
+    // PML square
     
     formulation.volumeGalerkin(DS * DE * grad(dof(u)), grad(tf(u)), subdomains.pmlSE, gauss);
     formulation.volumeGalerkin(- k * k * ES * EE * dof(u), tf(u), subdomains.pmlSE, gauss);
@@ -879,17 +912,7 @@ int main(int argc, char **argv) {
     
     formulation.volumeGalerkin(formulation.artificialSource(- neighbor(g)), tf(u), subdomains.sigma, gauss);
     
-    formulation.volumeGalerkin(DX * grad(dof(u)), grad(tf(u)), subdomains.pmlX, gauss);
-    formulation.volumeGalerkin(- k * k * EX * dof(u), tf(u), subdomains.pmlX, gauss);
-    
-    formulation.volumeGalerkin(DY * grad(dof(u)), grad(tf(u)), subdomains.pmlY, gauss);
-    formulation.volumeGalerkin(- k * k * EY * dof(u), tf(u), subdomains.pmlY, gauss);
-    
-    formulation.volumeGalerkin(DN * DX * grad(dof(u)), grad(tf(u)), subdomains.pmlXTop, gauss);
-    formulation.volumeGalerkin(- k * k * EN * EX * dof(u), tf(u), subdomains.pmlXTop, gauss);
-    
-    formulation.volumeGalerkin(DS * DX * grad(dof(u)), grad(tf(u)), subdomains.pmlXBottom, gauss);
-    formulation.volumeGalerkin(- k * k * ES * EX * dof(u), tf(u), subdomains.pmlXBottom, gauss);
+    // interface pml in included above
     
     // missing pmlXY
     
@@ -902,13 +925,19 @@ int main(int argc, char **argv) {
     
     formulation.interfaceGalerkin(- 2. * DY * grad(u), grad(tf(g)), subdomains.pmlY, gauss);
     formulation.interfaceGalerkin(2. * k * k * EY * u, tf(g), subdomains.pmlY, gauss);
-    
+    /*
     formulation.interfaceGalerkin(- 2. * DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTop, gauss);
     formulation.interfaceGalerkin(2. * k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
     
     formulation.interfaceGalerkin(- 2. * DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottom, gauss);
     formulation.interfaceGalerkin(2. * k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
     
+    formulation.interfaceGalerkin(- 2. * DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeft, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
+    
+    formulation.interfaceGalerkin(- 2. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
+    */
     // missing pmlXY
   
     formulation.solve("gmres");
@@ -999,8 +1028,8 @@ int main(int argc, char **argv) {
       */
     }
 
-    //formulation.save(solution, subdomains.gammaDir, "debug");
     formulation.save(u, subdomains.omega, "u");
+    formulation.save(norm(+u), subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW, "uPml");
     formulation.save(solution - u, subdomains.omega, "e");
     formulation.post();
   }
