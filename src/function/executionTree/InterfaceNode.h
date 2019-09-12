@@ -34,10 +34,9 @@ namespace gmshddm
         _i = i;
         _j = j;
       }
-
     };
-  
-  
+
+
   } // namespace function
 
 

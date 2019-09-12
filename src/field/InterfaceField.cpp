@@ -2,7 +2,6 @@
 
 #include "FieldNode.h"
 #include "InterfaceFieldNode.h"
-
 #include "fieldOperations.h"
 
 namespace gmshddm
@@ -23,37 +22,37 @@ namespace gmshddm
         }
       }
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::~InterfaceField()
     {
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     gmshfem::field::Form InterfaceField< T_Scalar, T_Form >::form() const
     {
       return T_Form;
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     const std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &InterfaceField< T_Scalar, T_Form >::operator[](const unsigned int i) const
     {
       return _fields[i];
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &InterfaceField< T_Scalar, T_Form >::operator[](const unsigned int i)
     {
       return _fields[i];
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::operator gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >() const
     {
       return gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >(new function::InterfaceFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > >(this));
     }
-  
-  
+
+
     template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 >;
     template class InterfaceField< double, gmshfem::field::Form::Form0 >;
 
@@ -65,4 +64,3 @@ namespace gmshddm
 
 
 } // namespace gmshddm
-

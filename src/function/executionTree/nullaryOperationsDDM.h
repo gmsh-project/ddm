@@ -18,10 +18,10 @@ namespace gmshddm
     {
      private:
       const domain::InterfaceDomain _domain;
-    
+
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
-    
+
       XInterfaceDomain(const domain::InterfaceDomain &domain) :
         _domain(domain)
       {
@@ -40,7 +40,7 @@ namespace gmshddm
       {
         return true;
       }
-    
+
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
         gmshfem::domain::Domain domain = _domain[i].at(j);
@@ -55,15 +55,15 @@ namespace gmshddm
           xMinAll.push_back(xMin);
           xMaxAll.push_back(xMax);
         }
-        auto min = std::min_element(xMinAll.begin(),xMinAll.end());
-        auto max = std::max_element(xMaxAll.begin(),xMaxAll.end());
+        auto min = std::min_element(xMinAll.begin(), xMinAll.end());
+        auto max = std::max_element(xMaxAll.begin(), xMaxAll.end());
         if(*min != *max) {
           gmshfem::msg::warning << "The x-coordinate of entity(ies) is not constant. The value returned is equal to the center of there bounding box." << gmshfem::msg::endl;
         }
         return D_GmshFemOp((*min + *max) / 2.);
       }
     };
-  
+
     /*
      *  XVolumeDomain
      */
@@ -73,10 +73,10 @@ namespace gmshddm
     {
      private:
       const domain::VolumeDomain _domain;
-    
+
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
-    
+
       XVolumeDomain(const domain::VolumeDomain &domain) :
         _domain(domain)
       {
@@ -95,7 +95,7 @@ namespace gmshddm
       {
         return true;
       }
-    
+
       D_GmshFemOp gmshFemOp(const int i) const
       {
         gmshfem::domain::Domain domain = _domain[i];
@@ -110,8 +110,8 @@ namespace gmshddm
           xMinAll.push_back(xMin);
           xMaxAll.push_back(xMax);
         }
-        auto min = std::min_element(xMinAll.begin(),xMinAll.end());
-        auto max = std::max_element(xMaxAll.begin(),xMaxAll.end());
+        auto min = std::min_element(xMinAll.begin(), xMinAll.end());
+        auto max = std::max_element(xMaxAll.begin(), xMaxAll.end());
         if(*min != *max) {
           gmshfem::msg::warning << "The x-coordinate of entity(ies) is not constant. The value returned is equal to the center of there bounding box." << gmshfem::msg::endl;
         }
@@ -128,10 +128,10 @@ namespace gmshddm
     {
      private:
       const domain::InterfaceDomain _domain;
-    
+
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
-    
+
       YInterfaceDomain(const domain::InterfaceDomain &domain) :
         _domain(domain)
       {
@@ -150,7 +150,7 @@ namespace gmshddm
       {
         return true;
       }
-    
+
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
         gmshfem::domain::Domain domain = _domain[i].at(j);
@@ -165,15 +165,15 @@ namespace gmshddm
           yMinAll.push_back(yMin);
           yMaxAll.push_back(yMax);
         }
-        auto min = std::min_element(yMinAll.begin(),yMinAll.end());
-        auto max = std::max_element(yMaxAll.begin(),yMaxAll.end());
+        auto min = std::min_element(yMinAll.begin(), yMinAll.end());
+        auto max = std::max_element(yMaxAll.begin(), yMaxAll.end());
         if(*min != *max) {
           gmshfem::msg::warning << "The y-coordinate of entity(ies) is not constant. The value returned is equal to the center of there bounding box." << gmshfem::msg::endl;
         }
         return D_GmshFemOp((*min + *max) / 2.);
       }
     };
-  
+
     /*
      *  YVolumeDomain
      */
@@ -183,10 +183,10 @@ namespace gmshddm
     {
      private:
       const domain::VolumeDomain _domain;
-    
+
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
-    
+
       YVolumeDomain(const domain::VolumeDomain &domain) :
         _domain(domain)
       {
@@ -205,7 +205,7 @@ namespace gmshddm
       {
         return true;
       }
-    
+
       D_GmshFemOp gmshFemOp(const int i) const
       {
         gmshfem::domain::Domain domain = _domain[i];
@@ -220,8 +220,8 @@ namespace gmshddm
           yMinAll.push_back(yMin);
           yMaxAll.push_back(yMax);
         }
-        auto min = std::min_element(yMinAll.begin(),yMinAll.end());
-        auto max = std::max_element(yMaxAll.begin(),yMaxAll.end());
+        auto min = std::min_element(yMinAll.begin(), yMinAll.end());
+        auto max = std::max_element(yMaxAll.begin(), yMaxAll.end());
         if(*min != *max) {
           gmshfem::msg::warning << "The y-coordinate of entity(ies) is not constant. The value returned is equal to the center of there bounding box." << gmshfem::msg::endl;
         }
@@ -238,10 +238,10 @@ namespace gmshddm
     {
      private:
       const domain::InterfaceDomain _domain;
-    
+
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
-    
+
       ZInterfaceDomain(const domain::InterfaceDomain &domain) :
         _domain(domain)
       {
@@ -260,7 +260,7 @@ namespace gmshddm
       {
         return true;
       }
-    
+
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
         gmshfem::domain::Domain domain = _domain[i].at(j);
@@ -275,15 +275,15 @@ namespace gmshddm
           zMinAll.push_back(zMin);
           zMaxAll.push_back(zMax);
         }
-        auto min = std::min_element(zMinAll.begin(),zMinAll.end());
-        auto max = std::max_element(zMaxAll.begin(),zMaxAll.end());
+        auto min = std::min_element(zMinAll.begin(), zMinAll.end());
+        auto max = std::max_element(zMaxAll.begin(), zMaxAll.end());
         if(*min != *max) {
           gmshfem::msg::warning << "The z-coordinate of entity(ies) is not constant. The value returned is equal to the center of there bounding box." << gmshfem::msg::endl;
         }
         return D_GmshFemOp((*min + *max) / 2.);
       }
     };
-  
+
     /*
      *  ZVolumeDomain
      */
@@ -293,10 +293,10 @@ namespace gmshddm
     {
      private:
       const domain::VolumeDomain _domain;
-    
+
      public:
       typedef gmshfem::function::Value< T_Scalar, gmshfem::Degree::Degree0 > D_GmshFemOp;
-    
+
       ZVolumeDomain(const domain::VolumeDomain &domain) :
         _domain(domain)
       {
@@ -315,7 +315,7 @@ namespace gmshddm
       {
         return true;
       }
-    
+
       D_GmshFemOp gmshFemOp(const int i) const
       {
         gmshfem::domain::Domain domain = _domain[i];
@@ -330,8 +330,8 @@ namespace gmshddm
           zMinAll.push_back(zMin);
           zMaxAll.push_back(zMax);
         }
-        auto min = std::min_element(zMinAll.begin(),zMinAll.end());
-        auto max = std::max_element(zMaxAll.begin(),zMaxAll.end());
+        auto min = std::min_element(zMinAll.begin(), zMinAll.end());
+        auto max = std::max_element(zMaxAll.begin(), zMaxAll.end());
         if(*min != *max) {
           gmshfem::msg::warning << "The z-coordinate of entity(ies) is not constant. The value returned is equal to the center of there bounding box." << gmshfem::msg::endl;
         }

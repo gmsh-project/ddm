@@ -32,10 +32,9 @@ namespace gmshddm
       {
         _i = i;
       }
-
     };
-  
-  
+
+
   } // namespace function
 
 

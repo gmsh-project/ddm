@@ -1,11 +1,10 @@
 #include "GmshDdm.h"
 
-#include "gmshddmDefines.h"
-
-#include "GmshFem.h"
-#include "Exception.h"
 #include "ArgsManager.h"
+#include "Exception.h"
+#include "GmshFem.h"
 #include "Message.h"
+#include "gmshddmDefines.h"
 
 namespace gmshddm
 {
@@ -14,7 +13,7 @@ namespace gmshddm
   namespace common
   {
 
-  
+
     void info(gmshfem::common::ArgsManager *argsManager)
     {
       gmshfem::msg::print << gmshfem::msg::endl;
@@ -37,10 +36,10 @@ namespace gmshddm
       gmshfem::msg::print << "#> Build OS: " << argsManager->gmshFem()->os() << gmshfem::msg::endl;
       gmshfem::msg::print << "#> Build options: " << argsManager->gmshFem()->configOptions() << gmshfem::msg::endl;
       gmshfem::msg::print << "#> CXX flags: " << argsManager->gmshFem()->cxxFalgs() << gmshfem::msg::endl;
-    
+
       gmshfem::msg::print << gmshfem::msg::endl;
     }
-  
+
     void updateCommand(gmshfem::common::GmshFem *gmshfem)
     {
       gmshfem::common::ArgsManager *argsManager = gmshfem->getArgsManager();
@@ -50,7 +49,7 @@ namespace gmshddm
         }
       }
     }
-  
+
     GmshDdm::GmshDdm(int argc, char **argv) :
       _gmshFem(nullptr)
     {
@@ -116,4 +115,4 @@ namespace gmshddm
   } // namespace common
 
 
-} // namespace gmshfem
+} // namespace gmshddm

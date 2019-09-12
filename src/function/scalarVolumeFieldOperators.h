@@ -10,8 +10,8 @@ namespace gmshddm
 
   namespace function
   {
-  
-  
+
+
     // Binary overload
     template< class T_Scalar >
     gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 > operator+(const typename gmshfem::MathObject< T_Scalar, gmshfem::Degree::Degree0 >::Object &a, const field::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > &field)

@@ -1,10 +1,9 @@
 #ifndef H_FIELDOPERATORDDM
 #define H_FIELDOPERATORDDM
 
-#include "VolumeField.h"
-#include "InterfaceField.h"
-
 #include "FieldOperator.h"
+#include "InterfaceField.h"
+#include "VolumeField.h"
 
 namespace gmshddm
 {
@@ -24,7 +23,7 @@ namespace gmshddm
     {
       return *(new gmshfem::field::FieldOperator< T_Scalar >(gmshfem::field::FieldOperation::None, &field));
     }
-  
+
     template< class T_Scalar >
     gmshfem::field::FieldOperator< T_Scalar > &dof(const InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field)
     {
@@ -41,7 +40,7 @@ namespace gmshddm
   } // namespace field
 
 
-} // namespace gmshfem
+} // namespace gmshddm
 
 
 #endif // H_FIELDOPERATORDDM

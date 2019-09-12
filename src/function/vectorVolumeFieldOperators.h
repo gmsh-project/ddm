@@ -19,7 +19,7 @@ namespace gmshddm
     }
 
 
-  }
+  } // namespace function
 
 
-}
+} // namespace gmshddm

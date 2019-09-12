@@ -56,7 +56,7 @@ namespace gmshddm
       {
         return true;
       }
-    
+
       virtual void fixFieldPointers(const std::vector< const gmshfem::field::FieldInterface< typename T_Op::D_Scalar > * > &fields) const override
       {
       }
@@ -82,9 +82,8 @@ namespace gmshddm
         if(this->_memorize) cp->memorize();
         return cp;
       }
-
     };
-  
+
     template< class T_Scalar >
     gmshfem::function::ScalarFunction< T_Scalar > my(const field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field)
     {
@@ -92,7 +91,7 @@ namespace gmshddm
       node->setType(InterfaceFieldNodeType::My);
       return gmshfem::function::ScalarFunction< T_Scalar >(node);
     }
-  
+
     template< class T_Scalar >
     gmshfem::function::ScalarFunction< T_Scalar > neighbor(const field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field)
     {
@@ -100,8 +99,8 @@ namespace gmshddm
       node->setType(InterfaceFieldNodeType::Neighbor);
       return gmshfem::function::ScalarFunction< T_Scalar >(node);
     }
-  
-  
+
+
   } // namespace function
 
 

@@ -2,7 +2,6 @@
 
 #include "FieldNode.h"
 #include "VolumeFieldNode.h"
-
 #include "fieldOperations.h"
 
 namespace gmshddm
@@ -21,37 +20,37 @@ namespace gmshddm
         _fields.push_back(gmshfem::field::Field< T_Scalar, T_Form >(this->name() + "_" + std::to_string(i), domains[i], type, degree));
       }
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     VolumeField< T_Scalar, T_Form >::~VolumeField()
     {
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     gmshfem::field::Form VolumeField< T_Scalar, T_Form >::form() const
     {
       return T_Form;
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     const gmshfem::field::Field< T_Scalar, T_Form > &VolumeField< T_Scalar, T_Form >::operator[](const unsigned int i) const
     {
       return _fields[i];
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     gmshfem::field::Field< T_Scalar, T_Form > &VolumeField< T_Scalar, T_Form >::operator[](const unsigned int i)
     {
       return _fields[i];
     }
-  
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     VolumeField< T_Scalar, T_Form >::operator gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >() const
     {
       return gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >(new function::VolumeFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > >(this));
     }
-  
-  
+
+
     template class VolumeField< std::complex< double >, gmshfem::field::Form::Form0 >;
     template class VolumeField< double, gmshfem::field::Form::Form0 >;
 
@@ -63,4 +62,3 @@ namespace gmshddm
 
 
 } // namespace gmshddm
-

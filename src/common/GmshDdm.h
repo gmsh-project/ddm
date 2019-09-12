@@ -9,7 +9,7 @@ namespace gmshfem
   {
     class GmshFem;
   }
-}
+} // namespace gmshfem
 
 namespace gmshddm
 {
@@ -23,7 +23,7 @@ namespace gmshddm
     {
      private:
       gmshfem::common::GmshFem *_gmshFem;
-    
+
      public:
       GmshDdm(int argc, char **argv);
       ~GmshDdm();

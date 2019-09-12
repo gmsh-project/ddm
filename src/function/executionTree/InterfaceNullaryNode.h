@@ -48,7 +48,7 @@ namespace gmshddm
       {
         return false;
       }
-    
+
       virtual void fixFieldPointers(const std::vector< const gmshfem::field::FieldInterface< typename T_Op::D_Scalar > * > &fields) const override
       {
       }
@@ -68,10 +68,9 @@ namespace gmshddm
         if(this->_memorize) cp->memorize();
         return cp;
       }
-
     };
-  
-  
+
+
   } // namespace function
 
 

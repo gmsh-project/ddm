@@ -2,15 +2,14 @@
 #define H_FORMULATIONDDM
 
 #include "Formulation.h"
-#include "Resolution.h"
-
-#include "VolumeField.h"
 #include "InterfaceField.h"
-
-#include <vector>
-#include <unordered_map>
+#include "Resolution.h"
+#include "VolumeField.h"
 
 #include "petsc.h"
+
+#include <unordered_map>
+#include <vector>
 
 namespace gmshddm
 {
@@ -18,13 +17,13 @@ namespace gmshddm
 
   namespace problem
   {
-  
+
     template< class T_Scalar >
     static PetscErrorCode iterativeSolver(Mat A, Vec X, Vec Y);
-  
+
     template< class T_Scalar >
     static int kspPrint(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
-  
+
     template< class T_Scalar >
     class FormulationDDM
     {
@@ -37,37 +36,37 @@ namespace gmshddm
       bool _artificialCommutator;
       bool _IA;
       std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > _valueG;
-    
+
      public:
       FormulationDDM(const std::vector< std::vector< unsigned int > > &topology);
       ~FormulationDDM();
-    
+
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
-    
+
       void setInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField);
-    
+
       void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
       void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
-    
+
       void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
       void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
-    
+
       void interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
       void interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
       void interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
-    
+
       gmshfem::common::Timer solve(const std::string &solver);
-    
+
       gmshfem::common::Timer post();
-    
+
       void save(const field::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
       void save(const field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
-      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
-      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format = "msh",  const std::string &path = "");
-    
+      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &name, const std::string &format = "msh", const std::string &path = "");
+      void save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format = "msh", const std::string &path = "");
+
       gmshfem::problem::Resolution< T_Scalar > &getResolution();
-    
+
       friend PetscErrorCode iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int kspPrint< T_Scalar >(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
     };
