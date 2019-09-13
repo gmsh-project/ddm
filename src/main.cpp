@@ -924,16 +924,16 @@ int main(int argc, char **argv)
     formulation.interfaceGalerkin(2. * k * k * EY * u, tf(g), subdomains.pmlY, gauss);
     
     formulation.interfaceGalerkin(-  DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTop, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
+    formulation.interfaceGalerkin(k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
     
     formulation.interfaceGalerkin(-  DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottom, gauss);
-    formulation.interfaceGalerkin(2. * k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
+    formulation.interfaceGalerkin(k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
     
     formulation.interfaceGalerkin(-  DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeft, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
+    formulation.interfaceGalerkin(k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
     
     formulation.interfaceGalerkin(-  DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
+    formulation.interfaceGalerkin(k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
     
     // missing pmlXY
 
