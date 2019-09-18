@@ -32,7 +32,6 @@ namespace gmshddm
     template< class T_Scalar >
     FormulationDDM< T_Scalar >::~FormulationDDM()
     {
-      PetscFinalize();
     }
 
     template< class T_Scalar >
@@ -454,8 +453,6 @@ namespace gmshddm
       VecDestroy(&X);
       VecDestroy(&Y);
 
-      PetscFinalize();
-
       time.tock();
       return time;
     }
@@ -507,6 +504,26 @@ namespace gmshddm
         _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
       }
     }
+  
+    template< class T_Scalar >
+    void FormulationDDM< T_Scalar >::save(const gmshfem::function::VectorFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &name, const std::string &format, const std::string &path)
+    {
+      for(unsigned int i = 0; i < _volume.size(); ++i) {
+        initializeFunctionForCopy(function, i);
+        gmshfem::function::VectorFunction< T_Scalar > functionCopy(function.copy());
+        _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
+      }
+    }
+  
+    template< class T_Scalar >
+    void FormulationDDM< T_Scalar >::save(const gmshfem::function::TensorFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &name, const std::string &format, const std::string &path)
+    {
+      for(unsigned int i = 0; i < _volume.size(); ++i) {
+        initializeFunctionForCopy(function, i);
+        gmshfem::function::TensorFunction< T_Scalar > functionCopy(function.copy());
+        _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
+      }
+    }
 
     template< class T_Scalar >
     void FormulationDDM< T_Scalar >::save(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format, const std::string &path)
@@ -516,6 +533,32 @@ namespace gmshddm
           const unsigned int j = it->first;
           initializeFunctionForCopy(function, i, j);
           gmshfem::function::ScalarFunction< T_Scalar > functionCopy(function.copy());
+          it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
+        }
+      }
+    }
+  
+    template< class T_Scalar >
+    void FormulationDDM< T_Scalar >::save(const gmshfem::function::VectorFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format, const std::string &path)
+    {
+      for(unsigned int i = 0; i < _surface.size(); ++i) {
+        for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
+          const unsigned int j = it->first;
+          initializeFunctionForCopy(function, i, j);
+          gmshfem::function::VectorFunction< T_Scalar > functionCopy(function.copy());
+          it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
+        }
+      }
+    }
+  
+    template< class T_Scalar >
+    void FormulationDDM< T_Scalar >::save(const gmshfem::function::TensorFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format, const std::string &path)
+    {
+      for(unsigned int i = 0; i < _surface.size(); ++i) {
+        for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
+          const unsigned int j = it->first;
+          initializeFunctionForCopy(function, i, j);
+          gmshfem::function::TensorFunction< T_Scalar > functionCopy(function.copy());
           it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
         }
       }

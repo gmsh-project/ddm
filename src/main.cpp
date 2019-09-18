@@ -818,7 +818,7 @@ int main(int argc, char **argv)
     }
     FormulationDDM< std::complex< double > > formulation(topology);
 
-    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", subdomains.omega | subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW | subdomains.pmlX | subdomains.pmlY /*| subdomains.pmlXTop | subdomains.pmlXBottom | subdomains.pmlYRight | subdomains.pmlYLeft*/, FunctionSpaceType::Lagrange);
+    VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", subdomains.omega | subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW | subdomains.pmlX | subdomains.pmlY | subdomains.pmlXTop | subdomains.pmlXBottom | subdomains.pmlYRight | subdomains.pmlYLeft, FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", subdomains.gammaDir, FunctionSpaceType::Lagrange);
     InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > g("g", subdomains.sigma, FunctionSpaceType::Lagrange);
 
@@ -869,7 +869,7 @@ int main(int argc, char **argv)
     gmshfem::function::TensorFunction< std::complex< double > > DY = tensorDiag< std::complex< double > >(ky, 1. / ky, ky);
     gmshfem::function::ScalarFunction< std::complex< double > > EY = ky;
 
-    // Volumic
+    // Volume
     formulation.volumeGalerkin(grad(dof(u)), grad(tf(u)), subdomains.omega, gauss);
     formulation.volumeGalerkin(-k * k * dof(u), tf(u), subdomains.omega, gauss);
 
@@ -911,9 +911,7 @@ int main(int argc, char **argv)
 
     // interface pml in included above
 
-    // missing pmlXY
-
-    // Surfacic
+    // Surface
     formulation.interfaceGalerkin(dof(g), tf(g), subdomains.sigma, gauss);
     formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), subdomains.sigma, gauss);
 
@@ -923,63 +921,52 @@ int main(int argc, char **argv)
     formulation.interfaceGalerkin(-2. * DY * grad(u), grad(tf(g)), subdomains.pmlY, gauss);
     formulation.interfaceGalerkin(2. * k * k * EY * u, tf(g), subdomains.pmlY, gauss);
     
-    formulation.interfaceGalerkin(-  DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTop, gauss);
-    formulation.interfaceGalerkin(k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
-    
-    formulation.interfaceGalerkin(-  DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottom, gauss);
-    formulation.interfaceGalerkin(k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
-    
-    formulation.interfaceGalerkin(-  DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeft, gauss);
-    formulation.interfaceGalerkin(k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
-    
-    formulation.interfaceGalerkin(-  DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
-    formulation.interfaceGalerkin(k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
+    /*
+    formulation.interfaceGalerkin(-2. * DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTop, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
+
+    formulation.interfaceGalerkin(-2. * DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottom, gauss);
+    formulation.interfaceGalerkin(2. * k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
+
+    formulation.interfaceGalerkin(-2. * DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeft, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
+
+    formulation.interfaceGalerkin(-2. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);*/
     
     // missing pmlXY
 
     formulation.solve("gmres");
 
+    gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
     if(errorMono) {
-      /*
-      gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
+      gmshfem::domain::Domain gammaScat = subdomains.gammaDir[0];
+      gmshfem::domain::Domain omega, pmlS, pmlE, pmlN, pmlW, pmlSE, pmlNE, pmlNW, pmlSW;
+      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
+        omega |= subdomains.omega[i];
+      }
+      for(unsigned int i = 0; i < nDomX; ++i) {
+        pmlS |= subdomains.pmlS[i * nDomY + 0];
+        pmlN |= subdomains.pmlN[i * nDomY + nDomY - 1];
+      }
+      for(unsigned int j = 0; j < nDomY; ++j) {
+        pmlE |= subdomains.pmlE[(nDomX - 1) * nDomY + j];
+        pmlW |= subdomains.pmlW[0 * nDomY + j];
+      }
+      pmlSE |= subdomains.pmlSE[(nDomX - 1) * nDomY + 0];
+      pmlNE |= subdomains.pmlNE[(nDomX - 1) * nDomY + nDomY - 1];
+      pmlNW |= subdomains.pmlNW[0 * nDomY + nDomY - 1];
+      pmlSW |= subdomains.pmlSW[0 * nDomY + 0];
       
-      gmshfem::domain::Domain gammaScat = graph.domain("gammaScat")[0];
-      gmshfem::domain::Domain omega;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        omega |= graph.domain("omega")[i];
-      }
-      gmshfem::domain::Domain pmlS;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlS |= graph.domain("pmlS")[i];
-      }
-      gmshfem::domain::Domain pmlE;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlE |= graph.domain("pmlE")[i];
-      }
-      gmshfem::domain::Domain pmlN;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlN |= graph.domain("pmlN")[i];
-      }
-      gmshfem::domain::Domain pmlW;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlW |= graph.domain("pmlW")[i];
-      }
-      gmshfem::domain::Domain pmlSE;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlSE |= graph.domain("pmlSE")[i];
-      }
-      gmshfem::domain::Domain pmlNE;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlNE |= graph.domain("pmlNE")[i];
-      }
-      gmshfem::domain::Domain pmlNW;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlNW |= graph.domain("pmlNW")[i];
-      }
-      gmshfem::domain::Domain pmlSW;
-      for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-        pmlSW |= graph.domain("pmlSW")[i];
-      }
+      gmshfem::function::TensorFunction< std::complex< double > > DSmono = getPmlDParameter(k, pmlSize, 0., false);
+      gmshfem::function::TensorFunction< std::complex< double > > DEmono = getPmlDParameter(k, pmlSize, nDomX * xSize, true);
+      gmshfem::function::TensorFunction< std::complex< double > > DNmono = getPmlDParameter(k, pmlSize, nDomY * ySize, false);
+      gmshfem::function::TensorFunction< std::complex< double > > DWmono = getPmlDParameter(k, pmlSize, 0., true);
+      
+      gmshfem::function::ScalarFunction< std::complex< double > > ESmono = getPmlEParameter(k, pmlSize, 0., false);
+      gmshfem::function::ScalarFunction< std::complex< double > > EEmono = getPmlEParameter(k, pmlSize, nDomX * xSize, true);
+      gmshfem::function::ScalarFunction< std::complex< double > > ENmono = getPmlEParameter(k, pmlSize, nDomY * ySize, false);
+      gmshfem::function::ScalarFunction< std::complex< double > > EWmono = getPmlEParameter(k, pmlSize, 0., true);
       
       gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > uMono("uMono", gammaScat | omega | pmlS | pmlE | pmlN | pmlW | pmlSE | pmlNE | pmlNW | pmlSW, FunctionSpaceType::Lagrange);
       gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambdaMono("lambdaMono", gammaScat, FunctionSpaceType::Lagrange);
@@ -991,43 +978,42 @@ int main(int argc, char **argv)
       monodomain.galerkin(dof(uMono), tf(lambdaMono), gammaScat, gauss);
       monodomain.galerkin(- solution, tf(lambdaMono), gammaScat, gauss);
       
-      monodomain.galerkin(D_S * grad(dof(uMono)), grad(tf(uMono)), pmlS, gauss);
-      monodomain.galerkin(- k * k * E_S * dof(uMono), tf(uMono), pmlS, gauss);
+      monodomain.galerkin(DSmono * grad(dof(uMono)), grad(tf(uMono)), pmlS, gauss);
+      monodomain.galerkin(- k * k * ESmono * dof(uMono), tf(uMono), pmlS, gauss);
       
-      monodomain.galerkin(D_E * grad(dof(uMono)), grad(tf(uMono)), pmlE, gauss);
-      monodomain.galerkin(- k * k * E_E * dof(uMono), tf(uMono), pmlE, gauss);
+      monodomain.galerkin(DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlE, gauss);
+      monodomain.galerkin(- k * k * EEmono * dof(uMono), tf(uMono), pmlE, gauss);
       
-      monodomain.galerkin(D_N * grad(dof(uMono)), grad(tf(uMono)), pmlN, gauss);
-      monodomain.galerkin(- k * k * E_N * dof(uMono), tf(uMono), pmlN, gauss);
+      monodomain.galerkin(DNmono * grad(dof(uMono)), grad(tf(uMono)), pmlN, gauss);
+      monodomain.galerkin(- k * k * ENmono * dof(uMono), tf(uMono), pmlN, gauss);
       
-      monodomain.galerkin(D_W * grad(dof(uMono)), grad(tf(uMono)), pmlW, gauss);
-      monodomain.galerkin(- k * k * E_W * dof(uMono), tf(uMono), pmlW, gauss);
+      monodomain.galerkin(DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlW, gauss);
+      monodomain.galerkin(- k * k * EWmono * dof(uMono), tf(uMono), pmlW, gauss);
       
-      monodomain.galerkin(D_S * D_E * grad(dof(uMono)), grad(tf(uMono)), pmlSE, gauss);
-      monodomain.galerkin(- k * k * E_S * E_E * dof(uMono), tf(uMono), pmlSE, gauss);
+      monodomain.galerkin(DSmono * DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlSE, gauss);
+      monodomain.galerkin(- k * k * ESmono * EEmono * dof(uMono), tf(uMono), pmlSE, gauss);
       
-      monodomain.galerkin(D_N * D_E * grad(dof(uMono)), grad(tf(uMono)), pmlNE, gauss);
-      monodomain.galerkin(- k * k * E_N * E_E * dof(uMono), tf(uMono), pmlNE, gauss);
+      monodomain.galerkin(DNmono * DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlNE, gauss);
+      monodomain.galerkin(- k * k * ENmono * EEmono * dof(uMono), tf(uMono), pmlNE, gauss);
       
-      monodomain.galerkin(D_N * D_W * grad(dof(uMono)), grad(tf(uMono)), pmlNW, gauss);
-      monodomain.galerkin(- k * k * E_N * E_W * dof(uMono), tf(uMono), pmlNW, gauss);
+      monodomain.galerkin(DNmono * DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlNW, gauss);
+      monodomain.galerkin(- k * k * ENmono * EWmono * dof(uMono), tf(uMono), pmlNW, gauss);
       
-      monodomain.galerkin(D_S * D_W * grad(dof(uMono)), grad(tf(uMono)), pmlSW, gauss);
-      monodomain.galerkin(- k * k * E_S * E_W * dof(uMono), tf(uMono), pmlSW, gauss);
+      monodomain.galerkin(DSmono * DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlSW, gauss);
+      monodomain.galerkin(- k * k * ESmono * EWmono * dof(uMono), tf(uMono), pmlSW, gauss);
       
+      monodomain.pre();
       monodomain.assemble();
       monodomain.solve();
       
       monodomain.save(uMono);
       monodomain.post();
       
-      formulation.save(uMono - (+u), graph.domain("omega"), "eMono");
-      */
+      formulation.save(uMono - (+u), subdomains.omega, "eMono");
     }
-
     formulation.save(u, subdomains.omega, "u");
-    formulation.save(norm(+u), subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW, "uPml");
-    formulation.save(solution - u, subdomains.omega, "e");
+    //formulation.save(norm(+u), subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW, "uPml");
+    //formulation.save(solution - u, subdomains.omega, "e");
     formulation.post();
   }
 
