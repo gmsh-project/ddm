@@ -26,6 +26,8 @@ namespace gmshddm
 
      public:
       InterfaceDomain(const unsigned int nDom);
+      InterfaceDomain(const InterfaceDomain &other);
+      InterfaceDomain(InterfaceDomain &&other);
       ~InterfaceDomain();
 
       unsigned int numberOfSubdomains() const;
@@ -33,6 +35,17 @@ namespace gmshddm
 
       const std::unordered_map< unsigned int, gmshfem::domain::Domain > &operator[](unsigned int i) const;
       std::unordered_map< unsigned int, gmshfem::domain::Domain > &operator[](unsigned int i);
+    
+      bool operator==(const InterfaceDomain &other) const;
+      bool operator!=(const InterfaceDomain &other) const;
+      InterfaceDomain &operator=(const InterfaceDomain &other);
+      InterfaceDomain &operator=(InterfaceDomain &&other);
+    
+      InterfaceDomain &operator|=(const InterfaceDomain &other);
+      InterfaceDomain operator|(const InterfaceDomain &other) const;
+    
+      InterfaceDomain &operator&=(const InterfaceDomain &other);
+      InterfaceDomain operator&(const InterfaceDomain &other) const;
 
       friend class VolumeDomain;
     };

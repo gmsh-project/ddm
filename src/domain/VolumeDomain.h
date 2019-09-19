@@ -27,15 +27,28 @@ namespace gmshddm
       VolumeDomain(const unsigned int nDom);
       VolumeDomain(const VolumeDomain &other);
       VolumeDomain(VolumeDomain &&other);
+      VolumeDomain(const InterfaceDomain &other);
+      VolumeDomain(InterfaceDomain &&other);
       ~VolumeDomain();
 
       unsigned int numberOfSubdomains() const;
 
       const gmshfem::domain::Domain &operator[](unsigned int i) const;
       gmshfem::domain::Domain &operator[](unsigned int i);
+    
+      bool operator==(const VolumeDomain &other) const;
+      bool operator!=(const VolumeDomain &other) const;
+      VolumeDomain &operator=(const VolumeDomain &other);
+      VolumeDomain &operator=(VolumeDomain &&other);
+      VolumeDomain &operator=(const InterfaceDomain &other);
+      VolumeDomain &operator=(InterfaceDomain &&other);
 
       VolumeDomain &operator|=(const VolumeDomain &other);
       VolumeDomain operator|(const VolumeDomain &other) const;
+    
+      VolumeDomain &operator&=(const VolumeDomain &other);
+      VolumeDomain operator&(const VolumeDomain &other) const;
+        
       VolumeDomain &operator|=(const InterfaceDomain &other);
       VolumeDomain operator|(const InterfaceDomain &other) const;
 
