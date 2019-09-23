@@ -52,13 +52,15 @@ namespace gmshddm
       void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
       void volumeGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
 
+      void interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
+      void interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
+      void interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
+      
       void interfaceGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
       void interfaceGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
       void interfaceGalerkin(const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::InterfaceDomain &domain, const std::string &integrationType);
 
       gmshfem::common::Timer solve(const std::string &solver);
-
-      gmshfem::common::Timer post();
 
       void save(const field::VolumeField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
       void save(const field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &field, const std::string &format = "msh", const std::string &path = "");
@@ -69,9 +71,9 @@ namespace gmshddm
       void save(const gmshfem::function::VectorFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format = "msh", const std::string &path = "");
       void save(const gmshfem::function::TensorFunction< T_Scalar > &function, const domain::InterfaceDomain &domain, const std::string &name, const std::string &format = "msh", const std::string &path = "");
     
-      void integrate(gmshfem::post::ScalarPostQuantity< T_Scalar > &PostQuantity, const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &integrationType);
-      void integrate(gmshfem::post::VectorPostQuantity< T_Scalar > &PostQuantity, const gmshfem::function::VectorFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &integrationType);
-      void integrate(gmshfem::post::TensorPostQuantity< T_Scalar > &PostQuantity, const gmshfem::function::TensorFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &integrationType);
+      typename gmshfem::MathObject< T_Scalar, gmshfem::Degree::Degree0 >::Object integrate(const gmshfem::function::ScalarFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &integrationType);
+      typename gmshfem::MathObject< T_Scalar, gmshfem::Degree::Degree1 >::Object integrate(const gmshfem::function::VectorFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &integrationType);
+      typename gmshfem::MathObject< T_Scalar, gmshfem::Degree::Degree2 >::Object integrate(const gmshfem::function::TensorFunction< T_Scalar > &function, const domain::VolumeDomain &domain, const std::string &integrationType);
 
       gmshfem::problem::Resolution< T_Scalar > &getResolution();
 
