@@ -36,6 +36,10 @@ namespace gmshddm
       bool _artificialCommutator;
       bool _IA;
       std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > _valueG;
+      gmshfem::scalar::Precision< T_Scalar > _r0Norm;
+      
+     protected:
+      void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
 
      public:
       FormulationDDM(const std::vector< std::vector< unsigned int > > &topology);

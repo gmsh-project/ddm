@@ -18,7 +18,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     FormulationDDM< T_Scalar >::FormulationDDM(const std::vector< std::vector< unsigned int > > &topology) :
-      _resolution("DDM"), _volume(), _surface(topology.size()), _interfaceField(nullptr), _physicalCommutator(false), _artificialCommutator(false)
+      _resolution("DDM"), _volume(), _surface(topology.size()), _interfaceField(nullptr), _physicalCommutator(false), _artificialCommutator(false), _r0Norm(0.)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
         _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), _resolution));
@@ -32,6 +32,15 @@ namespace gmshddm
     template< class T_Scalar >
     FormulationDDM< T_Scalar >::~FormulationDDM()
     {
+    }
+    
+    template< class T_Scalar >
+    void FormulationDDM< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
+    {
+      if(iteration == 0) {
+        _r0Norm = rnorm;
+      }
+      gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << rnorm << ", relative residual = " << rnorm / _r0Norm << gmshfem::msg::endl;
     }
 
     template< class T_Scalar >
@@ -451,7 +460,7 @@ namespace gmshddm
         VecDuplicate(b.getPetsc(), &W);
         VecSet(X, 0.);
         PetscReal norm = 1;
-        int i = 1;
+        int i = 0;
         while(norm > tol && i < iterMax) {
           iterativeSolver< T_Scalar >(A, X, Y);
           VecAYPX(Y, 1., b.getPetsc());
@@ -459,7 +468,7 @@ namespace gmshddm
           VecCopy(Y, X);
 
           VecNorm(W, NORM_2, &norm);
-          gmshfem::msg::debug << i << " Jacobi residual norm " << norm << " " << gmshfem::msg::endl;
+          _runIterationOperations(i, norm);
           i++;
         }
         VecDestroy(&W);
@@ -471,7 +480,7 @@ namespace gmshddm
         KSPCreate(PETSC_COMM_SELF, &ksp);
         KSPSetOperators(ksp, A, A);
         KSPSetType(ksp, "gmres");
-        KSPMonitorSet(ksp, kspPrint< T_Scalar >, PETSC_NULL, PETSC_NULL);
+        KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
         KSPSetTolerances(ksp, tol, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
@@ -733,14 +742,15 @@ namespace gmshddm
     template< class T_Scalar >
     static int kspPrint(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx)
     {
-      gmshfem::msg::debug << it << " KSP residual norm " << rnorm << "." << gmshfem::msg::endl;
+      FormulationDDM< T_Scalar > *formulation = static_cast< FormulationDDM< T_Scalar > * >(mctx);
+      formulation->_runIterationOperations(it, rnorm);
       return 0;
     }
 
 
     template class FormulationDDM< std::complex< double > >;
     //template class Formulation< std::complex< float > >;
-    //template class Formulation< double >;
+    //template class FormulationDDM< double >;
     //template class Formulation< float >;
 
 
