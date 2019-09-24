@@ -37,6 +37,7 @@ namespace gmshddm
       bool _IA;
       std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > _valueG;
       gmshfem::scalar::Precision< T_Scalar > _r0Norm;
+      //std::vector< gmshfem::post::PostInterface
       
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);

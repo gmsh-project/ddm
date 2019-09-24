@@ -43,7 +43,7 @@ namespace gmshddm
 
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
-        gmshfem::domain::Domain domain = _domain[i].at(j);
+        gmshfem::domain::Domain domain = _domain(i, j);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -98,7 +98,7 @@ namespace gmshddm
 
       D_GmshFemOp gmshFemOp(const int i) const
       {
-        gmshfem::domain::Domain domain = _domain[i];
+        gmshfem::domain::Domain domain = _domain(i);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -153,7 +153,7 @@ namespace gmshddm
 
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
-        gmshfem::domain::Domain domain = _domain[i].at(j);
+        gmshfem::domain::Domain domain = _domain(i, j);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -208,7 +208,7 @@ namespace gmshddm
 
       D_GmshFemOp gmshFemOp(const int i) const
       {
-        gmshfem::domain::Domain domain = _domain[i];
+        gmshfem::domain::Domain domain = _domain(i);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -263,7 +263,7 @@ namespace gmshddm
 
       D_GmshFemOp gmshFemOp(const int i, const int j) const
       {
-        gmshfem::domain::Domain domain = _domain[i].at(j);
+        gmshfem::domain::Domain domain = _domain(i, j);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);
@@ -318,7 +318,7 @@ namespace gmshddm
 
       D_GmshFemOp gmshFemOp(const int i) const
       {
-        gmshfem::domain::Domain domain = _domain[i];
+        gmshfem::domain::Domain domain = _domain(i);
         if(domain.numberOfEntities() == 0) {
           gmshfem::msg::warning << "To return the coordinate of a domain, it must constains an entity. Otherwise, the value is set to 0." << gmshfem::msg::endl;
           return D_GmshFemOp(0.);

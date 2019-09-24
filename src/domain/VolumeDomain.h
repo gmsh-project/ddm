@@ -33,8 +33,8 @@ namespace gmshddm
 
       unsigned int numberOfSubdomains() const;
 
-      const gmshfem::domain::Domain &operator[](unsigned int i) const;
-      gmshfem::domain::Domain &operator[](unsigned int i);
+      const gmshfem::domain::Domain &operator()(unsigned int i) const;
+      gmshfem::domain::Domain &operator()(unsigned int i);
     
       bool operator==(const VolumeDomain &other) const;
       bool operator!=(const VolumeDomain &other) const;

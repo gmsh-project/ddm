@@ -17,7 +17,7 @@ namespace gmshddm
       gmshfem::field::FieldInterface< T_Scalar >(name, gmshfem::domain::Domain(), type, degree), _fields()
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
-        _fields.push_back(gmshfem::field::Field< T_Scalar, T_Form >(this->name() + "_" + std::to_string(i), domains[i], type, degree));
+        _fields.push_back(gmshfem::field::Field< T_Scalar, T_Form >(this->name() + "_" + std::to_string(i), domains(i), type, degree));
       }
     }
 

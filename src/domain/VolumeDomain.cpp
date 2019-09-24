@@ -55,12 +55,12 @@ namespace gmshddm
       return _domains.size();
     }
 
-    const gmshfem::domain::Domain &VolumeDomain::operator[](unsigned int i) const
+    const gmshfem::domain::Domain &VolumeDomain::operator()(unsigned int i) const
     {
       return _domains[i];
     }
-
-    gmshfem::domain::Domain &VolumeDomain::operator[](unsigned int i)
+    
+    gmshfem::domain::Domain &VolumeDomain::operator()(unsigned int i)
     {
       return _domains[i];
     }

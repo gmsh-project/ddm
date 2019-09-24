@@ -133,7 +133,7 @@ namespace gmshddm
         gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
         correctFieldOperator(functionJCopy, functionJ, i);
 
-        volume[i]->galerkin(functionICopy, functionJCopy, domain[i], integrationType);
+        volume[i]->galerkin(functionICopy, functionJCopy, domain(i), integrationType);
       }
     }
 
@@ -210,7 +210,7 @@ namespace gmshddm
           gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
           correctFieldOperator(functionJCopy, functionJ, i, j);
 
-          volume[i]->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
+          volume[i]->galerkin(functionICopy, functionJCopy, domain(i, j), integrationType);
         }
       }
     }
@@ -288,7 +288,7 @@ namespace gmshddm
           gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
           correctFieldOperator(functionJCopy, functionJ, i, j);
 
-          surface[i][j]->galerkin(functionICopy, functionJCopy, domain[i], integrationType);
+          surface[i][j]->galerkin(functionICopy, functionJCopy, domain(i), integrationType);
         }
       }
     }
@@ -366,7 +366,7 @@ namespace gmshddm
           gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
           correctFieldOperator(functionJCopy, functionJ, i, j);
 
-          surface[i][j]->galerkin(functionICopy, functionJCopy, domain[i].at(j), integrationType);
+          surface[i][j]->galerkin(functionICopy, functionJCopy, domain(i, j), integrationType);
         }
       }
     }
@@ -643,7 +643,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < _volume.size(); ++i) {
         initializeFunctionForCopy(function, i);
         gmshfem::function::ScalarFunction< T_Scalar > functionCopy(function.copy());
-        _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
+        _volume[i]->save(functionCopy, domain(i), name + "_" + std::to_string(i), format, path);
       }
     }
   
@@ -653,7 +653,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < _volume.size(); ++i) {
         initializeFunctionForCopy(function, i);
         gmshfem::function::VectorFunction< T_Scalar > functionCopy(function.copy());
-        _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
+        _volume[i]->save(functionCopy, domain(i), name + "_" + std::to_string(i), format, path);
       }
     }
   
@@ -663,7 +663,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < _volume.size(); ++i) {
         initializeFunctionForCopy(function, i);
         gmshfem::function::TensorFunction< T_Scalar > functionCopy(function.copy());
-        _volume[i]->save(functionCopy, domain[i], name + "_" + std::to_string(i), format, path);
+        _volume[i]->save(functionCopy, domain(i), name + "_" + std::to_string(i), format, path);
       }
     }
 
@@ -675,7 +675,7 @@ namespace gmshddm
           const unsigned int j = it->first;
           initializeFunctionForCopy(function, i, j);
           gmshfem::function::ScalarFunction< T_Scalar > functionCopy(function.copy());
-          it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
+          it->second->save(functionCopy, domain(i, j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
         }
       }
     }
@@ -688,7 +688,7 @@ namespace gmshddm
           const unsigned int j = it->first;
           initializeFunctionForCopy(function, i, j);
           gmshfem::function::VectorFunction< T_Scalar > functionCopy(function.copy());
-          it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
+          it->second->save(functionCopy, domain(i, j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
         }
       }
     }
@@ -701,7 +701,7 @@ namespace gmshddm
           const unsigned int j = it->first;
           initializeFunctionForCopy(function, i, j);
           gmshfem::function::TensorFunction< T_Scalar > functionCopy(function.copy());
-          it->second->save(functionCopy, domain[i].at(j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
+          it->second->save(functionCopy, domain(i, j), name + "_" + std::to_string(i) + "_" + std::to_string(j), format, path);
         }
       }
     }
@@ -713,7 +713,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < _volume.size(); ++i) {
         initializeFunctionForCopy(function, i);
         gmshfem::function::ScalarFunction< T_Scalar > functionCopy(function.copy());
-        value += _volume[i]->integrate(functionCopy, domain[i], integrationType);
+        value += _volume[i]->integrate(functionCopy, domain(i), integrationType);
       }
       return value;
     }
@@ -725,7 +725,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < _volume.size(); ++i) {
         initializeFunctionForCopy(function, i);
         gmshfem::function::VectorFunction< T_Scalar > functionCopy(function.copy());
-        value += _volume[i]->integrate(functionCopy, domain[i], integrationType);
+        value += _volume[i]->integrate(functionCopy, domain(i), integrationType);
       }
       return value;
     }
@@ -737,7 +737,7 @@ namespace gmshddm
       for(unsigned int i = 0; i < _volume.size(); ++i) {
         initializeFunctionForCopy(function, i);
         gmshfem::function::TensorFunction< T_Scalar > functionCopy(function.copy());
-        value += _volume[i]->integrate(functionCopy, domain[i], integrationType);
+        value += _volume[i]->integrate(functionCopy, domain(i), integrationType);
       }
       return value;
     }

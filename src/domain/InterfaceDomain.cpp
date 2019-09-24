@@ -11,17 +11,17 @@ namespace gmshddm
 
 
     InterfaceDomain::InterfaceDomain(const unsigned int nDom) :
-      _domains(nDom)
+      _domains(nDom), _emptyDomain()
     {
     }
   
     InterfaceDomain::InterfaceDomain(const InterfaceDomain &other) :
-      _domains(other._domains)
+      _domains(other._domains), _emptyDomain()
     {
     }
   
     InterfaceDomain::InterfaceDomain(InterfaceDomain &&other) :
-      _domains(std::move(other._domains))
+      _domains(std::move(other._domains)), _emptyDomain()
     {
     }
 
@@ -39,15 +39,31 @@ namespace gmshddm
       return _domains[i].size();
     }
 
+    const gmshfem::domain::Domain &InterfaceDomain::operator()(unsigned int i, unsigned int j) const
+    {
+      auto it = _domains[i].find(j);
+      if(it == _domains[i].end()) {
+        _emptyDomain.clear();
+        return _emptyDomain;
+      }
+      return _domains[i].at(j);
+    }
+    
+    gmshfem::domain::Domain &InterfaceDomain::operator()(unsigned int i, unsigned int j)
+    {
+      auto it = _domains[i].find(j);
+      if(it == _domains[i].end()) {
+        _domains[i].insert(std::make_pair(j, gmshfem::domain::Domain()));
+        return _domains[i].at(j);
+      }
+      return _domains[i].at(j);
+    }
+    
     const std::unordered_map< unsigned int, gmshfem::domain::Domain > &InterfaceDomain::operator[](unsigned int i) const
     {
       return _domains[i];
     }
 
-    std::unordered_map< unsigned int, gmshfem::domain::Domain > &InterfaceDomain::operator[](unsigned int i)
-    {
-      return _domains[i];
-    }
   
     bool InterfaceDomain::operator==(const InterfaceDomain &other) const
     {

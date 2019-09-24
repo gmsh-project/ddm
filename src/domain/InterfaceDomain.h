@@ -23,6 +23,7 @@ namespace gmshddm
     {
      private:
       std::vector< std::unordered_map< unsigned int, gmshfem::domain::Domain > > _domains;
+      mutable gmshfem::domain::Domain _emptyDomain;
 
      public:
       InterfaceDomain(const unsigned int nDom);
@@ -33,8 +34,10 @@ namespace gmshddm
       unsigned int numberOfSubdomains() const;
       unsigned int numberOfNeighbors(unsigned int i) const;
 
+      const gmshfem::domain::Domain &operator()(unsigned int i, unsigned int j) const;
+      gmshfem::domain::Domain &operator()(unsigned int i, unsigned int j);
+      
       const std::unordered_map< unsigned int, gmshfem::domain::Domain > &operator[](unsigned int i) const;
-      std::unordered_map< unsigned int, gmshfem::domain::Domain > &operator[](unsigned int i);
     
       bool operator==(const InterfaceDomain &other) const;
       bool operator!=(const InterfaceDomain &other) const;
