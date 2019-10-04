@@ -39,6 +39,14 @@ struct Subdomains {
   VolumeDomain pmlNE;
   VolumeDomain pmlNW;
   VolumeDomain pmlSW;
+  VolumeDomain pmlInfS;
+  VolumeDomain pmlInfE;
+  VolumeDomain pmlInfN;
+  VolumeDomain pmlInfW;
+  VolumeDomain pmlInfSE;
+  VolumeDomain pmlInfNE;
+  VolumeDomain pmlInfNW;
+  VolumeDomain pmlInfSW;
   InterfaceDomain sigma;
   InterfaceDomain sigmaXTop;
   InterfaceDomain sigmaXBottom;
@@ -51,10 +59,14 @@ struct Subdomains {
   InterfaceDomain pmlXBottom;
   InterfaceDomain pmlYRight;
   InterfaceDomain pmlYLeft;
+  InterfaceDomain pmlXTopExt;
+  InterfaceDomain pmlXBottomExt;
+  InterfaceDomain pmlYRightExt;
+  InterfaceDomain pmlYLeftExt;
 
 
   Subdomains(const unsigned int nDom) :
-    omega(nDom), gammaDir(nDom), gammaInf(nDom), border(nDom), pmlS(nDom), pmlE(nDom), pmlN(nDom), pmlW(nDom), pmlSE(nDom), pmlNE(nDom), pmlNW(nDom), pmlSW(nDom), sigma(nDom), sigmaXTop(nDom), sigmaXBottom(nDom), sigmaYRight(nDom), sigmaYLeft(nDom), sigmaTot(nDom), pmlX(nDom), pmlY(nDom), pmlXTop(nDom), pmlXBottom(nDom), pmlYRight(nDom), pmlYLeft(nDom)
+    omega(nDom), gammaDir(nDom), gammaInf(nDom), border(nDom), pmlS(nDom), pmlE(nDom), pmlN(nDom), pmlW(nDom), pmlSE(nDom), pmlNE(nDom), pmlNW(nDom), pmlSW(nDom), pmlInfS(nDom), pmlInfE(nDom), pmlInfN(nDom), pmlInfW(nDom), pmlInfSE(nDom), pmlInfNE(nDom), pmlInfNW(nDom), pmlInfSW(nDom), sigma(nDom), sigmaXTop(nDom), sigmaXBottom(nDom), sigmaYRight(nDom), sigmaYLeft(nDom), sigmaTot(nDom), pmlX(nDom), pmlY(nDom), pmlXTop(nDom), pmlXBottom(nDom), pmlYRight(nDom), pmlYLeft(nDom), pmlXTopExt(nDom), pmlXBottomExt(nDom), pmlYRightExt(nDom), pmlYLeftExt(nDom)
   {
   }
 };
@@ -320,10 +332,13 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
     }
   }
 
+  std::vector< std::vector< std::vector< int > > > pmlsInf(nDomX);
   std::vector< std::vector< std::vector< std::vector< int > > > > pmlsBnd(nDomX);
   for(unsigned int i = 0; i < nDomX; ++i) {
+    pmlsInf[i].resize(nDomY);
     pmlsBnd[i].resize(nDomY);
     for(unsigned int j = 0; j < nDomY; ++j) {
+      pmlsInf[i][j].resize(4);
       pmlsBnd[i][j].resize(4);
       for(unsigned int k = 0; k < 4; ++k) {
         pmlsBnd[i][j][k].resize(2);
@@ -351,6 +366,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         std::vector< std::pair< int, int > > extrudeEntities;
         // bottom
         gmsh::model::geo::extrude({std::make_pair(1, (i == 0 & j == 1 ? 1 : -1) * borders[i][j][0])}, 0., -pmlSize, 0., extrudeEntities, {static_cast< int >(pmlSize / lc)}, std::vector< double >(), true);
+        pmlsInf[i][j][0] = extrudeEntities[0].second;
         pmls[i][j][0] = extrudeEntities[1].second;
         if(abs(borders[i][j][0]) == abs(extrudeEntities[2].second)) {
           pmlsBnd[i][j][0][0] = abs(extrudeEntities[3].second);
@@ -362,6 +378,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         }
         // right
         gmsh::model::geo::extrude({std::make_pair(1, (i != 0 && j == 0 ? 1 : -1) * borders[i][j][1])}, pmlSize, 0., 0., extrudeEntities, {static_cast< int >(pmlSize / lc)}, std::vector< double >(), true);
+        pmlsInf[i][j][1] = extrudeEntities[0].second;
         pmls[i][j][1] = extrudeEntities[1].second;
         if(abs(borders[i][j][1]) == abs(extrudeEntities[2].second)) {
           pmlsBnd[i][j][1][0] = abs(extrudeEntities[3].second);
@@ -373,6 +390,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         }
         // top
         gmsh::model::geo::extrude({std::make_pair(1, (i == 0 & j == 0 ? -1 : 1) * borders[i][j][2])}, 0., pmlSize, 0., extrudeEntities, {static_cast< int >(pmlSize / lc)}, std::vector< double >(), true);
+        pmlsInf[i][j][2] = extrudeEntities[0].second;
         pmls[i][j][2] = extrudeEntities[1].second;
         if(abs(borders[i][j][2]) == abs(extrudeEntities[2].second)) {
           pmlsBnd[i][j][2][0] = abs(extrudeEntities[3].second);
@@ -384,6 +402,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         }
         // left
         gmsh::model::geo::extrude({std::make_pair(1, (i != 1 && j == 0 ? -1 : 1) * borders[i][j][3])}, -pmlSize, 0., 0., extrudeEntities, {static_cast< int >(pmlSize / lc)}, std::vector< double >(), true);
+        pmlsInf[i][j][3] = extrudeEntities[0].second;
         pmls[i][j][3] = extrudeEntities[1].second;
         if(abs(borders[i][j][3]) == abs(extrudeEntities[2].second)) {
           pmlsBnd[i][j][3][0] = abs(extrudeEntities[3].second);
@@ -432,6 +451,9 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         for(unsigned int k = 0; k < 4; ++k) {
           gmsh::model::addPhysicalGroup(2, {pmls[i][j][k]}, (k + 1) * 1000 + j * nDomX + i + 1);
           gmsh::model::setPhysicalName(2, (k + 1) * 1000 + j * nDomX + i + 1, "pml_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          
+          gmsh::model::addPhysicalGroup(1, {pmlsInf[i][j][k]}, (k + 1) * 100000 + j * nDomX + i + 1);
+          gmsh::model::setPhysicalName(1, (k + 1) * 100000 + j * nDomX + i + 1, "pmlInf_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
 
           gmsh::model::addPhysicalGroup(2, {pmlsSquare[i][j][k]}, (k + 1) * 10000 + j * nDomX + i + 1);
           gmsh::model::setPhysicalName(2, (k + 1) * 10000 + j * nDomX + i + 1, "pmlSquare_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
@@ -460,6 +482,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         // abc
         if(pml) {
           subdomains.pmlW(i * nDomY + j) = Domain(2, (3 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlInfW(i * nDomY + j) = Domain(1, (3 + 1) * 1000 + j * nDomX + i + 1);
         }
         subdomains.gammaInf(i * nDomY + j) |= Domain(1, (3 + 1) * 1000 + j * nDomX + i + 1);
       }
@@ -467,6 +490,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         // abc
         if(pml) {
           subdomains.pmlE(i * nDomY + j) = Domain(2, (1 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlInfE(i * nDomY + j) = Domain(1, (1 + 1) * 1000 + j * nDomX + i + 1);
         }
         subdomains.gammaInf(i * nDomY + j) |= Domain(1, (1 + 1) * 1000 + j * nDomX + i + 1);
       }
@@ -475,6 +499,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         // abc
         if(pml) {
           subdomains.pmlS(i * nDomY + j) = Domain(2, (0 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlInfS(i * nDomY + j) = Domain(1, (0 + 1) * 1000 + j * nDomX + i + 1);
         }
         subdomains.gammaInf(i * nDomY + j) |= Domain(1, (0 + 1) * 1000 + j * nDomX + i + 1);
       }
@@ -482,6 +507,7 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         // abc
         if(pml) {
           subdomains.pmlN(i * nDomY + j) = Domain(2, (2 + 1) * 1000 + j * nDomX + i + 1);
+          subdomains.pmlInfN(i * nDomY + j) = Domain(1, (2 + 1) * 1000 + j * nDomX + i + 1);
         }
         subdomains.gammaInf(i * nDomY + j) |= Domain(1, (2 + 1) * 1000 + j * nDomX + i + 1);
       }
@@ -522,6 +548,13 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
           subdomains.pmlY(i * nDomY + j, i * nDomY + j - 1) |= Domain(2, (0 + 1) * 1000 + j * nDomX + i + 1);
           subdomains.pmlYLeft(i * nDomY + j, i * nDomY + j - 1) |= Domain(2, (3 + 1) * 10000 + j * nDomX + i + 1);
           subdomains.pmlYRight(i * nDomY + j, i * nDomY + j - 1) |= Domain(2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          
+          if(i == 0) {
+            subdomains.pmlYLeftExt(i * nDomY + j, i * nDomY + j - 1) |= Domain(2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          }
+          if(i == nDomX - 1) {
+            subdomains.pmlYRightExt(i * nDomY + j, i * nDomY + j - 1) |= Domain(2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          }
         }
       }
 
@@ -539,6 +572,13 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
           subdomains.pmlX(i * nDomY + j, (i + 1) * nDomY + j) |= Domain(2, (1 + 1) * 1000 + j * nDomX + i + 1);
           subdomains.pmlXTop(i * nDomY + j, (i + 1) * nDomY + j) |= Domain(2, (1 + 1) * 10000 + j * nDomX + i + 1);
           subdomains.pmlXBottom(i * nDomY + j, (i + 1) * nDomY + j) |= Domain(2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          
+          if(j == 0) {
+            subdomains.pmlXBottomExt(i * nDomY + j, (i + 1) * nDomY + j) |= Domain(2, (0 + 1) * 10000 + j * nDomX + i + 1);
+          }
+          if(j == nDomY - 1) {
+            subdomains.pmlXTopExt(i * nDomY + j, (i + 1) * nDomY + j) |= Domain(2, (1 + 1) * 10000 + j * nDomX + i + 1);
+          }
         }
       }
 
@@ -556,6 +596,13 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
           subdomains.pmlY(i * nDomY + j, i * nDomY + j + 1) |= Domain(2, (2 + 1) * 1000 + j * nDomX + i + 1);
           subdomains.pmlYRight(i * nDomY + j, i * nDomY + j + 1) |= Domain(2, (1 + 1) * 10000 + j * nDomX + i + 1);
           subdomains.pmlYLeft(i * nDomY + j, i * nDomY + j + 1) |= Domain(2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          
+          if(i == 0) {
+            subdomains.pmlYLeftExt(i * nDomY + j, i * nDomY + j + 1) |= Domain(2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          }
+          if(i == nDomX - 1) {
+            subdomains.pmlYRightExt(i * nDomY + j, i * nDomY + j + 1) |= Domain(2, (1 + 1) * 10000 + j * nDomX + i + 1);
+          }
         }
       }
 
@@ -573,6 +620,13 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
           subdomains.pmlX(i * nDomY + j, (i - 1) * nDomY + j) |= Domain(2, (3 + 1) * 1000 + j * nDomX + i + 1);
           subdomains.pmlXTop(i * nDomY + j, (i - 1) * nDomY + j) |= Domain(2, (2 + 1) * 10000 + j * nDomX + i + 1);
           subdomains.pmlXBottom(i * nDomY + j, (i - 1) * nDomY + j) |= Domain(2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          
+          if(j == 0) {
+            subdomains.pmlXBottomExt(i * nDomY + j, (i - 1) * nDomY + j) |= Domain(2, (3 + 1) * 10000 + j * nDomX + i + 1);
+          }
+          if(j == nDomY - 1) {
+            subdomains.pmlXTopExt(i * nDomY + j, (i - 1) * nDomY + j) |= Domain(2, (2 + 1) * 10000 + j * nDomX + i + 1);
+          }
         }
       }
     }
@@ -791,7 +845,7 @@ int main(int argc, char **argv)
     formulation.save(u, subdomains.omega, "u");
   }
   else if(testCase == 4) {
-    int nDomX = 2, nDomY = 1;
+    int nDomX = 2, nDomY = 2;
     gmshDdm.userDefinedParameter(nDomX, "nDomX");
     gmshDdm.userDefinedParameter(nDomY, "nDomY");
 
@@ -902,7 +956,7 @@ int main(int argc, char **argv)
     formulation.volumeGalerkin(-k * k * EW * dof(u), tf(u), subdomains.pmlW, gauss);
 
     // PML square
-
+    
     formulation.volumeGalerkin(DS * DE * grad(dof(u)), grad(tf(u)), subdomains.pmlSE, gauss);
     formulation.volumeGalerkin(-k * k * ES * EE * dof(u), tf(u), subdomains.pmlSE, gauss);
 
@@ -914,33 +968,17 @@ int main(int argc, char **argv)
 
     formulation.volumeGalerkin(DS * DW * grad(dof(u)), grad(tf(u)), subdomains.pmlSW, gauss);
     formulation.volumeGalerkin(-k * k * ES * EW * dof(u), tf(u), subdomains.pmlSW, gauss);
-
+    
     // Interfaces
 
-    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(g)), tf(u), subdomains.sigma, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-EN * neighbor(g)), tf(u), subdomains.sigmaXTop, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-ES * neighbor(g)), tf(u), subdomains.sigmaXBottom, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-EW * neighbor(g)), tf(u), subdomains.sigmaYLeft, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-EE * neighbor(g)), tf(u), subdomains.sigmaYRight, gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(g)), tf(u), subdomains.sigmaTot, gauss);
 
     // interface pml in included above
 
     // Surface
     
-    formulation.interfaceGalerkin(dof(g), tf(g), subdomains.sigma, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), subdomains.sigma, gauss);
-    
-    formulation.interfaceGalerkin(EN * dof(g), tf(g), subdomains.sigmaXTop, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(EN * neighbor(g)), tf(g), subdomains.sigmaXTop, gauss);
-    
-    formulation.interfaceGalerkin(ES * dof(g), tf(g), subdomains.sigmaXBottom, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(ES * neighbor(g)), tf(g), subdomains.sigmaXBottom, gauss);
-    
-    formulation.interfaceGalerkin(EW * dof(g), tf(g), subdomains.sigmaYLeft, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(EW * neighbor(g)), tf(g), subdomains.sigmaYLeft, gauss);
-    
-    formulation.interfaceGalerkin(EE * dof(g), tf(g), subdomains.sigmaYRight, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(EE * neighbor(g)), tf(g), subdomains.sigmaYRight, gauss);
+    formulation.interfaceGalerkin(dof(g), tf(g), subdomains.sigmaTot, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), subdomains.sigmaTot, gauss);
     
     formulation.interfaceGalerkin(-2. * DX * grad(u), grad(tf(g)), subdomains.pmlX, gauss);
     formulation.interfaceGalerkin(2. * k * k * EX * u, tf(g), subdomains.pmlX, gauss);
@@ -948,17 +986,31 @@ int main(int argc, char **argv)
     formulation.interfaceGalerkin(-2. * DY * grad(u), grad(tf(g)), subdomains.pmlY, gauss);
     formulation.interfaceGalerkin(2. * k * k * EY * u, tf(g), subdomains.pmlY, gauss);
     
-    formulation.interfaceGalerkin(-2. * DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTop, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
+    formulation.interfaceGalerkin(-1. * DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTop, gauss);
+    formulation.interfaceGalerkin(1. * k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
 
-    formulation.interfaceGalerkin(-2. * DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottom, gauss);
-    formulation.interfaceGalerkin(2. * k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
+    formulation.interfaceGalerkin(-1. * DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottom, gauss);
+    formulation.interfaceGalerkin(1. * k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
 
-    formulation.interfaceGalerkin(-2. * DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeft, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
+    formulation.interfaceGalerkin(-1. * DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeft, gauss);
+    formulation.interfaceGalerkin(1. * k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
 
-    formulation.interfaceGalerkin(-2. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
+    formulation.interfaceGalerkin(-1. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
+    formulation.interfaceGalerkin(1. * k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
+    
+    //
+    
+    formulation.interfaceGalerkin(-1. * DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTopExt, gauss);
+    formulation.interfaceGalerkin(1. * k * k * EN * EX * u, tf(g), subdomains.pmlXTopExt, gauss);
+
+    formulation.interfaceGalerkin(-1. * DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottomExt, gauss);
+    formulation.interfaceGalerkin(1. * k * k * ES * EX * u, tf(g), subdomains.pmlXBottomExt, gauss);
+
+    formulation.interfaceGalerkin(-1. * DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeftExt, gauss);
+    formulation.interfaceGalerkin(1. * k * k * EW * EY * u, tf(g), subdomains.pmlYLeftExt, gauss);
+
+    formulation.interfaceGalerkin(-1. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRightExt, gauss);
+    formulation.interfaceGalerkin(1. * k * k * EE * EY * u, tf(g), subdomains.pmlYRightExt, gauss);
     
     formulation.solve("gmres");
 
@@ -1269,6 +1321,11 @@ int main(int argc, char **argv)
 
     formulation.volumeGalerkin(DW * grad(dof(u)), grad(tf(u)), subdomains.pmlW, gauss);
     formulation.volumeGalerkin(-k * k * EW * dof(u), tf(u), subdomains.pmlW, gauss);
+    
+    formulation.volumeGalerkin(0., tf(u), subdomains.pmlInfS, gauss);
+    formulation.volumeGalerkin(0., tf(u), subdomains.pmlInfE, gauss);
+    formulation.volumeGalerkin(0., tf(u), subdomains.pmlInfN, gauss);
+    formulation.volumeGalerkin(0., tf(u), subdomains.pmlInfW, gauss);
 
     // PML square
 
@@ -1286,32 +1343,17 @@ int main(int argc, char **argv)
 
     // Interfaces
 
-    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(g)), tf(u), subdomains.sigma, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-EN * neighbor(g)), tf(u), subdomains.sigmaXTop, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-ES * neighbor(g)), tf(u), subdomains.sigmaXBottom, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-EW * neighbor(g)), tf(u), subdomains.sigmaYLeft, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-EE * neighbor(g)), tf(u), subdomains.sigmaYRight, gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(g)), tf(u), subdomains.sigmaTot, gauss);
 
     // interface pml in included above
 
     // Surface
     
-    formulation.interfaceGalerkin(dof(g), tf(g), subdomains.sigma, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), subdomains.sigma, gauss);
-    
-    formulation.interfaceGalerkin(EN * dof(g), tf(g), subdomains.sigmaXTop, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(EN * neighbor(g)), tf(g), subdomains.sigmaXTop, gauss);
-    
-    formulation.interfaceGalerkin(ES * dof(g), tf(g), subdomains.sigmaXBottom, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(ES * neighbor(g)), tf(g), subdomains.sigmaXBottom, gauss);
-    
-    formulation.interfaceGalerkin(EW * dof(g), tf(g), subdomains.sigmaYLeft, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(EW * neighbor(g)), tf(g), subdomains.sigmaYLeft, gauss);
-    
-    formulation.interfaceGalerkin(EE * dof(g), tf(g), subdomains.sigmaYRight, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(EE * neighbor(g)), tf(g), subdomains.sigmaYRight, gauss);
+    formulation.interfaceGalerkin(dof(g), tf(g), subdomains.sigmaTot, gauss);
     
     if(twoS) {
+      formulation.interfaceGalerkin(formulation.artificialSource(neighbor(g)), tf(g), subdomains.sigmaTot, gauss);
+      
       formulation.interfaceGalerkin(-2. * DX * grad(u), grad(tf(g)), subdomains.pmlX, gauss);
       formulation.interfaceGalerkin(2. * k * k * EX * u, tf(g), subdomains.pmlX, gauss);
 
@@ -1330,15 +1372,47 @@ int main(int argc, char **argv)
       formulation.interfaceGalerkin(-2. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
       formulation.interfaceGalerkin(2. * k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
     }
+    else {
+      formulation.interfaceGalerkin(grad(u), grad(tf(g)), subdomains.omega, gauss);
+      formulation.interfaceGalerkin(- k * k * u, tf(g), subdomains.omega, gauss);
+      
+      formulation.interfaceGalerkin(DN * grad(u), grad(tf(g)), subdomains.pmlN, gauss);
+      formulation.interfaceGalerkin(- k * k * EN * u, tf(g), subdomains.pmlN, gauss);
+
+      formulation.interfaceGalerkin(DS * grad(u), grad(tf(g)), subdomains.pmlS, gauss);
+      formulation.interfaceGalerkin(- k * k * ES * u, tf(g), subdomains.pmlS, gauss);
+      
+      formulation.interfaceGalerkin(- DX * grad(u), grad(tf(g)), subdomains.pmlX, gauss);
+      formulation.interfaceGalerkin(k * k * EX * u, tf(g), subdomains.pmlX, gauss);
+      
+      formulation.interfaceGalerkin(- DY * grad(u), grad(tf(g)), subdomains.pmlY, gauss);
+      formulation.interfaceGalerkin(k * k * EY * u, tf(g), subdomains.pmlY, gauss);
+      
+      formulation.interfaceGalerkin(- DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTop, gauss);
+      formulation.interfaceGalerkin(k * k * EN * EX * u, tf(g), subdomains.pmlXTop, gauss);
+
+      formulation.interfaceGalerkin(- DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottom, gauss);
+      formulation.interfaceGalerkin(k * k * ES * EX * u, tf(g), subdomains.pmlXBottom, gauss);
+
+      formulation.interfaceGalerkin(- DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeft, gauss);
+      formulation.interfaceGalerkin(k * k * EW * EY * u, tf(g), subdomains.pmlYLeft, gauss);
+
+      formulation.interfaceGalerkin(- DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRight, gauss);
+      formulation.interfaceGalerkin(k * k * EE * EY * u, tf(g), subdomains.pmlYRight, gauss);
+    }
     
     formulation.solve("gmres");
 
     gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
     if(errorMono) {
       gmshfem::domain::Domain gammaScat = subdomains.gammaDir(0);
-      gmshfem::domain::Domain omega, pmlS, pmlE, pmlN, pmlW, pmlSE, pmlNE, pmlNW, pmlSW;
+      gmshfem::domain::Domain omega, pmlS, pmlE, pmlN, pmlW, pmlSE, pmlNE, pmlNW, pmlSW, pmlInf;
       for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
         omega |= subdomains.omega(i);
+        pmlInf |= subdomains.pmlInfS(i);
+        pmlInf |= subdomains.pmlInfE(i);
+        pmlInf |= subdomains.pmlInfN(i);
+        pmlInf |= subdomains.pmlInfW(i);
       }
       for(unsigned int i = 0; i < nDomX; ++i) {
         pmlS |= subdomains.pmlS(i * nDomY + 0);
@@ -1363,11 +1437,13 @@ int main(int argc, char **argv)
       gmshfem::function::ScalarFunction< std::complex< double > > ENmono = getPmlEParameter(k, pmlSize, nDomY * ySize, false);
       gmshfem::function::ScalarFunction< std::complex< double > > EWmono = getPmlEParameter(k, pmlSize, 0., true);
       
-      gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > uMono("uMono", gammaScat | omega | pmlS | pmlE | pmlN | pmlW | pmlSE | pmlNE | pmlNW | pmlSW, FunctionSpaceType::Lagrange);
+      gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > uMono("uMono", gammaScat | omega | pmlS | pmlE | pmlN | pmlW | pmlSE | pmlNE | pmlNW | pmlSW | pmlInf, FunctionSpaceType::Lagrange);
       gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambdaMono("lambdaMono", gammaScat, FunctionSpaceType::Lagrange);
       
       monodomain.galerkin(grad(dof(uMono)), grad(tf(uMono)), omega, gauss);
       monodomain.galerkin(- k * k * dof(uMono), tf(uMono), omega, gauss);
+      
+      monodomain.galerkin(0., tf(uMono), pmlInf, gauss);
     
       monodomain.galerkin(dof(lambdaMono), tf(uMono), gammaScat, gauss);
       monodomain.galerkin(dof(uMono), tf(lambdaMono), gammaScat, gauss);
@@ -1406,6 +1482,8 @@ int main(int argc, char **argv)
       formulation.save(uMono - (+u), subdomains.omega, "eMono");
     }
     formulation.save(u, subdomains.omega, "u");
+    //formulation.save(norm(+u), subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW, "uPml");
+    //formulation.save(solution - u, subdomains.omega, "e");
   }
 
   return 0;
