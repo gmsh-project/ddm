@@ -474,7 +474,7 @@ namespace gmshddm
         }
       }
       b.assemblePetsc();
-      b.save("b");
+      //b.save("b");
 
       // ******************************************************
       // Iterative solver
@@ -518,7 +518,7 @@ namespace gmshddm
       }
 
       double tol = 1e-6;
-      int iterMax = 10000;
+      int iterMax = 1000;
 
       if(solver == "jacobi") { // Jacobi
         _IA = false;
