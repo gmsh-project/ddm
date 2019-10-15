@@ -426,7 +426,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer FormulationDDM< T_Scalar >::solve(const std::string &solver)
+    gmshfem::common::Timer FormulationDDM< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
     {
       gmshfem::common::Timer time;
       time.tick();
@@ -517,9 +517,6 @@ namespace gmshddm
         }
       }
 
-      double tol = 1e-6;
-      int iterMax = 1000;
-
       if(solver == "jacobi") { // Jacobi
         _IA = false;
         Vec W;
@@ -527,7 +524,7 @@ namespace gmshddm
         VecSet(X, 0.);
         PetscReal norm = 1;
         int i = 0;
-        while(norm > tol && i < iterMax) {
+        while(norm > tolerance && i < iterMax) {
           iterativeSolver< T_Scalar >(A, X, Y);
           VecAYPX(Y, 1., b.getPetsc());
           VecWAXPY(W, -1., X, Y);
@@ -547,7 +544,7 @@ namespace gmshddm
         KSPSetOperators(ksp, A, A);
         KSPSetType(ksp, "gmres");
         KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
-        KSPSetTolerances(ksp, tol, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
+        KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
         KSPGMRESSetRestart(ksp, 10000);

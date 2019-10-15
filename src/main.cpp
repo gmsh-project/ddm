@@ -569,12 +569,15 @@ int main(int argc, char **argv)
 
   int testCase = 1;
   gmshDdm.userDefinedParameter(testCase, "testCase");
-
   int nDom = 2;
   gmshDdm.userDefinedParameter(nDom, "nDom");
+  int iterMax = 1000;
+  gmshDdm.userDefinedParameter(iterMax, "iterMax");
 
   double pmlSize = 0.1;
   gmshDdm.userDefinedParameter(pmlSize, "pmlSize");
+  double tolerance = 1e-6;
+  gmshDdm.userDefinedParameter(tolerance, "tol");
 
   if(testCase == 1) { // Ok: field u shows a linear descrease in the PML
     Subdomains subdomains(nDom);
@@ -786,7 +789,7 @@ int main(int argc, char **argv)
     gmshDdm.userDefinedParameter(errorMono, "errorMono");
 
     Subdomains subdomains(nDomX * nDomY);
-    checkerboard(subdomains, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true, 0, 1);
+    checkerboard(subdomains, nDomX, nDomY, xSize, ySize, rScat, pmlSize, 0.01, true, 0, 0);
 
     std::vector< std::vector< unsigned int > > topology(nDomX * nDomY);
     for(unsigned int i = 0; i < nDomX; ++i) {
@@ -819,7 +822,7 @@ int main(int argc, char **argv)
 
     formulation.setInterfaceField(&g);
 
-    AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize + ySize / 2., 2 * k);
+    AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
 
     gmshfem::function::ScalarFunction< std::complex< double > > distSigmaS = abs(y< std::complex< double > >() - (y< std::complex< double > >(subdomains.omega) - ySize / 2.));
     gmshfem::function::ScalarFunction< std::complex< double > > distSigmaE = abs(x< std::complex< double > >() - (x< std::complex< double > >(subdomains.omega) + xSize / 2.));
@@ -938,11 +941,11 @@ int main(int argc, char **argv)
 //    formulation.interfaceGalerkin(-1. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRightExt, gauss);
 //    formulation.interfaceGalerkin(1. * k * k * EE * EY * u, tf(g), subdomains.pmlYRightExt, gauss);
     
-    formulation.solve("gmres");
+    formulation.solve("gmres", tolerance, iterMax);
 
     gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
     if(errorMono) {
-      gmshfem::domain::Domain gammaScat = subdomains.gammaDir(1);
+      gmshfem::domain::Domain gammaScat = subdomains.gammaDir(0);
       gmshfem::domain::Domain omega, pmlS, pmlE, pmlN, pmlW, pmlSE, pmlNE, pmlNW, pmlSW;
       for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
         omega |= subdomains.omega(i);
