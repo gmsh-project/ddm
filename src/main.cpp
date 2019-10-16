@@ -47,6 +47,7 @@ struct Subdomains {
   VolumeDomain pmlInfNE;
   VolumeDomain pmlInfNW;
   VolumeDomain pmlInfSW;
+  InterfaceDomain crossPoint;
   InterfaceDomain sigma;
   InterfaceDomain sigmaXTop;
   InterfaceDomain sigmaXBottom;
@@ -66,7 +67,7 @@ struct Subdomains {
 
 
   Subdomains(const unsigned int nDom) :
-    omega(nDom), gammaDir(nDom), gammaInf(nDom), border(nDom), pmlS(nDom), pmlE(nDom), pmlN(nDom), pmlW(nDom), pmlSE(nDom), pmlNE(nDom), pmlNW(nDom), pmlSW(nDom), pmlInfS(nDom), pmlInfE(nDom), pmlInfN(nDom), pmlInfW(nDom), pmlInfSE(nDom), pmlInfNE(nDom), pmlInfNW(nDom), pmlInfSW(nDom), sigma(nDom), sigmaXTop(nDom), sigmaXBottom(nDom), sigmaYRight(nDom), sigmaYLeft(nDom), sigmaTot(nDom), pmlX(nDom), pmlY(nDom), pmlXTop(nDom), pmlXBottom(nDom), pmlYRight(nDom), pmlYLeft(nDom), pmlXTopExt(nDom), pmlXBottomExt(nDom), pmlYRightExt(nDom), pmlYLeftExt(nDom)
+    omega(nDom), gammaDir(nDom), gammaInf(nDom), border(nDom), pmlS(nDom), pmlE(nDom), pmlN(nDom), pmlW(nDom), pmlSE(nDom), pmlNE(nDom), pmlNW(nDom), pmlSW(nDom), pmlInfS(nDom), pmlInfE(nDom), pmlInfN(nDom), pmlInfW(nDom), pmlInfSE(nDom), pmlInfNE(nDom), pmlInfNW(nDom), pmlInfSW(nDom), crossPoint(nDom), sigma(nDom), sigmaXTop(nDom), sigmaXBottom(nDom), sigmaYRight(nDom), sigmaYLeft(nDom), sigmaTot(nDom), pmlX(nDom), pmlY(nDom), pmlXTop(nDom), pmlXBottom(nDom), pmlYRight(nDom), pmlYLeft(nDom), pmlXTopExt(nDom), pmlXBottomExt(nDom), pmlYRightExt(nDom), pmlYLeftExt(nDom)
   {
   }
 };
@@ -359,6 +360,8 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
     }
   }
   
+  gmsh::model::geo::synchronize();
+  
   // ******************
   // physicals
   // ******************
@@ -392,6 +395,30 @@ void checkerboard(Subdomains &subdomains, const unsigned int nDomX, const unsign
         }
       }
     }
+  }
+  
+  // Work only for 2 by 2 grid
+  if(nDomX == 2 && nDomY == 2) {
+    std::vector< std::pair< int, int > > entities;
+    gmsh::model::getEntitiesInBoundingBox(xSize, ySize, 0., xSize, ySize, 0., entities, 0);
+    gmsh::model::addPhysicalGroup(0, {entities[0].second}, 1);
+    gmsh::model::setPhysicalName(0, 1, "cp1");
+    
+    // To improve
+    subdomains.crossPoint(0, 1) = Domain(0, 1);
+    subdomains.crossPoint(0, 2) = Domain(0, 1);
+    
+    subdomains.crossPoint(1, 0) = Domain(0, 1);
+    subdomains.crossPoint(1, 3) = Domain(0, 1);
+    
+    subdomains.crossPoint(2, 0) = Domain(0, 1);
+    subdomains.crossPoint(2, 3) = Domain(0, 1);
+    
+    subdomains.crossPoint(3, 1) = Domain(0, 1);
+    subdomains.crossPoint(3, 2) = Domain(0, 1);
+  }
+  else {
+    msg::warning << "CrossPoints are not defined in this case." << msg::endl;
   }
 
   gmsh::model::geo::synchronize();
@@ -604,7 +631,7 @@ int main(int argc, char **argv)
     const std::complex< double > I(0., 1.);
     const std::string gauss = "Gauss6";
 
-    formulation.setInterfaceField(&g);
+    formulation.addInterfaceField(&g);
 
     gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - x< std::complex< double > >(subdomains.sigma));
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1. / (pmlSize - distSigma);
@@ -664,7 +691,7 @@ int main(int argc, char **argv)
     const std::complex< double > I(0., 1.);
     const std::string gauss = "Gauss6";
 
-    formulation.setInterfaceField(&g);
+    formulation.addInterfaceField(&g);
 
     gmshfem::function::ScalarFunction< std::complex< double > > distSigma = abs(x< std::complex< double > >() - x< std::complex< double > >(subdomains.sigma));
     gmshfem::function::ScalarFunction< std::complex< double > > sigmaX = 1. / (pmlSize - distSigma);
@@ -729,7 +756,7 @@ int main(int argc, char **argv)
     const std::complex< double > I(0., 1.);
     const std::string gauss = "Gauss6";
 
-    formulation.setInterfaceField(&g);
+    formulation.addInterfaceField(&g);
 
     double om = 20. * pi;
     gmshfem::function::ScalarFunction< std::complex< double > > c = 1.25 * (1. - 0.4 * exp(-32 * (y< std::complex< double > >() - l / 2.) * (y< std::complex< double > >() - l / 2.)));
@@ -820,7 +847,7 @@ int main(int argc, char **argv)
     const std::complex< double > I(0., 1.);
     const std::string gauss = "Gauss6";
 
-    formulation.setInterfaceField(&g);
+    formulation.addInterfaceField(&g);
 
     AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
 
@@ -941,7 +968,7 @@ int main(int argc, char **argv)
 //    formulation.interfaceGalerkin(-1. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRightExt, gauss);
 //    formulation.interfaceGalerkin(1. * k * k * EE * EY * u, tf(g), subdomains.pmlYRightExt, gauss);
     
-    formulation.solve("gmres", tolerance, iterMax);
+    formulation.solve("matrix", tolerance, iterMax);
 
     gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
     if(errorMono) {
@@ -1015,11 +1042,12 @@ int main(int argc, char **argv)
       
       formulation.save(uMono - (+u), subdomains.omega, "eMono");
     }
-    formulation.save(u, subdomains.omega, "u");
+    formulation.save(u, subdomains.omega /*| subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW*/, "u");
+    formulation.save(g, subdomains.sigmaTot, "g");
     //formulation.save(norm(+u), subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW, "uPml");
     //formulation.save(norm(+u), subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW, "pml");
-    formulation.save(solution, subdomains.omega, "ref");
-    formulation.save(solution - u, subdomains.omega, "e");
+    //formulation.save(solution, subdomains.omega, "ref");
+    //formulation.save(solution - u, subdomains.omega, "e");
   }
   else if(testCase == 5) {
     int nDomX = 2, nDomY = 1;
@@ -1070,7 +1098,7 @@ int main(int argc, char **argv)
     const std::complex< double > I(0., 1.);
     const std::string gauss = "Gauss6";
 
-    formulation.setInterfaceField(&g);
+    formulation.addInterfaceField(&g);
 
     AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
 
@@ -1189,7 +1217,7 @@ int main(int argc, char **argv)
     const std::complex< double > I(0., 1.);
     const std::string gauss = "Gauss6";
 
-    formulation.setInterfaceField(&g);
+    formulation.addInterfaceField(&g);
 
     AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
 

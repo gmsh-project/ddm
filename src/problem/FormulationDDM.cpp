@@ -18,7 +18,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     FormulationDDM< T_Scalar >::FormulationDDM(const std::vector< std::vector< unsigned int > > &topology) :
-      _resolution("DDM"), _volume(), _surface(topology.size()), _interfaceField(nullptr), _physicalCommutator(false), _artificialCommutator(false), _r0Norm(0.)
+      _resolution("DDM"), _volume(), _surface(topology.size()), _interfaceFields(), _physicalCommutator(false), _artificialCommutator(false), _r0Norm(0.)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
         _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), _resolution));
@@ -56,9 +56,9 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::setInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField)
+    void FormulationDDM< T_Scalar >::addInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField)
     {
-      _interfaceField = interfaceField;
+      _interfaceFields.push_back(interfaceField);
     }
 
     template< class T_Scalar, gmshfem::Degree T_Degree >
@@ -465,12 +465,17 @@ namespace gmshddm
         }
       }
 
-      _valueG.resize(_surface.size());
+      _valueG.resize(_interfaceFields.size());
+      for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
+        _valueG[i].resize(_surface.size());
+      }
       gmshfem::system::Vector< T_Scalar > b;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          _valueG[idom].insert(std::make_pair(it->first, (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceField))[idom].at(it->first).getValues()));
-          b.concatenate(_valueG[idom].at(it->first).getVector());
+          for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
+            _valueG[i][idom].insert(std::make_pair(it->first, (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).getValues()));
+            b.concatenate(_valueG[i][idom].at(it->first).getVector());
+          }
         }
       }
       b.assemblePetsc();
@@ -561,7 +566,7 @@ namespace gmshddm
         }
         std::vector< PetscScalar > a(b.size());
         for(int i = 0; i < b.size(); ++i) {
-          gmshfem::msg::debug << "Column number " << i << " over " << b.size() << "." << gmshfem::msg::endl;
+          gmshfem::msg::info << "Column number " << i << " over " << b.size() << "." << gmshfem::msg::endl;
           vec.addValue(i, 1.);
           vec.assemblePetsc();
           iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
@@ -595,9 +600,11 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         _volume[idom]->pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          _valueG[idom].at(it->first).replace(&array[pos]);
-          (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceField))[idom].at(it->first).setValues(_valueG[idom].at(it->first));
-          pos += _valueG[idom].at(it->first).size();
+          for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
+            _valueG[i][idom].at(it->first).replace(&array[pos]);
+            (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).setValues(_valueG[i][idom].at(it->first));
+            pos += _valueG[i][idom].at(it->first).size();
+          }
         }
       }
       VecRestoreArray(Y, &array);
@@ -756,9 +763,11 @@ namespace gmshddm
       unsigned int pos = 0;
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          formulation->_valueG[idom].at(it->first).replace(&array[pos]);
-          (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceField))[idom].at(it->first).setValues(formulation->_valueG[idom].at(it->first));
-          pos += formulation->_valueG[idom].at(it->first).size();
+          for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
+            formulation->_valueG[i][idom].at(it->first).replace(&array[pos]);
+            (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).setValues(formulation->_valueG[i][idom].at(it->first));
+            pos += formulation->_valueG[i][idom].at(it->first).size();
+          }
         }
       }
       VecRestoreArray(X, &array);
@@ -790,8 +799,10 @@ namespace gmshddm
       gmshfem::system::Vector< std::complex< double > > gTot;
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          formulation->_valueG[idom].at(it->first) = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceField))[idom].at(it->first).getValues();
-          gTot.concatenate(formulation->_valueG[idom].at(it->first).getVector());
+          for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
+            formulation->_valueG[i][idom].at(it->first) = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).getValues();
+            gTot.concatenate(formulation->_valueG[i][idom].at(it->first).getVector());
+          }
         }
       }
       gTot.assemblePetsc();

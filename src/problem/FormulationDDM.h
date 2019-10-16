@@ -31,11 +31,11 @@ namespace gmshddm
       gmshfem::problem::Resolution< T_Scalar > _resolution;
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
-      gmshfem::field::FieldInterface< T_Scalar > *_interfaceField;
+      std::vector< gmshfem::field::FieldInterface< T_Scalar > * > _interfaceFields;
       bool _physicalCommutator;
       bool _artificialCommutator;
       bool _IA;
-      std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > _valueG;
+      std::vector< std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > > _valueG;
       gmshfem::scalar::Precision< T_Scalar > _r0Norm;
       //std::vector< gmshfem::post::PostInterface
       
@@ -49,7 +49,7 @@ namespace gmshddm
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
 
-      void setInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField);
+      void addInterfaceField(gmshfem::field::FieldInterface< T_Scalar > *interfaceField);
 
       void volumeGalerkin(const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
       void volumeGalerkin(const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType);
