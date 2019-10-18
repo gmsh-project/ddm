@@ -201,16 +201,17 @@ namespace gmshddm
       for(unsigned int i = 0; i < surface.size(); ++i) {
         for(auto it = surface[i].begin(); it != surface[i].end(); ++it) {
           const unsigned int j = it->first;
+          if(!domain(i, j).isEmpty()) {
+            initializeFunctionForCopy(functionI, i, j);
+            gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
+            correctFieldOperator(functionICopy, functionI, i, j);
 
-          initializeFunctionForCopy(functionI, i, j);
-          gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
-          correctFieldOperator(functionICopy, functionI, i, j);
+            initializeFunctionForCopy(functionJ, i, j);
+            gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
+            correctFieldOperator(functionJCopy, functionJ, i, j);
 
-          initializeFunctionForCopy(functionJ, i, j);
-          gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
-          correctFieldOperator(functionJCopy, functionJ, i, j);
-
-          volume[i]->galerkin(functionICopy, functionJCopy, domain(i, j), integrationType);
+            volume[i]->galerkin(functionICopy, functionJCopy, domain(i, j), integrationType);
+          }
         }
       }
     }
@@ -357,16 +358,17 @@ namespace gmshddm
       for(unsigned int i = 0; i < surface.size(); ++i) {
         for(auto it = surface[i].begin(); it != surface[i].end(); ++it) {
           const unsigned int j = it->first;
-          
-          initializeFunctionForCopy(functionI, i, j);
-          gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
-          correctFieldOperator(functionICopy, functionI, i, j);
+          if(!domain(i, j).isEmpty()) {
+            initializeFunctionForCopy(functionI, i, j);
+            gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
+            correctFieldOperator(functionICopy, functionI, i, j);
 
-          initializeFunctionForCopy(functionJ, i, j);
-          gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
-          correctFieldOperator(functionJCopy, functionJ, i, j);
+            initializeFunctionForCopy(functionJ, i, j);
+            gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
+            correctFieldOperator(functionJCopy, functionJ, i, j);
 
-          surface[i][j]->galerkin(functionICopy, functionJCopy, domain(i, j), integrationType);
+            surface[i][j]->galerkin(functionICopy, functionJCopy, domain(i, j), integrationType);
+          }
         }
       }
     }
@@ -473,8 +475,10 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
-            _valueG[i][idom].insert(std::make_pair(it->first, (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).getValues()));
-            b.concatenate(_valueG[i][idom].at(it->first).getVector());
+            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i])->isDefined(idom, it->first)) {
+              _valueG[i][idom].insert(std::make_pair(it->first, (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).getValues()));
+              b.concatenate(_valueG[i][idom].at(it->first).getVector());
+            }
           }
         }
       }
@@ -601,9 +605,11 @@ namespace gmshddm
         _volume[idom]->pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
-            _valueG[i][idom].at(it->first).replace(&array[pos]);
-            (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).setValues(_valueG[i][idom].at(it->first));
-            pos += _valueG[i][idom].at(it->first).size();
+            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i])->isDefined(idom, it->first)) {
+              _valueG[i][idom].at(it->first).replace(&array[pos]);
+              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).setValues(_valueG[i][idom].at(it->first));
+              pos += _valueG[i][idom].at(it->first).size();
+            }
           }
         }
       }
@@ -764,9 +770,11 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
-            formulation->_valueG[i][idom].at(it->first).replace(&array[pos]);
-            (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).setValues(formulation->_valueG[i][idom].at(it->first));
-            pos += formulation->_valueG[i][idom].at(it->first).size();
+            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i])->isDefined(idom, it->first)) {
+              formulation->_valueG[i][idom].at(it->first).replace(&array[pos]);
+              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).setValues(formulation->_valueG[i][idom].at(it->first));
+              pos += formulation->_valueG[i][idom].at(it->first).size();
+            }
           }
         }
       }
@@ -800,8 +808,10 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
-            formulation->_valueG[i][idom].at(it->first) = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).getValues();
-            gTot.concatenate(formulation->_valueG[i][idom].at(it->first).getVector());
+            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i])->isDefined(idom, it->first)) {
+              formulation->_valueG[i][idom].at(it->first) = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).getValues();
+              gTot.concatenate(formulation->_valueG[i][idom].at(it->first).getVector());
+            }
           }
         }
       }

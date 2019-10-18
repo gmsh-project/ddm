@@ -29,6 +29,7 @@ namespace gmshddm
 
       virtual gmshfem::field::Form form() const;
 
+      bool isDefined(const unsigned int i, const unsigned int j) const;
       const std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator[](const unsigned int i) const;
       std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator[](const unsigned int i);
 

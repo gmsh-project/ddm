@@ -33,7 +33,17 @@ namespace gmshddm
     {
       return T_Form;
     }
-
+    
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    bool InterfaceField< T_Scalar, T_Form >::isDefined(const unsigned int i, const unsigned int j) const
+    {
+      auto it = _fields[i].find(j);
+      if(it == _fields[i].end()) {
+        return false;
+      }
+      return true;
+    }
+    
     template< class T_Scalar, gmshfem::field::Form T_Form >
     const std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &InterfaceField< T_Scalar, T_Form >::operator[](const unsigned int i) const
     {
