@@ -125,15 +125,17 @@ namespace gmshddm
     void static volumeWithVolumeDomain(std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const gmshfem::function::Function< T_Scalar, T_DegreeA > &functionI, const gmshfem::function::Function< T_Scalar, T_DegreeB > &functionJ, const domain::VolumeDomain &domain, const std::string &integrationType)
     {
       for(unsigned int i = 0; i < volume.size(); ++i) {
-        initializeFunctionForCopy(functionI, i);
-        gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
-        correctFieldOperator(functionICopy, functionI, i);
+        if(!domain(i).isEmpty()) {
+          initializeFunctionForCopy(functionI, i);
+          gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
+          correctFieldOperator(functionICopy, functionI, i);
 
-        initializeFunctionForCopy(functionJ, i);
-        gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
-        correctFieldOperator(functionJCopy, functionJ, i);
+          initializeFunctionForCopy(functionJ, i);
+          gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
+          correctFieldOperator(functionJCopy, functionJ, i);
 
-        volume[i]->galerkin(functionICopy, functionJCopy, domain(i), integrationType);
+          volume[i]->galerkin(functionICopy, functionJCopy, domain(i), integrationType);
+        }
       }
     }
 
@@ -279,17 +281,19 @@ namespace gmshddm
     {
       for(unsigned int i = 0; i < surface.size(); ++i) {
         for(auto it = surface[i].begin(); it != surface[i].end(); ++it) {
-          const unsigned int j = it->first;
-          
-          initializeFunctionForCopy(functionI, i, j);
-          gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
-          correctFieldOperator(functionICopy, functionI, i, j);
+          if(!domain(i).isEmpty()) {
+            const unsigned int j = it->first;
+            
+            initializeFunctionForCopy(functionI, i, j);
+            gmshfem::function::Function< T_Scalar, T_DegreeA > functionICopy(functionI.copy());
+            correctFieldOperator(functionICopy, functionI, i, j);
 
-          initializeFunctionForCopy(functionJ, i, j);
-          gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
-          correctFieldOperator(functionJCopy, functionJ, i, j);
+            initializeFunctionForCopy(functionJ, i, j);
+            gmshfem::function::Function< T_Scalar, T_DegreeB > functionJCopy(functionJ.copy());
+            correctFieldOperator(functionJCopy, functionJ, i, j);
 
-          surface[i][j]->galerkin(functionICopy, functionJCopy, domain(i), integrationType);
+            surface[i][j]->galerkin(functionICopy, functionJCopy, domain(i), integrationType);
+          }
         }
       }
     }
