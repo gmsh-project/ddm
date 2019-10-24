@@ -878,14 +878,14 @@ int main(int argc, char **argv)
 
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", subdomains.omega | subdomains.pmlS | subdomains.pmlE | subdomains.pmlN | subdomains.pmlW | subdomains.pmlSE | subdomains.pmlNE | subdomains.pmlNW | subdomains.pmlSW | subdomains.pmlX | subdomains.pmlY | subdomains.pmlXTop | subdomains.pmlXBottom | subdomains.pmlYRight | subdomains.pmlYLeft, FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", subdomains.gammaDir, FunctionSpaceType::Lagrange);
-    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gX("gX", subdomains.sigmaX | subdomains.sigmaXTop | subdomains.sigmaXBottom, FunctionSpaceType::Lagrange);
-    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gY("gY", subdomains.sigmaY | subdomains.sigmaYLeft | subdomains.sigmaYRight, FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gX("gX", subdomains.sigmaX, FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gY("gY", subdomains.sigmaY, FunctionSpaceType::Lagrange);
     
-//    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gXTop("gXTop", subdomains.sigmaXTop, FunctionSpaceType::Lagrange);
-//    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gXBottom("gXBottom", subdomains.sigmaXBottom, FunctionSpaceType::Lagrange);
-//    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gYLeft("gYLeft", subdomains.sigmaYLeft, FunctionSpaceType::Lagrange);
-//    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gYRight("gYRight", subdomains.sigmaYRight, FunctionSpaceType::Lagrange);
-    
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gXTop("gXTop", subdomains.sigmaXTop, FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gXBottom("gXBottom", subdomains.sigmaXBottom, FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gYLeft("gYLeft", subdomains.sigmaYLeft, FunctionSpaceType::Lagrange);
+    InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > gYRight("gYRight", subdomains.sigmaYRight, FunctionSpaceType::Lagrange);
+        
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > uXTop("uXTop", subdomains.sigmaXTop, FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > uXBottom("uXBottom", subdomains.sigmaXBottom, FunctionSpaceType::Lagrange);
     VolumeField< std::complex< double >, gmshfem::field::Form::Form0 > uYLeft("uYLeft", subdomains.sigmaYLeft, FunctionSpaceType::Lagrange);
@@ -897,11 +897,11 @@ int main(int argc, char **argv)
     const std::string gauss = "Gauss6";
 
     formulation.addInterfaceField(&gX);
-//    formulation.addInterfaceField(&gXTop);
-//    formulation.addInterfaceField(&gXBottom);
+    formulation.addInterfaceField(&gXTop);
+    formulation.addInterfaceField(&gXBottom);
     formulation.addInterfaceField(&gY);
-//    formulation.addInterfaceField(&gYLeft);
-//    formulation.addInterfaceField(&gYRight);
+    formulation.addInterfaceField(&gYLeft);
+    formulation.addInterfaceField(&gYRight);
 
     AnalyticalFunction< SoftScatteringByACylinder< std::complex< double > > > solution(k, rScat, xSize / 2., ySize / 2., 2 * k);
 
@@ -984,10 +984,10 @@ int main(int argc, char **argv)
     formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gX)), tf(u), subdomains.sigmaX, gauss);
     formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gY)), tf(u), subdomains.sigmaY, gauss);
     
-    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gX)), tf(u), subdomains.sigmaXTop, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gX)), tf(u), subdomains.sigmaXBottom, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gY)), tf(u), subdomains.sigmaYLeft, gauss);
-    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gY)), tf(u), subdomains.sigmaYRight, gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gXTop)), tf(u), subdomains.sigmaXTop, gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gXBottom)), tf(u), subdomains.sigmaXBottom, gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gYLeft)), tf(u), subdomains.sigmaYLeft, gauss);
+    formulation.volumeGalerkin(formulation.artificialSource(-neighbor(gYRight)), tf(u), subdomains.sigmaYRight, gauss);
     
     formulation.volumeGalerkin(dof(uXTop), tf(uXTop), subdomains.sigmaXTop, gauss);
     formulation.volumeGalerkin(-neighbor(gX), tf(uXTop), subdomains.sigmaXTop, gauss);
@@ -1004,8 +1004,8 @@ int main(int argc, char **argv)
     // interface pml in included above
 
     // Surface
-    formulation.interfaceGalerkin(dof(gX), tf(gX), subdomains.sigmaX | subdomains.sigmaXTop | subdomains.sigmaXBottom, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gX)), tf(gX), subdomains.sigmaX | subdomains.sigmaXTop | subdomains.sigmaXBottom, gauss);
+    formulation.interfaceGalerkin(dof(gX), tf(gX), subdomains.sigmaX, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gX)), tf(gX), subdomains.sigmaX, gauss);
     
     formulation.interfaceGalerkin(-2. * DX * grad(u), grad(tf(gX)), subdomains.pmlX, gauss);
     formulation.interfaceGalerkin(2. * k * k * EX * u, tf(gX), subdomains.pmlX, gauss);
@@ -1013,8 +1013,10 @@ int main(int argc, char **argv)
     formulation.interfaceGalerkin(2. * uYLeft, tf(gX), subdomains.sigmaYLeftX, gauss);
     formulation.interfaceGalerkin(2. * uYRight, tf(gX), subdomains.sigmaYRightX, gauss);
     
-    formulation.interfaceGalerkin(dof(gY), tf(gY), subdomains.sigmaY | subdomains.sigmaYLeft | subdomains.sigmaYRight, gauss);
-    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gY)), tf(gY), subdomains.sigmaY | subdomains.sigmaYLeft | subdomains.sigmaYRight, gauss);
+    
+    
+    formulation.interfaceGalerkin(dof(gY), tf(gY), subdomains.sigmaY, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gY)), tf(gY), subdomains.sigmaY, gauss);
 
     formulation.interfaceGalerkin(-2. * DY * grad(u), grad(tf(gY)), subdomains.pmlY, gauss);
     formulation.interfaceGalerkin(2. * k * k * EY * u, tf(gY), subdomains.pmlY, gauss);
@@ -1022,45 +1024,43 @@ int main(int argc, char **argv)
     formulation.interfaceGalerkin(2. * uXTop, tf(gY), subdomains.sigmaXTopY, gauss);
     formulation.interfaceGalerkin(2. * uXBottom, tf(gY), subdomains.sigmaXBottomY, gauss);
     
-//    formulation.interfaceGalerkin(dof(gXTop), tf(gXTop), subdomains.sigmaXTop, gauss);
-//    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gXTop)), tf(gXTop), subdomains.sigmaXTop, gauss);
     
-    formulation.interfaceGalerkin(-2. * DN * DX * grad(u), grad(tf(gX)), subdomains.pmlXTop, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EN * EX * u, tf(gX), subdomains.pmlXTop, gauss);
     
-//    formulation.interfaceGalerkin(dof(gXBottom), tf(gXBottom), subdomains.sigmaXBottom, gauss);
-//    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gXBottom)), tf(gXBottom), subdomains.sigmaXBottom, gauss);
+    formulation.interfaceGalerkin(dof(gXTop), tf(gXTop), subdomains.sigmaXTop, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gXTop)), tf(gXTop), subdomains.sigmaXTop, gauss);
+    
+    formulation.interfaceGalerkin(-2. * DN * DX * grad(u), grad(tf(gXTop)), subdomains.pmlXTop, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EN * EX * u, tf(gXTop), subdomains.pmlXTop, gauss);
+    
+    
+    
+    formulation.interfaceGalerkin(dof(gXBottom), tf(gXBottom), subdomains.sigmaXBottom, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gXBottom)), tf(gXBottom), subdomains.sigmaXBottom, gauss);
 
-    formulation.interfaceGalerkin(-2. * DS * DX * grad(u), grad(tf(gX)), subdomains.pmlXBottom, gauss);
-    formulation.interfaceGalerkin(2. * k * k * ES * EX * u, tf(gX), subdomains.pmlXBottom, gauss);
+    formulation.interfaceGalerkin(-2. * DS * DX * grad(u), grad(tf(gXBottom)), subdomains.pmlXBottom, gauss);
+    formulation.interfaceGalerkin(2. * k * k * ES * EX * u, tf(gXBottom), subdomains.pmlXBottom, gauss);
     
-//    formulation.interfaceGalerkin(dof(gYLeft), tf(gYLeft), subdomains.sigmaYLeft, gauss);
-//    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gYLeft)), tf(gYLeft), subdomains.sigmaYLeft, gauss);
+    
+    
+    formulation.interfaceGalerkin(dof(gYLeft), tf(gYLeft), subdomains.sigmaYLeft, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gYLeft)), tf(gYLeft), subdomains.sigmaYLeft, gauss);
 
-    formulation.interfaceGalerkin(-2. * DW * DY * grad(u), grad(tf(gY)), subdomains.pmlYLeft, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EW * EY * u, tf(gY), subdomains.pmlYLeft, gauss);
+    formulation.interfaceGalerkin(-2. * DW * DY * grad(u), grad(tf(gYLeft)), subdomains.pmlYLeft, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EW * EY * u, tf(gYLeft), subdomains.pmlYLeft, gauss);
     
-//    formulation.interfaceGalerkin(dof(gYRight), tf(gYRight), subdomains.sigmaYRight, gauss);
-//    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gYRight)), tf(gYRight), subdomains.sigmaYRight, gauss);
+    
+    
+    formulation.interfaceGalerkin(dof(gYRight), tf(gYRight), subdomains.sigmaYRight, gauss);
+    formulation.interfaceGalerkin(formulation.artificialSource(neighbor(gYRight)), tf(gYRight), subdomains.sigmaYRight, gauss);
 
-    formulation.interfaceGalerkin(-2. * DE * DY * grad(u), grad(tf(gY)), subdomains.pmlYRight, gauss);
-    formulation.interfaceGalerkin(2. * k * k * EE * EY * u, tf(gY), subdomains.pmlYRight, gauss);
-    
-    //
-    
-//    formulation.interfaceGalerkin(-1. * DN * DX * grad(u), grad(tf(g)), subdomains.pmlXTopExt, gauss);
-//    formulation.interfaceGalerkin(1. * k * k * EN * EX * u, tf(g), subdomains.pmlXTopExt, gauss);
-//
-//    formulation.interfaceGalerkin(-1. * DS * DX * grad(u), grad(tf(g)), subdomains.pmlXBottomExt, gauss);
-//    formulation.interfaceGalerkin(1. * k * k * ES * EX * u, tf(g), subdomains.pmlXBottomExt, gauss);
-//
-//    formulation.interfaceGalerkin(-1. * DW * DY * grad(u), grad(tf(g)), subdomains.pmlYLeftExt, gauss);
-//    formulation.interfaceGalerkin(1. * k * k * EW * EY * u, tf(g), subdomains.pmlYLeftExt, gauss);
-//
-//    formulation.interfaceGalerkin(-1. * DE * DY * grad(u), grad(tf(g)), subdomains.pmlYRightExt, gauss);
-//    formulation.interfaceGalerkin(1. * k * k * EE * EY * u, tf(g), subdomains.pmlYRightExt, gauss);
+    formulation.interfaceGalerkin(-2. * DE * DY * grad(u), grad(tf(gYRight)), subdomains.pmlYRight, gauss);
+    formulation.interfaceGalerkin(2. * k * k * EE * EY * u, tf(gYRight), subdomains.pmlYRight, gauss);
     
     formulation.solve("gmres", tolerance, iterMax);
+    
+//    formulation.save(gX);
+//    formulation.save(gXTop);
+//    formulation.save(gXBottom);
 
     gmshfem::problem::Formulation< std::complex< double > > monodomain("monodomain", formulation.getResolution());
     if(errorMono) {
