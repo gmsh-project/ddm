@@ -1,8 +1,8 @@
 #include "VolumeField.h"
 
-#include "FieldNode.h"
-#include "VolumeFieldNode.h"
-#include "fieldOperations.h"
+#include "Exception.h"
+
+#include <string>
 
 namespace gmshddm
 {
@@ -13,11 +13,11 @@ namespace gmshddm
 
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    VolumeField< T_Scalar, T_Form >::VolumeField(const std::string &name, const domain::VolumeDomain &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree) :
-      gmshfem::field::FieldInterface< T_Scalar >(name, gmshfem::domain::Domain(), type, degree), _fields()
+    VolumeField< T_Scalar, T_Form >::VolumeField(gmshfem::problem::Resolution< T_Scalar > &resolution, const std::string &name, const domain::VolumeDomain &domains, const gmshfem::field::FunctionSpaceType &type, const unsigned int degree) :
+      gmshfem::field::FieldInterface< T_Scalar >(resolution, name, gmshfem::domain::Domain(), type, degree), _fields()
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
-        _fields.push_back(gmshfem::field::Field< T_Scalar, T_Form >(this->name() + "_" + std::to_string(i), domains(i), type, degree));
+        _fields.push_back(gmshfem::field::Field< T_Scalar, T_Form >(resolution, this->name() + "_" + std::to_string(i), domains(i), type, degree));
       }
     }
 
@@ -31,23 +31,25 @@ namespace gmshddm
     {
       return T_Form;
     }
-
+    
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    const gmshfem::field::Field< T_Scalar, T_Form > &VolumeField< T_Scalar, T_Form >::operator[](const unsigned int i) const
+    const gmshfem::field::Field< T_Scalar, T_Form > &VolumeField< T_Scalar, T_Form >::operator()(const unsigned int i) const
     {
+      if(i >= _fields.size()) {
+        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ") of field '" + this->name() + "'.", gmshfem::common::Exception::Level::Error);
+      }
+      
       return _fields[i];
     }
-
+    
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    gmshfem::field::Field< T_Scalar, T_Form > &VolumeField< T_Scalar, T_Form >::operator[](const unsigned int i)
+    gmshfem::field::Field< T_Scalar, T_Form > &VolumeField< T_Scalar, T_Form >::operator()(const unsigned int i)
     {
+      if(i >= _fields.size()) {
+        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ") of field '" + this->name() + "'.", gmshfem::common::Exception::Level::Error);
+      }
+      
       return _fields[i];
-    }
-
-    template< class T_Scalar, gmshfem::field::Form T_Form >
-    VolumeField< T_Scalar, T_Form >::operator gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >() const
-    {
-      return gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >(new function::VolumeFieldNode< gmshfem::function::None< T_Scalar, gmshfem::Degree::Degree0 > >(this));
     }
 
 

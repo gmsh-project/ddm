@@ -89,8 +89,8 @@ namespace gmshddm
   
     InterfaceDomain &InterfaceDomain::operator|=(const InterfaceDomain &other)
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
-        for(auto it = _domains[i].begin(); it != _domains[i].end(); ++it) {
+      for(unsigned int i = 0; i < other._domains.size(); ++i) {
+        for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
           _domains[i][it->first] |= it->second;
         }
       }

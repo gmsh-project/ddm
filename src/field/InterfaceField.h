@@ -2,12 +2,23 @@
 #define H_INTERFACEFIELD
 
 #include "Field.h"
-#include "Function.h"
 #include "InterfaceDomain.h"
 
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+namespace gmshfem {
+
+
+  namespace problem
+  {
+    template< class T_Scalar >
+    class Resolution;
+  } // namespace problem
+  
+  
+} // namespace gmshfem
 
 namespace gmshddm
 {
@@ -24,15 +35,14 @@ namespace gmshddm
       std::vector< std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > > _fields;
 
      public:
-      InterfaceField(const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
+      InterfaceField(gmshfem::problem::Resolution< T_Scalar > &resolution, const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::field::FunctionSpaceType &type, const unsigned int degree = 1);
       ~InterfaceField();
 
       virtual gmshfem::field::Form form() const;
 
-      const std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator[](const unsigned int i) const;
-      std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator[](const unsigned int i);
-
-      operator gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >() const;
+      bool isDefined(const unsigned int i, const unsigned int j) const;
+      const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j) const;
+      gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j);
     };
 
 
