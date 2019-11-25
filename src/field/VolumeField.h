@@ -2,10 +2,21 @@
 #define H_VOLUMEFIELD
 
 #include "Field.h"
-#include "Function.h"
 #include "VolumeDomain.h"
 
 #include <vector>
+
+namespace gmshfem {
+
+
+  namespace problem
+  {
+    template< class T_Scalar >
+    class Resolution;
+  } // namespace problem
+  
+  
+} // namespace gmshfem
 
 namespace gmshddm
 {
@@ -22,15 +33,13 @@ namespace gmshddm
       std::vector< gmshfem::field::Field< T_Scalar, T_Form > > _fields;
 
      public:
-      VolumeField(const std::string &name, const domain::VolumeDomain &domains, const gmshfem::problem::FunctionSpaceType &type, const unsigned int degree = 1);
+      VolumeField(gmshfem::problem::Resolution< T_Scalar > &resolution, const std::string &name, const domain::VolumeDomain &domains, const gmshfem::field::FunctionSpaceType &type, const unsigned int degree = 1);
       ~VolumeField();
 
       virtual gmshfem::field::Form form() const;
 
-      const gmshfem::field::Field< T_Scalar, T_Form > &operator[](const unsigned int i) const;
-      gmshfem::field::Field< T_Scalar, T_Form > &operator[](const unsigned int i);
-
-      operator gmshfem::function::Function< T_Scalar, gmshfem::Degree::Degree0 >() const;
+      const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i) const;
+      gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i);
     };
 
 

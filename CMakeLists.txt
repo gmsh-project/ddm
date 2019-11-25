@@ -85,10 +85,8 @@ endif()
 add_subdirectory(src/common)
 add_subdirectory(src/domain)
 add_subdirectory(src/field)
-add_subdirectory(src/function)
-add_subdirectory(src/function/executionTree)
 add_subdirectory(src/problem)
-include_directories(src/common src/domain src/field src/function src/function/executionTree src/problem)
+include_directories(src/common src/domain src/field src/problem)
 include_directories(contrib/eigen/Eigen)
 
 #----------------------------------
