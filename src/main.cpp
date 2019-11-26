@@ -145,8 +145,8 @@ int main(int argc, char **argv)
   FormulationDDM< std::complex< double > > formulation("Helmholtz", resolution, topology);
   
   // Create fields
-  VolumeField< std::complex< double >, Form::Form0 > u(resolution, "u", omega | gammaDir | gammaInf | border, FunctionSpaceType::Lagrange);
-  VolumeField< std::complex< double >, Form::Form0 > lambda(resolution, "lambda", gammaDir, FunctionSpaceType::Lagrange);
+  VolumeField< std::complex< double >, Form::Form0 > u(resolution, "u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceType::Lagrange);
+  VolumeField< std::complex< double >, Form::Form0 > lambda(resolution, "lambda", gammaDir | border, FunctionSpaceType::Lagrange);
   InterfaceField< std::complex< double >, Form::Form0 > g(resolution, "g", sigma, FunctionSpaceType::Lagrange);
   
   std::complex< double > im(0., 1.);
@@ -156,7 +156,7 @@ int main(int argc, char **argv)
   
   // Add terms to the formulation
   for(unsigned int i = 0; i < nDom; ++i) {
-    // VOLUME FORMULATION
+    // VOLUME TERMS
     
     formulation.galerkin(i, grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation.galerkin(i, - k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
@@ -165,15 +165,16 @@ int main(int argc, char **argv)
     // Physical source
     formulation.galerkin(i, dof(lambda(i)), tf(u(i)), gammaDir(i) | border(i), gauss);
     formulation.galerkin(i, dof(u(i)), tf(lambda(i)), gammaDir(i) | border(i), gauss);
-    formulation.galerkin(i, formulation.physicalSource( sin< std::complex< double > >((kIn * pi / (2 * l)) * y< std::complex< double > >() ) ), tf(lambda(i)), gammaDir(i) | border(i), gauss);
+    formulation.galerkin(i, formulation.physicalSource( -sin< std::complex< double > >((kIn * pi / l) * y< std::complex< double > >() ) ), tf(lambda(i)), gammaDir(i) | border(i), gauss);
     
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
+      formulation.galerkin(i, - im * k * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
       formulation.galerkin(i, formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
     }
     
-    // INTERFACE FORMULATION
+    // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation.galerkin(i, j, dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);

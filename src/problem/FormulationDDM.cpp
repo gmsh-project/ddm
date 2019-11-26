@@ -15,10 +15,10 @@ namespace gmshddm
       _resolution(&resolution), _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
-        _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), *_resolution));
+        _volume.push_back(gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), *_resolution));
         for(unsigned int ii = 0; ii < topology[i].size(); ++ii) {
           const unsigned int j = topology[i][ii];
-          _surface[i].insert(std::make_pair(j, new gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j), *_resolution)));
+          _surface[i].emplace(j, gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j), *_resolution));
         }
       }
     }
@@ -58,109 +58,109 @@ namespace gmshddm
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _volume[i]->galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
     
     template< class T_Scalar >
     unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
     {
-      return _surface[i][j]->galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
     }
 
     template< class T_Scalar >
@@ -168,7 +168,7 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
-      /*
+      
       // ******************************************************
       // Initialize Kyrlov solver (compute b of (A-I) g^n = b)
       // ******************************************************
@@ -177,43 +177,41 @@ namespace gmshddm
       _artificialCommutator = false;
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->pre();
+        _volume[idom].pre();
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second->pre();
+          it->second.pre();
         }
       }
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->assemble();
-        _volume[idom]->solve();
+        _volume[idom].assemble();
+        _volume[idom].solve();
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second->assemble();
+          it->second.assemble();
         }
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second->solve();
+          it->second.solve();
         }
       }
 
-      _valueG.resize(_interfaceFields.size());
-      for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
-        _valueG[i].resize(_surface.size());
-      }
+      // WARNING: Since here, surface formulations cannot call 'pre'!
       gmshfem::system::Vector< T_Scalar > b;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i])->isDefined(idom, it->first)) {
-              _valueG[i][idom].insert(std::make_pair(it->first, (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).getValues()));
-              b.concatenate(_valueG[i][idom].at(it->first).getVector());
+              std::vector< T_Scalar > values;
+              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).getValues(values);
+              b.concatenate(std::move(gmshfem::system::Vector< T_Scalar >(values)));
             }
           }
         }
@@ -236,30 +234,16 @@ namespace gmshddm
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->removeSystem();
-        _volume[idom]->removeDofs();
-        _volume[idom]->initSystem();
-      }
-
-      for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second->removeSystem();
-          it->second->removeDofs();
-          it->second->initSystem();
-        }
+        _volume[idom].removeSystem();
+        _volume[idom].removeDofs();
+        _volume[idom].initSystem();
       }
 
       _physicalCommutator = false;
       _artificialCommutator = true;
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->pre();
-      }
-
-      for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second->pre();
-        }
+        _volume[idom].pre();
       }
 
       if(solver == "jacobi") { // Jacobi
@@ -325,26 +309,26 @@ namespace gmshddm
       // ******************************************************
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->removeSystem();
-        _volume[idom]->removeDofs();
-        _volume[idom]->initSystem();
+        _volume[idom].removeSystem();
+        _volume[idom].removeDofs();
+        _volume[idom].initSystem();
       }
 
       _physicalCommutator = true;
       _artificialCommutator = true;
 
-      gmshfem::system::Vector< std::complex< double > > gTot;
       PetscScalar *array;
       VecGetArray(Y, &array);
       unsigned int pos = 0;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        _volume[idom]->pre();
+        _volume[idom].pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i])->isDefined(idom, it->first)) {
-              _valueG[i][idom].at(it->first).replace(&array[pos]);
-              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))[idom].at(it->first).setValues(_valueG[i][idom].at(it->first));
-              pos += _valueG[i][idom].at(it->first).size();
+              unsigned int size = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).size();
+              std::vector< T_Scalar > values(&array[pos], &array[pos + size]);
+              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).setValues(values);
+              pos += size;
             }
           }
         }
@@ -353,14 +337,14 @@ namespace gmshddm
 
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->assemble();
-        _volume[idom]->solve();
+        _volume[idom].assemble();
+        _volume[idom].solve();
       }
 
       MatDestroy(&A);
       VecDestroy(&X);
       VecDestroy(&Y);
-      */
+      
       time.tock();
       return time;
     }
@@ -368,7 +352,7 @@ namespace gmshddm
     template< class T_Scalar >
     static PetscErrorCode iterativeSolver(Mat A, Vec X, Vec Y)
     {
-      /*
+      
       FormulationDDM< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
@@ -379,9 +363,10 @@ namespace gmshddm
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i])->isDefined(idom, it->first)) {
-              formulation->_valueG[i][idom].at(it->first).replace(&array[pos]);
-              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).setValues(formulation->_valueG[i][idom].at(it->first));
-              pos += formulation->_valueG[i][idom].at(it->first).size();
+              unsigned int size = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom, it->first).size();
+              std::vector< T_Scalar > values(&array[pos], &array[pos + size]);
+              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom, it->first).setValues(values);
+              pos += size;
             }
           }
         }
@@ -390,25 +375,25 @@ namespace gmshddm
 
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < formulation->_volume.size(); ++idom) {
-        formulation->_volume[idom]->setRHSToZero();
-        formulation->_volume[idom]->assemble();
+        formulation->_volume[idom].setRHSToZero();
+        formulation->_volume[idom].assemble();
       }
 
       for(unsigned int idom = 0; idom < formulation->_volume.size(); ++idom) {
-        formulation->_volume[idom]->solve(true);
+        formulation->_volume[idom].solve(true);
       }
 
       // SolveSurfacePDE:
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          it->second->setRHSToZero();
-          it->second->assemble();
+          it->second.setRHSToZero();
+          it->second.assemble();
         }
       }
 
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          it->second->solve(true);
+          it->second.solve(true);
         }
       }
 
@@ -417,8 +402,9 @@ namespace gmshddm
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i])->isDefined(idom, it->first)) {
-              formulation->_valueG[i][idom].at(it->first) = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))[idom].at(it->first).getValues();
-              gTot.concatenate(formulation->_valueG[i][idom].at(it->first).getVector());
+              std::vector< T_Scalar > values;
+              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom ,it->first).getValues(values);
+              gTot.concatenate(gmshfem::system::Vector< T_Scalar >(values));
             }
           }
         }
@@ -428,7 +414,7 @@ namespace gmshddm
       if(formulation->_IA) {
         VecAYPX(Y, -1., X);
       }
-      */
+      
       PetscFunctionReturn(0);
     }
 

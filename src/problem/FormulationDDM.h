@@ -30,10 +30,10 @@ namespace gmshddm
      private:
       gmshfem::problem::Resolution< T_Scalar > *const _resolution;
       const std::string _name;
-      std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
-      std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
+      std::vector< gmshfem::problem::Formulation< T_Scalar > > _volume;
+      std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > > > _surface;
       std::vector< gmshfem::field::FieldInterface< T_Scalar > * > _interfaceFields;
-     //std::vector< std::vector< std::unordered_map< unsigned int, gmshfem::dofs::DofsValueVector< T_Scalar > > > > _valueG;
+
       gmshfem::scalar::Precision< T_Scalar > _r0Norm;
       bool _physicalCommutator;
       bool _artificialCommutator;
