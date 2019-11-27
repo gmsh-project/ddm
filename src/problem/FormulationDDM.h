@@ -6,7 +6,9 @@
 #include "Resolution.h"
 #include "VolumeField.h"
 
-#include "petsc.h"
+typedef struct _p_Mat* Mat;
+typedef struct _p_Vec* Vec;
+typedef struct _p_KSP* KSP;
 
 #include <unordered_map>
 #include <vector>
@@ -19,10 +21,10 @@ namespace gmshddm
   {
 
     template< class T_Scalar >
-    static PetscErrorCode iterativeSolver(Mat A, Vec X, Vec Y);
+    static int iterativeSolver(Mat A, Vec X, Vec Y);
 
     template< class T_Scalar >
-    static int kspPrint(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
+    static int kspPrint(KSP ksp, int it, double rnorm, void *mctx);
 
     template< class T_Scalar >
     class FormulationDDM
@@ -73,8 +75,8 @@ namespace gmshddm
       
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
 
-      friend PetscErrorCode iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
-      friend int kspPrint< T_Scalar >(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
+      friend int iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
+      friend int kspPrint< T_Scalar >(KSP ksp, int it, double rnorm, void *mctx);
     };
 
 

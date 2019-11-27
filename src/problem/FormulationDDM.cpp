@@ -2,6 +2,8 @@
 
 #include "Vector.h"
 
+#include "petsc.h"
+
 namespace gmshddm
 {
 
@@ -350,7 +352,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    static PetscErrorCode iterativeSolver(Mat A, Vec X, Vec Y)
+    static int iterativeSolver(Mat A, Vec X, Vec Y)
     {
       
       FormulationDDM< T_Scalar > *formulation;
@@ -419,7 +421,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    static int kspPrint(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx)
+    static int kspPrint(KSP ksp, int it, double rnorm, void *mctx)
     {
       FormulationDDM< T_Scalar > *formulation = static_cast< FormulationDDM< T_Scalar > * >(mctx);
       formulation->_runIterationOperations(it, rnorm);
