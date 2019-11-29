@@ -53,25 +53,8 @@ namespace gmshddm
 
       void addInterfaceField(gmshfem::field::FieldInterface< T_Scalar > &interfaceField);
       
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
-      unsigned int galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType);
+      gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
+      gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
       
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
 

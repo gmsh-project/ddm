@@ -58,113 +58,17 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
+    gmshfem::problem::Formulation< T_Scalar > &FormulationDDM< T_Scalar >::operator()(unsigned int i)
     {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
+      return _volume[i];
     }
     
     template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
+    gmshfem::problem::Formulation< T_Scalar > &FormulationDDM< T_Scalar >::operator()(unsigned int i, unsigned int j)
     {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
+      return _surface[i].at(j);
     }
     
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _volume[i].galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::ScalarFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::VectorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::ScalarFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::VectorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-    
-    template< class T_Scalar >
-    unsigned int FormulationDDM< T_Scalar >::galerkin(const unsigned int i, const unsigned int j, const gmshfem::function::TensorFunction< T_Scalar > &functionI, const gmshfem::function::TensorFunction< T_Scalar > &functionJ, const gmshfem::domain::Domain &domain, const std::string &integrationType)
-    {
-      return _surface[i].at(j).galerkin(functionI, functionJ, domain, integrationType);
-    }
-
     template< class T_Scalar >
     gmshfem::common::Timer FormulationDDM< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
     {
