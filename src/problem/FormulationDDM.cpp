@@ -176,13 +176,14 @@ namespace gmshddm
         KSP ksp;
         PC pc;
         KSPCreate(PETSC_COMM_SELF, &ksp);
+        KSPSetFromOptions(ksp);
         KSPSetOperators(ksp, A, A);
         KSPSetType(ksp, "gmres");
         KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
         KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
-        KSPGMRESSetRestart(ksp, 10000);
+        KSPGMRESSetRestart(ksp, 10000);        
         KSPSolve(ksp, b.getPetsc(), Y);
         //KSPView(ksp, PETSC_VIEWER_STDOUT_WORLD);
       }

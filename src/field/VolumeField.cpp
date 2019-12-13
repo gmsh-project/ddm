@@ -14,7 +14,7 @@ namespace gmshddm
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     VolumeField< T_Scalar, T_Form >::VolumeField(gmshfem::problem::Resolution< T_Scalar > &resolution, const std::string &name, const domain::VolumeDomain &domains, const gmshfem::field::FunctionSpaceType &type, const unsigned int degree) :
-      gmshfem::field::FieldInterface< T_Scalar >(resolution, name, gmshfem::domain::Domain(), type, degree), _fields()
+      gmshfem::field::Field< T_Scalar, T_Form >(resolution, name, gmshfem::domain::Domain(), type, degree), _fields()
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         _fields.push_back(gmshfem::field::Field< T_Scalar, T_Form >(resolution, this->name() + "_" + std::to_string(i), domains(i), type, degree));

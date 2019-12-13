@@ -1,7 +1,7 @@
 #ifndef H_VOLUMEFIELD
 #define H_VOLUMEFIELD
 
-#include "Field.h"
+#include "FieldInterface.h"
 #include "VolumeDomain.h"
 
 #include <vector>
@@ -27,7 +27,7 @@ namespace gmshddm
 
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    class VolumeField : public gmshfem::field::FieldInterface< T_Scalar >
+    class VolumeField : public gmshfem::field::Field< T_Scalar, T_Form >
     {
      private:
       std::vector< gmshfem::field::Field< T_Scalar, T_Form > > _fields;

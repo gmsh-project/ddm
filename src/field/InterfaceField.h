@@ -1,7 +1,7 @@
 #ifndef H_INTERFACEFIELD
 #define H_INTERFACEFIELD
 
-#include "Field.h"
+#include "FieldInterface.h"
 #include "InterfaceDomain.h"
 
 #include <string>
@@ -29,7 +29,7 @@ namespace gmshddm
 
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    class InterfaceField : public gmshfem::field::FieldInterface< T_Scalar >
+    class InterfaceField : public gmshfem::field::Field< T_Scalar, T_Form >
     {
      private:
       std::vector< std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > > _fields;
