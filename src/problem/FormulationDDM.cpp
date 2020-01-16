@@ -1,6 +1,7 @@
 #include "FormulationDDM.h"
 
 #include "Vector.h"
+#include "CSVio.h"
 
 #include "petsc.h"
 
@@ -183,7 +184,7 @@ namespace gmshddm
         KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
-        KSPGMRESSetRestart(ksp, 10000);        
+        KSPGMRESSetRestart(ksp, 10000);
         KSPSolve(ksp, b.getPetsc(), Y);
         //KSPView(ksp, PETSC_VIEWER_STDOUT_WORLD);
       }
