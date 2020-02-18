@@ -18,9 +18,11 @@ namespace gmshddm
       _resolution(&resolution), _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
+        gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
         _volume.push_back(gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), *_resolution));
         for(unsigned int ii = 0; ii < topology[i].size(); ++ii) {
           const unsigned int j = topology[i][ii];
+          gmshfem::msg::debug << "Create surface formulation (" << i << ", " << j << ")." << gmshfem::msg::endl;
           _surface[i].emplace(j, gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j), *_resolution));
         }
       }
@@ -53,7 +55,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::addInterfaceField(gmshfem::field::FieldInterface< T_Scalar > &interfaceField)
+    void FormulationDDM< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)
     {
       _interfaceFields.push_back(&interfaceField);
     }
@@ -115,7 +117,7 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
-            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i])->isDefined(idom, it->first)) {
+            if(_interfaceFields[i]->isDefined(idom, it->first)) {
               std::vector< T_Scalar > values;
               (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).getValues(values);
               b.concatenate(std::move(gmshfem::system::Vector< T_Scalar >(values)));
@@ -232,7 +234,7 @@ namespace gmshddm
         _volume[idom].pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
-            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i])->isDefined(idom, it->first)) {
+            if(_interfaceFields[i]->isDefined(idom, it->first)) {
               unsigned int size = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).size();
               std::vector< T_Scalar > values(&array[pos], &array[pos + size]);
               (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).setValues(values);
@@ -309,7 +311,7 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
-            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i])->isDefined(idom, it->first)) {
+            if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
               std::vector< T_Scalar > values;
               (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom ,it->first).getValues(values);
               gTot.concatenate(gmshfem::system::Vector< T_Scalar >(values));

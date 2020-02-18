@@ -34,7 +34,7 @@ namespace gmshddm
       const std::string _name;
       std::vector< gmshfem::problem::Formulation< T_Scalar > > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > > > _surface;
-      std::vector< gmshfem::field::FieldInterface< T_Scalar > * > _interfaceFields;
+      std::vector< field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
 
       gmshfem::scalar::Precision< T_Scalar > _r0Norm;
       bool _physicalCommutator;
@@ -51,7 +51,7 @@ namespace gmshddm
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
 
-      void addInterfaceField(gmshfem::field::FieldInterface< T_Scalar > &interfaceField);
+      void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
       
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
