@@ -85,6 +85,8 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = false;
 
+      int verbose = gmshfem::common::Options::instance()->verbose;
+      gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom].pre();
       }
@@ -111,6 +113,7 @@ namespace gmshddm
           it->second.solve();
         }
       }
+      gmshfem::common::Options::instance()->verbose = verbose;
 
       // WARNING: Since here, surface formulations cannot call 'pre'!
       gmshfem::system::Vector< T_Scalar > b;
@@ -151,9 +154,12 @@ namespace gmshddm
       _physicalCommutator = false;
       _artificialCommutator = true;
 
+      verbose = gmshfem::common::Options::instance()->verbose;
+      gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom].pre();
       }
+      gmshfem::common::Options::instance()->verbose = verbose;
 
       if(solver == "jacobi") { // Jacobi
         _IA = false;
@@ -245,11 +251,14 @@ namespace gmshddm
       }
       VecRestoreArray(Y, &array);
 
+      verbose = gmshfem::common::Options::instance()->verbose;
+      gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom].assemble();
         _volume[idom].solve();
       }
+      gmshfem::common::Options::instance()->verbose = verbose;
 
       MatDestroy(&A);
       VecDestroy(&X);
@@ -283,6 +292,8 @@ namespace gmshddm
       }
       VecRestoreArray(X, &array);
 
+      int verbose = gmshfem::common::Options::instance()->verbose;
+      gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < formulation->_volume.size(); ++idom) {
         formulation->_volume[idom].setRHSToZero();
@@ -306,6 +317,7 @@ namespace gmshddm
           it->second.solve(true);
         }
       }
+      gmshfem::common::Options::instance()->verbose = verbose;
 
       gmshfem::system::Vector< std::complex< double > > gTot;
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
