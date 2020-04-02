@@ -167,8 +167,9 @@ namespace gmshddm
         VecDuplicate(b.getPetsc(), &W);
         VecSet(X, 0.);
         PetscReal norm = 1;
+        _r0Norm = 1;
         int i = 0;
-        while(norm > tolerance && i < iterMax) {
+        while(norm/_r0Norm > tolerance && i < iterMax) {
           iterativeSolver< T_Scalar >(A, X, Y);
           VecAYPX(Y, 1., b.getPetsc());
           VecWAXPY(W, -1., X, Y);
