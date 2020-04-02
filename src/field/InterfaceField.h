@@ -8,17 +8,6 @@
 #include <unordered_map>
 #include <vector>
 
-namespace gmshfem {
-
-
-  namespace problem
-  {
-    template< class T_Scalar >
-    class Resolution;
-  } // namespace problem
-  
-  
-} // namespace gmshfem
 
 namespace gmshddm
 {
@@ -46,7 +35,7 @@ namespace gmshddm
 
      public:
       InterfaceField();
-      InterfaceField(gmshfem::problem::Resolution< T_Scalar > &resolution, const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
+      InterfaceField(const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
       InterfaceField(const InterfaceField< T_Scalar, T_Form > &other);
       InterfaceField(InterfaceField< T_Scalar, T_Form > &&other);
       ~InterfaceField();

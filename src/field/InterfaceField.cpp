@@ -17,12 +17,12 @@ namespace gmshddm
     }
     
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    InterfaceField< T_Scalar, T_Form >::InterfaceField(gmshfem::problem::Resolution< T_Scalar > &resolution, const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree) :
+    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree) :
       InterfaceFieldInterface< T_Scalar >(), _name(name), _fields(domains.numberOfSubdomains())
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(resolution, _name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree)));
+          _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree)));
         }
       }
     }

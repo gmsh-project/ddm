@@ -3,7 +3,6 @@
 
 #include "Formulation.h"
 #include "InterfaceField.h"
-#include "Resolution.h"
 #include "VolumeField.h"
 
 typedef struct _p_Mat* Mat;
@@ -30,7 +29,6 @@ namespace gmshddm
     class FormulationDDM
     {
      private:
-      gmshfem::problem::Resolution< T_Scalar > *const _resolution;
       const std::string _name;
       std::vector< gmshfem::problem::Formulation< T_Scalar > > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > > > _surface;
@@ -45,7 +43,7 @@ namespace gmshddm
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
 
      public:
-      FormulationDDM(const std::string &name, gmshfem::problem::Resolution< T_Scalar > &resolution, const std::vector< std::vector< unsigned int > > &topology);
+      FormulationDDM(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       ~FormulationDDM();
 
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);

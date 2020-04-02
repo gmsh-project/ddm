@@ -14,16 +14,16 @@ namespace gmshddm
 
 
     template< class T_Scalar >
-    FormulationDDM< T_Scalar >::FormulationDDM(const std::string &name, gmshfem::problem::Resolution< T_Scalar > &resolution, const std::vector< std::vector< unsigned int > > &topology) :
-      _resolution(&resolution), _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+    FormulationDDM< T_Scalar >::FormulationDDM(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
+      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
-        _volume.push_back(gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i), *_resolution));
+        _volume.push_back(gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i)));
         for(unsigned int ii = 0; ii < topology[i].size(); ++ii) {
           const unsigned int j = topology[i][ii];
           gmshfem::msg::debug << "Create surface formulation (" << i << ", " << j << ")." << gmshfem::msg::endl;
-          _surface[i].emplace(j, gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j), *_resolution));
+          _surface[i].emplace(j, gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j)));
         }
       }
     }

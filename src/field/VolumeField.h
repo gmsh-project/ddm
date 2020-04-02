@@ -7,17 +7,6 @@
 #include <vector>
 #include <string>
 
-namespace gmshfem {
-
-
-  namespace problem
-  {
-    template< class T_Scalar >
-    class Resolution;
-  } // namespace problem
-  
-  
-} // namespace gmshfem
 
 namespace gmshddm
 {
@@ -36,7 +25,7 @@ namespace gmshddm
 
      public:
       VolumeField();
-      VolumeField(gmshfem::problem::Resolution< T_Scalar > &resolution, const std::string &name, const domain::VolumeDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
+      VolumeField(const std::string &name, const domain::VolumeDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
       VolumeField(const VolumeField< T_Scalar, T_Form > &other);
       VolumeField(VolumeField< T_Scalar, T_Form > &&other);
       ~VolumeField();

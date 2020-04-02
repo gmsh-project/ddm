@@ -14,6 +14,7 @@ using namespace gmshddm::field;
 
 using namespace gmshfem;
 using namespace gmshfem::domain;
+using namespace gmshfem::equation;
 using namespace gmshfem::problem;
 using namespace gmshfem::field;
 using namespace gmshfem::function;
@@ -136,18 +137,15 @@ int main(int argc, char **argv)
       topology[i].push_back(i + 1);
     }
   }
-  
-  // Create resolution
-  Resolution< std::complex< double > > resolution("DDM");
 
   
   // Create DDM formulation
-  FormulationDDM< std::complex< double > > formulation("Helmholtz", resolution, topology);
+  FormulationDDM< std::complex< double > > formulation("Helmholtz", topology);
   
   // Create fields
-  VolumeField< std::complex< double >, Form::Form0 > u(resolution, "u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceType::Lagrange);
-  VolumeField< std::complex< double >, Form::Form0 > lambda(resolution, "lambda", gammaDir | border, FunctionSpaceType::Lagrange);
-  InterfaceField< std::complex< double >, Form::Form0 > g(resolution, "g", sigma, FunctionSpaceType::Lagrange);
+  VolumeField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange);
+  VolumeField< std::complex< double >, Form::Form0 > lambda("lambda", gammaDir | border, FunctionSpaceTypeForm0::Lagrange);
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange);
   
   std::complex< double > im(0., 1.);
   
