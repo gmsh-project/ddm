@@ -147,7 +147,6 @@ namespace gmshddm
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom].removeSystem();
-        _volume[idom].removeDofs();
         _volume[idom].initSystem();
       }
 
@@ -227,7 +226,6 @@ namespace gmshddm
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom].removeSystem();
-        _volume[idom].removeDofs();
         _volume[idom].initSystem();
       }
 
