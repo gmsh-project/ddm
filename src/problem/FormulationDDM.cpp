@@ -2,6 +2,7 @@
 
 #include "Vector.h"
 #include "CSVio.h"
+#include "Message.h"
 
 #include "petsc.h"
 
