@@ -32,22 +32,22 @@ void circlesConcentric(const unsigned int nDom, const double r0, const double rI
   for(unsigned int i = 0; i <= nDom; ++i) {
     tagsCircle[i] = gmsh::model::occ::addCircle(0., 0., 0., std::sqrt(double(i * (rInf * rInf - r0 * r0)) / nDom + r0 * r0));
   }
-    
-  gmsh::model::occ::synchronize();
-    
+
   std::vector< int > tagsCurve(nDom + 1);
   for(unsigned int i = 0; i <= nDom; ++i) {
-    tagsCurve[i] = gmsh::model::geo::addCurveLoop({tagsCircle[i]});
+    tagsCurve[i] = gmsh::model::occ::addCurveLoop({tagsCircle[i]});
   }
 
   std::vector< int > tagsSurface(nDom);
   for(unsigned int i = 0; i < nDom; ++i) {
-    tagsSurface[i] = gmsh::model::geo::addPlaneSurface({tagsCurve[i], tagsCurve[i+1]});
+    tagsSurface[i] = gmsh::model::occ::addPlaneSurface({tagsCurve[i], tagsCurve[i+1]});
   }
-  
+
+  gmsh::model::occ::synchronize();
+
   gmsh::model::addPhysicalGroup(1, {tagsCircle[0]}, 1);
   gmsh::model::setPhysicalName(1, 1, "gammaScat");
-  
+
   gmsh::model::addPhysicalGroup(1, {tagsCircle[nDom]}, 2);
   gmsh::model::setPhysicalName(1, 2, "gammaInf");
 
@@ -60,20 +60,18 @@ void circlesConcentric(const unsigned int nDom, const double r0, const double rI
       gmsh::model::setPhysicalName(1, 200 + i, "sigma_" + std::to_string(i));
     }
   }
-  
-  gmsh::model::geo::synchronize();
-  
+
   std::vector< std::pair< int, int > > out;
   gmsh::model::getEntities(out, 0);
   gmsh::model::mesh::setSize(out, lc);
-  
+
   gmsh::model::mesh::generate();
 }
 
 int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
-    
+
   int nDom = 2;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   double rInf = 5;
@@ -84,16 +82,16 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(lc, "lc");
   std::string gauss = "Gauss4";
   gmshDdm.userDefinedParameter(gauss, "gauss");
-  
+
   // Build geometry and mesh using gmsh API
   circlesConcentric(nDom, r0, rInf, lc);
-  
+
   // Define domain
   VolumeDomain omega(nDom);
   VolumeDomain gammaInf(nDom);
   VolumeDomain gammaScat(nDom);
   InterfaceDomain sigma(nDom);
-  
+
   for(unsigned int i = 0; i < nDom; ++i) {
     omega(i) = Domain(2, i + 1);
 
@@ -112,7 +110,7 @@ int main(int argc, char **argv)
       sigma(i, i + 1) = Domain(1, 200 + i);
     }
   }
-  
+
   // Define topology
   std::vector< std::vector< unsigned int > > topology(nDom);
   for(unsigned int i = 0; i < nDom; ++i) {
@@ -125,10 +123,10 @@ int main(int argc, char **argv)
   }
 
   std::complex< double > im(0., 1.);
-  
+
   // Create DDM formulation
   FormulationDDM< std::complex< double > > formulation("Navier", topology);
-  
+
   const double pi = 3.14159265358979323846264338327950288;
   const double rho = 1.;                                   //.............[kg/m3]    masse volumique
   double f = 1.;                                           //.............[Hz]       fréquence
@@ -156,14 +154,14 @@ int main(int argc, char **argv)
   // Tell to the formulation that gx and gy are field that have to be exchanged between subdomains
   formulation.addInterfaceField(gx);
   formulation.addInterfaceField(gy);
-  
+
   ScalarFunction< std::complex< double > > nX = xComp(normal< std::complex< double > >());
   ScalarFunction< std::complex< double > > nY = yComp(normal< std::complex< double > >());
 
   // Add terms to the formulation
   for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
-    
+
     formulation(i).galerkin(C_xx * grad(dof(ux(i))), grad(tf(ux(i))), omega(i), gauss);
     formulation(i).galerkin(C_xy * grad(dof(uy(i))), grad(tf(ux(i))), omega(i), gauss);
     formulation(i).galerkin(C_yx * grad(dof(ux(i))), grad(tf(uy(i))), omega(i), gauss);
@@ -176,11 +174,11 @@ int main(int argc, char **argv)
     formulation(i).galerkin(dof(lambdax(i)), tf(ux(i)), gammaScat(i), gauss);
     formulation(i).galerkin(dof(ux(i)), tf(lambdax(i)), gammaScat(i), gauss);
     formulation(i).galerkin(formulation.physicalSource(- (cos(kP * x< std::complex< double > >()) + im * sin(kP * x< std::complex< double > >()))), tf(lambdax(i)), gammaScat(i), gauss);
-    
+
     formulation(i).galerkin(dof(lambday(i)), tf(uy(i)), gammaScat(i), gauss);
     formulation(i).galerkin(dof(uy(i)), tf(lambday(i)), gammaScat(i), gauss);
     formulation(i).galerkin(formulation.physicalSource(0.), tf(lambday(i)), gammaScat(i), gauss);
-    
+
     // Abc
     formulation(i).galerkin(-im * w * cP * rho * nX * nX * dof(ux(i)), tf(ux(i)), gammaInf(i), gauss);
     formulation(i).galerkin(-im * w * cP * rho * nX * nY * dof(uy(i)), tf(ux(i)), gammaInf(i), gauss);
@@ -204,7 +202,7 @@ int main(int argc, char **argv)
       formulation(i).galerkin( im * w * cS * rho * nX * nY * dof(uy(i)), tf(ux(i)), sigma(i,j), gauss);
       formulation(i).galerkin(-im * w * cS * rho * nX * nX * dof(uy(i)), tf(uy(i)), sigma(i,j), gauss);
       formulation(i).galerkin( im * w * cS * rho * nX * nY * dof(ux(i)), tf(uy(i)), sigma(i,j), gauss);
-      
+
       formulation(i).galerkin(formulation.artificialSource( -gx(j,i) ), tf(ux(i)), sigma(i,j), gauss);
       formulation(i).galerkin(formulation.artificialSource( -gy(j,i) ), tf(uy(i)), sigma(i,j), gauss);
     }
@@ -214,10 +212,10 @@ int main(int argc, char **argv)
       const unsigned int j = topology[i][jj];
       formulation(i,j).galerkin(dof(gx(i,j)), tf(gx(i,j)), sigma(i,j), gauss);
       formulation(i,j).galerkin(formulation.artificialSource( gx(j,i) ), tf(gx(i,j)), sigma(i,j), gauss);
-      
+
       formulation(i,j).galerkin(dof(gy(i,j)), tf(gy(i,j)), sigma(i,j), gauss);
       formulation(i,j).galerkin(formulation.artificialSource( gy(j,i) ), tf(gy(i,j)), sigma(i,j), gauss);
-      
+
       formulation(i,j).galerkin(2. * im * w * cP * rho * nX * nX * ux(i), tf(gx(i,j)), sigma(i,j), gauss);
       formulation(i,j).galerkin(2. * im * w * cP * rho * nX * nY * uy(i), tf(gx(i,j)), sigma(i,j), gauss);
       formulation(i,j).galerkin(2. * im * w * cP * rho * nX * nY * ux(i), tf(gy(i,j)), sigma(i,j), gauss);
@@ -241,6 +239,6 @@ int main(int argc, char **argv)
     save(ux(i));
     save(uy(i));
   }
-  
+
   return 0;
 }
