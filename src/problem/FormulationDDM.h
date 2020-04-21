@@ -30,30 +30,31 @@ namespace gmshddm
     {
      private:
       const std::string _name;
-      std::vector< gmshfem::problem::Formulation< T_Scalar > > _volume;
-      std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > > > _surface;
+      std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
+      std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::vector< field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
 
       gmshfem::scalar::Precision< T_Scalar > _r0Norm;
       bool _physicalCommutator;
       bool _artificialCommutator;
       bool _IA;
-      
+
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
 
      public:
       FormulationDDM(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
+      FormulationDDM(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
       ~FormulationDDM();
 
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
-      
+
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
-      
+
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
 
       friend int iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
