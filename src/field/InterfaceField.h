@@ -2,7 +2,7 @@
 #define H_INTERFACEFIELD
 
 #include "FieldInterface.h"
-#include "InterfaceDomain.h"
+#include "Interface.h"
 
 #include <string>
 #include <unordered_map>
@@ -22,10 +22,10 @@ namespace gmshddm
      public:
       InterfaceFieldInterface() {}
       virtual ~InterfaceFieldInterface() {}
-      
+
       virtual bool isDefined(const unsigned int i, const unsigned int j) const = 0;
     };
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     class InterfaceField : public InterfaceFieldInterface< T_Scalar >
     {
@@ -35,11 +35,11 @@ namespace gmshddm
 
      public:
       InterfaceField();
-      InterfaceField(const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
+      InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
       InterfaceField(const InterfaceField< T_Scalar, T_Form > &other);
       InterfaceField(InterfaceField< T_Scalar, T_Form > &&other);
       ~InterfaceField();
-      
+
       InterfaceField &operator=(const InterfaceField< T_Scalar, T_Form > &other);
 
       gmshfem::field::Form form() const;

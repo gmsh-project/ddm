@@ -87,10 +87,10 @@ int main(int argc, char **argv)
   circlesConcentric(nDom, r0, rInf, lc);
 
   // Define domain
-  VolumeDomain omega(nDom);
-  VolumeDomain gammaInf(nDom);
-  VolumeDomain gammaScat(nDom);
-  InterfaceDomain sigma(nDom);
+  Subdomain omega(nDom);
+  Subdomain gammaInf(nDom);
+  Subdomain gammaScat(nDom);
+  Interface sigma(nDom);
 
   for(unsigned int i = 0; i < nDom; ++i) {
     omega(i) = Domain(2, i + 1);

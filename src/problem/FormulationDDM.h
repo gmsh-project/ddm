@@ -3,7 +3,7 @@
 
 #include "Formulation.h"
 #include "InterfaceField.h"
-#include "VolumeField.h"
+#include "SubdomainField.h"
 
 typedef struct _p_Mat* Mat;
 typedef struct _p_Vec* Vec;
