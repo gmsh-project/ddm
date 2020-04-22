@@ -1,6 +1,6 @@
 set(SRC
-  VolumeDomain.cpp
-  InterfaceDomain.cpp
+  Subdomain.cpp
+  Interface.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

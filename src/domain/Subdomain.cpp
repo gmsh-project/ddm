@@ -1,6 +1,6 @@
-#include "VolumeDomain.h"
+#include "Subdomain.h"
 
-#include "InterfaceDomain.h"
+#include "Interface.h"
 
 namespace gmshddm
 {
@@ -10,22 +10,22 @@ namespace gmshddm
   {
 
 
-    VolumeDomain::VolumeDomain(const unsigned int nDom) :
+    Subdomain::Subdomain(const unsigned int nDom) :
       _domains(nDom)
     {
     }
 
-    VolumeDomain::VolumeDomain(const VolumeDomain &other) :
+    Subdomain::Subdomain(const Subdomain &other) :
       _domains(other._domains)
     {
     }
 
-    VolumeDomain::VolumeDomain(VolumeDomain &&other) :
+    Subdomain::Subdomain(Subdomain &&other) :
       _domains(std::move(other._domains))
     {
     }
-  
-    VolumeDomain::VolumeDomain(const InterfaceDomain &other) :
+
+    Subdomain::Subdomain(const Interface &other) :
       _domains(other._domains.size())
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
@@ -35,7 +35,7 @@ namespace gmshddm
       }
     }
 
-    VolumeDomain::VolumeDomain(InterfaceDomain &&other) :
+    Subdomain::Subdomain(Interface &&other) :
       _domains(other._domains.size())
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
@@ -46,48 +46,48 @@ namespace gmshddm
       other._domains.clear();
     }
 
-    VolumeDomain::~VolumeDomain()
+    Subdomain::~Subdomain()
     {
     }
 
-    unsigned int VolumeDomain::numberOfSubdomains() const
+    unsigned int Subdomain::numberOfSubdomains() const
     {
       return _domains.size();
     }
 
-    const gmshfem::domain::Domain &VolumeDomain::operator()(unsigned int i) const
+    const gmshfem::domain::Domain &Subdomain::operator()(unsigned int i) const
     {
       return _domains[i];
     }
-    
-    gmshfem::domain::Domain &VolumeDomain::operator()(unsigned int i)
+
+    gmshfem::domain::Domain &Subdomain::operator()(unsigned int i)
     {
       return _domains[i];
     }
-  
-    bool VolumeDomain::operator==(const VolumeDomain &other) const
+
+    bool Subdomain::operator==(const Subdomain &other) const
     {
       return _domains == other._domains;
     }
-  
-    bool VolumeDomain::operator!=(const VolumeDomain &other) const
+
+    bool Subdomain::operator!=(const Subdomain &other) const
     {
       return !((*this) == other);
     }
-  
-    VolumeDomain &VolumeDomain::operator=(const VolumeDomain &other)
+
+    Subdomain &Subdomain::operator=(const Subdomain &other)
     {
       _domains = other._domains;
       return *this;
     }
-  
-    VolumeDomain &VolumeDomain::operator=(VolumeDomain &&other)
+
+    Subdomain &Subdomain::operator=(Subdomain &&other)
     {
       _domains = std::move(other._domains);
       return *this;
     }
-  
-    VolumeDomain &VolumeDomain::operator=(const InterfaceDomain &other)
+
+    Subdomain &Subdomain::operator=(const Interface &other)
     {
      for(unsigned int i = 0; i < _domains.size(); ++i) {
         _domains[i] = gmshfem::domain::Domain();
@@ -97,8 +97,8 @@ namespace gmshddm
       }
       return *this;
     }
-  
-    VolumeDomain &VolumeDomain::operator=(InterfaceDomain &&other)
+
+    Subdomain &Subdomain::operator=(Interface &&other)
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
         _domains[i] = gmshfem::domain::Domain();
@@ -110,7 +110,7 @@ namespace gmshddm
       return *this;
     }
 
-    VolumeDomain &VolumeDomain::operator|=(const VolumeDomain &other)
+    Subdomain &Subdomain::operator|=(const Subdomain &other)
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
         _domains[i] |= other._domains[i];
@@ -118,15 +118,15 @@ namespace gmshddm
       return *this;
     }
 
-    VolumeDomain VolumeDomain::operator|(const VolumeDomain &other) const
+    Subdomain Subdomain::operator|(const Subdomain &other) const
     {
-      VolumeDomain domain(*this);
+      Subdomain domain(*this);
       domain |= other;
 
       return domain;
     }
-  
-    VolumeDomain &VolumeDomain::operator&=(const VolumeDomain &other)
+
+    Subdomain &Subdomain::operator&=(const Subdomain &other)
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
         _domains[i] &= other._domains[i];
@@ -134,15 +134,15 @@ namespace gmshddm
       return *this;
     }
 
-    VolumeDomain VolumeDomain::operator&(const VolumeDomain &other) const
+    Subdomain Subdomain::operator&(const Subdomain &other) const
     {
-      VolumeDomain domain(*this);
+      Subdomain domain(*this);
       domain &= other;
 
       return domain;
     }
 
-    VolumeDomain &VolumeDomain::operator|=(const InterfaceDomain &other)
+    Subdomain &Subdomain::operator|=(const Interface &other)
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
@@ -152,9 +152,9 @@ namespace gmshddm
       return *this;
     }
 
-    VolumeDomain VolumeDomain::operator|(const InterfaceDomain &other) const
+    Subdomain Subdomain::operator|(const Interface &other) const
     {
-      VolumeDomain domain(*this);
+      Subdomain domain(*this);
       domain |= other;
 
       return domain;

@@ -1,6 +1,6 @@
-#include "InterfaceDomain.h"
+#include "Interface.h"
 
-#include "VolumeDomain.h"
+#include "Subdomain.h"
 
 namespace gmshddm
 {
@@ -10,36 +10,36 @@ namespace gmshddm
   {
 
 
-    InterfaceDomain::InterfaceDomain(const unsigned int nDom) :
+    Interface::Interface(const unsigned int nDom) :
       _domains(nDom), _emptyDomain()
     {
     }
-  
-    InterfaceDomain::InterfaceDomain(const InterfaceDomain &other) :
+
+    Interface::Interface(const Interface &other) :
       _domains(other._domains), _emptyDomain()
     {
     }
-  
-    InterfaceDomain::InterfaceDomain(InterfaceDomain &&other) :
+
+    Interface::Interface(Interface &&other) :
       _domains(std::move(other._domains)), _emptyDomain()
     {
     }
 
-    InterfaceDomain::~InterfaceDomain()
+    Interface::~Interface()
     {
     }
 
-    unsigned int InterfaceDomain::numberOfSubdomains() const
+    unsigned int Interface::numberOfSubdomains() const
     {
       return _domains.size();
     }
 
-    unsigned int InterfaceDomain::numberOfNeighbors(unsigned int i) const
+    unsigned int Interface::numberOfNeighbors(unsigned int i) const
     {
       return _domains[i].size();
     }
 
-    const gmshfem::domain::Domain &InterfaceDomain::operator()(unsigned int i, unsigned int j) const
+    const gmshfem::domain::Domain &Interface::operator()(unsigned int i, unsigned int j) const
     {
       auto it = _domains[i].find(j);
       if(it == _domains[i].end()) {
@@ -48,8 +48,8 @@ namespace gmshddm
       }
       return _domains[i].at(j);
     }
-    
-    gmshfem::domain::Domain &InterfaceDomain::operator()(unsigned int i, unsigned int j)
+
+    gmshfem::domain::Domain &Interface::operator()(unsigned int i, unsigned int j)
     {
       auto it = _domains[i].find(j);
       if(it == _domains[i].end()) {
@@ -58,36 +58,36 @@ namespace gmshddm
       }
       return _domains[i].at(j);
     }
-    
-    const std::unordered_map< unsigned int, gmshfem::domain::Domain > &InterfaceDomain::operator[](unsigned int i) const
+
+    const std::unordered_map< unsigned int, gmshfem::domain::Domain > &Interface::operator[](unsigned int i) const
     {
       return _domains[i];
     }
 
-  
-    bool InterfaceDomain::operator==(const InterfaceDomain &other) const
+
+    bool Interface::operator==(const Interface &other) const
     {
       return _domains == other._domains;
     }
-  
-    bool InterfaceDomain::operator!=(const InterfaceDomain &other) const
+
+    bool Interface::operator!=(const Interface &other) const
     {
       return !((*this) == other);
     }
-  
-    InterfaceDomain &InterfaceDomain::operator=(const InterfaceDomain &other)
+
+    Interface &Interface::operator=(const Interface &other)
     {
       _domains = other._domains;
       return *this;
     }
-  
-    InterfaceDomain &InterfaceDomain::operator=(InterfaceDomain &&other)
+
+    Interface &Interface::operator=(Interface &&other)
     {
       _domains = std::move(other._domains);
       return *this;
     }
-  
-    InterfaceDomain &InterfaceDomain::operator|=(const InterfaceDomain &other)
+
+    Interface &Interface::operator|=(const Interface &other)
     {
       for(unsigned int i = 0; i < other._domains.size(); ++i) {
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
@@ -97,15 +97,15 @@ namespace gmshddm
       return *this;
     }
 
-    InterfaceDomain InterfaceDomain::operator|(const InterfaceDomain &other) const
+    Interface Interface::operator|(const Interface &other) const
     {
-      InterfaceDomain domain(*this);
+      Interface domain(*this);
       domain |= other;
 
       return domain;
     }
-  
-    InterfaceDomain &InterfaceDomain::operator&=(const InterfaceDomain &other)
+
+    Interface &Interface::operator&=(const Interface &other)
     {
       for(unsigned int i = 0; i < _domains.size(); ++i) {
         for(auto it = _domains[i].begin(); it != _domains[i].end(); ++it) {
@@ -115,9 +115,9 @@ namespace gmshddm
       return *this;
     }
 
-    InterfaceDomain InterfaceDomain::operator&(const InterfaceDomain &other) const
+    Interface Interface::operator&(const Interface &other) const
     {
-      InterfaceDomain domain(*this);
+      Interface domain(*this);
       domain &= other;
 
       return domain;

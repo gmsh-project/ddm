@@ -9,15 +9,15 @@ namespace gmshddm
   namespace field
   {
 
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField() :
       InterfaceFieldInterface< T_Scalar >(), _name(), _fields()
     {
     }
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::InterfaceDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree) :
+    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree) :
       InterfaceFieldInterface< T_Scalar >(), _name(name), _fields(domains.numberOfSubdomains())
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
@@ -26,19 +26,19 @@ namespace gmshddm
         }
       }
     }
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const InterfaceField< T_Scalar, T_Form > &other) :
       InterfaceFieldInterface< T_Scalar >(), _name(other._name), _fields(other._fields)
     {
     }
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(InterfaceField< T_Scalar, T_Form > &&other) :
       InterfaceFieldInterface< T_Scalar >(), _name(std::move(other._name)), _fields(std::move(other._fields))
     {
     }
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator=(const InterfaceField< T_Scalar, T_Form > &other)
     {
@@ -57,7 +57,7 @@ namespace gmshddm
     {
       return T_Form;
     }
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     bool InterfaceField< T_Scalar, T_Form >::isDefined(const unsigned int i, const unsigned int j) const
     {
@@ -67,7 +67,7 @@ namespace gmshddm
       }
       return true;
     }
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     const gmshfem::field::Field< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator()(const unsigned int i, const unsigned int j) const
     {
@@ -78,10 +78,10 @@ namespace gmshddm
       if(it == _fields[i].end()) {
         throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + _name + "'.", gmshfem::common::Exception::Level::Error);
       }
-      
+
       return it->second;
     }
-    
+
     template< class T_Scalar, gmshfem::field::Form T_Form >
     gmshfem::field::Field< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator()(const unsigned int i, const unsigned int j)
     {
@@ -92,7 +92,7 @@ namespace gmshddm
       if(it == _fields[i].end()) {
         throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + _name + "'.", gmshfem::common::Exception::Level::Error);
       }
-      
+
       return it->second;
     }
 

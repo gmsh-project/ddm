@@ -1,5 +1,5 @@
 set(SRC
-  VolumeField.cpp
+  SubdomainField.cpp
   InterfaceField.cpp
 )
 

@@ -1,0 +1,64 @@
+#ifndef H_VOLUMEDOMAIN
+#define H_VOLUMEDOMAIN
+
+#include "Domain.h"
+
+#include <vector>
+
+namespace gmshddm
+{
+
+
+  namespace domain
+  {
+    class Interface;
+  }
+
+  namespace domain
+  {
+
+
+    class Subdomain
+    {
+     private:
+      std::vector< gmshfem::domain::Domain > _domains;
+
+     public:
+      Subdomain(const unsigned int nDom);
+      Subdomain(const Subdomain &other);
+      Subdomain(Subdomain &&other);
+      Subdomain(const Interface &other);
+      Subdomain(Interface &&other);
+      ~Subdomain();
+
+      unsigned int numberOfSubdomains() const;
+
+      const gmshfem::domain::Domain &operator()(unsigned int i) const;
+      gmshfem::domain::Domain &operator()(unsigned int i);
+
+      bool operator==(const Subdomain &other) const;
+      bool operator!=(const Subdomain &other) const;
+      Subdomain &operator=(const Subdomain &other);
+      Subdomain &operator=(Subdomain &&other);
+      Subdomain &operator=(const Interface &other);
+      Subdomain &operator=(Interface &&other);
+
+      Subdomain &operator|=(const Subdomain &other);
+      Subdomain operator|(const Subdomain &other) const;
+
+      Subdomain &operator&=(const Subdomain &other);
+      Subdomain operator&(const Subdomain &other) const;
+
+      Subdomain &operator|=(const Interface &other);
+      Subdomain operator|(const Interface &other) const;
+
+      friend class Interface;
+    };
+
+
+  } // namespace domain
+
+
+} // namespace gmshddm
+
+#endif // H_VOLUMEDOMAIN

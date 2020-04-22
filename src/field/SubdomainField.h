@@ -2,7 +2,7 @@
 #define H_VOLUMEFIELD
 
 #include "FieldInterface.h"
-#include "VolumeDomain.h"
+#include "Subdomain.h"
 
 #include <vector>
 #include <string>
@@ -17,20 +17,20 @@ namespace gmshddm
 
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    class VolumeField
+    class SubdomainField
     {
      private:
       std::string _name;
       std::vector< gmshfem::field::Field< T_Scalar, T_Form > > _fields;
 
      public:
-      VolumeField();
-      VolumeField(const std::string &name, const domain::VolumeDomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
-      VolumeField(const VolumeField< T_Scalar, T_Form > &other);
-      VolumeField(VolumeField< T_Scalar, T_Form > &&other);
-      ~VolumeField();
-      
-      VolumeField &operator=(const VolumeField< T_Scalar, T_Form > &other);
+      SubdomainField();
+      SubdomainField(const std::string &name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
+      SubdomainField(const SubdomainField< T_Scalar, T_Form > &other);
+      SubdomainField(SubdomainField< T_Scalar, T_Form > &&other);
+      ~SubdomainField();
+
+      SubdomainField &operator=(const SubdomainField< T_Scalar, T_Form > &other);
 
       gmshfem::field::Form form() const;
 
