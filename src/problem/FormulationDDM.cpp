@@ -20,20 +20,34 @@ namespace gmshddm
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
-        _volume.push_back(gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i)));
+        _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i)));
         for(unsigned int ii = 0; ii < topology[i].size(); ++ii) {
           const unsigned int j = topology[i][ii];
           gmshfem::msg::debug << "Create surface formulation (" << i << ", " << j << ")." << gmshfem::msg::endl;
-          _surface[i].emplace(j, gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j)));
+          _surface[i].emplace(j, new gmshfem::problem::Formulation< T_Scalar >("surface_" + std::to_string(i) + "_" + std::to_string(j)));
         }
       }
     }
 
     template< class T_Scalar >
-    FormulationDDM< T_Scalar >::~FormulationDDM()
+    FormulationDDM< T_Scalar >::FormulationDDM(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
+      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
-    
+
+    template< class T_Scalar >
+    FormulationDDM< T_Scalar >::~FormulationDDM()
+    {
+      for(std::size_t i = 0; i < _volume.size(); i++) {
+        delete _volume[i];
+      }
+      for(std::size_t i = 0; i < _surface.size(); i++) {
+        for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
+          delete it->second;
+        }
+      }
+    }
+
     template< class T_Scalar >
     void FormulationDDM< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
     {
@@ -60,25 +74,25 @@ namespace gmshddm
     {
       _interfaceFields.push_back(&interfaceField);
     }
-    
+
     template< class T_Scalar >
     gmshfem::problem::Formulation< T_Scalar > &FormulationDDM< T_Scalar >::operator()(unsigned int i)
     {
-      return _volume[i];
+      return *_volume[i];
     }
-    
+
     template< class T_Scalar >
     gmshfem::problem::Formulation< T_Scalar > &FormulationDDM< T_Scalar >::operator()(unsigned int i, unsigned int j)
     {
-      return _surface[i].at(j);
+      return *_surface[i].at(j);
     }
-    
+
     template< class T_Scalar >
     gmshfem::common::Timer FormulationDDM< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
     {
       gmshfem::common::Timer time;
       time.tick();
-      
+
       // ******************************************************
       // Initialize Kyrlov solver (compute b of (A-I) g^n = b)
       // ******************************************************
@@ -89,29 +103,29 @@ namespace gmshddm
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom].pre();
+        _volume[idom]->pre();
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second.pre();
+          it->second->pre();
         }
       }
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom].assemble();
-        _volume[idom].solve();
+        _volume[idom]->assemble();
+        _volume[idom]->solve();
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second.assemble();
+          it->second->assemble();
         }
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second.solve();
+          it->second->solve();
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
@@ -147,8 +161,8 @@ namespace gmshddm
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom].removeSystem();
-        _volume[idom].initSystem();
+        _volume[idom]->removeSystem();
+        _volume[idom]->initSystem();
       }
 
       _physicalCommutator = false;
@@ -157,7 +171,7 @@ namespace gmshddm
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom].pre();
+        _volume[idom]->pre();
       }
       gmshfem::common::Options::instance()->verbose = verbose;
 
@@ -226,8 +240,8 @@ namespace gmshddm
       // ******************************************************
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom].removeSystem();
-        _volume[idom].initSystem();
+        _volume[idom]->removeSystem();
+        _volume[idom]->initSystem();
       }
 
       _physicalCommutator = true;
@@ -237,7 +251,7 @@ namespace gmshddm
       VecGetArray(Y, &array);
       unsigned int pos = 0;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        _volume[idom].pre();
+        _volume[idom]->pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
@@ -255,15 +269,15 @@ namespace gmshddm
       gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom].assemble();
-        _volume[idom].solve();
+        _volume[idom]->assemble();
+        _volume[idom]->solve();
       }
       gmshfem::common::Options::instance()->verbose = verbose;
 
       MatDestroy(&A);
       VecDestroy(&X);
       VecDestroy(&Y);
-      
+
       time.tock();
       return time;
     }
@@ -271,7 +285,7 @@ namespace gmshddm
     template< class T_Scalar >
     static int iterativeSolver(Mat A, Vec X, Vec Y)
     {
-      
+
       FormulationDDM< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
@@ -296,25 +310,25 @@ namespace gmshddm
       gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < formulation->_volume.size(); ++idom) {
-        formulation->_volume[idom].setRHSToZero();
-        formulation->_volume[idom].assemble();
+        formulation->_volume[idom]->setRHSToZero();
+        formulation->_volume[idom]->assemble();
       }
 
       for(unsigned int idom = 0; idom < formulation->_volume.size(); ++idom) {
-        formulation->_volume[idom].solve(true);
+        formulation->_volume[idom]->solve(true);
       }
 
       // SolveSurfacePDE:
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          it->second.setRHSToZero();
-          it->second.assemble();
+          it->second->setRHSToZero();
+          it->second->assemble();
         }
       }
 
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          it->second.solve(true);
+          it->second->solve(true);
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
@@ -325,7 +339,7 @@ namespace gmshddm
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
               std::vector< T_Scalar > values;
-              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom ,it->first).getValues(values);
+              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom, it->first).getValues(values);
               gTot.concatenate(gmshfem::system::Vector< T_Scalar >(values));
             }
           }
@@ -336,7 +350,7 @@ namespace gmshddm
       if(formulation->_IA) {
         VecAYPX(Y, -1., X);
       }
-      
+
       PetscFunctionReturn(0);
     }
 
