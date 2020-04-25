@@ -144,10 +144,10 @@ int main(int argc, char **argv)
   TensorFunction< std::complex< double > > C_yy = tensor< std::complex< double > >(mu, 0., 0., 0., (lambda+2.*mu), 0., 0., 0., 0.);
 
   // Create fields
-  VolumeField< std::complex< double >, Form::Form0 > ux("ux", omega | gammaScat | gammaInf | sigma, FunctionSpaceTypeForm0::Lagrange);
-  VolumeField< std::complex< double >, Form::Form0 > uy("uy", omega | gammaScat | gammaInf | sigma, FunctionSpaceTypeForm0::Lagrange);
-  VolumeField< std::complex< double >, Form::Form0 > lambdax("lambdax", gammaScat, FunctionSpaceTypeForm0::Lagrange);
-  VolumeField< std::complex< double >, Form::Form0 > lambday("lambday", gammaScat, FunctionSpaceTypeForm0::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > ux("ux", omega | gammaScat | gammaInf | sigma, FunctionSpaceTypeForm0::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > uy("uy", omega | gammaScat | gammaInf | sigma, FunctionSpaceTypeForm0::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > lambdax("lambdax", gammaScat, FunctionSpaceTypeForm0::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > lambday("lambday", gammaScat, FunctionSpaceTypeForm0::Lagrange);
   InterfaceField< std::complex< double >, Form::Form0 > gx("gx", sigma, FunctionSpaceTypeForm0::Lagrange);
   InterfaceField< std::complex< double >, Form::Form0 > gy("gy", sigma, FunctionSpaceTypeForm0::Lagrange);
 
