@@ -433,8 +433,8 @@ int main(int argc, char **argv)
   FormulationDDM< std::complex< double > > formulation("Helmholtz", resolution, topology);
 
   // Create fields
-  VolumeField< std::complex< double >, Form::Form0 > u(resolution, "u", omega | gammaDir | pmlS | pmlE | pmlN | pmlW | pmlSE | pmlNE | pmlNW | pmlSW, FunctionSpaceType::Lagrange);
-  VolumeField< std::complex< double >, Form::Form0 > lambda(resolution, "lambda", gammaDir, FunctionSpaceType::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > u(resolution, "u", omega | gammaDir | pmlS | pmlE | pmlN | pmlW | pmlSE | pmlNE | pmlNW | pmlSW, FunctionSpaceType::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > lambda(resolution, "lambda", gammaDir, FunctionSpaceType::Lagrange);
   InterfaceField< std::complex< double >, Form::Form0 > gS(resolution, "gS", sigmaS | sigmaS_W | sigmaS_E, FunctionSpaceType::Lagrange);
   InterfaceField< std::complex< double >, Form::Form0 > gE(resolution, "gE", sigmaE | sigmaE_S | sigmaE_N, FunctionSpaceType::Lagrange);
   InterfaceField< std::complex< double >, Form::Form0 > gN(resolution, "gN", sigmaN | sigmaN_E | sigmaN_W, FunctionSpaceType::Lagrange);
