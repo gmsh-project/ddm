@@ -1,6 +1,3 @@
-// g++ -std=c++11 -I/usr/local/include/gmshddm -I/usr/local/include/gmshfem
-// -I/usr/local/include/eigen3/Eigen ismail.cpp -lgmshddm -lgmshfem -lgmsh
-
 #include <pybind11/embed.h>
 #include <pybind11/stl.h>
 #include <pybind11/complex.h>
