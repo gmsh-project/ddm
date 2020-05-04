@@ -17,7 +17,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree) :
+    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
       InterfaceFieldInterface< T_Scalar >(), _name(name), _fields(domains.numberOfSubdomains())
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
@@ -98,10 +98,25 @@ namespace gmshddm
 
 
     template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 >;
+    template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form1 >;
+    template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form2 >;
+    template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form3 >;
+    
     template class InterfaceField< double, gmshfem::field::Form::Form0 >;
+    template class InterfaceField< double, gmshfem::field::Form::Form1 >;
+    template class InterfaceField< double, gmshfem::field::Form::Form2 >;
+    template class InterfaceField< double, gmshfem::field::Form::Form3 >;
+
 
     template class InterfaceField< std::complex< float >, gmshfem::field::Form::Form0 >;
+    template class InterfaceField< std::complex< float >, gmshfem::field::Form::Form1 >;
+    template class InterfaceField< std::complex< float >, gmshfem::field::Form::Form2 >;
+    template class InterfaceField< std::complex< float >, gmshfem::field::Form::Form3 >;
+    
     template class InterfaceField< float, gmshfem::field::Form::Form0 >;
+    template class InterfaceField< float, gmshfem::field::Form::Form1 >;
+    template class InterfaceField< float, gmshfem::field::Form::Form2 >;
+    template class InterfaceField< float, gmshfem::field::Form::Form3 >;
 
 
   } // namespace field

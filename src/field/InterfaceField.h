@@ -35,7 +35,7 @@ namespace gmshddm
 
      public:
       InterfaceField();
-      InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree = 1);
+      InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree = 1);
       InterfaceField(const InterfaceField< T_Scalar, T_Form > &other);
       InterfaceField(InterfaceField< T_Scalar, T_Form > &&other);
       ~InterfaceField();

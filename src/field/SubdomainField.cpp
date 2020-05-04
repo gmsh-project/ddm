@@ -18,7 +18,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    SubdomainField< T_Scalar, T_Form >::SubdomainField(const std::string &name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceTypeForm0 &type, const unsigned int degree) :
+    SubdomainField< T_Scalar, T_Form >::SubdomainField(const std::string &name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
       _name(name), _fields()
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
@@ -79,10 +79,25 @@ namespace gmshddm
 
 
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 >;
+    template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form1 >;
+    template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form2 >;
+    template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form3 >;
+    
     template class SubdomainField< double, gmshfem::field::Form::Form0 >;
+    template class SubdomainField< double, gmshfem::field::Form::Form1 >;
+    template class SubdomainField< double, gmshfem::field::Form::Form2 >;
+    template class SubdomainField< double, gmshfem::field::Form::Form3 >;
+
 
     template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form0 >;
+    template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form1 >;
+    template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form2 >;
+    template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form3 >;
+    
     template class SubdomainField< float, gmshfem::field::Form::Form0 >;
+    template class SubdomainField< float, gmshfem::field::Form::Form1 >;
+    template class SubdomainField< float, gmshfem::field::Form::Form2 >;
+    template class SubdomainField< float, gmshfem::field::Form::Form3 >;
 
 
   } // namespace field
