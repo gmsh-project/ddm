@@ -2,9 +2,9 @@
 #include <pybind11/stl.h>
 #include <pybind11/complex.h>
 
-#include "GmshDdm.h"
-#include "FormulationDDM.h"
-#include "Message.h"
+#include <gmshddm/GmshDdm.h>
+#include <gmshddm/Formulation.h>
+#include <gmshfem/Message.h>
 #include "gmsh.h"
 
 class BemFormulation
@@ -145,7 +145,7 @@ int main(int argc, char **argv)
     new gmshfem::problem::Formulation<std::complex<double> >("interface");
 
   // Define ddm formulation
-  gmshddm::problem::FormulationDDM<std::complex<double> > formulation(
+  gmshddm::problem::Formulation<std::complex<double> > formulation(
     "weak coupling", vol, sur);
 
   // Add dummy terms for now
