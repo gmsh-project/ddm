@@ -1,16 +1,16 @@
 #ifndef H_GMSHDDM_FORMULATION
 #define H_GMSHDDM_FORMULATION
 
-#include <gmshfem/Formulation.h>
 #include "InterfaceField.h"
 #include "SubdomainField.h"
 
+#include <gmshfem/Formulation.h>
 #include <unordered_map>
 #include <vector>
 
-typedef struct _p_Mat* Mat;
-typedef struct _p_Vec* Vec;
-typedef struct _p_KSP* KSP;
+typedef struct _p_Mat *Mat;
+typedef struct _p_Vec *Vec;
+typedef struct _p_KSP *KSP;
 
 namespace gmshddm
 {

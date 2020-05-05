@@ -2,7 +2,6 @@
 #define H_GMSHDDM_VOLUMEDOMAIN
 
 #include <gmshfem/Domain.h>
-
 #include <vector>
 
 namespace gmshddm

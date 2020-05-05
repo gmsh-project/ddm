@@ -101,7 +101,7 @@ namespace gmshddm
     template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form1 >;
     template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form2 >;
     template class InterfaceField< std::complex< double >, gmshfem::field::Form::Form3 >;
-    
+
     template class InterfaceField< double, gmshfem::field::Form::Form0 >;
     template class InterfaceField< double, gmshfem::field::Form::Form1 >;
     template class InterfaceField< double, gmshfem::field::Form::Form2 >;
@@ -112,7 +112,7 @@ namespace gmshddm
     template class InterfaceField< std::complex< float >, gmshfem::field::Form::Form1 >;
     template class InterfaceField< std::complex< float >, gmshfem::field::Form::Form2 >;
     template class InterfaceField< std::complex< float >, gmshfem::field::Form::Form3 >;
-    
+
     template class InterfaceField< float, gmshfem::field::Form::Form0 >;
     template class InterfaceField< float, gmshfem::field::Form::Form1 >;
     template class InterfaceField< float, gmshfem::field::Form::Form2 >;

@@ -1,10 +1,10 @@
 #include "Formulation.h"
 
-#include <gmshfem/Vector.h>
+#include "petsc.h"
+
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Message.h>
-
-#include "petsc.h"
+#include <gmshfem/Vector.h>
 
 namespace gmshddm
 {
@@ -183,7 +183,7 @@ namespace gmshddm
         PetscReal norm = 1;
         _r0Norm = 1;
         int i = 0;
-        while(norm/_r0Norm > tolerance && i < iterMax) {
+        while(norm / _r0Norm > tolerance && i < iterMax) {
           iterativeSolver< T_Scalar >(A, X, Y);
           VecAYPX(Y, 1., b.getPetsc());
           VecWAXPY(W, -1., X, Y);

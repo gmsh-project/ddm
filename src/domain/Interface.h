@@ -2,7 +2,6 @@
 #define H_GMSHDDM_INTERFACEDOMAIN
 
 #include <gmshfem/Domain.h>
-
 #include <unordered_map>
 #include <vector>
 

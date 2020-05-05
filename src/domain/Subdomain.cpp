@@ -89,7 +89,7 @@ namespace gmshddm
 
     Subdomain &Subdomain::operator=(const Interface &other)
     {
-     for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(unsigned int i = 0; i < _domains.size(); ++i) {
         _domains[i] = gmshfem::domain::Domain();
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
           _domains[i] |= it->second;
