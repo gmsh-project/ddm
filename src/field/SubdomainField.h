@@ -1,5 +1,5 @@
-#ifndef H_VOLUMEFIELD
-#define H_VOLUMEFIELD
+#ifndef H_GMSHDDM_VOLUMEFIELD
+#define H_GMSHDDM_VOLUMEFIELD
 
 #include "FieldInterface.h"
 #include "Subdomain.h"
@@ -45,4 +45,4 @@ namespace gmshddm
 } // namespace gmshddm
 
 
-#endif // H_VOLUMEFIELD
+#endif // H_GMSHDDM_VOLUMEFIELD

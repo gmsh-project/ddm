@@ -1,5 +1,5 @@
-#ifndef H_INTERFACEFIELD
-#define H_INTERFACEFIELD
+#ifndef H_GMSHDDM_INTERFACEFIELD
+#define H_GMSHDDM_INTERFACEFIELD
 
 #include "FieldInterface.h"
 #include "Interface.h"
@@ -56,4 +56,4 @@ namespace gmshddm
 } // namespace gmshddm
 
 
-#endif // H_INTERFACEFIELD
+#endif // H_GMSHDDM_INTERFACEFIELD

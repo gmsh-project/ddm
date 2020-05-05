@@ -1,5 +1,5 @@
-#ifndef H_INTERFACEDOMAIN
-#define H_INTERFACEDOMAIN
+#ifndef H_GMSHDDM_INTERFACEDOMAIN
+#define H_GMSHDDM_INTERFACEDOMAIN
 
 #include "Domain.h"
 
@@ -59,4 +59,4 @@ namespace gmshddm
 
 } // namespace gmshddm
 
-#endif // H_INTERFACEDOMAIN
+#endif // H_GMSHDDM_INTERFACEDOMAIN

@@ -1,5 +1,5 @@
-#ifndef H_FORMULATIONDDM
-#define H_FORMULATIONDDM
+#ifndef H_GMSHDDM_FORMULATIONDDM
+#define H_GMSHDDM_FORMULATIONDDM
 
 #include "Formulation.h"
 #include "InterfaceField.h"
@@ -67,4 +67,4 @@ namespace gmshddm
 
 } // namespace gmshddm
 
-#endif // H_FORMULATIONDDM
+#endif // H_GMSHDDM_FORMULATIONDDM

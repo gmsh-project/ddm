@@ -1,5 +1,5 @@
-#ifndef H_VOLUMEDOMAIN
-#define H_VOLUMEDOMAIN
+#ifndef H_GMSHDDM_VOLUMEDOMAIN
+#define H_GMSHDDM_VOLUMEDOMAIN
 
 #include "Domain.h"
 
@@ -61,4 +61,4 @@ namespace gmshddm
 
 } // namespace gmshddm
 
-#endif // H_VOLUMEDOMAIN
+#endif // H_GMSHDDM_VOLUMEDOMAIN

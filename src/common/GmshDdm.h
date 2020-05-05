@@ -1,5 +1,5 @@
-#ifndef H_GMSHDDM
-#define H_GMSHDDM
+#ifndef H_GMSHDDM_GMSHDDM
+#define H_GMSHDDM_GMSHDDM
 
 #include <string>
 
@@ -43,4 +43,4 @@ namespace gmshddm
 
 } // namespace gmshddm
 
-#endif // H_GMSHDDM
+#endif // H_GMSHDDM_GMSHDDM
