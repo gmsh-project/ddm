@@ -1,10 +1,10 @@
 #include "GmshDdm.h"
-
-#include "ArgsManager.h"
-#include "Exception.h"
-#include "GmshFem.h"
-#include "Message.h"
 #include "gmshddmDefines.h"
+
+#include <gmshfem/ArgsManager.h>
+#include <gmshfem/Exception.h>
+#include <gmshfem/GmshFem.h>
+#include <gmshfem/Message.h>
 
 namespace gmshddm
 {

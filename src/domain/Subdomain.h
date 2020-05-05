@@ -1,7 +1,7 @@
 #ifndef H_GMSHDDM_VOLUMEDOMAIN
 #define H_GMSHDDM_VOLUMEDOMAIN
 
-#include "Domain.h"
+#include <gmshfem/Domain.h>
 
 #include <vector>
 

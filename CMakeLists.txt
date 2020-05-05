@@ -134,7 +134,7 @@ endif()
 
 set_config_option("GmshFem" HAVE_GMSHFEM)
 
-list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem)
+list(APPEND EXTRA_INCS ${GMSHFEM_INC})
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
 
 # PETSc (Mandatory)

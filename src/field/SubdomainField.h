@@ -1,7 +1,7 @@
 #ifndef H_GMSHDDM_VOLUMEFIELD
 #define H_GMSHDDM_VOLUMEFIELD
 
-#include "FieldInterface.h"
+#include <gmshfem/FieldInterface.h>
 #include "Subdomain.h"
 
 #include <vector>

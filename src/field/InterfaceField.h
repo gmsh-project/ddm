@@ -1,7 +1,7 @@
 #ifndef H_GMSHDDM_INTERFACEFIELD
 #define H_GMSHDDM_INTERFACEFIELD
 
-#include "FieldInterface.h"
+#include <gmshfem/FieldInterface.h>
 #include "Interface.h"
 
 #include <string>

@@ -1,8 +1,8 @@
-#include "FormulationDDM.h"
+#include "Formulation.h"
 
-#include "Vector.h"
-#include "CSVio.h"
-#include "Message.h"
+#include <gmshfem/Vector.h>
+#include <gmshfem/CSVio.h>
+#include <gmshfem/Message.h>
 
 #include "petsc.h"
 
@@ -15,7 +15,7 @@ namespace gmshddm
 
 
     template< class T_Scalar >
-    FormulationDDM< T_Scalar >::FormulationDDM(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
       _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
@@ -30,13 +30,13 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    FormulationDDM< T_Scalar >::FormulationDDM(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
       _name(name), _volume(volume), _surface(surface), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
 
     template< class T_Scalar >
-    FormulationDDM< T_Scalar >::~FormulationDDM()
+    Formulation< T_Scalar >::~Formulation()
     {
       for(std::size_t i = 0; i < _volume.size(); i++) {
         delete _volume[i];
@@ -49,7 +49,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
+    void Formulation< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
     {
       if(iteration == 0) {
         _r0Norm = rnorm;
@@ -58,37 +58,37 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    const gmshfem::function::ScalarFunction< T_Scalar > FormulationDDM< T_Scalar >::physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
+    const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
     {
       return commutator(f, &_physicalCommutator);
     }
 
     template< class T_Scalar >
-    const gmshfem::function::ScalarFunction< T_Scalar > FormulationDDM< T_Scalar >::artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
+    const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
     {
       return commutator(f, &_artificialCommutator);
     }
 
     template< class T_Scalar >
-    void FormulationDDM< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)
+    void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)
     {
       _interfaceFields.push_back(&interfaceField);
     }
 
     template< class T_Scalar >
-    gmshfem::problem::Formulation< T_Scalar > &FormulationDDM< T_Scalar >::operator()(unsigned int i)
+    gmshfem::problem::Formulation< T_Scalar > &Formulation< T_Scalar >::operator()(unsigned int i)
     {
       return *_volume[i];
     }
 
     template< class T_Scalar >
-    gmshfem::problem::Formulation< T_Scalar > &FormulationDDM< T_Scalar >::operator()(unsigned int i, unsigned int j)
+    gmshfem::problem::Formulation< T_Scalar > &Formulation< T_Scalar >::operator()(unsigned int i, unsigned int j)
     {
       return *_surface[i].at(j);
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer FormulationDDM< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
+    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
     {
       gmshfem::common::Timer time;
       time.tick();
@@ -286,7 +286,7 @@ namespace gmshddm
     static int iterativeSolver(Mat A, Vec X, Vec Y)
     {
 
-      FormulationDDM< T_Scalar > *formulation;
+      Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
       PetscScalar *array;
@@ -357,15 +357,15 @@ namespace gmshddm
     template< class T_Scalar >
     static int kspPrint(KSP ksp, int it, double rnorm, void *mctx)
     {
-      FormulationDDM< T_Scalar > *formulation = static_cast< FormulationDDM< T_Scalar > * >(mctx);
+      Formulation< T_Scalar > *formulation = static_cast< Formulation< T_Scalar > * >(mctx);
       formulation->_runIterationOperations(it, rnorm);
       return 0;
     }
 
 
-    template class FormulationDDM< std::complex< double > >;
+    template class Formulation< std::complex< double > >;
     //template class Formulation< std::complex< float > >;
-    //template class FormulationDDM< double >;
+    //template class Formulation< double >;
     //template class Formulation< float >;
 
 

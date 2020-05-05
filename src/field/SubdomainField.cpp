@@ -1,6 +1,6 @@
 #include "SubdomainField.h"
 
-#include "Exception.h"
+#include <gmshfem/Exception.h>
 
 #include <string>
 

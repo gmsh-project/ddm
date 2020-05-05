@@ -1,16 +1,16 @@
-#ifndef H_GMSHDDM_FORMULATIONDDM
-#define H_GMSHDDM_FORMULATIONDDM
+#ifndef H_GMSHDDM_FORMULATION
+#define H_GMSHDDM_FORMULATION
 
-#include "Formulation.h"
+#include <gmshfem/Formulation.h>
 #include "InterfaceField.h"
 #include "SubdomainField.h"
+
+#include <unordered_map>
+#include <vector>
 
 typedef struct _p_Mat* Mat;
 typedef struct _p_Vec* Vec;
 typedef struct _p_KSP* KSP;
-
-#include <unordered_map>
-#include <vector>
 
 namespace gmshddm
 {
@@ -26,7 +26,7 @@ namespace gmshddm
     static int kspPrint(KSP ksp, int it, double rnorm, void *mctx);
 
     template< class T_Scalar >
-    class FormulationDDM
+    class Formulation
     {
      private:
       const std::string _name;
@@ -43,9 +43,9 @@ namespace gmshddm
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
 
      public:
-      FormulationDDM(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
-      FormulationDDM(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
-      ~FormulationDDM();
+      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
+      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
+      ~Formulation();
 
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
@@ -67,4 +67,4 @@ namespace gmshddm
 
 } // namespace gmshddm
 
-#endif // H_GMSHDDM_FORMULATIONDDM
+#endif // H_GMSHDDM_FORMULATION

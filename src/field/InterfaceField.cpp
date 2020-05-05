@@ -1,6 +1,6 @@
 #include "InterfaceField.h"
 
-#include "Exception.h"
+#include <gmshfem/Exception.h>
 
 namespace gmshddm
 {
