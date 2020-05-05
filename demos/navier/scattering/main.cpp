@@ -1,8 +1,7 @@
-#include "GmshDdm.h"
+#include <gmshddm/GmshDdm.h>
+#include <gmshddm/Formulation.h>
 
-#include "FormulationDDM.h"
-
-#include "Message.h"
+#include <gmshfem/Message.h>
 
 #include "gmsh.h"
 
@@ -125,7 +124,7 @@ int main(int argc, char **argv)
   std::complex< double > im(0., 1.);
 
   // Create DDM formulation
-  FormulationDDM< std::complex< double > > formulation("Navier", topology);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Navier", topology);
 
   const double pi = 3.14159265358979323846264338327950288;
   const double rho = 1.;                                   //.............[kg/m3]    masse volumique

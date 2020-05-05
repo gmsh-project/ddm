@@ -47,7 +47,7 @@ if(NOT GMSHFEM_INC)
 endif(NOT GMSHFEM_INC)
 
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
-list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/)
+list(APPEND EXTRA_INCS ${GMSHFEM_INC})
 
 # GmshDdm
 
@@ -58,11 +58,11 @@ endif(NOT GMSHDDM_LIB)
 
 find_path(GMSHDDM_INC gmshddm/GmshDdm.h)
 if(NOT GMSHDDM_INC)
-  message(FATAL_ERROR "Could not find 'gmshfem/GmshDdm.h'")
+  message(FATAL_ERROR "Could not find 'gmshddm/GmshDdm.h'")
 endif(NOT GMSHDDM_INC)
 
 list(APPEND EXTRA_LIBS ${GMSHDDM_LIB})
-list(APPEND EXTRA_INCS ${GMSHDDM_INC}/gmshddm/)
+list(APPEND EXTRA_INCS ${GMSHDDM_INC})
 
 # Eigen
 

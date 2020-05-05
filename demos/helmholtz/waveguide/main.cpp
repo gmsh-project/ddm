@@ -1,8 +1,7 @@
-#include "GmshDdm.h"
+#include <gmshddm/GmshDdm.h>
+#include <gmshddm/Formulation.h>
 
-#include "FormulationDDM.h"
-
-#include "Message.h"
+#include <gmshfem/Message.h>
 
 #include "gmsh.h"
 
@@ -140,7 +139,7 @@ int main(int argc, char **argv)
 
 
   // Create DDM formulation
-  FormulationDDM< std::complex< double > > formulation("Helmholtz", topology);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
 
   // Create fields
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange);
