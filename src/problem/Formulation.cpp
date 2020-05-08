@@ -5,7 +5,8 @@
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Message.h>
 #include <gmshfem/Vector.h>
-
+using namespace gmshfem::system;
+using namespace gmshfem::field;
 namespace gmshddm
 {
 
@@ -113,6 +114,8 @@ namespace gmshddm
       }
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        _volume[idom]->setPhysicalSource(_physicalCommutator);
+        _volume[idom]->setArtificialSource(_artificialCommutator);
         _volume[idom]->assemble();
         _volume[idom]->solve();
       }
@@ -171,6 +174,8 @@ namespace gmshddm
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        _volume[idom]->setPhysicalSource(_physicalCommutator);
+        _volume[idom]->setArtificialSource(_artificialCommutator);
         _volume[idom]->pre();
       }
       gmshfem::common::Options::instance()->verbose = verbose;
@@ -251,6 +256,8 @@ namespace gmshddm
       VecGetArray(Y, &array);
       unsigned int pos = 0;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
+      _volume[idom]->setPhysicalSource(_physicalCommutator);
+      _volume[idom]->setArtificialSource(_artificialCommutator);
         _volume[idom]->pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
