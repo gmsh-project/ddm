@@ -30,8 +30,6 @@ def pre(kout, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoo
     grid_fun = bempp.api.GridFunction(p1_space, fun = u_i)
     lhs = Tp * slp - 0.5 * Id + dlp
 def solveIE(g_bem, solverType,physicalSourceForIE,artificialSourceForIE) :
-    #rhs;
-    print("###################",g_bem)
     if physicalSourceForIE==True and artificialSourceForIE==True:
         g_inBemppForm = bempp.api.GridFunction(p1_space, coefficients = g_bem)
         rhs = - grid_fun + slp * g_inBemppForm
@@ -41,11 +39,9 @@ def solveIE(g_bem, solverType,physicalSourceForIE,artificialSourceForIE) :
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         g_inBemppForm = bempp.api.GridFunction(p1_space, coefficients = g_bem)
         rhs =  slp * g_inBemppForm
-    print("======>physicalSource ",physicalSourceForIE,artificialSourceForIE)
     if (solverType == "gmres") :
         u_bem, info, it_count = gmres(lhs, rhs, return_iteration_count = True)
-        print("The integral equation was solved in {0} iterations".format(it_count))
+        #print("The integral equation was solved in {0} iterations".format(it_count))
     else :
         u_bem = lu(lhs, rhs)
-    print("bem solved: ",u_bem.coefficients)
     return u_bem.coefficients

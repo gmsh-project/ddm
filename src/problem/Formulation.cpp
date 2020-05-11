@@ -103,15 +103,18 @@ namespace gmshddm
 
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
-      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->pre();
-      }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           it->second->pre();
         }
       }
+      
+      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        _volume[idom]->pre();
+      }
+
+
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom]->setPhysicalSource(_physicalCommutator);
