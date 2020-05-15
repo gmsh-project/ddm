@@ -92,6 +92,10 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
+      
+      if(_interfaceFields.size() == 0) {
+        gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
+      }
 
       // ******************************************************
       // Initialize Kyrlov solver (compute b of (A-I) g^n = b)
