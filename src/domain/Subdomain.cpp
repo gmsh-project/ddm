@@ -54,6 +54,15 @@ namespace gmshddm
     {
       return _domains.size();
     }
+    
+    gmshfem::domain::Domain Subdomain::getUnion() const
+    {
+      gmshfem::domain::Domain un;
+      for(unsigned int i = 0; i < _domains.size(); ++i) {
+        un |= _domains[i];
+      }
+      return un;
+    }
 
     const gmshfem::domain::Domain &Subdomain::operator()(unsigned int i) const
     {
