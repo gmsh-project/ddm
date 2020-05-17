@@ -3,15 +3,13 @@
 #include <pybind11/stl.h>
 
 #include "AnalyticalFunction.h"
+#include "Function.h"
 #include "gmsh.h"
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshfem/Message.h>
 
 using namespace gmshfem;
-using namespace gmshfem::common;
-using namespace gmshfem::problem;
-using namespace gmshfem::domain;
 using namespace gmshfem::field;
 using namespace gmshfem::function;
 using namespace gmshfem::analytics;
@@ -137,13 +135,13 @@ public:
   static void
   generateKeysFromNumNodes(const std::vector<unsigned int> &numNodes,
                            std::vector<std::pair<int, int>> &keys) {
-    keys.reserve(numNodes.size());
+    keys.resize(numNodes.size());
     for (unsigned int i = 0; i < numNodes.size(); i++) {
-      keys.push_back(std::pair<int, int>(0, numNodes[i]));
+      keys[i] = std::pair<int, int>(0, numNodes[i]);
     }
   }
 };
-
+#pragma GCC visibility push(hidden)
 class BemFormulation
     : public gmshfem::problem::Formulation<std::complex<double>> {
 private:
@@ -151,8 +149,10 @@ private:
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_u;
   BemppMesh _surfaceMesh;
-  std::vector<std::pair<unsigned int, unsigned int>> _mappingBemDofToGmshDofFieldu;
-  std::vector<std::pair<unsigned int, unsigned int>> _mappingBemDofToGmshDofFieldg;
+  std::vector<std::pair<unsigned int, unsigned int>>
+      _mappingBemDofToGmshDofFieldu;
+  std::vector<std::pair<unsigned int, unsigned int>>
+      _mappingBemDofToGmshDofFieldg;
   std::vector<std::pair<int, int>> _keys;
   std::complex<double> _Tp;
   double _kout;
@@ -168,13 +168,11 @@ public:
                  const double &kout, const std::string &solverType,
                  gmshfem::field::FieldInterface<std::complex<double>> *g)
       : gmshfem::problem::Formulation<std::complex<double>>(name), _u(u),
-        _surfaceMesh(surfaceMesh), _mappingBemDofToGmshDofFieldu(),_mappingBemDofToGmshDofFieldg(), _Tp(Tp),
-        _kout(kout), _solverType(solverType), _interfaceFieldG(g),
+        _surfaceMesh(surfaceMesh), _mappingBemDofToGmshDofFieldu(),
+        _mappingBemDofToGmshDofFieldg(), _Tp(Tp), _kout(kout),
+        _solverType(solverType), _interfaceFieldG(g),
         _physicalSourceForIE(false), _artificialSourceForIE(false) {
     // load our bem.py module
-    std::vector<unsigned int> numNodesGmshInBemDofOrder;
-    _surfaceMesh.numNodesGmshInBemDofOrder(numNodesGmshInBemDofOrder);
-    BemppMesh::generateKeysFromNumNodes(numNodesGmshInBemDofOrder, _keys);
     _bem = pybind11::module::import("bem");
   }
   void initSystem(const std::string &matrixOptions = "") {}
@@ -195,6 +193,9 @@ public:
     msg::info << "Bem pre-process " << _name << "..." << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
+    std::vector<unsigned int> numNodesGmshInBemDofOrder;
+    _surfaceMesh.numNodesGmshInBemDofOrder(numNodesGmshInBemDofOrder);
+    BemppMesh::generateKeysFromNumNodes(numNodesGmshInBemDofOrder, _keys);
     for (unsigned int i = 0; i < _keys.size(); ++i) {
       dofs::UnknownDof<scalar::Precision<std::complex<double>>> *dof =
           new dofs::UnknownDof<scalar::Precision<std::complex<double>>>(
@@ -206,14 +207,15 @@ public:
     _mappingBemDofToGmshDofFieldu.resize(_keys.size());
     _mappingBemDofToGmshDofFieldg.resize(_keys.size());
     _u->getIndices(_keys, _mappingBemDofToGmshDofFieldu, 0, _keys.size());
-    _interfaceFieldG->getIndices(_keys, _mappingBemDofToGmshDofFieldg, 0, _keys.size());
+    _interfaceFieldG->getIndices(_keys, _mappingBemDofToGmshDofFieldg, 0,
+                                 _keys.size());
     _bem.attr("pre")(
         _kout, _surfaceMesh.getElementsNode0(), _surfaceMesh.getElementsNode1(),
         _surfaceMesh.getElementsNode2(), _surfaceMesh.getnodesCoordX(),
         _surfaceMesh.getnodesCoordY(), _surfaceMesh.getnodesCoordZ(), _Tp);
     time.tock();
-    msg::info << _mappingBemDofToGmshDofFieldu.size() << " unknown dofs created in "
-              << time << "s:" << msg::endl;
+    msg::info << _mappingBemDofToGmshDofFieldu.size()
+              << " unknown dofs created in " << time << "s:" << msg::endl;
     return time;
   }
   gmshfem::common::Timer
@@ -245,10 +247,11 @@ public:
     }
     _u->assignValues(u_gmshfem);
     time.tock();
+    msg::info << "bem solve in " << time << "s"<< msg::endl;
     return time;
   }
 };
-
+#pragma GCC visibility pop
 int main(int argc, char **argv) {
 
   gmshddm::common::GmshDdm gmshDdm(argc, argv);
@@ -260,29 +263,30 @@ int main(int argc, char **argv) {
   /****
    * Data input
    ****/
-
-  int nDom = 2;
+  double pi = 3.14159265359;
   double r = 1;
-  double lc = 0.8;
-  std::string gauss = "Gauss10";
-  double kint = 3;
-  double kout = 1;
+  std::string gauss = "Gauss15";
+  double kint = 10;
+  double kout = 5;
+
   int tagSurface = 11;
   std::string bemSolverType = "gmres";
   int FEorder = 1;
-  gmshDdm.userDefinedParameter(nDom, "nDom");
+  std::string TmName = "pade";
+  int padeOrder = 4;
+  std::complex<double> im(0., 1.);
+
   gmshDdm.userDefinedParameter(r, "r");
-  gmshDdm.userDefinedParameter(lc, "lc");
   gmshDdm.userDefinedParameter(gauss, "gauss");
   gmshDdm.userDefinedParameter(kint, "kint");
   gmshDdm.userDefinedParameter(kout, "kout");
-  gmshDdm.userDefinedParameter(tagSurface, "tagSurface");
   gmshDdm.userDefinedParameter(bemSolverType, "bemSolverType");
   gmshDdm.userDefinedParameter(FEorder, "FEorder");
-  std::complex<double> im(0., 1.);
-  std::complex<double> Tm = -im * kout;
+  gmshDdm.userDefinedParameter(TmName, "TmName");
+  gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
+  double lc = 2 * pi / (5. * std::max(kint, kout));
+  gmshDdm.userDefinedParameter(lc, "lc");
   std::complex<double> Tp = im * kint;
-
   /****
    * Gmsh part
    ****/
@@ -308,7 +312,22 @@ int main(int argc, char **argv) {
   /****
    * ddm part
    ******/
+   msg::info << "********************************" << msg::endl;
+   msg::info << " Wave properties:" << msg::endl;
+   msg::info << " - kint = " << kint << " [1/m]." << msg::endl;
+   msg::info << " - kout = " << kout << " [1/m]." << msg::endl;
+   msg::info << " Problem properties:" << msg::endl;
+   msg::info << " - sphere scattering by a plan wave." << msg::endl;
+   msg::info << " - using "
+             << (TmName == "pade" ? "order " + std::to_string(padeOrder) : " ")
+             <<" "<< TmName << "  approximation of Tm" << msg::endl;
+   msg::info << " - FEOrder = " << FEorder << "" << msg::endl;
+   msg::info << " Mesh properties:" << msg::endl;
+   unsigned int pointsByWl = (2 * pi / std::max(kint, kout)) / lc;
+   msg::info << " - Approximate number of points by wavelength = " << pointsByWl
+             << "" << msg::endl;
 
+   msg::info << "********************************" << msg::endl;
   // create domain
   gmshddm::domain::Subdomain omega(2);
   gmshddm::domain::Interface sigma(2);
@@ -327,8 +346,8 @@ int main(int argc, char **argv) {
 
   // Define subdomain formulations
   std::vector<gmshfem::problem::Formulation<std::complex<double>> *> vol(2);
-  vol[0] = new gmshfem::problem::Formulation<std::complex<double>>("in");
-  vol[1] = new BemFormulation("out", &u(1), surfaceMesh, Tp, kout,
+  vol[0] = new gmshfem::problem::Formulation<std::complex<double>>("int");
+  vol[1] = new BemFormulation("ext", &u(1), surfaceMesh, Tp, kout,
                               bemSolverType, &g(0, 1));
   // Define interface formulations
   std::vector<std::unordered_map<
@@ -346,29 +365,106 @@ int main(int argc, char **argv) {
   // subdomains
   formulation.addInterfaceField(g);
 
-  // Add terms
   formulation(0).galerkin(grad(dof(u(0))), grad(tf(u(0))), omega(0), gauss);
   formulation(0).galerkin(-kint * kint * dof(u(0)), tf(u(0)), omega(0), gauss);
-  // Artificial source
-  formulation(0).galerkin(Tm * dof(u(0)), tf(u(0)), sigma(0, 1), gauss);
   formulation(0).galerkin(formulation.artificialSource(-g(1, 0)), tf(u(0)),
                           sigma(0, 1), gauss);
-
   // INTERFACE TERMS
-  formulation(0, 1).galerkin(dof(g(0, 1)), tf(g(0, 1)), sigma(0, 1), gauss);
-  formulation(0, 1).galerkin(formulation.artificialSource(-g(1, 0)),
-                             tf(g(0, 1)), sigma(0, 1), gauss);
-  formulation(0, 1).galerkin((Tm - Tp) * u(0), tf(g(0, 1)), sigma(0, 1), gauss);
-
+  formulation(1, 0).galerkin(Tp * u(1), tf(g(1, 0)), sigma(1, 0), gauss);
   formulation(1, 0).galerkin(dof(g(1, 0)), tf(g(1, 0)), sigma(1, 0), gauss);
   formulation(1, 0).galerkin(-formulation.artificialSource(g(0, 1)),
                              tf(g(1, 0)), sigma(1, 0), gauss);
-  formulation(1, 0).galerkin(-(Tm - Tp) * u(1), tf(g(1, 0)), sigma(1, 0),
-                             gauss);
+  formulation(0, 1).galerkin(-Tp * u(0), tf(g(0, 1)), sigma(0, 1), gauss);
+  formulation(0, 1).galerkin(dof(g(0, 1)), tf(g(0, 1)), sigma(0, 1), gauss);
+  formulation(0, 1).galerkin(formulation.artificialSource(-g(1, 0)),
+                             tf(g(0, 1)), sigma(0, 1), gauss);
+  std::vector<FieldInterface<std::complex<double>> *> fieldBucket;
+  if (TmName == "lowOrder") {
+    std::complex<double> Tm = -im * kout;
+    formulation(0).galerkin(Tm * dof(u(0)), tf(u(0)), sigma(0, 1), gauss);
+    // INTERFACE TERMS
+    formulation(0, 1).galerkin(Tm * u(0), tf(g(0, 1)), sigma(0, 1), gauss);
+    formulation(1, 0).galerkin(-Tm * u(1), tf(g(1, 0)), sigma(1, 0), gauss);
+  }
+  // Artificial source
+  else if (TmName == "pade") {
+    const double angle = pi / 2.;
+    const double M = 2. * padeOrder + 1.;
+    std::complex<double> exp1 =
+        std::complex<double>(std::cos(-angle / 2), std::sin(-angle / 2));
+    std::complex<double> expC =
+        std::complex<double>(std::cos(angle / 2.), std::sin(angle / 2.));
+    std::complex<double> exp3 =
+        std::complex<double>(std::cos(-angle), std::sin(-angle));
+    std::complex<double> R0 = expC;
+    std::vector<std::complex<double>> Aj(padeOrder, 0.);
+    std::vector<std::complex<double>> Bj(padeOrder, 0.);
+    std::complex<double> kepsilonsquare = std::complex<double>(
+        kout, 0.4 * pow(kout, 1. / 3.) * pow((1 / r), 2. / 3.));
+    kepsilonsquare *= kepsilonsquare;
+    for (int i = 0; i < padeOrder; i++) {
+      std::complex<double> aj = std::sin((i + 1) * pi / M);
+      aj = aj * aj * 2. / M;
+      std::complex<double> bj = std::cos((i + 1) * pi / M);
+      bj *= bj;
+      std::complex<double> den = 1. + bj * (exp3 - 1.);
+      Aj[i] = exp1 * aj / (den * den);
+      Bj[i] = exp3 * bj / den;
+      R0 += Aj[i] / Bj[i] + expC * aj * (exp3 - 1.) / den;
+    }
+    // Auxilary fields
+    std::vector<Field<std::complex<double>, Form::Form0> *> phi01;
+    for (int i = 0; i < padeOrder; ++i) {
+      phi01.push_back(new Field<std::complex<double>, Form::Form0>(
+          "phi01_" + std::to_string(i), sigma(0, 1),
+          gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1));
+      fieldBucket.push_back(phi01.back());
+    }
+    // Boundary conditions
+    formulation(0).galerkin(-im * kout * R0 * dof(u(0)), tf(u(0)), sigma(0, 1),
+                            gauss);
+    for (int i = 0; i < padeOrder; ++i) {
+      // Boundary conditions
+      formulation(0).galerkin(im * kout * Aj[i] / Bj[i] * dof(*phi01[i]),
+                              tf(u(0)), sigma(0, 1), gauss);
+      // Auxiliary equations
+      formulation(0).galerkin(dof(*phi01[i]), tf(*phi01[i]), sigma(0, 1),
+                              gauss);
+      formulation(0).galerkin(-Bj[i] / kepsilonsquare * grad(dof(*phi01[i])),
+                              grad(tf(*phi01[i])), sigma(0, 1), gauss);
+      formulation(0).galerkin(-dof(u(0)), tf(*phi01[i]), sigma(0, 1), gauss);
+    }
+    // INTERFACE TERMS
+    formulation(0, 1).galerkin(-im * kout * R0 * u(0), tf(g(0, 1)), sigma(0, 1),
+                               gauss);
+    for (int i = 0; i < padeOrder; ++i) {
+      formulation(0, 1).galerkin(im * kout * Aj[i] / Bj[i] * (*phi01[i]),
+                                 tf(g(0, 1)), sigma(0, 1), gauss);
+    }
 
+    formulation(1, 0).galerkin(im * kout * R0 * u(1), tf(g(1, 0)), sigma(1, 0),
+                               gauss);
+    // Auxilary fields
+    std::vector<Field<std::complex<double>, Form::Form0> *> phi10;
+    for (int i = 0; i < padeOrder; ++i) {
+      phi10.push_back(new Field<std::complex<double>, Form::Form0>(
+          "phi10_" + std::to_string(i), sigma(1, 0),
+          gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1));
+      fieldBucket.push_back(phi10.back());
+    }
+    for (int i = 0; i < padeOrder; ++i) {
+      formulation(1, 0).galerkin(-im * kout * Aj[i] / Bj[i] * dof(*phi10[i]),
+                                 tf(g(1, 0)), sigma(1, 0), gauss);
+      // Auxiliary equations
+      formulation(1, 0).galerkin(dof(*phi10[i]), tf(*phi10[i]), sigma(1, 0),
+                                 gauss);
+      formulation(1, 0).galerkin(-Bj[i] / kepsilonsquare * grad(dof(*phi10[i])),
+                                 grad(tf(*phi10[i])), sigma(1, 0), gauss);
+      formulation(1, 0).galerkin(-u(1), tf(*phi10[i]), sigma(1, 0), gauss);
+    }
+  }
   // Solve the DDM formulation
- formulation.solve("gmres");
-
+  formulation.solve("gmres");
   /****
    * L2 relative error
    ******/
@@ -379,6 +475,9 @@ int main(int argc, char **argv) {
       integrate(pow(abs(solution - u(1)), 2), omega(1), gauss);
   std::complex<double> den = integrate(pow(abs(solution), 2), omega(1), gauss);
   msg::info << "L_2 relative error = " << sqrt(num / den) << msg::endl;
-  gmshfem::post::save(u(0));
+  gmshfem::post::save(u(0),omega(0),"uint");
+  for (unsigned int i = 0; i < fieldBucket.size(); ++i) {
+    delete fieldBucket[i];
+  }
   return 0;
 }

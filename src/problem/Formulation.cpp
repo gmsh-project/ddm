@@ -109,7 +109,7 @@ namespace gmshddm
           it->second->pre();
         }
       }
-      
+
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom]->pre();
       }
