@@ -34,7 +34,8 @@ namespace gmshddm
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::vector< field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
 
-      gmshfem::scalar::Precision< T_Scalar > _r0Norm;
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
       bool _physicalCommutator;
       bool _artificialCommutator;
       bool _IA;
@@ -58,6 +59,9 @@ namespace gmshddm
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
 
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
+      
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
 
       friend int iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int kspPrint< T_Scalar >(KSP ksp, int it, double rnorm, void *mctx);

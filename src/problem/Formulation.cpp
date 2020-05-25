@@ -16,7 +16,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
@@ -31,7 +31,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _r0Norm(0.), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
 
@@ -51,10 +51,9 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
     {
-      if(iteration == 0) {
-        _r0Norm = rnorm;
-      }
-      gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << rnorm << ", relative residual = " << rnorm / _r0Norm << gmshfem::msg::endl;
+      _absoluteResidual.push_back(rnorm);
+      _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
+      gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
     }
 
     template< class T_Scalar >
@@ -104,6 +103,9 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
+      
+      _absoluteResidual.clear();
+      _relativeResidual.clear();
       
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
@@ -197,9 +199,8 @@ namespace gmshddm
         VecDuplicate(b.getPetsc(), &W);
         VecSet(X, 0.);
         PetscReal norm = 1;
-        _r0Norm = 1;
         int i = 0;
-        while(norm / _r0Norm > tolerance && i < iterMax) {
+        do{
           iterativeSolver< T_Scalar >(A, X, Y);
           VecAYPX(Y, 1., b.getPetsc());
           VecWAXPY(W, -1., X, Y);
@@ -208,7 +209,7 @@ namespace gmshddm
           VecNorm(W, NORM_2, &norm);
           _runIterationOperations(i, norm);
           i++;
-        }
+        } while(_relativeResidual.back() > tolerance && i < iterMax);
         VecDestroy(&W);
       }
       else if(solver == "gmres") { // gmres
@@ -296,6 +297,18 @@ namespace gmshddm
 
       time.tock();
       return time;
+    }
+    
+    template< class T_Scalar >
+    std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::absoluteResidual() const
+    {
+      return _absoluteResidual;
+    }
+    
+    template< class T_Scalar >
+    std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::relativeResidual() const
+    {
+      return _relativeResidual;
     }
 
     template< class T_Scalar >
