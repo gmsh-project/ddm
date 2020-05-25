@@ -62,9 +62,21 @@ namespace gmshddm
     {
       return commutator(f, &_physicalCommutator);
     }
+    
+    template< class T_Scalar >
+    const gmshfem::function::VectorFunction< T_Scalar > Formulation< T_Scalar >::physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f)
+    {
+      return commutator(f, &_physicalCommutator);
+    }
 
     template< class T_Scalar >
     const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
+    {
+      return commutator(f, &_artificialCommutator);
+    }
+    
+    template< class T_Scalar >
+    const gmshfem::function::VectorFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f)
     {
       return commutator(f, &_artificialCommutator);
     }

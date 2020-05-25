@@ -64,7 +64,6 @@ namespace gmshddm
       return _domains[i];
     }
 
-
     bool Interface::operator==(const Interface &other) const
     {
       return _domains == other._domains;
