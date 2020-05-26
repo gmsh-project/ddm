@@ -250,6 +250,33 @@ public:
     msg::info << "bem solve in " << time << "s"<< msg::endl;
     return time;
   }
+
+  void RCS_Plot(const int &nbrOfterm,const double &kint,const int &R,const int &rho,const int &number_of_angle) {
+    msg::info << "RCS..." << msg::endl;
+    gmshfem::common::Timer time;
+    time.tick();
+    unsigned int nDofInBoundaryP1 = _mappingBemDofToGmshDofFieldg.size();
+    std::vector<std::complex<double>> g_gmshfem(nDofInBoundaryP1);
+    std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
+    _interfaceFieldG->getValues(_keys, g_gmshfem, 0, _keys.size());
+    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
+      g_bem[i] = g_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
+    }
+    unsigned int nDofu = _u->nbrDofs();
+    std::vector<std::complex<double>> u_gmshfem(nDofu);
+    std::vector<std::complex<double>> u_bem(nDofInBoundaryP1);
+    _u->getValues(_keys, u_gmshfem, 0, _keys.size());
+    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
+      u_bem[i] = u_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
+    }
+
+    _bem.attr("plot_farField")(
+        nbrOfterm,kint,_kout,R,rho,number_of_angle,u_bem,g_bem,_Tp);
+    time.tock();
+    msg::info << "in " << time << "s"<< msg::endl;
+  }
+
+
 };
 #pragma GCC visibility pop
 int main(int argc, char **argv) {
@@ -268,7 +295,8 @@ int main(int argc, char **argv) {
   std::string gauss = "Gauss15";
   double kint = 10;
   double kout = 5;
-
+  double rhoint=1;
+  double rhoout=2;
   int tagSurface = 11;
   std::string bemSolverType = "gmres";
   int FEorder = 1;
@@ -280,13 +308,16 @@ int main(int argc, char **argv) {
   gmshDdm.userDefinedParameter(gauss, "gauss");
   gmshDdm.userDefinedParameter(kint, "kint");
   gmshDdm.userDefinedParameter(kout, "kout");
+  gmshDdm.userDefinedParameter(rhoint, "rhoint");
+  gmshDdm.userDefinedParameter(rhoout, "rhoout");
   gmshDdm.userDefinedParameter(bemSolverType, "bemSolverType");
   gmshDdm.userDefinedParameter(FEorder, "FEorder");
   gmshDdm.userDefinedParameter(TmName, "TmName");
   gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
   double lc = 2 * pi / (5. * std::max(kint, kout));
   gmshDdm.userDefinedParameter(lc, "lc");
-  std::complex<double> Tp = im * kint;
+  double rho=rhoout/rhoint;
+  std::complex<double> Tp = im * kint*rho;
   /****
    * Gmsh part
    ****/
@@ -301,7 +332,7 @@ int main(int argc, char **argv) {
   gmsh::option::setNumber("Mesh.CharacteristicLengthMin", lc);
   gmsh::option::setNumber("Mesh.CharacteristicLengthMax", lc);
   gmsh::model::mesh::generate(3);
-  // gmsh::fltk::run();
+  //gmsh::fltk::run();
   // gmsh::write("mesh.msh");
 
   /****
@@ -312,22 +343,23 @@ int main(int argc, char **argv) {
   /****
    * ddm part
    ******/
-   msg::info << "********************************" << msg::endl;
-   msg::info << " Wave properties:" << msg::endl;
-   msg::info << " - kint = " << kint << " [1/m]." << msg::endl;
-   msg::info << " - kout = " << kout << " [1/m]." << msg::endl;
-   msg::info << " Problem properties:" << msg::endl;
-   msg::info << " - sphere scattering by a plan wave." << msg::endl;
-   msg::info << " - using "
-             << (TmName == "pade" ? "order " + std::to_string(padeOrder) : " ")
-             <<" "<< TmName << "  approximation of Tm" << msg::endl;
-   msg::info << " - FEOrder = " << FEorder << "" << msg::endl;
-   msg::info << " Mesh properties:" << msg::endl;
-   unsigned int pointsByWl = (2 * pi / std::max(kint, kout)) / lc;
-   msg::info << " - Approximate number of points by wavelength = " << pointsByWl
-             << "" << msg::endl;
+  msg::info << "********************************" << msg::endl;
+  msg::info << " Wave properties:" << msg::endl;
+  msg::info << " - kint = " << kint << " [1/m]." << msg::endl;
+  msg::info << " - kout = " << kout << " [1/m]." << msg::endl;
+  msg::info << " Problem properties:" << msg::endl;
+  msg::info << " - rho : " <<rho<< msg::endl;
+  msg::info << " - sphere scattering by a plan wave." << msg::endl;
+  msg::info << " - using "
+            << (TmName == "pade" ? "order " + std::to_string(padeOrder) : " ")
+            <<" "<< TmName << "  approximation of Tm" << msg::endl;
+  msg::info << " - FEOrder = " << FEorder << "" << msg::endl;
+  msg::info << " Mesh properties:" << msg::endl;
+  unsigned int pointsByWl = (2 * pi / std::max(kint, kout)) / lc;
+  msg::info << " - Approximate number of points by wavelength = " << pointsByWl
+            << "" << msg::endl;
 
-   msg::info << "********************************" << msg::endl;
+  msg::info << "********************************" << msg::endl;
   // create domain
   gmshddm::domain::Subdomain omega(2);
   gmshddm::domain::Interface sigma(2);
@@ -365,8 +397,8 @@ int main(int argc, char **argv) {
   // subdomains
   formulation.addInterfaceField(g);
 
-  formulation(0).galerkin(grad(dof(u(0))), grad(tf(u(0))), omega(0), gauss);
-  formulation(0).galerkin(-kint * kint * dof(u(0)), tf(u(0)), omega(0), gauss);
+  formulation(0).galerkin(rho * grad(dof(u(0))), grad(tf(u(0))), omega(0), gauss);
+  formulation(0).galerkin(-rho * kint * kint * dof(u(0)), tf(u(0)), omega(0), gauss);
   formulation(0).galerkin(formulation.artificialSource(-g(1, 0)), tf(u(0)),
                           sigma(0, 1), gauss);
   // INTERFACE TERMS
@@ -465,12 +497,15 @@ int main(int argc, char **argv) {
   }
   // Solve the DDM formulation
   formulation.solve("gmres");
+  //Bistatic RCS
+  BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
+  formulationCopy->RCS_Plot(10,kint,r,rho,200);
   /****
    * L2 relative error
    ******/
   AnalyticalFunction<
       helmholtz3D::transmissionScatteringByASphere<std::complex<double>>>
-      solution(kint, kout, r);
+      solution(kint, kout, r,rhoint,rhoout);
   std::complex<double> num =
       integrate(pow(abs(solution - u(1)), 2), omega(1), gauss);
   std::complex<double> den = integrate(pow(abs(solution), 2), omega(1), gauss);
