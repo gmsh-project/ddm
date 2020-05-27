@@ -155,7 +155,7 @@ namespace gmshddm
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
               std::vector< T_Scalar > values;
-              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).getValues(values);
+              (*_interfaceFields[i])(idom, it->first).getValues(values);
               b.concatenate(std::move(gmshfem::system::Vector< T_Scalar >(values)));
             }
           }
@@ -272,9 +272,9 @@ namespace gmshddm
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
-              unsigned int size = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).size();
+              unsigned int size = (*_interfaceFields[i])(idom, it->first).size();
               std::vector< T_Scalar > values(&array[pos], &array[pos + size]);
-              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(_interfaceFields[i]))(idom, it->first).setValues(values);
+              (*_interfaceFields[i])(idom, it->first).setValues(values);
               pos += size;
             }
           }
@@ -324,10 +324,10 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
-            if(static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i])->isDefined(idom, it->first)) {
-              unsigned int size = (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom, it->first).size();
+            if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
+              unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).size();
               std::vector< T_Scalar > values(&array[pos], &array[pos + size]);
-              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom, it->first).setValues(values);
+              (*formulation->_interfaceFields[i])(idom, it->first).setValues(values);
               pos += size;
             }
           }

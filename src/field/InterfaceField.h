@@ -24,6 +24,8 @@ namespace gmshddm
       virtual ~InterfaceFieldInterface() {}
 
       virtual bool isDefined(const unsigned int i, const unsigned int j) const = 0;
+      virtual const gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) const = 0;
+      virtual gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) = 0;
     };
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
@@ -44,9 +46,9 @@ namespace gmshddm
 
       gmshfem::field::Form form() const;
 
-      bool isDefined(const unsigned int i, const unsigned int j) const;
-      const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j) const;
-      gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j);
+      bool isDefined(const unsigned int i, const unsigned int j) const override;
+      const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j) const override;
+      gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j) override;
     };
 
 
