@@ -82,11 +82,11 @@ def _farField_exac(nbrOfterm,kint,kout,R,rho,number_of_angles):
 
 def plot_farField(nbrOfterm,kint,kout,R,rho,number_of_angles,u_bem,g_bem,Tp):
     plt.rcParams['figure.figsize'] = (10, 8) # Resize the figure
-    bistatic_rcs_computed= _farField_bempp(u_bem,g_bem,Tp,number_of_angles,kout)
-    bistatic_rcs_exact,theta_ser=_farField_exac(nbrOfterm,kint,kout,R,rho,number_of_angles)
-    plt.plot(theta_ser, bistatic_rcs_computed,"+",label="bempp")
-    plt.plot(theta_ser, bistatic_rcs_exact,"r",label="exact")
-    plt.title("Bistatic RCS [dB]")
+    bistatic_SCS_computed= _farField_bempp(u_bem,g_bem,Tp,number_of_angles,kout)
+    bistatic_SCS_exact,theta_ser=_farField_exac(nbrOfterm,kint,kout,R,rho,number_of_angles)
+    plt.plot(theta_ser, bistatic_SCS_computed,"+",label="bempp")
+    plt.plot(theta_ser, bistatic_SCS_exact,"r",label="exact")
+    plt.title("Bistatic SCS [dB]")
     _ = plt.xlabel('Angle (Degrees)')
     plt.legend()
     plt.show()

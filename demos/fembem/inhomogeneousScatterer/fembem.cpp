@@ -250,8 +250,8 @@ public:
     msg::info << "bem solve in " << time << "s"<< msg::endl;
     return time;
   }
-  void RCS_Plot(const int &nbrOfterm,const int &number_of_angles) {
-    msg::info << "RCS..." << msg::endl;
+  void SCS_Plot(const int &nbrOfterm,const int &number_of_angles) {
+    msg::info << "SCS..." << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
     unsigned int nDofInBoundaryP1 = _mappingBemDofToGmshDofFieldg.size();
@@ -494,9 +494,9 @@ int main(int argc, char **argv) {
   }
   // Solve the DDM formulation
   formulation.solve("gmres");
-  //Bistatic RCS
+  //Bistatic SCS
   BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
-  formulationCopy->RCS_Plot(10,200);
+  formulationCopy->SCS_Plot(10,200);
 
   gmshfem::post::save(u(0),omega(0),"uint");
 

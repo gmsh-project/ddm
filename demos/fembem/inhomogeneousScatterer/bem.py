@@ -179,9 +179,9 @@ def _farField_bempp(u_bem,g_bem,number_of_angles,kout): #plane y=0
 
 def plot_farField(nbrOfterm,number_of_angles,u_bem,g_bem,kout):
     plt.rcParams['figure.figsize'] = (10, 8) # Resize the figure
-    bistatic_rcs_computed,theta_ser= _farField_bempp(u_bem,g_bem,number_of_angles,kout)
-    plt.plot(theta_ser, bistatic_rcs_computed,"+",label="bempp")
-    plt.title("Bistatic RCS [dB]")
+    bistatic_SCS_computed,theta_ser= _farField_bempp(u_bem,g_bem,number_of_angles,kout)
+    plt.plot(theta_ser, bistatic_SCS_computed,"+",label="bempp")
+    plt.title("Bistatic SCS [dB]")
     _ = plt.xlabel('Angle (Degrees)')
     plt.legend()
     plt.show()
