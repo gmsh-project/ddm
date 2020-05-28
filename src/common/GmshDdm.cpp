@@ -67,7 +67,7 @@ namespace gmshddm
     void GmshDdm::setVerbosity(const int verbose)
     {
       if(!_gmshFem) {
-        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+        throw gmshfem::common::Exception("GsmhDdm is not initialized");
       }
       _gmshFem->setVerbosity(verbose);
     }
@@ -75,7 +75,7 @@ namespace gmshddm
     void GmshDdm::userDefinedParameter(int &value, const std::string &name) const
     {
       if(!_gmshFem) {
-        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+        throw gmshfem::common::Exception("GsmhDdm is not initialized");
       }
       _gmshFem->userDefinedParameter(value, name);
     }
@@ -83,7 +83,7 @@ namespace gmshddm
     void GmshDdm::userDefinedParameter(double &value, const std::string &name) const
     {
       if(!_gmshFem) {
-        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+        throw gmshfem::common::Exception("GsmhDdm is not initialized");
       }
       _gmshFem->userDefinedParameter(value, name);
     }
@@ -91,7 +91,7 @@ namespace gmshddm
     void GmshDdm::userDefinedParameter(float &value, const std::string &name) const
     {
       if(!_gmshFem) {
-        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+        throw gmshfem::common::Exception("GsmhDdm is not initialized");
       }
       _gmshFem->userDefinedParameter(value, name);
     }
@@ -99,7 +99,7 @@ namespace gmshddm
     void GmshDdm::userDefinedParameter(std::string &value, const std::string &name) const
     {
       if(!_gmshFem) {
-        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+        throw gmshfem::common::Exception("GsmhDdm is not initialized");
       }
       _gmshFem->userDefinedParameter(value, name);
     }
@@ -107,7 +107,7 @@ namespace gmshddm
     void GmshDdm::userDefinedParameter(bool &value, const std::string &name) const
     {
       if(!_gmshFem) {
-        throw gmshfem::common::Exception("GsmhDdm is not initialized.", gmshfem::common::Exception::Level::Error);
+        throw gmshfem::common::Exception("GsmhDdm is not initialized");
       }
       _gmshFem->userDefinedParameter(value, name);
     }
