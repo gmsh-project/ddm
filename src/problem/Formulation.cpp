@@ -62,7 +62,7 @@ namespace gmshddm
     {
       return commutator(f, &_physicalCommutator);
     }
-    
+
     template< class T_Scalar >
     const gmshfem::function::VectorFunction< T_Scalar > Formulation< T_Scalar >::physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f)
     {
@@ -74,7 +74,7 @@ namespace gmshddm
     {
       return commutator(f, &_artificialCommutator);
     }
-    
+
     template< class T_Scalar >
     const gmshfem::function::VectorFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f)
     {
@@ -104,10 +104,10 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
-      
+
       _absoluteResidual.clear();
       _relativeResidual.clear();
-      
+
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
@@ -234,6 +234,7 @@ namespace gmshddm
         PCSetType(pc, PCNONE);
         KSPGMRESSetRestart(ksp, 10000);
         KSPSolve(ksp, b.getPetsc(), Y);
+        KSPDestroy(&ksp);
         //KSPView(ksp, PETSC_VIEWER_STDOUT_WORLD);
       }
       else if(solver == "matrix") { // print the A operator
@@ -308,13 +309,13 @@ namespace gmshddm
       time.tock();
       return time;
     }
-    
+
     template< class T_Scalar >
     std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::absoluteResidual() const
     {
       return _absoluteResidual;
     }
-    
+
     template< class T_Scalar >
     std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::relativeResidual() const
     {
