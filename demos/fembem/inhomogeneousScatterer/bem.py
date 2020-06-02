@@ -56,7 +56,7 @@ def generate_rho_kint_massMatrix(kint0,rho0,keysInBemDofOrder,rayon):
                 if dimEntity==2:
                     key,_=gmsh.model.mesh.getKeysForElements(elementType,'H1Legendre1',tagEntity,False)
                     Ndof=gmsh.model.mesh.getNumberOfKeysForElements(elementType, 'H1Legendre1')
-                    intPoin,weigh=gmsh.model.mesh.getIntegrationPoints(elementType, 'Gauss10')
+                    intPoin,weigh=gmsh.model.mesh.getIntegrationPoints(elementType, 'Gauss4')
                     numComp,basisFunctions,numOrientations=gmsh.model.mesh.getBasisFunctions(elementType, intPoin,'H1Legendre1')
                     numDofOneElemntforAllGaussPoint=int(len(basisFunctions)/numOrientations)
                     basisFunctionsOrientation=gmsh.model.mesh.getBasisFunctionsOrientationForElements(elementType, 'H1Legendre1',tagEntity);

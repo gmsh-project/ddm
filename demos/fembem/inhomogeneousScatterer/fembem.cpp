@@ -290,7 +290,7 @@ int main(int argc, char **argv) {
    ****/
   double pi = 3.14159265359;
   double r = 1;
-  std::string gauss = "Gauss15";
+  std::string gauss = "Gauss8";
   double kint0 = 15;
   double kout = 10;
   double rho0=5;
@@ -310,8 +310,8 @@ int main(int argc, char **argv) {
   double lc = 2 * pi / (5. * std::max(kint0, kout));
   gmshDdm.userDefinedParameter(lc, "lc");
 
-  ScalarFunction<std::complex<double>> kintXYZ=kint0*exp(-(x<std::complex<double>>() * x<std::complex<double>>()+y<std::complex<double>>() * y<std::complex<double>>()+ z<std::complex<double>>()*z<std::complex<double>>()));
-  ScalarFunction<std::complex<double>> rhoXYZ=2*rho0*exp(-log(2)*(x<std::complex<double>>()*x<std::complex<double>>()+y<std::complex<double>>()*y<std::complex<double>>()+z<std::complex<double>>()*z<std::complex<double>>())/(r*r));
+  ScalarFunction<std::complex<double>> kintXYZ=kint0*exp(-(pow(x<std::complex<double>>(),2)+pow(y<std::complex<double>>(),2)+pow(z<std::complex<double>>(),2)));
+  ScalarFunction<std::complex<double>> rhoXYZ=2*rho0*exp(-log(2)*(pow(x<std::complex<double>>(),2)+pow(y<std::complex<double>>(),2)+pow(z<std::complex<double>>(),2))/(r*r));
 
   ScalarFunction<std::complex<double>> TpXYZ = im * kintXYZ * rhoXYZ;
   /****
@@ -395,7 +395,7 @@ int main(int argc, char **argv) {
   formulation.addInterfaceField(g);
 
   formulation(0).galerkin(rhoXYZ * grad(dof(u(0))), grad(tf(u(0))), omega(0), gauss);
-  formulation(0).galerkin(-rhoXYZ * kintXYZ* kintXYZ * dof(u(0)), tf(u(0)), omega(0), gauss);
+  formulation(0).galerkin(-rhoXYZ * pow(kintXYZ,2) * dof(u(0)), tf(u(0)), omega(0), gauss);
   formulation(0).galerkin(formulation.artificialSource(-g(1, 0)), tf(u(0)),
                           sigma(0, 1), gauss);
   // INTERFACE TERMS
