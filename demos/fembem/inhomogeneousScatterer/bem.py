@@ -177,7 +177,7 @@ def _farField_bempp(u_bem,g_bem,number_of_angles,kout): #plane y=0
       champ_lointain[i,0] = -slp_far_field[0,0] + dlp_far_field[0,0]
     return 10*np.log10(4*pi*np.abs(champ_lointain)**2),theta_ser
 
-def plot_farField(nbrOfterm,number_of_angles,u_bem,g_bem,kout):
+def plot_farField(number_of_angles,u_bem,g_bem,kout):
     plt.rcParams['figure.figsize'] = (10, 8) # Resize the figure
     bistatic_SCS_computed,theta_ser= _farField_bempp(u_bem,g_bem,number_of_angles,kout)
     plt.plot(theta_ser, bistatic_SCS_computed,"+",label="bempp")

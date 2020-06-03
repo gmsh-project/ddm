@@ -292,7 +292,7 @@ int main(int argc, char **argv) {
    ****/
   double pi = 3.14159265359;
   double r = 1;
-  std::string gauss = "Gauss15";
+  std::string gauss = "Gauss6";
   double kint = 10;
   double kout = 5;
   double rhoint=1;

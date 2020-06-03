@@ -250,7 +250,7 @@ public:
     msg::info << "bem solve in " << time << "s"<< msg::endl;
     return time;
   }
-  void SCS_Plot(const int &nbrOfterm,const int &number_of_angles) {
+  void SCS_Plot(const int &number_of_angles) {
     msg::info << "SCS..." << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
@@ -496,7 +496,7 @@ int main(int argc, char **argv) {
   formulation.solve("gmres");
   //Bistatic SCS
   BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
-  formulationCopy->SCS_Plot(10,200);
+  formulationCopy->SCS_Plot(200);
 
   gmshfem::post::save(u(0),omega(0),"uint");
 
