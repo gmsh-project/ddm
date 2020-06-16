@@ -56,7 +56,7 @@ def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoord
     print("****************************")
     print("**********Warnings!********")
     print("****************************")
-    normal sortante attention
+    print("outward normal vector")
     print("local Orientation is the same for gmsh and bempp")
     numberOfEdges=grid.number_of_edges
     edgeList=[]
@@ -83,11 +83,13 @@ def getChangeOfBasisVector():
     return PrHdivBemToGMSH
 
 def clearGlobalVariable():
+    global edgeList
+    global PrHdivBemToGMSH
     del edgeList
     del PrHdivBemToGMSH
 
 
-def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE) :
+def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
     if physicalSourceForIE==True and artificialSourceForIE==True:
         rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1/Zm*trace_Einc.projections())))
     if  physicalSourceForIE==True and artificialSourceForIE==False:
@@ -95,4 +97,5 @@ def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE) :
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         rhs =np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem),0.5*np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhs,rhs)
+    print(x[0:int(len(x)/2)])
     return x[0:int(len(x)/2)]

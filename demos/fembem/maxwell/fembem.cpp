@@ -16,7 +16,8 @@ using namespace gmshfem::analytics;
 using namespace gmshfem::post;
 using namespace gmshfem::equation;
 
-
+using namespace gmshfem::common;
+using namespace gmshfem::system;
 
 class BemppMesh {
 
@@ -115,7 +116,7 @@ public:
   const std::vector<double> &getnodesCoordX() const { return _nodesCoordX; }
   const std::vector<double> &getnodesCoordY() const { return _nodesCoordY; }
   const std::vector<double> &getnodesCoordZ() const { return _nodesCoordZ; }
-  void GmshGlobalEdgeNumFollowingBemDofOrder(std::vector<int> GmshGlobalEdgeNumFollowingBemDofOrder,const std::vector< int> &edgeNodes){
+  void GmshGlobalEdgeNumFollowingBemDofOrder(std::vector<int> &GmshGlobalEdgeNumFollowingBemDofOrder,const std::vector< int> &edgeNodes){
     std::vector<int> edgeNodesInGmshMesh(edgeNodes.size());
     for(unsigned int i=0;i<edgeNodes.size();i++){
       edgeNodesInGmshMesh[i]=  _nodeConnectBemppMeshToGmshMesh[edgeNodes[i]];
@@ -194,7 +195,7 @@ public:
         _surfaceMesh.getElementsNode2(), _surfaceMesh.getnodesCoordX(),
         _surfaceMesh.getnodesCoordY(), _surfaceMesh.getnodesCoordZ(), _Zm,_Zp,localMultiplersGMSH);
 
-    /*pybind11::object edgeNodesFollowingBemDofOrderPython = _bem.attr("getEdgeNodesInBemDofOrder")();
+    pybind11::object edgeNodesFollowingBemDofOrderPython = _bem.attr("getEdgeNodesInBemDofOrder")();
     std::vector<int> edgeNodes =pybind11::cast<std::vector<int>>(edgeNodesFollowingBemDofOrderPython);
     pybind11::object ChangeOfBasisVectorPython = _bem.attr("getChangeOfBasisVector")();
     _ChangeOfBasisVectorBemToGmsh =  pybind11::cast<std::vector<double>>(ChangeOfBasisVectorPython);
@@ -210,11 +211,12 @@ public:
       dof->numDof(i + 1);
       _E->setDof(dof);
     }
+
     _mappingBemDofToGmshDofFieldE.resize(_keys.size());
     _mappingBemDofToGmshDofFieldg.resize(_keys.size());
     _E->getIndices(_keys, _mappingBemDofToGmshDofFieldE, 0, _keys.size());
     _interfaceFieldG->getIndices(_keys, _mappingBemDofToGmshDofFieldg, 0,
-                                 _keys.size());*/
+                                 _keys.size());
     time.tock();
     msg::info << _mappingBemDofToGmshDofFieldE.size()
               << " unknown dofs created in " << time << "s:" << msg::endl;
@@ -231,7 +233,7 @@ public:
     msg::info << "bem solve" << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
-    /*unsigned int nDof = _mappingBemDofToGmshDofFieldg.size();
+    unsigned int nDof = _mappingBemDofToGmshDofFieldg.size();
     std::vector<std::complex<double>> g_gmshfem(nDof);
     std::vector<std::complex<double>> g_bem;
     g_bem.resize(nDof);
@@ -243,14 +245,14 @@ public:
       g_bem[i] =coef* g_gmshfem[_mappingBemDofToGmshDofFieldg[i].first]*_ChangeOfBasisVectorBemToGmsh[i];
     }
     pybind11::object EbemPython = _bem.attr("solveIE")(
-        g_bem,_physicalSourceForIE, _artificialSourceForIE);
+        g_bem,_physicalSourceForIE, _artificialSourceForIE,_Zm);
     std::vector<std::complex<double>> E_bem =
         pybind11::cast<std::vector<std::complex<double>>>(EbemPython);
     std::vector<std::complex<double>> E_gmshfem(nDof);
     for (unsigned int i = 0; i < nDof; i++) {
       E_gmshfem[_mappingBemDofToGmshDofFieldE[i].first] = coef*E_bem[i]/_ChangeOfBasisVectorBemToGmsh[i];
     }
-    _E->assignValues(E_gmshfem);*/
+    _E->assignValues(E_gmshfem);
     time.tock();
     msg::info << "bem solve in " << time << "s"<< msg::endl;
     return time;
@@ -344,7 +346,7 @@ int main(int argc, char **argv) {
   gmsh::option::setNumber("Mesh.CharacteristicLengthMax", lc);
   gmsh::model::mesh::generate(3);
   //gmsh::fltk::run();
-  // gmsh::write("mesh.msh");
+  gmsh::write("mesh.msh");
   /****
    * create surface mesh
    ****/
@@ -405,8 +407,9 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
   formulation(0).galerkin(- ki *ki * dof(E(0)), tf(E(0)), omega(0), gauss);
   formulation(0).galerkin(im*ki*Zm*formulation.artificialSource(-g(1, 0)), tf(E(0)),
                           sigma(0, 1), gauss);
-  formulation(0).galerkin(im*ki*Zm/Zp*dof(E(0)), tf(E(0)),
+  formulation(0).galerkin(-im*ki*Zm/Zp* n % (dof(E(0)) % n) , tf(E(0)),
                           sigma(0, 1), gauss);
+
   // INTERFACE TERMS
   formulation(1, 0).galerkin(dof(g(1, 0)), tf(g(1, 0)), sigma(1, 0), gauss);
   formulation(1, 0).galerkin(-formulation.artificialSource(g(0, 1)),
@@ -416,8 +419,9 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
    new Field<std::complex<double>, Form::Form2>(
        "v1", sigma(1, 0),
        gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl,0);
+
   formulation(1, 0).galerkin(dof(*fieldProjected1), tf(*fieldProjected1), sigma(1, 0), gauss);
-  formulation(1, 0).galerkin(dof(E(1)), tf(*fieldProjected1), sigma(1, 0), gauss);
+  formulation(1, 0).galerkin( - E(1) , tf(*fieldProjected1), sigma(1, 0), gauss);
   formulation(1, 0).galerkin(-(1./Zp+1./Zm)* (*fieldProjected1), tf(g(1, 0)), sigma(1, 0), gauss);
 
   formulation(0, 1).galerkin(dof(g(0, 1)), tf(g(0, 1)), sigma(0, 1), gauss);
@@ -429,8 +433,8 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
        "v0", sigma(0, 1),
        gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl,0);
   formulation(0, 1).galerkin(dof(*fieldProjected0), tf(*fieldProjected0), sigma(0, 1), gauss);
-  formulation(0, 1).galerkin(dof(E(0)), tf(*fieldProjected0), sigma(0, 1), gauss);
-  formulation(0, 1).galerkin(-(1./Zp+1./Zm)* (*fieldProjected0), tf(g(0, 1)), sigma(0, 1), gauss);
+  formulation(0, 1).galerkin(-E(0) , tf(*fieldProjected0), sigma(0, 1), gauss);
+  formulation(0, 1).galerkin((1./Zp+1./Zm)*  (*fieldProjected0), tf(g(0, 1)), sigma(0, 1), gauss);
   // Solve the DDM formulation
   formulation.solve("gmres");
 
@@ -450,9 +454,9 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
   /*BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
   formulationCopy->SCS_Plot(10,kint,r,rho,200);*/
   //gmshfem::post::save(E(0),omega(1),"M");
-/*
+
   delete fieldProjected0;
   delete fieldProjected1;
-*/
+
   return 0;
 }
