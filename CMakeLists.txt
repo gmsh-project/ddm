@@ -355,6 +355,10 @@ file(GLOB_RECURSE HEADERS src/common/*.h src/domain/*.h src/field/*.h src/functi
 
 add_library(shared SHARED ${GMSHDDM_SRC})
 set_target_properties(shared PROPERTIES OUTPUT_NAME gmshddm VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} SOVERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION})
+if(WIN32)
+  set_target_properties(shared PROPERTIES PREFIX "" IMPORT_PREFIX ""
+    IMPORT_SUFFIX ".lib" COMPILE_FLAGS "-DGMSHDDM_DLL -DGMSHDDM_DLL_EXPORT")
+endif()
 target_link_libraries(shared ${EXTRA_LIBS})
 
 install(TARGETS shared DESTINATION ${GMSHDDM_LIB})
