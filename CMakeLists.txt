@@ -9,6 +9,53 @@ set(GMSHDDM_VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_
 
 #----------------------------------
 #
+# S Y S T E M   C H E C K S
+#
+#----------------------------------
+
+string(TIMESTAMP DATE "%Y%m%d")
+if(NOT DATE)
+  set(DATE "unknown")
+endif()
+set(GMSHDDM_DATE "${DATE}")
+
+execute_process(COMMAND hostname OUTPUT_VARIABLE HOSTNAME OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT HOSTNAME)
+  set(HOSTNAME "unknown")
+endif()
+set(GMSHDDM_HOST "${HOSTNAME}")
+
+execute_process(COMMAND whoami OUTPUT_VARIABLE PACKAGER OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT PACKAGER)
+  set(PACKAGER "unknown")
+endif()
+string(REPLACE "\\" " " PACKAGER ${PACKAGER})
+set(GMSHDDM_PACKAGER "${PACKAGER}")
+
+if(APPLE)
+  set(GMSHDDM_OS "macOS")
+elseif(CYGWIN OR MSYS)
+  # detect if we use the MinGW compilers on Cygwin - if we do, handle the build
+  # as a pure Windows build
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU" OR
+     CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    execute_process(COMMAND ${CMAKE_CXX_COMPILER} -dumpmachine
+                    OUTPUT_VARIABLE CXX_COMPILER_MACHINE
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(CXX_COMPILER_MACHINE MATCHES "mingw")
+      set(GMSHDDM_OS "Windows")
+      set(WIN32 1)
+      add_definitions(-DWIN32)
+      set(CMAKE_FIND_LIBRARY_PREFIXES "lib" "")
+      set(CMAKE_FIND_LIBRARY_SUFFIXES ".a" ".so" ".lib" ".LIB" ".dll" ".DLL")
+    endif()
+  endif()
+else()
+  set(GMSHDDM_OS "${CMAKE_SYSTEM_NAME}")
+endif()
+
+#----------------------------------
+#
 # M A C R O S
 #
 #----------------------------------
@@ -289,33 +336,6 @@ message(STATUS " * C++ compiler: " ${CMAKE_CXX_COMPILER})
 message(STATUS " * C++ flags: " ${CMAKE_CXX_FLAGS})
 message(STATUS " * Install prefix: " ${CMAKE_INSTALL_PREFIX})
 message(STATUS "")
-
-string(TIMESTAMP DATE "%Y%m%d")
-if(NOT DATE)
-  set(DATE "unknown")
-endif()
-set(GMSHDDM_DATE "${DATE}")
-
-execute_process(COMMAND hostname OUTPUT_VARIABLE HOSTNAME OUTPUT_STRIP_TRAILING_WHITESPACE)
-if(NOT HOSTNAME)
-  set(HOSTNAME "unknown")
-endif()
-set(GMSHDDM_HOST "${HOSTNAME}")
-
-execute_process(COMMAND whoami OUTPUT_VARIABLE PACKAGER OUTPUT_STRIP_TRAILING_WHITESPACE)
-if(NOT PACKAGER)
-  set(PACKAGER "unknown")
-endif()
-string(REPLACE "\\" " " PACKAGER ${PACKAGER})
-set(GMSHDDM_PACKAGER "${PACKAGER}")
-
-if(APPLE)
-  set(GMSHDDM_OS "macOS")
-elseif(CYGWIN)
-  set(GMSHDDM_OS "Windows")
-else()
-  set(GMSHDDM_OS "${CMAKE_SYSTEM_NAME}")
-endif()
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/gmshddmDefines.h.in ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
 
