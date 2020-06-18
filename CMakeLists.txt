@@ -113,13 +113,9 @@ endmacro()
 #
 #----------------------------------
 
+set(CMAKE_CXX_STANDARD 11)
+
 include(CheckCXXCompilerFlag)
-check_cxx_compiler_flag("-std=c++11" HAVE_CXX11)
-if(HAVE_CXX11)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
-else()
-  message(ERROR "The compiler ${CMAKE_CXX_COMPILER} has no C++11 support. Please use a different C++ compiler.")
-endif()
 
 check_cxx_compiler_flag("-Wall" HAVE_WALL)
 if(HAVE_WALL)
@@ -154,12 +150,12 @@ include_directories(contrib/eigen/Eigen)
 
 find_library(GMSH_LIB gmsh)
 if(NOT GMSH_LIB)
-  message(FATAL_ERROR "Could not find libgmsh")
+  message(FATAL_ERROR "Could not find Gmsh library")
 endif()
 
 find_path(GMSH_INC gmsh.h)
 if(NOT GMSH_INC)
-  message(FATAL_ERROR "Could not find gmsh.h")
+  message(FATAL_ERROR "Could not find Gmsh header 'gmsh.h'")
 endif()
 
 set_config_option("Gmsh" HAVE_GMSH)
@@ -171,12 +167,12 @@ list(APPEND EXTRA_LIBS ${GMSH_LIB})
 
 find_library(GMSHFEM_LIB gmshfem)
 if(NOT GMSHFEM_LIB)
-  message(FATAL_ERROR "Could not find libgmshfem")
+  message(FATAL_ERROR "Could not find GmshFem library")
 endif()
 
 find_path(GMSHFEM_INC gmshfem/GmshFem.h)
 if(NOT GMSHFEM_INC)
-  message(FATAL_ERROR "Could not find GmshFem.h")
+  message(FATAL_ERROR "Could not find GmshFem header 'GmshFem.h'")
 endif()
 
 set_config_option("GmshFem" HAVE_GMSHFEM)
@@ -308,9 +304,8 @@ endif()
 if(APPLE AND EXISTS "/usr/local/opt/libomp")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/usr/local/opt/libomp/include")
   list(APPEND EXTRA_LIBS "-L/usr/local/opt/libomp/lib -lomp")
-  set_config_option("OpenMP[usr/local]" HAVE_OPENMP)
+  set_config_option("OpenMP[Homebrew]" HAVE_OPENMP)
 elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
   list(APPEND EXTRA_LIBS "-L/opt/local/lib/libomp -lomp")
   set_config_option("OpenMP[MacPorts]" HAVE_OPENMP)
