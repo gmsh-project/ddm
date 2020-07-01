@@ -33,7 +33,7 @@ namespace gmshddm
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::vector< field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
-
+      gmshfem::algebra::Vector< T_Scalar > _rhs;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
       bool _physicalCommutator;
@@ -57,8 +57,13 @@ namespace gmshddm
 
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
-
+      
+      gmshfem::common::Timer pre();
+      
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
+      gmshfem::algebra::Matrix< T_Scalar > computeMatrix();
+      
+      const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
       
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
