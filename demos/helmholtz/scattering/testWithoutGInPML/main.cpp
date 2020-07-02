@@ -620,6 +620,7 @@ int main(int argc, char **argv)
   }
 
   // Solve the DDM formulation
+  formulation.pre();
   formulation.solve("gmres");
 
   if(errorMono) {

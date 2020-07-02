@@ -181,7 +181,8 @@ int main(int argc, char **argv)
   }
 
   // Solve the DDM formulation
-  formulation.solve("jacobi");
+  formulation.pre();
+  formulation.solve("gmres");
 
   for(unsigned int i = 0; i < nDom; ++i) {
     save(u(i));
