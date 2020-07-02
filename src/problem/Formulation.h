@@ -61,7 +61,7 @@ namespace gmshddm
       gmshfem::common::Timer pre();
       
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
-      gmshfem::algebra::Matrix< T_Scalar > computeMatrix();
+      gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrix();
       
       const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
       

@@ -303,56 +303,67 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    gmshfem::algebra::Matrix< T_Scalar > Formulation< T_Scalar >::computeMatrix()
+    gmshfem::algebra::MatrixCCS< T_Scalar > Formulation< T_Scalar >::computeMatrix()
     {
-//      Mat A;
-//      Vec X, Y;
-//
-//      VecDuplicate(_rhs.getPetsc(), &X);
-//      VecDuplicate(_rhs.getPetsc(), &Y);
-//
-//      MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
-//      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
-//
-//      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-//        _volume[idom]->removeSystem();
-//        _volume[idom]->initSystem();
-//      }
-//
-//      _physicalCommutator = false;
-//      _artificialCommutator = true;
-//
-//      int verbose = gmshfem::common::Options::instance()->verbose;
-//      gmshfem::common::Options::instance()->verbose = 2;
-//      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-//        _volume[idom]->pre();
-//      }
-//      gmshfem::common::Options::instance()->verbose = verbose;
-//
-//      _IA = true;
-//      
-//        _IA = true;
-//        gmshfem::system::MatrixCOO< std::complex< double > > mat(b.size());
-//        gmshfem::system::Vector< std::complex< double > > vec(b.size());
-//        std::vector< PetscInt > ai(b.size());
-//        for(int i = 0; i < b.size(); ++i) {
-//          ai[i] = i;
-//        }
-//        std::vector< PetscScalar > a(b.size());
-//        for(int i = 0; i < b.size(); ++i) {
-//          gmshfem::msg::info << "Column number " << i << " over " << b.size() << "." << gmshfem::msg::endl;
-//          vec.addValue(i, 1.);
-//          vec.assemblePetsc();
-//          iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
-//          VecGetValues(Y, b.size(), &ai[0], &a[0]);
-//          mat.addValue(ai.size(), 1., &ai[0], &i, &a[0]);
-//          vec.setToZero();
-//        }
-//        mat.save("iterationMatrix");
-//
-//        time.tock();
-//        return time;
-//      }
+      Mat A;
+      Vec X, Y;
+
+      VecDuplicate(_rhs.getPetsc(), &X);
+      VecDuplicate(_rhs.getPetsc(), &Y);
+
+      MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
+
+      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        _volume[idom]->removeSystem();
+        _volume[idom]->initSystem();
+      }
+
+      _physicalCommutator = false;
+      _artificialCommutator = true;
+
+      int verbose = gmshfem::common::Options::instance()->verbose;
+      gmshfem::common::Options::instance()->verbose = 2;
+      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        _volume[idom]->pre();
+      }
+      gmshfem::common::Options::instance()->verbose = verbose;
+
+      _IA = true;
+      
+      
+      gmshfem::algebra::Vector< std::complex< double > > vec(_rhs.size());
+      std::vector< PetscInt > aiVector(_rhs.size());
+      for(int i = 0; i < _rhs.size(); ++i) {
+        aiVector[i] = i;
+      }
+      std::vector< T_Scalar > aVector(_rhs.size());
+      
+      std::vector< unsigned int > ai(_rhs.size() + 1, 0);
+      std::vector< unsigned int > aj;
+      aj.reserve(_rhs.size());
+      std::vector< T_Scalar > a;
+      a.reserve(_rhs.size());
+      for(int i = 0; i < _rhs.size(); ++i) {
+        gmshfem::msg::info << "Column number " << i << " over " << _rhs.size() << "." << gmshfem::msg::endl;
+        vec[i] = 1.;
+        vec.removePetsc();
+        iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
+        VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
+        for(unsigned int j = 0; j < aVector.size(); ++j) {
+          if(aVector[j] != 0) {
+            ai[i+1] ++;
+            aj.push_back(j);
+            a.push_back(aVector[j]);
+          }
+        }
+        aj.reserve(aj.size() + _rhs.size());
+        a.reserve(a.size() + _rhs.size());
+        vec[i] = 0.;
+      }
+
+      gmshfem::algebra::MatrixCCS< std::complex< double > > mat(std::move(ai), std::move(aj), std::move(a));
+      return mat;
     }
     
     template< class T_Scalar >
