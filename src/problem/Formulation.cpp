@@ -339,25 +339,26 @@ namespace gmshddm
       }
       std::vector< T_Scalar > aVector(_rhs.size());
       
-      std::vector< unsigned int > ai(_rhs.size() + 1, 0);
-      std::vector< unsigned int > aj;
-      aj.reserve(_rhs.size());
+      std::vector< unsigned int > aj(_rhs.size() + 1, 0);
+      std::vector< unsigned int > ai;
+      ai.reserve(_rhs.size());
       std::vector< T_Scalar > a;
       a.reserve(_rhs.size());
-      for(int i = 0; i < _rhs.size(); ++i) {
+      for(unsigned int i = 0; i < _rhs.size(); ++i) {
         gmshfem::msg::info << "Column number " << i << " over " << _rhs.size() << "." << gmshfem::msg::endl;
         vec[i] = 1.;
         vec.removePetsc();
         iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
         VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
+        aj[i+1] = aj[i];
         for(unsigned int j = 0; j < aVector.size(); ++j) {
           if(aVector[j] != 0) {
-            ai[i+1] ++;
-            aj.push_back(j);
+            aj[i+1] ++;
+            ai.push_back(j);
             a.push_back(aVector[j]);
           }
         }
-        aj.reserve(aj.size() + _rhs.size());
+        ai.reserve(aj.size() + _rhs.size());
         a.reserve(a.size() + _rhs.size());
         vec[i] = 0.;
       }
