@@ -1,7 +1,7 @@
 #include <pybind11/complex.h>
 #include <pybind11/embed.h>
 #include <pybind11/stl.h>
-
+#include "PGFPlotsio.h"
 #include "AnalyticalFunction.h"
 #include "Function.h"
 #include "gmsh.h"
@@ -15,6 +15,7 @@ using namespace gmshfem::function;
 using namespace gmshfem::analytics;
 using namespace gmshfem::post;
 using namespace gmshfem::equation;
+using namespace gmshfem::common;
 
 class BemppMesh {
 
@@ -213,6 +214,13 @@ public:
         _kout, _surfaceMesh.getElementsNode0(), _surfaceMesh.getElementsNode1(),
         _surfaceMesh.getElementsNode2(), _surfaceMesh.getnodesCoordX(),
         _surfaceMesh.getnodesCoordY(), _surfaceMesh.getnodesCoordZ(), _Tp);
+
+    for(int k=0;k<_keys.size();k++){
+    msg::info <<"k "<<k << msg::endl;
+    msg::info << _mappingBemDofToGmshDofFieldu[k].first << msg::endl;
+    msg::info << _mappingBemDofToGmshDofFieldg[k].first << msg::endl;
+
+    }
     time.tock();
     msg::info << _mappingBemDofToGmshDofFieldu.size()
               << " unknown dofs created in " << time << "s:" << msg::endl;
@@ -333,7 +341,7 @@ int main(int argc, char **argv) {
   gmsh::option::setNumber("Mesh.CharacteristicLengthMax", lc);
   gmsh::model::mesh::generate(3);
   //gmsh::fltk::run();
-  // gmsh::write("mesh.msh");
+  gmsh::write("mesh.msh");
 
   /****
    * create surface mesh
@@ -498,12 +506,12 @@ int main(int argc, char **argv) {
   // Solve the DDM formulation
   formulation.solve("gmres");
   //Bistatic SCS
-  BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
-  formulationCopy->SCS_Plot(10,kint,r,rho,200);
+//  BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
+  //formulationCopy->SCS_Plot(10,kint,r,rho,200);
   /****
    * L2 relative error
    ******/
-  AnalyticalFunction<
+  /*AnalyticalFunction<
       helmholtz3D::transmissionScatteringByASphere<std::complex<double>>>
       solution(kint, kout, r,rhoint,rhoout);
   std::complex<double> num =
@@ -514,5 +522,6 @@ int main(int argc, char **argv) {
   for (unsigned int i = 0; i < fieldBucket.size(); ++i) {
     delete fieldBucket[i];
   }
+*/
   return 0;
 }

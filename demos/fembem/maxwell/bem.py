@@ -72,7 +72,7 @@ def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoord
         matchingOrientation=1
         if localMultiplersGMSH[idElement*3+matchingEdgeLocalBemppTogmsh[idEdgeLoca]]!=div_space.local_multipliers[idElement][idEdgeLoca] :
            matchingOrientation=-1
-        PrHdivBemToGMSH[i]=matchingOrientation*2./_getEdgeSize(elementsNode[:,v1],elementsNode[:,v2])# *2 because in Hcurl0 functions in gmsh, the is a factor of two (see HierarchicalBasisHcurlTri.cpp in gmsh)
+        PrHdivBemToGMSH[i]=matchingOrientation*2./_getEdgeSize(nodesCoord[:,v1],nodesCoord[:,v2])# *2 because in Hcurl0 functions in gmsh, the is a factor of two (see HierarchicalBasisHcurlTri.cpp in gmsh)
         edgeList.append(v1)
         edgeList.append(v2)
 
@@ -90,12 +90,15 @@ def clearGlobalVariable():
 
 
 def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
+    print("#######SOlveIE")
+    print("gp_bem ",g_bem)
     if physicalSourceForIE==True and artificialSourceForIE==True:
-        rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1/Zm*trace_Einc.projections())))
+        rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1./Zm*trace_Einc.projections())))
     if  physicalSourceForIE==True and artificialSourceForIE==False:
-        rhs =np.array(np.concatenate((-trace_Hinc.projections(),1/Zm*trace_Einc.projections())))
+        rhs =np.array(np.concatenate((-trace_Hinc.projections(),1./Zm*trace_Einc.projections())))
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         rhs =np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem),0.5*np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhs,rhs)
-    print(x[0:int(len(x)/2)])
+    print("HE",x)
+    print("Ep_bem",x[0:int(len(x)/2)])
     return x[0:int(len(x)/2)]

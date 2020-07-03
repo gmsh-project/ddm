@@ -142,11 +142,7 @@ private:
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_E;
   BemppMesh _surfaceMesh;
-  std::vector<std::pair<unsigned int, unsigned int>>
-      _mappingBemDofToGmshDofFieldE;
-  std::vector<std::pair<unsigned int, unsigned int>>
-      _mappingBemDofToGmshDofFieldg;
-  std::vector<std::pair<int, int>> _keys;
+  std::vector<std::pair<int, int>> _keysFollowingBemDofOrder;
   std::complex<double> _Zm;
   std::complex<double> _Zp;
   double _ke;
@@ -163,8 +159,7 @@ public:
                  const double &ke,
                  gmshfem::field::FieldInterface<std::complex<double>> *g)
       : gmshfem::problem::Formulation<std::complex<double>>(name), _E(E),
-        _surfaceMesh(surfaceMesh), _mappingBemDofToGmshDofFieldE(),
-        _mappingBemDofToGmshDofFieldg(), _Zm(Zm),_Zp(Zp), _ke(ke), _interfaceFieldG(g),
+        _surfaceMesh(surfaceMesh), _Zm(Zm),_Zp(Zp), _ke(ke), _interfaceFieldG(g),
         _physicalSourceForIE(false), _artificialSourceForIE(false),_ChangeOfBasisVectorBemToGmsh() {
     // load our bem.py module
     _bem = pybind11::module::import("bem");
@@ -202,23 +197,17 @@ public:
     _bem.attr("clearGlobalVariable")();
     std::vector<int> GmshGlobalEdgeNumFollowingBemDofOrder;
     _surfaceMesh.GmshGlobalEdgeNumFollowingBemDofOrder(GmshGlobalEdgeNumFollowingBemDofOrder,edgeNodes);
-    BemppMesh::generateKeysFromNumEdges(GmshGlobalEdgeNumFollowingBemDofOrder, _keys);
-    for (unsigned int i = 0; i < _keys.size(); ++i) {
+    BemppMesh::generateKeysFromNumEdges(GmshGlobalEdgeNumFollowingBemDofOrder, _keysFollowingBemDofOrder);
+    for (unsigned int i = 0; i < _keysFollowingBemDofOrder.size(); ++i) {
       dofs::UnknownDof<scalar::Precision<std::complex<double>>> *dof =
           new dofs::UnknownDof<scalar::Precision<std::complex<double>>>(
-              _keys[i].first + GMSHFEM_DOF_FIELD_OFFSET * _E->tag(),
-              _keys[i].second);
+              _keysFollowingBemDofOrder[i].first + GMSHFEM_DOF_FIELD_OFFSET * _E->tag(),
+              _keysFollowingBemDofOrder[i].second);
       dof->numDof(i + 1);
       _E->setDof(dof);
     }
-
-    _mappingBemDofToGmshDofFieldE.resize(_keys.size());
-    _mappingBemDofToGmshDofFieldg.resize(_keys.size());
-    _E->getIndices(_keys, _mappingBemDofToGmshDofFieldE, 0, _keys.size());
-    _interfaceFieldG->getIndices(_keys, _mappingBemDofToGmshDofFieldg, 0,
-                                 _keys.size());
     time.tock();
-    msg::info << _mappingBemDofToGmshDofFieldE.size()
+    msg::info << _keysFollowingBemDofOrder.size()
               << " unknown dofs created in " << time << "s:" << msg::endl;
     return time;
   }
@@ -233,24 +222,29 @@ public:
     msg::info << "bem solve" << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
-    unsigned int nDof = _mappingBemDofToGmshDofFieldg.size();
+    unsigned int nDof =_keysFollowingBemDofOrder.size();
     std::vector<std::complex<double>> g_gmshfem(nDof);
     std::vector<std::complex<double>> g_bem;
     g_bem.resize(nDof);
-    _interfaceFieldG->getValues(_keys, g_gmshfem, 0, _keys.size());
+    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_gmshfem, 0, _keysFollowingBemDofOrder.size());
     //low order basis Hdiv in gmshfem (ei low order hcurl basis): n^ei
-    //low order basis Hdiv in bem (ei low order hcurl basis): ei^n
-    double coef=-1.;
+    //low order basis Hdiv in bempp (ei low order hcurl basis): ei^n
+    double coef=1.;
+    msg::info<<"gp_fem :"<<msg::endl;
     for (unsigned int i = 0; i < nDof; i++) {
-      g_bem[i] =coef* g_gmshfem[_mappingBemDofToGmshDofFieldg[i].first]*_ChangeOfBasisVectorBemToGmsh[i];
+      msg::info<<g_gmshfem[i]<<msg::endl;
+      g_bem[i] =coef* g_gmshfem[i]*_ChangeOfBasisVectorBemToGmsh[i];
     }
     pybind11::object EbemPython = _bem.attr("solveIE")(
         g_bem,_physicalSourceForIE, _artificialSourceForIE,_Zm);
     std::vector<std::complex<double>> E_bem =
         pybind11::cast<std::vector<std::complex<double>>>(EbemPython);
     std::vector<std::complex<double>> E_gmshfem(nDof);
+    msg::info<<"Ep_gmsh :"<<msg::endl;
+    //coef=1;
     for (unsigned int i = 0; i < nDof; i++) {
-      E_gmshfem[_mappingBemDofToGmshDofFieldE[i].first] = coef*E_bem[i]/_ChangeOfBasisVectorBemToGmsh[i];
+      E_gmshfem[i] = coef*E_bem[i]/_ChangeOfBasisVectorBemToGmsh[i];
+      msg::info<<E_gmshfem[i]<<msg::endl;
     }
     _E->assignValues(E_gmshfem);
     time.tock();
@@ -303,7 +297,7 @@ int main(int argc, char **argv) {
   double pi = 3.14159265359;
   double epsrext=1;
   double murext=1;
-  double epsrint=4;
+  double epsrint=1;
   double murint=1;
   double mu0=4*pi*1e-7;
   double eps0=8.854187817e-12;
@@ -324,7 +318,7 @@ int main(int argc, char **argv) {
   double Zp=std::sqrt(muext/epsext);
   double tagSurface=11;
   double r = 1;
-  std::string gauss = "Gauss6";
+  std::string gauss = "Gauss8";
   int FEorder = 0;
   gmshDdm.userDefinedParameter(r, "r");
   gmshDdm.userDefinedParameter(gauss, "gauss");
@@ -405,9 +399,11 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
   formulation.addInterfaceField(g);
   formulation(0).galerkin( curl(dof(E(0))), curl(tf(E(0))), omega(0), gauss);
   formulation(0).galerkin(- ki *ki * dof(E(0)), tf(E(0)), omega(0), gauss);
-  formulation(0).galerkin(im*ki*Zm*formulation.artificialSource(-g(1, 0)), tf(E(0)),
-                          sigma(0, 1), gauss);
-  formulation(0).galerkin(-im*ki*Zm/Zp* n % (dof(E(0)) % n) , tf(E(0)),
+  formulation(0).galerkin(im*ki*Zm*formulation.artificialSource(g(1, 0)), tf(E(0)),
+                          sigma(0, 1), gauss); // base Hdiv: n^e
+  /*formulation(0).galerkin(-im*ki*Zm/Zp* n % (dof(E(0)) % n) , tf(E(0)),
+                          sigma(0, 1), gauss);*/
+  formulation(0).galerkin(-im*ki*Zm/Zp* dof(E(0))  , tf(E(0)),
                           sigma(0, 1), gauss);
 
   // INTERFACE TERMS
@@ -421,8 +417,8 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
        gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl,0);
 
   formulation(1, 0).galerkin(dof(*fieldProjected1), tf(*fieldProjected1), sigma(1, 0), gauss);
-  formulation(1, 0).galerkin( - E(1) , tf(*fieldProjected1), sigma(1, 0), gauss);
-  formulation(1, 0).galerkin(-(1./Zp+1./Zm)* (*fieldProjected1), tf(g(1, 0)), sigma(1, 0), gauss);
+  formulation(1, 0).galerkin(-E(1) , tf(*fieldProjected1), sigma(1, 0), gauss);// base Hdiv: n^e
+  formulation(1, 0).galerkin(-(1./Zp+1./Zm)* dof(*fieldProjected1), tf(g(1, 0)), sigma(1, 0), gauss);
 
   formulation(0, 1).galerkin(dof(g(0, 1)), tf(g(0, 1)), sigma(0, 1), gauss);
   formulation(0, 1).galerkin(-formulation.artificialSource(g(1, 0)),
@@ -433,30 +429,38 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
        "v0", sigma(0, 1),
        gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl,0);
   formulation(0, 1).galerkin(dof(*fieldProjected0), tf(*fieldProjected0), sigma(0, 1), gauss);
-  formulation(0, 1).galerkin(-E(0) , tf(*fieldProjected0), sigma(0, 1), gauss);
-  formulation(0, 1).galerkin((1./Zp+1./Zm)*  (*fieldProjected0), tf(g(0, 1)), sigma(0, 1), gauss);
+  formulation(0, 1).galerkin(-E(0) , tf(*fieldProjected0), sigma(0, 1), gauss);// base Hdiv: n^e
+  formulation(0, 1).galerkin((1./Zp+1./Zm)*  dof(*fieldProjected0), tf(g(0, 1)), sigma(0, 1), gauss);
   // Solve the DDM formulation
   formulation.solve("gmres");
 
   /****
    * L2 relative error
    ******/
-/*  AnalyticalFunction<
+
+  AnalyticalFunction<
       maxwell3D::MMagneticSurfaceCurrent<std::complex<double>>>
       Mexact(ki, ke,k2i,k2e, r);
+    msg::info << sqrt(integrate(pow(real(yComp(Mexact) - yComp(E(1) % n)), 2), omega(1), gauss)/integrate(pow(real(yComp(Mexact)), 2), omega(1), gauss))<<msg::endl;
+  //  msg::info<<integrate(pow(abs(yComp(VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)<<msg::endl;
+/*
 
+  msg::info << integrate(abs(zComp(Mexact) ), omega(1), gauss) << msg::endl;
+  msg::info << integrate(abs(zComp(VectorFunction< std::complex< double > >(E(1)) % n)), omega(1), gauss) << msg::endl;
+/*
+    integrate(pow(abs(xComp(Mexact) - xComp( VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)/integrate(pow(abs(xComp(Mexact)), 2), omega(1), gauss)*/
+/*
   std::complex<double> e =
-      integrate(pow(abs(xComp(Mexact) - xComp(E(0))), 2), omega(1), gauss)/integrate(pow(abs(xComp(Mexact)), 2), omega(1), gauss)+
-      integrate(pow(abs(yComp(Mexact) - yComp(E(0))), 2), omega(1), gauss)/integrate(pow(abs(yComp(Mexact)), 2), omega(1), gauss)+
-      integrate(pow(abs(zComp(Mexact) - zComp(E(0))), 2), omega(1), gauss)/integrate(pow(abs(zComp(Mexact)), 2), omega(1), gauss);
-  msg::info << "L_2 relative error = " << sqrt(e) << msg::endl;
+      integrate(pow(abs(yComp(Mexact) - yComp(VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)/integrate(pow(abs(yComp(Mexact)), 2), omega(1), gauss)+
+      integrate(pow(abs(zComp(Mexact) - zComp(VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)/integrate(pow(abs(zComp(Mexact)), 2), omega(1), gauss);
+  msg::info << "L_2 relative error = " << sqrt(e) << msg::endl;*/
   //Bistatic SCS
   /*BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
   formulationCopy->SCS_Plot(10,kint,r,rho,200);*/
   //gmshfem::post::save(E(0),omega(1),"M");
-
+/*
   delete fieldProjected0;
-  delete fieldProjected1;
+  delete fieldProjected1;*/
 
   return 0;
 }
