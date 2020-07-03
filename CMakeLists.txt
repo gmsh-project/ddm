@@ -163,19 +163,19 @@ set_config_option("Gmsh" HAVE_GMSH)
 list(APPEND EXTRA_INCS ${GMSH_INC})
 list(APPEND EXTRA_LIBS ${GMSH_LIB})
 
-# GmshFem (Mandatory)
+# GmshFEM (Mandatory)
 
 find_library(GMSHFEM_LIB gmshfem)
 if(NOT GMSHFEM_LIB)
-  message(FATAL_ERROR "Could not find GmshFem library")
+  message(FATAL_ERROR "Could not find GmshFEM library")
 endif()
 
 find_path(GMSHFEM_INC gmshfem/GmshFem.h)
 if(NOT GMSHFEM_INC)
-  message(FATAL_ERROR "Could not find GmshFem header 'GmshFem.h'")
+  message(FATAL_ERROR "Could not find GmshFEM header 'GmshFem.h'")
 endif()
 
-set_config_option("GmshFem" HAVE_GMSHFEM)
+set_config_option("GmshFEM" HAVE_GMSHFEM)
 
 list(APPEND EXTRA_INCS ${GMSHFEM_INC})
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
@@ -324,7 +324,7 @@ foreach(OPT ${CONFIG_OPTIONS})
 endforeach()
 
 message(STATUS "")
-message(STATUS "GmshDdm ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} has been configured with")
+message(STATUS "GmshDDM ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} has been configured with")
 message(STATUS "")
 message(STATUS " * Build options:" ${GMSHDDM_CONFIG_OPTIONS})
 message(STATUS " * C++ compiler: " ${CMAKE_CXX_COMPILER})
