@@ -478,6 +478,7 @@ int main(int argc, char **argv) {
 
   for(int iGMRESTol= 1;iGMRESTol<=nGMRESTolerance;iGMRESTol++){
        // Solve the DDM formulation
+       formulation.pre();
        formulation.solve("gmres",pow(10,-iGMRESTol));
        //Bistatic SCS
        BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));

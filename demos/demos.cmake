@@ -1,0 +1,88 @@
+# The following commands are useful for the demos, and can be included in each
+# demos's CMakeLists.txt; they fill the EXTRA_INCS and EXTRA_LIBS variables.
+
+# Detect if we use the MinGW compilers on Cygwin - if we do, handle the build as
+# a pure Windows build
+if(CYGWIN OR MSYS)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU" OR
+     CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    execute_process(COMMAND ${CMAKE_CXX_COMPILER} -dumpmachine
+                    OUTPUT_VARIABLE CXX_COMPILER_MACHINE
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(CXX_COMPILER_MACHINE MATCHES "mingw")
+      set(WIN32 1)
+      add_definitions(-DWIN32)
+      set(CMAKE_FIND_LIBRARY_PREFIXES "lib" "")
+      set(CMAKE_FIND_LIBRARY_SUFFIXES ".a" ".so" ".lib" ".LIB" ".dll" ".DLL")
+    endif()
+  endif()
+endif()
+
+# Make sure we have C++11 support
+set(CMAKE_CXX_STANDARD 11)
+
+# Enable all warnings
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag("-Wall" HAVE_WALL)
+if(HAVE_WALL)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
+endif()
+
+# Find Gmsh
+find_library(GMSH_LIB gmsh)
+if(NOT GMSH_LIB)
+  message(FATAL_ERROR "Could not find Gmsh library")
+endif(NOT GMSH_LIB)
+find_path(GMSH_INC gmsh.h)
+if(NOT GMSH_INC)
+  message(FATAL_ERROR "Could not find Gmsh header 'gmsh.h'")
+endif(NOT GMSH_INC)
+list(APPEND EXTRA_INCS ${GMSH_INC})
+list(APPEND EXTRA_LIBS ${GMSH_LIB})
+
+# Find GmshFem
+find_library(GMSHFEM_LIB gmshfem)
+if(NOT GMSHFEM_LIB)
+  message(FATAL_ERROR "Could not find GmshFem library")
+endif(NOT GMSHFEM_LIB)
+find_path(GMSHFEM_INC gmshfem/GmshFem.h)
+if(NOT GMSHFEM_INC)
+  message(FATAL_ERROR "Could not find GmshFem header 'gmshfem/GmshFem.h'")
+endif(NOT GMSHFEM_INC)
+list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
+list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/)
+
+# Find GmshDdm
+find_library(GMSHDDM_LIB gmshddm)
+if(NOT GMSHDDM_LIB)
+  message(FATAL_ERROR "Could not find GmshDdm library")
+endif(NOT GMSHDDM_LIB)
+
+find_path(GMSHDDM_INC gmshddm/GmshDdm.h)
+if(NOT GMSHDDM_INC)
+  message(FATAL_ERROR "Could not find GmshDdm header 'gmshddm/GmshDdm.h'")
+endif(NOT GMSHDDM_INC)
+list(APPEND EXTRA_LIBS ${GMSHDDM_LIB})
+list(APPEND EXTRA_INCS ${GMSHDDM_INC})
+
+# OpenMP
+find_package(OpenMP)
+if(OPENMP_FOUND)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
+endif()
+
+if(APPLE AND EXISTS "/usr/local/opt/libomp")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/usr/local/opt/libomp/include")
+  list(APPEND EXTRA_LIBS "-L/usr/local/opt/libomp/lib -lomp")
+  message(STATUS "Found OpenMP[Homebrew]")
+elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
+  list(APPEND EXTRA_LIBS "-L/opt/local/lib/libomp -lomp")
+  message(STATUS "Found OpenMP[MacPorts]")
+endif()
+
+# Eigen
+list(APPEND EXTRA_INCS ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen/Eigen
+                       ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen/Eigen/src/Core/util/)
+
+include_directories(${EXTRA_INCS})

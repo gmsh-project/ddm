@@ -504,6 +504,7 @@ int main(int argc, char **argv) {
     }
   }
   // Solve the DDM formulation
+  formulation.pre();
   formulation.solve("gmres");
   //Bistatic SCS
 //  BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));

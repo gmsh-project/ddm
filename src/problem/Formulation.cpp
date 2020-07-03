@@ -17,7 +17,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _rhs(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(unsigned int i = 0; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
@@ -32,7 +32,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _rhs(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
 
@@ -100,13 +100,10 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
+    gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
       gmshfem::common::Timer time;
       time.tick();
-
-      _absoluteResidual.clear();
-      _relativeResidual.clear();
 
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
@@ -144,6 +141,11 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           it->second->assemble();
+          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+            if((*itTerm)->isBilinear()) {
+              (*itTerm)->desactivate();
+            }
+          }
         }
       }
 
@@ -155,20 +157,27 @@ namespace gmshddm
       gmshfem::common::Options::instance()->verbose = verbose;
 
       // WARNING: Since here, surface formulations cannot call 'pre'!
-      gmshfem::system::Vector< T_Scalar > b;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
-              std::vector< T_Scalar > values;
-              (*_interfaceFields[i])(idom, it->first).getValues(values);
-              b.concatenate(std::move(gmshfem::system::Vector< T_Scalar >(values)));
+              gmshfem::algebra::Vector< T_Scalar > vector;
+              (*_interfaceFields[i])(idom, it->first).getVector(vector);
+              _rhs.concatenate(vector);
             }
           }
         }
       }
-      b.assemblePetsc();
-      //b.save("b");
+
+      time.tock();
+      return time;
+    }
+
+    template< class T_Scalar >
+    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
+    {
+      gmshfem::common::Timer time;
+      time.tick();
 
       // ******************************************************
       // Iterative solver
@@ -178,10 +187,10 @@ namespace gmshddm
       Mat A;
       Vec X, Y;
 
-      VecDuplicate(b.getPetsc(), &X);
-      VecDuplicate(b.getPetsc(), &Y);
+      VecDuplicate(_rhs.getPetsc(), &X);
+      VecDuplicate(_rhs.getPetsc(), &Y);
 
-      MatCreateShell(PETSC_COMM_SELF, b.size(), b.size(), b.size(), b.size(), this, &A);
+      MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
@@ -192,25 +201,31 @@ namespace gmshddm
       _physicalCommutator = false;
       _artificialCommutator = true;
 
-      verbose = gmshfem::common::Options::instance()->verbose;
+      int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom]->setPhysicalSource(_physicalCommutator);
         _volume[idom]->setArtificialSource(_artificialCommutator);
         _volume[idom]->pre();
+        _volume[idom]->assemble();
+        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+          if((*it)->isBilinear()) {
+            (*it)->desactivate();
+          }
+        }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
 
       if(solver == "jacobi") { // Jacobi
         _IA = false;
         Vec W;
-        VecDuplicate(b.getPetsc(), &W);
+        VecDuplicate(_rhs.getPetsc(), &W);
         VecSet(X, 0.);
         PetscReal norm = 1;
         int i = 0;
         do{
           iterativeSolver< T_Scalar >(A, X, Y);
-          VecAYPX(Y, 1., b.getPetsc());
+          VecAYPX(Y, 1., _rhs.getPetsc());
           VecWAXPY(W, -1., X, Y);
           VecCopy(Y, X);
 
@@ -233,32 +248,7 @@ namespace gmshddm
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
         KSPGMRESSetRestart(ksp, 10000);
-        KSPSolve(ksp, b.getPetsc(), Y);
-        KSPDestroy(&ksp);
-        //KSPView(ksp, PETSC_VIEWER_STDOUT_WORLD);
-      }
-      else if(solver == "matrix") { // print the A operator
-        _IA = true;
-        gmshfem::system::MatrixCOO< std::complex< double > > mat(b.size());
-        gmshfem::system::Vector< std::complex< double > > vec(b.size());
-        std::vector< PetscInt > ai(b.size());
-        for(int i = 0; i < b.size(); ++i) {
-          ai[i] = i;
-        }
-        std::vector< PetscScalar > a(b.size());
-        for(int i = 0; i < b.size(); ++i) {
-          gmshfem::msg::info << "Column number " << i << " over " << b.size() << "." << gmshfem::msg::endl;
-          vec.addValue(i, 1.);
-          vec.assemblePetsc();
-          iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
-          VecGetValues(Y, b.size(), &ai[0], &a[0]);
-          mat.addValue(ai.size(), 1., &ai[0], &i, &a[0]);
-          vec.setToZero();
-        }
-        mat.save("iterationMatrix");
-
-        time.tock();
-        return time;
+        KSPSolve(ksp, _rhs.getPetsc(), Y);
       }
 
       // ******************************************************
@@ -268,6 +258,11 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom]->removeSystem();
         _volume[idom]->initSystem();
+        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+          if((*it)->isBilinear()) {
+            (*it)->activate();
+          }
+        }
       }
 
       _physicalCommutator = true;
@@ -281,11 +276,18 @@ namespace gmshddm
       _volume[idom]->setArtificialSource(_artificialCommutator);
         _volume[idom]->pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+          // useful if we resolve this formulation
+          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+            if((*itTerm)->isBilinear()) {
+              (*itTerm)->activate();
+            }
+          }
+
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
               unsigned int size = (*_interfaceFields[i])(idom, it->first).size();
-              std::vector< T_Scalar > values(&array[pos], &array[pos + size]);
-              (*_interfaceFields[i])(idom, it->first).setValues(values);
+              gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
+              (*_interfaceFields[i])(idom, it->first).setVector(vector);
               pos += size;
             }
           }
@@ -308,6 +310,77 @@ namespace gmshddm
 
       time.tock();
       return time;
+    }
+
+    template< class T_Scalar >
+    gmshfem::algebra::MatrixCCS< T_Scalar > Formulation< T_Scalar >::computeMatrix()
+    {
+      Mat A;
+      Vec X, Y;
+
+      VecDuplicate(_rhs.getPetsc(), &X);
+      VecDuplicate(_rhs.getPetsc(), &Y);
+
+      MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
+
+      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        _volume[idom]->removeSystem();
+        _volume[idom]->initSystem();
+      }
+
+      _physicalCommutator = false;
+      _artificialCommutator = true;
+
+      int verbose = gmshfem::common::Options::instance()->verbose;
+      gmshfem::common::Options::instance()->verbose = 2;
+      for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        _volume[idom]->pre();
+      }
+      gmshfem::common::Options::instance()->verbose = verbose;
+
+      _IA = true;
+
+
+      gmshfem::algebra::Vector< std::complex< double > > vec(_rhs.size());
+      std::vector< PetscInt > aiVector(_rhs.size());
+      for(int i = 0; i < _rhs.size(); ++i) {
+        aiVector[i] = i;
+      }
+      std::vector< T_Scalar > aVector(_rhs.size());
+
+      std::vector< unsigned int > aj(_rhs.size() + 1, 0);
+      std::vector< unsigned int > ai;
+      ai.reserve(_rhs.size());
+      std::vector< T_Scalar > a;
+      a.reserve(_rhs.size());
+      for(unsigned int i = 0; i < _rhs.size(); ++i) {
+        gmshfem::msg::info << "Column number " << i << " over " << _rhs.size() << "." << gmshfem::msg::endl;
+        vec[i] = 1.;
+        vec.removePetsc();
+        iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
+        VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
+        aj[i+1] = aj[i];
+        for(unsigned int j = 0; j < aVector.size(); ++j) {
+          if(aVector[j] != 0) {
+            aj[i+1] ++;
+            ai.push_back(j);
+            a.push_back(aVector[j]);
+          }
+        }
+        ai.reserve(aj.size() + _rhs.size());
+        a.reserve(a.size() + _rhs.size());
+        vec[i] = 0.;
+      }
+
+      gmshfem::algebra::MatrixCCS< std::complex< double > > mat(std::move(ai), std::move(aj), std::move(a));
+      return mat;
+    }
+
+    template< class T_Scalar >
+    const gmshfem::algebra::Vector< T_Scalar > &Formulation< T_Scalar >::getRHS() const
+    {
+      return _rhs;
     }
 
     template< class T_Scalar >
@@ -337,8 +410,8 @@ namespace gmshddm
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
               unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).size();
-              std::vector< T_Scalar > values(&array[pos], &array[pos + size]);
-              (*formulation->_interfaceFields[i])(idom, it->first).setValues(values);
+              gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
+              (*formulation->_interfaceFields[i])(idom, it->first).setVector(vector);
               pos += size;
             }
           }
@@ -373,19 +446,18 @@ namespace gmshddm
       }
       gmshfem::common::Options::instance()->verbose = verbose;
 
-      gmshfem::system::Vector< std::complex< double > > gTot;
+      gmshfem::algebra::Vector< std::complex< double > > gTot;
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
-              std::vector< T_Scalar > values;
-              (*static_cast< field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > * >(formulation->_interfaceFields[i]))(idom, it->first).getValues(values);
-              gTot.concatenate(gmshfem::system::Vector< T_Scalar >(values));
+              gmshfem::algebra::Vector< std::complex< double > > vector;
+              (*formulation->_interfaceFields[i])(idom, it->first).getVector(vector);
+              gTot.concatenate(vector);
             }
           }
         }
       }
-      gTot.assemblePetsc();
       VecCopy(gTot.getPetsc(), Y);
       if(formulation->_IA) {
         VecAYPX(Y, -1., X);

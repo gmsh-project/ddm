@@ -321,7 +321,7 @@ int main(int argc, char **argv) {
                                    sigma(i, j), gauss);
       }
     }
-
+    formulation.pre();
     // Solve the DDM formulation
     formulation.solve("gmres");
 

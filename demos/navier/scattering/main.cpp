@@ -232,6 +232,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(tolerence, "tol");
   int maxIter = 1000;
   gmshDdm.userDefinedParameter(maxIter, "maxIter");
+  formulation.pre();
   formulation.solve("gmres", tolerence, maxIter);
 
   for(unsigned int i = 0; i < nDom; ++i) {

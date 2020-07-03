@@ -461,6 +461,7 @@ int main(int argc, char **argv) {
            }
          }
          // Solve the DDM formulation
+         formulation.pre();
          formulation.solve("gmres");
          for (unsigned int i = 0; i < fieldBucket.size(); ++i) {
            delete fieldBucket[i];

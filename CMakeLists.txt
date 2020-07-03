@@ -9,6 +9,53 @@ set(GMSHDDM_VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_
 
 #----------------------------------
 #
+# S Y S T E M   C H E C K S
+#
+#----------------------------------
+
+string(TIMESTAMP DATE "%Y%m%d")
+if(NOT DATE)
+  set(DATE "unknown")
+endif()
+set(GMSHDDM_DATE "${DATE}")
+
+execute_process(COMMAND hostname OUTPUT_VARIABLE HOSTNAME OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT HOSTNAME)
+  set(HOSTNAME "unknown")
+endif()
+set(GMSHDDM_HOST "${HOSTNAME}")
+
+execute_process(COMMAND whoami OUTPUT_VARIABLE PACKAGER OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT PACKAGER)
+  set(PACKAGER "unknown")
+endif()
+string(REPLACE "\\" " " PACKAGER ${PACKAGER})
+set(GMSHDDM_PACKAGER "${PACKAGER}")
+
+if(APPLE)
+  set(GMSHDDM_OS "macOS")
+elseif(CYGWIN OR MSYS)
+  # detect if we use the MinGW compilers on Cygwin - if we do, handle the build
+  # as a pure Windows build
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU" OR
+     CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    execute_process(COMMAND ${CMAKE_CXX_COMPILER} -dumpmachine
+                    OUTPUT_VARIABLE CXX_COMPILER_MACHINE
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(CXX_COMPILER_MACHINE MATCHES "mingw")
+      set(GMSHDDM_OS "Windows")
+      set(WIN32 1)
+      add_definitions(-DWIN32)
+      set(CMAKE_FIND_LIBRARY_PREFIXES "lib" "")
+      set(CMAKE_FIND_LIBRARY_SUFFIXES ".a" ".so" ".lib" ".LIB" ".dll" ".DLL")
+    endif()
+  endif()
+else()
+  set(GMSHDDM_OS "${CMAKE_SYSTEM_NAME}")
+endif()
+
+#----------------------------------
+#
 # M A C R O S
 #
 #----------------------------------
@@ -66,13 +113,9 @@ endmacro()
 #
 #----------------------------------
 
+set(CMAKE_CXX_STANDARD 11)
+
 include(CheckCXXCompilerFlag)
-check_cxx_compiler_flag("-std=c++11" HAVE_CXX11)
-if(HAVE_CXX11)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
-else()
-  message(ERROR "The compiler ${CMAKE_CXX_COMPILER} has no C++11 support. Please use a different C++ compiler.")
-endif()
 
 check_cxx_compiler_flag("-Wall" HAVE_WALL)
 if(HAVE_WALL)
@@ -107,12 +150,12 @@ include_directories(contrib/eigen/Eigen)
 
 find_library(GMSH_LIB gmsh)
 if(NOT GMSH_LIB)
-  message(FATAL_ERROR "Could not find libgmsh")
+  message(FATAL_ERROR "Could not find Gmsh library")
 endif()
 
 find_path(GMSH_INC gmsh.h)
 if(NOT GMSH_INC)
-  message(FATAL_ERROR "Could not find gmsh.h")
+  message(FATAL_ERROR "Could not find Gmsh header 'gmsh.h'")
 endif()
 
 set_config_option("Gmsh" HAVE_GMSH)
@@ -124,12 +167,12 @@ list(APPEND EXTRA_LIBS ${GMSH_LIB})
 
 find_library(GMSHFEM_LIB gmshfem)
 if(NOT GMSHFEM_LIB)
-  message(FATAL_ERROR "Could not find libgmshfem")
+  message(FATAL_ERROR "Could not find GmshFem library")
 endif()
 
 find_path(GMSHFEM_INC gmshfem/GmshFem.h)
 if(NOT GMSHFEM_INC)
-  message(FATAL_ERROR "Could not find GmshFem.h")
+  message(FATAL_ERROR "Could not find GmshFem header 'GmshFem.h'")
 endif()
 
 set_config_option("GmshFem" HAVE_GMSHFEM)
@@ -261,9 +304,8 @@ endif()
 if(APPLE AND EXISTS "/usr/local/opt/libomp")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/usr/local/opt/libomp/include")
   list(APPEND EXTRA_LIBS "-L/usr/local/opt/libomp/lib -lomp")
-  set_config_option("OpenMP[usr/local]" HAVE_OPENMP)
+  set_config_option("OpenMP[Homebrew]" HAVE_OPENMP)
 elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
   list(APPEND EXTRA_LIBS "-L/opt/local/lib/libomp -lomp")
   set_config_option("OpenMP[MacPorts]" HAVE_OPENMP)
@@ -290,33 +332,6 @@ message(STATUS " * C++ flags: " ${CMAKE_CXX_FLAGS})
 message(STATUS " * Install prefix: " ${CMAKE_INSTALL_PREFIX})
 message(STATUS "")
 
-string(TIMESTAMP DATE "%Y%m%d")
-if(NOT DATE)
-  set(DATE "unknown")
-endif()
-set(GMSHDDM_DATE "${DATE}")
-
-execute_process(COMMAND hostname OUTPUT_VARIABLE HOSTNAME OUTPUT_STRIP_TRAILING_WHITESPACE)
-if(NOT HOSTNAME)
-  set(HOSTNAME "unknown")
-endif()
-set(GMSHDDM_HOST "${HOSTNAME}")
-
-execute_process(COMMAND whoami OUTPUT_VARIABLE PACKAGER OUTPUT_STRIP_TRAILING_WHITESPACE)
-if(NOT PACKAGER)
-  set(PACKAGER "unknown")
-endif()
-string(REPLACE "\\" " " PACKAGER ${PACKAGER})
-set(GMSHDDM_PACKAGER "${PACKAGER}")
-
-if(APPLE)
-  set(GMSHDDM_OS "macOS")
-elseif(CYGWIN)
-  set(GMSHDDM_OS "Windows")
-else()
-  set(GMSHDDM_OS "${CMAKE_SYSTEM_NAME}")
-endif()
-
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/gmshddmDefines.h.in ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
 
 include_directories(${EXTRA_INCS} ${CMAKE_CURRENT_BINARY_DIR}/common/)
@@ -335,6 +350,10 @@ file(GLOB_RECURSE HEADERS src/common/*.h src/domain/*.h src/field/*.h src/functi
 
 add_library(shared SHARED ${GMSHDDM_SRC})
 set_target_properties(shared PROPERTIES OUTPUT_NAME gmshddm VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} SOVERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION})
+if(WIN32)
+  set_target_properties(shared PROPERTIES PREFIX "" IMPORT_PREFIX ""
+    IMPORT_SUFFIX ".lib" COMPILE_FLAGS "-DGMSHDDM_DLL -DGMSHDDM_DLL_EXPORT")
+endif()
 target_link_libraries(shared ${EXTRA_LIBS})
 
 install(TARGETS shared DESTINATION ${GMSHDDM_LIB})
