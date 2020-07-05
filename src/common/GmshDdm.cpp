@@ -40,7 +40,7 @@ namespace gmshddm
 
       gmshfem::msg::print << gmshfem::msg::endl;
     }
-    
+
     void version(gmshfem::common::ArgsManager *argsManager)
     {
       gmshfem::msg::print << "GsmhDDM " << GMSHDDM_MAJOR_VERSION << "." << GMSHDDM_MINOR_VERSION << "." << GMSHDDM_PATCH_VERSION << gmshfem::msg::endl;

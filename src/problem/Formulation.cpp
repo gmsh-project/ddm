@@ -61,7 +61,7 @@ namespace gmshddm
     {
       return commutator(f, &_physicalCommutator);
     }
-    
+
     template< class T_Scalar >
     const gmshfem::function::VectorFunction< T_Scalar > Formulation< T_Scalar >::physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f)
     {
@@ -73,7 +73,7 @@ namespace gmshddm
     {
       return commutator(f, &_artificialCommutator);
     }
-    
+
     template< class T_Scalar >
     const gmshfem::function::VectorFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f)
     {
@@ -97,13 +97,13 @@ namespace gmshddm
     {
       return *_surface[i].at(j);
     }
-    
+
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
       gmshfem::common::Timer time;
       time.tick();
-      
+
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
@@ -162,7 +162,7 @@ namespace gmshddm
           }
         }
       }
-      
+
       time.tock();
       return time;
     }
@@ -172,7 +172,7 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
-      
+
       // ******************************************************
       // Iterative solver
       // ******************************************************
@@ -215,7 +215,7 @@ namespace gmshddm
         VecSet(X, 0.);
         PetscReal norm = 1;
         int i = 0;
-        do{
+        do {
           iterativeSolver< T_Scalar >(A, X, Y);
           VecAYPX(Y, 1., _rhs.getPetsc());
           VecWAXPY(W, -1., X, Y);
@@ -272,7 +272,7 @@ namespace gmshddm
               (*itTerm)->activate();
             }
           }
-          
+
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
               unsigned int size = (*_interfaceFields[i])(idom, it->first).size();
@@ -301,7 +301,7 @@ namespace gmshddm
       time.tock();
       return time;
     }
-    
+
     template< class T_Scalar >
     gmshfem::algebra::MatrixCCS< T_Scalar > Formulation< T_Scalar >::computeMatrix()
     {
@@ -330,15 +330,15 @@ namespace gmshddm
       gmshfem::common::Options::instance()->verbose = verbose;
 
       _IA = true;
-      
-      
+
+
       gmshfem::algebra::Vector< std::complex< double > > vec(_rhs.size());
       std::vector< PetscInt > aiVector(_rhs.size());
       for(int i = 0; i < _rhs.size(); ++i) {
         aiVector[i] = i;
       }
       std::vector< T_Scalar > aVector(_rhs.size());
-      
+
       std::vector< unsigned int > aj(_rhs.size() + 1, 0);
       std::vector< unsigned int > ai;
       ai.reserve(_rhs.size());
@@ -350,10 +350,10 @@ namespace gmshddm
         vec.removePetsc();
         iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
         VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
-        aj[i+1] = aj[i];
+        aj[i + 1] = aj[i];
         for(unsigned int j = 0; j < aVector.size(); ++j) {
           if(aVector[j] != 0) {
-            aj[i+1] ++;
+            aj[i + 1]++;
             ai.push_back(j);
             a.push_back(aVector[j]);
           }
@@ -366,19 +366,19 @@ namespace gmshddm
       gmshfem::algebra::MatrixCCS< std::complex< double > > mat(std::move(ai), std::move(aj), std::move(a));
       return mat;
     }
-    
+
     template< class T_Scalar >
     const gmshfem::algebra::Vector< T_Scalar > &Formulation< T_Scalar >::getRHS() const
     {
       return _rhs;
     }
-    
+
     template< class T_Scalar >
     std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::absoluteResidual() const
     {
       return _absoluteResidual;
     }
-    
+
     template< class T_Scalar >
     std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::relativeResidual() const
     {
