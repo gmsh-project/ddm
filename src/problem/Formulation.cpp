@@ -249,6 +249,7 @@ namespace gmshddm
         PCSetType(pc, PCNONE);
         KSPGMRESSetRestart(ksp, 10000);
         KSPSolve(ksp, _rhs.getPetsc(), Y);
+        KSPDestroy(&ksp);
       }
 
       // ******************************************************
