@@ -138,7 +138,6 @@ public:
 class BemFormulation
     : public gmshfem::problem::Formulation<std::complex<double>> {
 private:
-  std::string _name;
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_E;
   BemppMesh _surfaceMesh;
@@ -229,22 +228,17 @@ public:
     _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_gmshfem, 0, _keysFollowingBemDofOrder.size());
     //low order basis Hdiv in gmshfem (ei low order hcurl basis): n^ei
     //low order basis Hdiv in bempp (ei low order hcurl basis): ei^n
-    double coef=1.;
-    msg::info<<"gp_fem :"<<msg::endl;
     for (unsigned int i = 0; i < nDof; i++) {
-      msg::info<<g_gmshfem[i]<<msg::endl;
-      g_bem[i] =coef* g_gmshfem[i]*_ChangeOfBasisVectorBemToGmsh[i];
+      g_bem[i] =g_gmshfem[i]*_ChangeOfBasisVectorBemToGmsh[i];
     }
     pybind11::object EbemPython = _bem.attr("solveIE")(
         g_bem,_physicalSourceForIE, _artificialSourceForIE,_Zm);
     std::vector<std::complex<double>> E_bem =
         pybind11::cast<std::vector<std::complex<double>>>(EbemPython);
     std::vector<std::complex<double>> E_gmshfem(nDof);
-    msg::info<<"Ep_gmsh :"<<msg::endl;
-    //coef=1;
+
     for (unsigned int i = 0; i < nDof; i++) {
-      E_gmshfem[i] = coef*E_bem[i]/_ChangeOfBasisVectorBemToGmsh[i];
-      msg::info<<E_gmshfem[i]<<msg::endl;
+      E_gmshfem[i] = E_bem[i]/_ChangeOfBasisVectorBemToGmsh[i];
     }
     _E->assignValues(E_gmshfem);
     time.tock();
@@ -297,7 +291,7 @@ int main(int argc, char **argv) {
   double pi = 3.14159265359;
   double epsrext=1;
   double murext=1;
-  double epsrint=1;
+  double epsrint=4;
   double murint=1;
   double mu0=4*pi*1e-7;
   double eps0=8.854187817e-12;
@@ -323,7 +317,7 @@ int main(int argc, char **argv) {
   gmshDdm.userDefinedParameter(r, "r");
   gmshDdm.userDefinedParameter(gauss, "gauss");
   gmshDdm.userDefinedParameter(FEorder, "FEorder");
-  double lc = 2 * pi / (5. * std::max(ki, ke));
+  double lc =  2 * pi / (5. * std::max(ki, ke));
   gmshDdm.userDefinedParameter(lc, "lc");
   /****
    * Gmsh part
@@ -432,35 +426,30 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
   formulation(0, 1).galerkin(-E(0) , tf(*fieldProjected0), sigma(0, 1), gauss);// base Hdiv: n^e
   formulation(0, 1).galerkin((1./Zp+1./Zm)*  dof(*fieldProjected0), tf(g(0, 1)), sigma(0, 1), gauss);
   // Solve the DDM formulation
-  formulation.solve("gmres");
+  formulation.pre();
+  formulation.solve("gmres",1e-3);
+  delete fieldProjected0;
+  delete fieldProjected1;
 
   /****
    * L2 relative error
    ******/
-
+/*
   AnalyticalFunction<
       maxwell3D::MMagneticSurfaceCurrent<std::complex<double>>>
       Mexact(ki, ke,k2i,k2e, r);
-    msg::info << sqrt(integrate(pow(real(yComp(Mexact) - yComp(E(1) % n)), 2), omega(1), gauss)/integrate(pow(real(yComp(Mexact)), 2), omega(1), gauss))<<msg::endl;
-  //  msg::info<<integrate(pow(abs(yComp(VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)<<msg::endl;
-/*
 
-  msg::info << integrate(abs(zComp(Mexact) ), omega(1), gauss) << msg::endl;
-  msg::info << integrate(abs(zComp(VectorFunction< std::complex< double > >(E(1)) % n)), omega(1), gauss) << msg::endl;
-/*
-    integrate(pow(abs(xComp(Mexact) - xComp( VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)/integrate(pow(abs(xComp(Mexact)), 2), omega(1), gauss)*/
-/*
-  std::complex<double> e =
-      integrate(pow(abs(yComp(Mexact) - yComp(VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)/integrate(pow(abs(yComp(Mexact)), 2), omega(1), gauss)+
-      integrate(pow(abs(zComp(Mexact) - zComp(VectorFunction< std::complex< double > >(E(1)) % n)), 2), omega(1), gauss)/integrate(pow(abs(zComp(Mexact)), 2), omega(1), gauss);
-  msg::info << "L_2 relative error = " << sqrt(e) << msg::endl;*/
+      msg::info << sqrt(integrate(pow(abs(xComp(Mexact) - xComp(E(1) % n)), 2)+pow(abs(yComp(Mexact) - yComp(E(1) % n)), 2)+pow(abs(zComp(Mexact) - zComp(E(1) % n)), 2), omega(1), gauss)/integrate(pow(abs(xComp(Mexact)),2)+pow(abs(yComp(Mexact)), 2)+pow(abs(zComp(Mexact)), 2),omega(1),gauss))<<msg::endl;
+
+  //  msg::info << sqrt(integrate(pow(abs(yComp(Mexact) - yComp(E(1) % n)), 2), omega(1), gauss)/integrate(pow(abs(yComp(Mexact)), 2),omega(1),gauss))<<msg::endl;
+    //msg::info << sqrt(integrate(pow(abs(zComp(Mexact) - zComp(E(1) % n)), 2), omega(1), gauss)/integrate(pow(abs(zComp(Mexact)), 2), omega(1), gauss))<<msg::endl;
+
+
   //Bistatic SCS
   /*BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
   formulationCopy->SCS_Plot(10,kint,r,rho,200);*/
   //gmshfem::post::save(E(0),omega(1),"M");
-/*
-  delete fieldProjected0;
-  delete fieldProjected1;*/
+
 
   return 0;
 }

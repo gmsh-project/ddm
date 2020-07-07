@@ -90,8 +90,6 @@ def clearGlobalVariable():
 
 
 def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
-    print("#######SOlveIE")
-    print("gp_bem ",g_bem)
     if physicalSourceForIE==True and artificialSourceForIE==True:
         rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1./Zm*trace_Einc.projections())))
     if  physicalSourceForIE==True and artificialSourceForIE==False:
@@ -99,6 +97,8 @@ def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         rhs =np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem),0.5*np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhs,rhs)
-    print("HE",x)
-    print("Ep_bem",x[0:int(len(x)/2)])
+    if physicalSourceForIE==True and artificialSourceForIE==True:
+        print(x[0:int(len(x)/2)])
+    #if physicalSourceForIE==True and artificialSourceForIE==True:
+    #    print(x[0:int(len(x)/2)])
     return x[0:int(len(x)/2)]
