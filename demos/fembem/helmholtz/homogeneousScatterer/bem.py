@@ -46,8 +46,6 @@ def solveIE(g_bem, solverType,physicalSourceForIE,artificialSourceForIE) :
         #print("The integral equation was solved in {0} iterations".format(it_count))
     else :
         u_bem = lu(lhs, rhs)
-    print("g",g_bem)
-    print("u",u_bem.coefficients)
     return u_bem.coefficients
 
 
