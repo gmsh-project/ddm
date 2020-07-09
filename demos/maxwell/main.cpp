@@ -97,7 +97,6 @@ int main(int argc, char **argv) {
   GmshDdm gmshDdm(argc, argv);
 
   double pi = 3.14159265359;
-
   int nDom = 2;
   double L = 2;
   double a = 1;
@@ -106,8 +105,9 @@ int main(int argc, char **argv) {
   double mode_m = 2.;
   double mode_n = 1.;
   int FEorder = 0;
-  double lc = 0.1;
+  double lc = 0.04;
   bool ddm = true;
+  std::string gauss = "Gauss8";
   gmshDdm.userDefinedParameter(ddm, "ddm");
   gmshDdm.userDefinedParameter(nDom, "nDom");
   gmshDdm.userDefinedParameter(L, "L");
@@ -116,7 +116,6 @@ int main(int argc, char **argv) {
   gmshDdm.userDefinedParameter(lc, "lc");
   gmshDdm.userDefinedParameter(k, "k");
   gmshDdm.userDefinedParameter(FEorder, "FEorder");
-  std::string gauss = "Gauss4";
   gmshDdm.userDefinedParameter(gauss, "gauss");
   double ky = mode_m * pi / a;
   double kz = mode_n * pi / b;
@@ -139,10 +138,9 @@ int main(int argc, char **argv) {
           cos<std::complex<double>>(kz * z<std::complex<double>>()) *
           sin<std::complex<double>>(ky * y<std::complex<double>>()));
 
-
   if (!ddm) {
     //=====> No ddm
-    //mesh
+    // mesh
     gmsh::model::add("waveguide");
     const double domainSize = L;
     std::vector<std::vector<int>> borders(1);
@@ -181,9 +179,9 @@ int main(int argc, char **argv) {
 
     gmsh::model::addPhysicalGroup(2, {tagSurface}, 2);
     gmsh::model::setPhysicalName(2, 2, "gammaInf");
-    gmsh::model::addPhysicalGroup(2, borders[0], 100 );
+    gmsh::model::addPhysicalGroup(2, borders[0], 100);
     gmsh::model::setPhysicalName(2, 100, "border_" + std::to_string(0));
-    gmsh::model::addPhysicalGroup(3, {omegas[0]},  1);
+    gmsh::model::addPhysicalGroup(3, {omegas[0]}, 1);
     gmsh::model::setPhysicalName(3, 1, "omega_" + std::to_string(0));
 
     gmsh::model::geo::synchronize();
@@ -200,8 +198,7 @@ int main(int argc, char **argv) {
     Field<std::complex<double>, Form::Form1> lambda(
         "lambda", gammaDir | border, FunctionSpaceTypeForm1::HierarchicalHCurl,
         FEorder);
-
-    //VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
+    // VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
     // VOLUME TERMS
     formulation.galerkin(curl(dof(E)), curl(tf(E)), omega, gauss);
     formulation.galerkin(-k * k * dof(E), tf(E), omega, gauss);
@@ -213,7 +210,7 @@ int main(int argc, char **argv) {
     formulation.galerkin(dof(lambda), tf(E), gammaDir | border, gauss);
     formulation.galerkin(dof(E), tf(lambda), gammaDir | border, gauss);
     formulation.galerkin(Einc, tf(lambda), gammaDir, gauss);
-    // formulation.galerkin(0, tf(lambda), border , gauss);//not required
+    formulation.galerkin(0, tf(lambda), border, gauss); // not required
     formulation.pre();
     formulation.assemble();
     formulation.solve();
@@ -221,7 +218,7 @@ int main(int argc, char **argv) {
   }
 
   else {
-    //DDM
+    // DDM
     // Build geometry and mesh using gmsh API
     waveguide(nDom, a, b, L, lc);
     // Define domain
@@ -279,30 +276,34 @@ int main(int argc, char **argv) {
     formulation.addInterfaceField(g);
 
     // Add terms to the formulation
-    // VectorFunction< std::complex< double > > n = normal< std::complex< double
-    // > >();
+    VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
+    VectorFunction<std::complex<double>> functionZero =
+        vector<std::complex<double>>(0., 0., 0.);
     for (unsigned int i = 0; i < unsigned(nDom); ++i) {
       // VOLUME TERMS
       formulation(i).galerkin(curl(dof(E(i))), curl(tf(E(i))), omega(i), gauss);
       formulation(i).galerkin(-k * k * dof(E(i)), tf(E(i)), omega(i), gauss);
       // Silver Muller
-      // formulation(i).galerkin(- im * k * n % (dof(E(i)) % n), tf(E(i)),
-      // gammaInf(i), gauss);
+      /*  formulation(i).galerkin(-im * k * n % (dof(E(i)) % n), tf(E(i)),
+                                gammaInf(i), gauss);*/
       formulation(i).galerkin(-im * k * dof(E(i)), tf(E(i)), gammaInf(i),
                               gauss);
       // Physical source using Lagrange mutiplier
+
       formulation(i).galerkin(dof(lambda(i)), tf(E(i)), gammaDir(i) | border(i),
                               gauss);
       formulation(i).galerkin(dof(E(i)), tf(lambda(i)), gammaDir(i) | border(i),
                               gauss);
       formulation(i).galerkin(formulation.physicalSource(Einc), tf(lambda(i)),
                               gammaDir(i), gauss);
-      // formulation(i).galerkin(0, tf(lambda(i)), border(i) , gauss);
+        formulation(i).galerkin(formulation.physicalSource(functionZero),
+                                tf(lambda(i)), border(i), gauss);//not required
+
       // Artificial source on transmission boundaries
       for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        // formulation(i).galerkin(- im * k * n % (dof(E(i)) % n), tf(E(i)),
-        // sigma(i,j), gauss);
+        /*  formulation(i).galerkin(-im * k * n % (dof(E(i)) % n), tf(E(i)),
+                                  sigma(i, j), gauss);*/
         formulation(i).galerkin(-im * k * dof(E(i)), tf(E(i)), sigma(i, j),
                                 gauss);
         formulation(i).galerkin(formulation.artificialSource(g(j, i)), tf(E(i)),
@@ -315,10 +316,10 @@ int main(int argc, char **argv) {
                                    gauss);
         formulation(i, j).galerkin(formulation.artificialSource(g(j, i)),
                                    tf(g(i, j)), sigma(i, j), gauss);
-        // formulation(i,j).galerkin(-2. * im * k * n % (E(i) % n), tf(g(i,j)),
-        // sigma(i,j), gauss);
         formulation(i, j).galerkin(-2. * im * k * E(i), tf(g(i, j)),
                                    sigma(i, j), gauss);
+        /*formulation(i, j).galerkin(-2. * im * k * n % (E(i) % n), tf(g(i, j)),
+                                   sigma(i, j), gauss);*/
       }
     }
     formulation.pre();
