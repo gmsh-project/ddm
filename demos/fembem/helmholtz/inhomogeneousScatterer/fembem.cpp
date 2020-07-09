@@ -145,14 +145,9 @@ public:
 class BemFormulation
     : public gmshfem::problem::Formulation<std::complex<double>> {
 private:
-  std::string _name;
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_u;
   BemppMesh _surfaceMesh;
-  std::vector<std::pair<unsigned int, unsigned int>>
-      _mappingBemDofToGmshDofFieldu;
-  std::vector<std::pair<unsigned int, unsigned int>>
-      _mappingBemDofToGmshDofFieldg;
   std::vector<std::pair<int, int>> _keys;
   std::complex<double> _kint0;
   std::complex<double> _rho0;
@@ -160,17 +155,17 @@ private:
   gmshfem::field::FieldInterface<std::complex<double>> *_interfaceFieldG;
   bool _physicalSourceForIE;
   bool _artificialSourceForIE;
+  double _rayon;
 
 public:
   BemFormulation(const std::string &name,
                  gmshfem::field::FieldInterface<std::complex<double>> *u,
                  const BemppMesh &surfaceMesh, const std::complex<double> &kint0,
                  const std::complex<double> &rho0,const double &kout,
-                 gmshfem::field::FieldInterface<std::complex<double>> *g)
+                 gmshfem::field::FieldInterface<std::complex<double>> *g,const double &rayon)
       : gmshfem::problem::Formulation<std::complex<double>>(name), _u(u),
-        _surfaceMesh(surfaceMesh), _mappingBemDofToGmshDofFieldu(),
-        _mappingBemDofToGmshDofFieldg(), _kint0(kint0),_rho0(rho0),_kout(kout), _interfaceFieldG(g),
-        _physicalSourceForIE(false), _artificialSourceForIE(false) {
+        _surfaceMesh(surfaceMesh),  _kint0(kint0),_rho0(rho0),_kout(kout), _interfaceFieldG(g),
+        _physicalSourceForIE(false), _artificialSourceForIE(false),_rayon(rayon) {
     // load our bem.py module
     _bem = pybind11::module::import("bem");
   }
@@ -203,18 +198,12 @@ public:
       dof->numDof(i + 1);
       _u->setDof(dof);
     }
-    _mappingBemDofToGmshDofFieldu.resize(_keys.size());
-    _mappingBemDofToGmshDofFieldg.resize(_keys.size());
-    _u->getIndices(_keys, _mappingBemDofToGmshDofFieldu, 0, _keys.size());
-    _interfaceFieldG->getIndices(_keys, _mappingBemDofToGmshDofFieldg, 0,
-                                 _keys.size());
-    double rayon=1;
     _bem.attr("pre")(
         _kout, _surfaceMesh.getElementsNode0(), _surfaceMesh.getElementsNode1(),
         _surfaceMesh.getElementsNode2(), _surfaceMesh.getnodesCoordX(),
-        _surfaceMesh.getnodesCoordY(), _surfaceMesh.getnodesCoordZ(), _kint0,_rho0,_keys,rayon);
+        _surfaceMesh.getnodesCoordY(), _surfaceMesh.getnodesCoordZ(), _kint0,_rho0,_keys,_rayon);
     time.tock();
-    msg::info << _mappingBemDofToGmshDofFieldu.size()
+    msg::info << _keys.size()
               << " unknown dofs created in " << time << "s:" << msg::endl;
     return time;
   }
@@ -229,22 +218,13 @@ public:
     msg::info << "bem solve" << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
-    unsigned int nDofInBoundaryP1 = _mappingBemDofToGmshDofFieldg.size();
-    std::vector<std::complex<double>> g_gmshfem(nDofInBoundaryP1);
-    std::vector<std::complex<double>> g_bem;
-    g_bem.resize(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keys, g_gmshfem, 0, _keys.size());
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      g_bem[i] = g_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
-    }
+    unsigned int nDofInBoundaryP1 = _keys.size();
+    std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
+    _interfaceFieldG->getValues(_keys, g_bem, 0, _keys.size());
     pybind11::object res = _bem.attr("solveIE")(
         g_bem, _physicalSourceForIE, _artificialSourceForIE);
-    std::vector<std::complex<double>> u_bem =
+    std::vector<std::complex<double>> u_gmshfem =
         pybind11::cast<std::vector<std::complex<double>>>(res);
-    std::vector<std::complex<double>> u_gmshfem(nDofInBoundaryP1);
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      u_gmshfem[_mappingBemDofToGmshDofFieldu[i].first] = u_bem[i];
-    }
     _u->assignValues(u_gmshfem);
     time.tock();
     msg::info << "bem solve in " << time << "s"<< msg::endl;
@@ -254,22 +234,13 @@ public:
     msg::info << "SCS..." << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
-    unsigned int nDofInBoundaryP1 = _mappingBemDofToGmshDofFieldg.size();
-    std::vector<std::complex<double>> g_gmshfem(nDofInBoundaryP1);
+    unsigned int nDofInBoundaryP1 = _keys.size();
     std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keys, g_gmshfem, 0, _keys.size());
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      g_bem[i] = g_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
-    }
-    unsigned int nDofu = _u->nbrDofs();
-    std::vector<std::complex<double>> u_gmshfem(nDofu);
+    _interfaceFieldG->getValues(_keys, g_bem, 0, _keys.size());
     std::vector<std::complex<double>> u_bem(nDofInBoundaryP1);
-    _u->getValues(_keys, u_gmshfem, 0, _keys.size());
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      u_bem[i] = u_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
-    }
+    _u->getValues(_keys, u_bem, 0, _keys.size());
     _bem.attr("plot_farField")(
-        nbrOfterm,number_of_angles,u_bem,g_bem,_kout);
+        number_of_angles,u_bem,g_bem,_kout);
     time.tock();
     msg::info << "in " << time << "s"<< msg::endl;
   }
@@ -376,7 +347,7 @@ int main(int argc, char **argv) {
   // Define subdomain formulations
   std::vector<gmshfem::problem::Formulation<std::complex<double>> *> vol(2);
   vol[0] = new gmshfem::problem::Formulation<std::complex<double>>("int");
-  vol[1] = new BemFormulation("ext", &u(1), surfaceMesh, kint0,rho0, kout, &g(0, 1));
+  vol[1] = new BemFormulation("ext", &u(1), surfaceMesh, kint0,rho0, kout, &g(0, 1),r);
 
   // Define interface formulations
   std::vector<std::unordered_map<

@@ -146,7 +146,6 @@ public:
 class BemFormulation
     : public gmshfem::problem::Formulation<std::complex<double>> {
 private:
-  std::string _name;
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_u;
   BemppMesh _surfaceMesh;
@@ -354,7 +353,7 @@ int main(int argc, char **argv) {
   vol[1] = new BemFormulation("ext", &u(1), surfaceMesh, Tp, kout,
                               bemSolverType, &g(0, 1));
   // Define interface formulations
-  std::vector<std::unordered_map<
+  /*std::vector<std::unordered_map<
       unsigned int, gmshfem::problem::Formulation<std::complex<double>> *>>
       sur(2);
   sur[0][1] =
@@ -476,7 +475,7 @@ int main(int argc, char **argv) {
   /****
    * L2 relative error
    ******/
-  AnalyticalFunction<
+  /*AnalyticalFunction<
       helmholtz3D::transmissionScatteringByASphere<std::complex<double>>>
       solution(kint, kout, r,rhoint,rhoout);
   std::complex<double> num =
@@ -486,6 +485,6 @@ int main(int argc, char **argv) {
   gmshfem::post::save(u(0),omega(0),"uint");
   for (unsigned int i = 0; i < fieldBucket.size(); ++i) {
     delete fieldBucket[i];
-  }
+  }*/
   return 0;
 }
