@@ -1,10 +1,14 @@
-import bempp.api
+#import bempp.api
+"""
 import numpy as np
 from bempp.api.linalg import gmres
 from bempp.api.linalg import lu
 from math import pi,cos,sin
 import scipy.special as sp
 from matplotlib import pyplot as plt
+"""
+import gmsh
+"""
 def pre(kout, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoordY, nodesCoordZ, Tp) :
     global lhs
     global grid_fun
@@ -90,3 +94,4 @@ def plot_farField(nbrOfterm,kint,kout,R,rho,number_of_angles,u_bem,g_bem,Tp):
     _ = plt.xlabel('Angle (Degrees)')
     plt.legend()
     plt.show()
+"""

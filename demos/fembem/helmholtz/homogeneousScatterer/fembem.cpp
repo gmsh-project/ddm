@@ -149,7 +149,7 @@ private:
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_u;
   BemppMesh _surfaceMesh;
-  std::vector<std::pair<int, int>> _keys;
+  std::vector<std::pair<int, int>> _keysFollowingBemDofOrder;
   std::complex<double> _Tp;
   double _kout;
   std::string _solverType;
@@ -170,7 +170,7 @@ public:
     // load our bem.py module
     _bem = pybind11::module::import("bem");
   }
-  void initSystem(const std::string &matrixOptions = "") {}
+  /*void initSystem(const std::string &matrixOptions = "") {}
   void removeTerms() { msg::info << "bem remove terms" << msg::endl; }
   void removeSystem() { msg::info << "bem remove system" << msg::endl; }
   void setSystemToZero() { msg::info << "bem set system to zero" << msg::endl; }
@@ -190,12 +190,12 @@ public:
     time.tick();
     std::vector<unsigned int> numNodesGmshInBemDofOrder;
     _surfaceMesh.numNodesGmshInBemDofOrder(numNodesGmshInBemDofOrder);
-    BemppMesh::generateKeysFromNumNodes(numNodesGmshInBemDofOrder, _keys);
-    for (unsigned int i = 0; i < _keys.size(); ++i) {
+    BemppMesh::generateKeysFromNumNodes(numNodesGmshInBemDofOrder, _keysFollowingBemDofOrder);
+    for (unsigned int i = 0; i < _keysFollowingBemDofOrder.size(); ++i) {
       dofs::UnknownDof<scalar::Precision<std::complex<double>>> *dof =
           new dofs::UnknownDof<scalar::Precision<std::complex<double>>>(
-              _keys[i].first + GMSHFEM_DOF_FIELD_OFFSET * _u->tag(),
-              _keys[i].second);
+              _keysFollowingBemDofOrder[i].first + GMSHFEM_DOF_FIELD_OFFSET * _u->tag(),
+              _keysFollowingBemDofOrder[i].second);
       dof->numDof(i + 1);
       _u->setDof(dof);
     }
@@ -204,7 +204,7 @@ public:
         _surfaceMesh.getElementsNode2(), _surfaceMesh.getnodesCoordX(),
         _surfaceMesh.getnodesCoordY(), _surfaceMesh.getnodesCoordZ(), _Tp);
     time.tock();
-    msg::info <<  _keys.size()
+    msg::info <<  _keysFollowingBemDofOrder.size()
               << " unknown dofs created in " << time << "s:" << msg::endl;
     return time;
   }
@@ -219,9 +219,9 @@ public:
     msg::info << "bem solve" << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
-    unsigned int nDofInBoundaryP1 = _keys.size();
+    unsigned int nDofInBoundaryP1 = _keysFollowingBemDofOrder.size();
     std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keys, g_bem, 0, _keys.size());
+    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_bem, 0, _keysFollowingBemDofOrder.size());
     pybind11::object res = _bem.attr("solveIE")(
         g_bem, _solverType, _physicalSourceForIE, _artificialSourceForIE);
     std::vector<std::complex<double>> u_gmshfem =
@@ -236,16 +236,16 @@ public:
     msg::info << "SCS..." << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
-    unsigned int nDofInBoundaryP1 = _keys.size();
+    unsigned int nDofInBoundaryP1 = _keysFollowingBemDofOrder.size();
     std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keys, g_bem, 0, _keys.size());
+    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_bem, 0, _keysFollowingBemDofOrder.size());
     std::vector<std::complex<double>> u_bem(nDofInBoundaryP1);
-    _u->getValues(_keys, u_bem, 0, _keys.size());
+    _u->getValues(_keysFollowingBemDofOrder, u_bem, 0, _keysFollowingBemDofOrder.size());
     _bem.attr("plot_farField")(
         nbrOfterm,kint,_kout,R,rho,number_of_angle,u_bem,g_bem,_Tp);
     time.tock();
     msg::info << "in " << time << "s"<< msg::endl;
-  }
+  }*/
 
 
 };
