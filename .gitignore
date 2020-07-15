@@ -12,3 +12,4 @@ lib_*/
 *~
 *#
 .DS_Store
+__pycache__/

@@ -248,8 +248,9 @@ public:
     // low order basis Hdiv in gmshfem (ei low order hcurl basis): n^ei
     // low order basis Hdiv in bempp (ei low order hcurl basis): ei^n
     for (unsigned int i = 0; i < nDof; i++) {
-      g_bem[i] = g_gmshfem[i] * _ChangeOfBasisVectorBemToGmsh[i];
+      g_bem[i] = -g_gmshfem[i] * _ChangeOfBasisVectorBemToGmsh[i];
     }
+
     pybind11::object EbemPython;
     if (!_name.compare("int")) {
       EbemPython = _bem.attr("solveIEint")(g_bem);
@@ -269,30 +270,18 @@ public:
     return time;
   }
 
-  void SCS_Plot(const int &nbrOfterm, const double &kint, const int &R,
-                const int &rho, const int &number_of_angle) {
-    /*msg::info << "SCS..." << msg::endl;
+  void RCS_Plot(const int &number_of_angles) {
+    msg::info << "RCS..." << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
-    unsigned int nDofInBoundaryP1 = _mappingBemDofToGmshDofFieldg.size();
-    std::vector<std::complex<double>> g_gmshfem(nDofInBoundaryP1);
-    std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keys, g_gmshfem, 0, _keys.size());
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      g_bem[i] = g_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
-    }
-    unsigned int nDofu = _u->nbrDofs();
-    std::vector<std::complex<double>> u_gmshfem(nDofu);
-    std::vector<std::complex<double>> u_bem(nDofInBoundaryP1);
-    _u->getValues(_keys, u_gmshfem, 0, _keys.size());
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      u_bem[i] = u_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
-    }
+    unsigned int nDof= _keysFollowingBemDofOrder.size();
+    std::vector<std::complex<double>> g_bem(nDof);
+    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_bem, 0, _keysFollowingBemDofOrder.size());
 
     _bem.attr("plot_farField")(
-        nbrOfterm,kint,_kout,R,rho,number_of_angle,u_bem,g_bem,_Tp);
+        g_bem,_Zm,number_of_angles,_k,_Zp);
     time.tock();
-    msg::info << "in " << time << "s"<< msg::endl;*/
+    msg::info << "in " << time << "s"<< msg::endl;
   }
 };
 #pragma GCC visibility pop
@@ -306,9 +295,8 @@ int main(int argc, char **argv) {
   pybind11::scoped_interpreter guard{};
 
   /****
-   * Data input
+   * input Data
    ****/
-
   double pi = 3.14159265359;
   double epsrext = 1;
   double murext = 1;
@@ -334,10 +322,12 @@ int main(int argc, char **argv) {
   double tagSurface = 11;
   double r = 1;
   std::string gauss = "Gauss8";
+  double GMRESTol=4;
+  double pointsByWl=10.;
   gmshDdm.userDefinedParameter(r, "r");
   gmshDdm.userDefinedParameter(gauss, "gauss");
-  double lc = 2 * pi / (5. * std::max(ki, ke));
-  gmshDdm.userDefinedParameter(lc, "lc");
+  double lc = 2 * pi / (pointsByWl * std::max(ki, ke));
+  gmshDdm.userDefinedParameter(GMRESTol, "gmrestol");
   /****
    * Gmsh part
    ****/
@@ -370,10 +360,10 @@ int main(int argc, char **argv) {
   msg::info << " - Zp : " << Zp << msg::endl;
   msg::info << " - Zm : " << Zm << msg::endl;
   msg::info << " Mesh properties:" << msg::endl;
-  unsigned int pointsByWl = (2 * pi / std::max(ki, ke)) / lc;
   msg::info << " - Approximate number of points by wavelength = " << pointsByWl
             << "" << msg::endl;
-
+  msg::info << " GMRES tolerance:" << msg::endl;
+  msg::info << " - "<<  GMRESTol << msg::endl;
   msg::info << "********************************" << msg::endl;
   // create domain
   gmshddm::domain::Subdomain omega(2);
@@ -422,8 +412,7 @@ int main(int argc, char **argv) {
           gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, 0);
   formulation(1, 0).galerkin(dof(*fieldProjected1), tf(*fieldProjected1),
                              sigma(1, 0), gauss);
-  formulation(1, 0).galerkin(-E(1), tf(*fieldProjected1), sigma(1, 0),
-                             gauss); // base Hdiv: n^e
+  formulation(1, 0).galerkin(E(1), tf(*fieldProjected1), sigma(1, 0), gauss);
   formulation(1, 0).galerkin(-(1. / Zp + 1. / Zm) * dof(*fieldProjected1),
                              tf(g(1, 0)), sigma(1, 0), gauss);
 
@@ -436,15 +425,36 @@ int main(int argc, char **argv) {
           gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, 0);
   formulation(0, 1).galerkin(dof(*fieldProjected0), tf(*fieldProjected0),
                              sigma(0, 1), gauss);
-  formulation(0, 1).galerkin(-E(0), tf(*fieldProjected0), sigma(0, 1),
-                             gauss); // base Hdiv: n^e
+  formulation(0, 1).galerkin(E(0), tf(*fieldProjected0), sigma(0, 1), gauss);
   formulation(0, 1).galerkin((1. / Zp + 1. / Zm) * dof(*fieldProjected0),
                              tf(g(0, 1)), sigma(0, 1), gauss);
   // Solve the DDM formulation
   formulation.pre();
-  formulation.solve("gmres",1e-3);
+  formulation.solve("gmres", pow(10,-GMRESTol));
 
   delete fieldProjected0;
   delete fieldProjected1;
+  /****
+   * L2 relative error
+   ******/
+  AnalyticalFunction<maxwell3D::MMagneticSurfaceCurrent<std::complex<double>>>
+      Mexact(ki, ke, k2i, k2e, r);
+  // low order basis Hdiv in gmshfem (ei low order hcurl basis): n^ei
+  // low order basis Hdiv in bempp (ei low order hcurl basis): ei^n
+  msg::info << "L_2 relative error : " << msg::endl;
+  msg::info << sqrt(integrate(pow(abs(xComp(Mexact) - xComp(E(1)%n)), 2) +
+                                  pow(abs(yComp(Mexact) - yComp(E(1)%n)), 2) +
+                                  pow(abs(zComp(Mexact) - zComp(E(1)%n)), 2),
+                              omega(1), gauss) /
+                    integrate(pow(abs(xComp(Mexact)), 2) +
+                                  pow(abs(yComp(Mexact)), 2) +
+                                  pow(abs(zComp(Mexact)), 2),
+                              omega(1), gauss))
+            << msg::endl;
+  //Bistatic RCS
+  BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
+  formulationCopy->RCS_Plot(200);
+
+
   return 0;
 }

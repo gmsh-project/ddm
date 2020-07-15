@@ -1,8 +1,8 @@
 import bempp.api
 import numpy as np
-import scipy.special as sp
 from matplotlib import pyplot as plt
 from math import sqrt
+from math import cos , sin ,acos,pi
 
 def _getEdgeSize(v1,v2):
     return sqrt((v1[0]-v2[0])**2+(v1[1]-v2[1])**2+(v1[2]-v2[2])**2)
@@ -13,6 +13,9 @@ def preInt(k, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoo
     global Matrixlhsint
     global edgeList
     global PrHdivBemToGMSH
+    global div_space
+    global curl_space
+
     nodesCoord =[]
     nodesCoord.append(nodesCoordX)
     nodesCoord.append(nodesCoordY)
@@ -127,6 +130,7 @@ def preExt(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCo
     """
     print("e0bempp=e0GMSH; e1bempp=e2GMSH")
     print("it only works beacause the order of the elements is the same in gmsh and bempp (+same local numbering of vertices)")
+    print("numDof==numEdges")
     """
     for i in range(numberOfEdges):#numDof==numEdges
         v1=grid.edges[:,i][0]
@@ -172,3 +176,38 @@ def solveIEint(g_bem) :
     rhs =0.5*np.array(np.concatenate((-np.dot(Rmatrix,g_bem),np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhsint,rhs)
     return x[0:int(len(x)/2)]
+
+
+def _farField_bempp(g_bem,Zm,number_of_angles,ke,Zp): #plane y=0
+
+    rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1./Zm*trace_Einc.projections())))
+    MandJ=np.linalg.solve(Matrixlhsext,rhs)
+    M=bempp.api.GridFunction(div_space, coefficients=MandJ[0:int(len(MandJ)/2)],dual_space=curl_space)
+    J=bempp.api.GridFunction(div_space, coefficients=MandJ[int(len(MandJ)/2):len(MandJ)],dual_space=curl_space)
+    h_theta_ser = (360.)/number_of_angles
+    direction = np.zeros((3,1))
+    theta_ser = np.zeros((number_of_angles+1,1),dtype=np.complex)
+    far_field = np.zeros((number_of_angles+1,1),dtype=np.complex)
+    for i in range(0,int(number_of_angles+1)) :
+      theta_ser[i,0] = h_theta_ser*i
+      direction[0,0] = sin(((2.*pi)/360.)*h_theta_ser*i)
+      direction[2,0] = cos(((2.*pi)/360.)*h_theta_ser*i)
+      electric_far = bempp.api.operators.far_field.maxwell.electric_field(div_space, direction, ke)
+      magnetic_far = bempp.api.operators.far_field.maxwell.magnetic_field(div_space, direction, ke)
+      far_field_direction=-magnetic_far * M-Zp*electric_far *M
+      far_field[i][0]=np.abs(far_field_direction[0][0])*np.abs(far_field_direction[0][0])+np.abs(far_field_direction[1][0])*np.abs(far_field_direction[1][0])+np.abs(far_field_direction[2][0])*np.abs(far_field_direction[2][0])
+    bistatic_SCS_computed=10 * np.log10(4 * np.pi *far_field)
+    return bistatic_SCS_computed,theta_ser
+
+
+
+
+
+def plot_farField(g_bem,Zm,number_of_angles,ke,Zp):
+    plt.rcParams['figure.figsize'] = (10, 8) # Resize the figure
+    bistatic_SCS_computed,theta_ser= _farField_bempp(g_bem,Zm,number_of_angles,ke,Zp)
+    plt.plot(theta_ser, bistatic_SCS_computed,"+",label="bempp")
+    plt.title("Bistatic SCS [dB]")
+    _ = plt.xlabel('Angle (Degrees)')
+    plt.legend()
+    plt.show()
