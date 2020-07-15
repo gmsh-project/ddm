@@ -64,6 +64,7 @@ def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoord
     matchingEdgeLocalBemppTogmsh=[0,2,1]
     print("e0bempp=e0GMSH; e1bempp=e2GMSH")
     print("it only works beacause the order of the elements is the same in gmsh and bempp (+same local numbering of vertices)")
+    print("with bempp, numDof==numEdges")
     for i in range(numberOfEdges):#numDof==numEdges
         v1=grid.edges[:,i][0]
         v2=grid.edges[:,i][1]
@@ -97,8 +98,4 @@ def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         rhs =np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem),0.5*np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhs,rhs)
-    if physicalSourceForIE==True and artificialSourceForIE==True:
-        print(x[0:int(len(x)/2)])
-    #if physicalSourceForIE==True and artificialSourceForIE==True:
-    #    print(x[0:int(len(x)/2)])
     return x[0:int(len(x)/2)]

@@ -166,8 +166,6 @@ def solveIEext(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         rhs =np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem),0.5*np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhsext,rhs)
-    if physicalSourceForIE==True and artificialSourceForIE==True:
-        print(x[0:int(len(x)/2)])
     return x[0:int(len(x)/2)]
 
 

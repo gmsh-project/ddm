@@ -229,9 +229,8 @@ public:
     _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_gmshfem, 0, _keysFollowingBemDofOrder.size());
     //low order basis Hdiv in gmshfem (ei low order hcurl basis): n^ei
     //low order basis Hdiv in bempp (ei low order hcurl basis): ei^n
-    double coef=-1.;
     for (unsigned int i = 0; i < nDof; i++) {
-      g_bem[i] =coef* g_gmshfem[i]*_ChangeOfBasisVectorBemToGmsh[i];
+      g_bem[i] =- g_gmshfem[i]*_ChangeOfBasisVectorBemToGmsh[i];// base Hdiv gmshfem: n^e
     }
     pybind11::object HbemPython = _bem.attr("solveIE")(
         g_bem,_physicalSourceForIE, _artificialSourceForIE,_Zm);
@@ -239,39 +238,13 @@ public:
         pybind11::cast<std::vector<std::complex<double>>>(HbemPython);
     std::vector<std::complex<double>> H_gmshfem(nDof);
     for (unsigned int i = 0; i < nDof; i++) {
-      H_gmshfem[i] = coef*H_bem[i]/_ChangeOfBasisVectorBemToGmsh[i];
+      H_gmshfem[i] = H_bem[i]/_ChangeOfBasisVectorBemToGmsh[i];
     }
     _H->assignValues(H_gmshfem);
     time.tock();
     msg::info << "bem solve in " << time << "s"<< msg::endl;
     return time;
   }
-
-  void SCS_Plot(const int &nbrOfterm,const double &kint,const int &R,const int &rho,const int &number_of_angle) {
-    /*msg::info << "SCS..." << msg::endl;
-    gmshfem::common::Timer time;
-    time.tick();
-    unsigned int nDofInBoundaryP1 = _mappingBemDofToGmshDofFieldg.size();
-    std::vector<std::complex<double>> g_gmshfem(nDofInBoundaryP1);
-    std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keys, g_gmshfem, 0, _keys.size());
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      g_bem[i] = g_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
-    }
-    unsigned int nDofu = _u->nbrDofs();
-    std::vector<std::complex<double>> u_gmshfem(nDofu);
-    std::vector<std::complex<double>> u_bem(nDofInBoundaryP1);
-    _u->getValues(_keys, u_gmshfem, 0, _keys.size());
-    for (unsigned int i = 0; i < nDofInBoundaryP1; i++) {
-      u_bem[i] = u_gmshfem[_mappingBemDofToGmshDofFieldg[i].first];
-    }
-
-    _bem.attr("plot_farField")(
-        nbrOfterm,kint,_kout,R,rho,number_of_angle,u_bem,g_bem,_Tp);
-    time.tock();
-    msg::info << "in " << time << "s"<< msg::endl;*/
-  }
-
 
 };
 #pragma GCC visibility pop
@@ -287,7 +260,7 @@ int main(int argc, char **argv) {
   pybind11::scoped_interpreter guard{};
 
   /****
-   * Data input
+   * input Data
    ****/
   double pi = 3.14159265359;
   double epsrext=1;
@@ -318,8 +291,11 @@ int main(int argc, char **argv) {
   gmshDdm.userDefinedParameter(r, "r");
   gmshDdm.userDefinedParameter(gauss, "gauss");
   gmshDdm.userDefinedParameter(FEorder, "FEorder");
-  double lc = 2 * pi / (5. * std::max(ki, ke));
-  gmshDdm.userDefinedParameter(lc, "lc");
+  double GMRESTol=4;
+  double pointsByWl=10.;
+  gmshDdm.userDefinedParameter(pointsByWl, "pointsByWl");
+  double lc = 2 * pi / (pointsByWl * std::max(ki, ke));
+  gmshDdm.userDefinedParameter(GMRESTol, "gmrestol");
   /****
    * Gmsh part
    ****/
@@ -340,7 +316,6 @@ int main(int argc, char **argv) {
    * create surface mesh
    ****/
   BemppMesh surfaceMesh(tagSurface);
-
   /****
    * ddm part
    ******/
@@ -353,10 +328,10 @@ int main(int argc, char **argv) {
   msg::info << " - Zm : " <<Zm<< msg::endl;
   msg::info << " - FEOrder = " << FEorder << "" << msg::endl;
   msg::info << " Mesh properties:" << msg::endl;
-  unsigned int pointsByWl = (2 * pi / std::max(ki, ke)) / lc;
   msg::info << " - Approximate number of points by wavelength = " << pointsByWl
             << "" << msg::endl;
-
+  msg::info << " GMRES tolerance:" << msg::endl;
+  msg::info << " - "<<  GMRESTol << msg::endl;
   msg::info << "********************************" << msg::endl;
    // create domain
   gmshddm::domain::Subdomain omega(2);
@@ -404,37 +379,36 @@ VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
   // INTERFACE TERMS
 
   formulation(1, 0).galerkin(dof(g(1, 0)), tf(g(1, 0)), sigma(1, 0), gauss);
-  formulation(1, 0).galerkin(Zp/Zm*formulation.artificialSource(g(0, 1)),
+  formulation(1, 0).galerkin(Zm/Zp*formulation.artificialSource(g(0, 1)),
                              tf(g(1, 0)), sigma(1, 0), gauss);
-  formulation(1, 0).galerkin((1+Zp/Zm) * (n % dof(H(1))), tf(g(1, 0)), sigma(1, 0), gauss);
-/*
+  formulation(1, 0).galerkin(-(1+Zm/Zp) * (H(1) % n), tf(g(1, 0)), sigma(1, 0), gauss);
+
   formulation(0, 1).galerkin(dof(g(0, 1)), tf(g(0, 1)), sigma(0, 1), gauss);
-  formulation(0, 1).galerkin(-formulation.artificialSource(g(1, 0)),
+  formulation(0, 1).galerkin(Zp/Zm*formulation.artificialSource(g(1, 0)),
                              tf(g(0, 1)), sigma(0, 1), gauss);
+  formulation(0, 1).galerkin(-(1+Zp/Zm) * (H(0) % n), tf(g(0, 1)), sigma(0, 1), gauss);
 
 
-  formulation(0, 1).galerkin((1./Zp+1./Zm)*  dof(*fieldProjected0), tf(g(0, 1)), sigma(0, 1), gauss);
   // Solve the DDM formulation
-  formulation.solve("gmres",1e-2);
+  formulation.pre();
+  formulation.solve("gmres", pow(10,-GMRESTol));
 
   /****
    * L2 relative error
    ******/
-   /*
+
   AnalyticalFunction<
-      maxwell3D::MMagneticSurfaceCurrent<std::complex<double>>>
-      Mexact(ki, ke,k2i,k2e, r);
-
-  std::complex<double> e =
-      integrate(pow(abs(xComp(Mexact) - xComp(E(0))), 2), omega(1), gauss)/integrate(pow(abs(xComp(Mexact)), 2), omega(1), gauss)+
-      integrate(pow(abs(yComp(Mexact) - yComp(E(0))), 2), omega(1), gauss)/integrate(pow(abs(yComp(Mexact)), 2), omega(1), gauss)+
-      integrate(pow(abs(zComp(Mexact) - zComp(E(0))), 2), omega(1), gauss)/integrate(pow(abs(zComp(Mexact)), 2), omega(1), gauss);
-  msg::info << "L_2 relative error = " << sqrt(e) << msg::endl;
-  //Bistatic SCS
-  /*BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
-  formulationCopy->SCS_Plot(10,kint,r,rho,200);*/
-  //gmshfem::post::save(E(0),omega(1),"M");
-
-
+      maxwell3D::JElectricSurfaceCurrent<std::complex<double>>>
+      Jexact(ki, ke,k2i,k2e, r);
+  msg::info << "L_2 relative error, J : "  << msg::endl;
+  msg::info << sqrt(integrate(pow(abs(xComp(Jexact) - xComp(H(1) % n)), 2) +
+                                  pow(abs(yComp(Jexact) - yComp(H(1) % n)), 2) +
+                                  pow(abs(zComp(Jexact) - zComp(H(1) % n)), 2),
+                              omega(1), gauss) /
+                    integrate(pow(abs(xComp(Jexact)), 2) +
+                                  pow(abs(yComp(Jexact)), 2) +
+                                  pow(abs(zComp(Jexact)), 2),
+                              omega(1), gauss))
+            << msg::endl;
   return 0;
 }
