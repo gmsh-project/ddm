@@ -170,7 +170,7 @@ public:
     // load our bem.py module
     _bem = pybind11::module::import("bem");
   }
-  /*void initSystem(const std::string &matrixOptions = "") {}
+  void initSystem(const std::string &matrixOptions = "") {}
   void removeTerms() { msg::info << "bem remove terms" << msg::endl; }
   void removeSystem() { msg::info << "bem remove system" << msg::endl; }
   void setSystemToZero() { msg::info << "bem set system to zero" << msg::endl; }
@@ -245,7 +245,7 @@ public:
         nbrOfterm,kint,_kout,R,rho,number_of_angle,u_bem,g_bem,_Tp);
     time.tock();
     msg::info << "in " << time << "s"<< msg::endl;
-  }*/
+  }
 
 
 };
@@ -285,7 +285,7 @@ int main(int argc, char **argv) {
   gmshDdm.userDefinedParameter(FEorder, "FEorder");
   gmshDdm.userDefinedParameter(TmName, "TmName");
   gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
-  double lc = 2 * pi / (5. * std::max(kint, kout));
+  double lc = 2 * pi / (10. * std::max(kint, kout));
   gmshDdm.userDefinedParameter(lc, "lc");
   double rho=rhoout/rhoint;
   std::complex<double> Tp = im * kint*rho;
@@ -353,7 +353,7 @@ int main(int argc, char **argv) {
   vol[1] = new BemFormulation("ext", &u(1), surfaceMesh, Tp, kout,
                               bemSolverType, &g(0, 1));
   // Define interface formulations
-  /*std::vector<std::unordered_map<
+  std::vector<std::unordered_map<
       unsigned int, gmshfem::problem::Formulation<std::complex<double>> *>>
       sur(2);
   sur[0][1] =
@@ -475,7 +475,7 @@ int main(int argc, char **argv) {
   /****
    * L2 relative error
    ******/
-  /*AnalyticalFunction<
+  AnalyticalFunction<
       helmholtz3D::transmissionScatteringByASphere<std::complex<double>>>
       solution(kint, kout, r,rhoint,rhoout);
   std::complex<double> num =
@@ -485,6 +485,6 @@ int main(int argc, char **argv) {
   gmshfem::post::save(u(0),omega(0),"uint");
   for (unsigned int i = 0; i < fieldBucket.size(); ++i) {
     delete fieldBucket[i];
-  }*/
+  }
   return 0;
 }
