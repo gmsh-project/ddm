@@ -296,7 +296,7 @@ int main(int argc, char **argv) {
   double Zp = std::sqrt(muext / epsext);
   double tagSurface = 11;
   double r = 1;
-  std::string gauss = "Gauss6";
+  std::string gauss = "Gauss8";
   int FEorder = 0;
   gmshDdm.userDefinedParameter(r, "r");
   gmshDdm.userDefinedParameter(gauss, "gauss");
@@ -310,10 +310,6 @@ int main(int argc, char **argv) {
   gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
   double angleDivisor = 2.;
   gmshDdm.userDefinedParameter(angleDivisor, "angleDivisor");
-  double zetaFEorder = 1.;
-  gmshDdm.userDefinedParameter(zetaFEorder, "zetaFEorder");
-  double AuxiVectFieldsFEorder = 0.;
-  gmshDdm.userDefinedParameter(AuxiVectFieldsFEorder, "AuxiVectFieldsFEorder");
   /****
    * Gmsh part
    ****/
@@ -429,7 +425,7 @@ int main(int argc, char **argv) {
       new Field<std::complex<double>, Form::Form1>(
           "E_auxi0", sigma(0, 1),
           gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl,
-          0);
+          FEorder);
   Field<std::complex<double>, Form::Form1> *E_auxi1 =
       new Field<std::complex<double>, Form::Form1>(
           "E_auxi1", sigma(1, 0),
@@ -461,7 +457,7 @@ int main(int argc, char **argv) {
                             sigma(0, 1), gauss);
                             // Auxiliary equations E_auxi0
   formulation(0).galerkin(C0 * dof(*E_auxi0), tf(*E_auxi0), sigma(0, 1), gauss);
-  formulation(0).galerkin(n % (dof(E(0)) % n), tf(*E_auxi0), sigma(0, 1),
+  formulation(0).galerkin(dof(E(0)), tf(*E_auxi0), sigma(0, 1),
                           gauss);
   formulation(0).galerkin(-1. / kepsilonsquare * curl(dof(E(0))),
                           curl(tf(*E_auxi0)), sigma(0, 1), gauss);
@@ -509,7 +505,7 @@ int main(int argc, char **argv) {
   formulation(0, 1).galerkin(E(0), tf(*fieldProjected0), sigma(0, 1), gauss);
   formulation(0, 1).galerkin(dof(*E_auxi0Projected), tf(*E_auxi0Projected),
                              sigma(0, 1), gauss);
-  formulation(0, 1).galerkin(-*E_auxi0, tf(*E_auxi0Projected), sigma(0, 1),
+  formulation(0, 1).galerkin(- *E_auxi0, tf(*E_auxi0Projected), sigma(0, 1),
                              gauss);
   formulation(0, 1).galerkin(1. / Zm * dof(*fieldProjected0), tf(g(0, 1)),
                              sigma(0, 1), gauss);
@@ -535,7 +531,7 @@ int main(int argc, char **argv) {
 
   formulation(1, 0).galerkin(dof(*E_auxi1Projected), tf(*E_auxi1Projected),
                              sigma(1, 0), gauss);
-  formulation(1, 0).galerkin(-*E_auxi1, tf(*E_auxi1Projected), sigma(1, 0),
+  formulation(1, 0).galerkin(- dof(*E_auxi1), tf(*E_auxi1Projected), sigma(1, 0),
                              gauss);
 
   formulation(1, 0).galerkin(-1. / Zm * dof(*fieldProjected1), tf(g(1, 0)),
@@ -547,7 +543,7 @@ int main(int argc, char **argv) {
   // Auxiliary equations E_auxi1
   formulation(1, 0).galerkin(C0 * dof(*E_auxi1), tf(*E_auxi1), sigma(1, 0),
                             gauss);
-  formulation(1, 0).galerkin(n % (E(1) % n), tf(*E_auxi1), sigma(1, 0), gauss);
+  formulation(1, 0).galerkin(E(1), tf(*E_auxi1), sigma(1, 0), gauss);
   formulation(1, 0).galerkin(-1./kepsilonsquare*curl(E(1)), curl(tf(*E_auxi1)),
                             sigma(1, 0), gauss);
   for (int i = 0; i < padeOrder; ++i) {
@@ -576,13 +572,6 @@ int main(int argc, char **argv) {
 
   formulation.pre();
   formulation.solve("gmres", pow(10, -GMRESTol));
-
-
-
-
-
-
-
 
 #endif
 
@@ -622,12 +611,12 @@ int main(int argc, char **argv) {
       new Field<std::complex<double>, Form::Form1>(
           "E_auxi0", sigma(0, 1),
           gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl,
-          AuxiVectFieldsFEorder);
+          FEorder);
   Field<std::complex<double>, Form::Form1> *E_auxi1 =
       new Field<std::complex<double>, Form::Form1>(
           "E_auxi1", sigma(1, 0),
           gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl,
-          AuxiVectFieldsFEorder);
+          0);
   fieldBucket.push_back(E_auxi0);
   fieldBucket.push_back(E_auxi1);
   std::vector<Field<std::complex<double>, Form::Form0> *> zeta01;
@@ -638,17 +627,17 @@ int main(int argc, char **argv) {
     phi01.push_back(new Field<std::complex<double>, Form::Form1>(
         "phi01_" + std::to_string(i), sigma(0, 1),
         gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl,
-        AuxiVectFieldsFEorder));
+        FEorder));
     zeta01.push_back(new Field<std::complex<double>, Form::Form0>(
         "zeta01_" + std::to_string(i), sigma(0, 1),
-        gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, zetaFEorder));
+        gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1));
     phi10.push_back(new Field<std::complex<double>, Form::Form1>(
         "phi10_" + std::to_string(i), sigma(1, 0),
         gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl,
-        AuxiVectFieldsFEorder));
+        0));
     zeta10.push_back(new Field<std::complex<double>, Form::Form0>(
         "zeta10_" + std::to_string(i), sigma(1, 0),
-        gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, zetaFEorder));
+        gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1));
     fieldBucket.push_back(zeta10.back());
     fieldBucket.push_back(phi10.back());
     fieldBucket.push_back(zeta01.back());
@@ -660,9 +649,8 @@ int main(int argc, char **argv) {
                           sigma(0, 1), gauss);
   // Auxiliary equations E_auxi0
   formulation(0).galerkin(R0 * dof(*E_auxi0), tf(*E_auxi0), sigma(0, 1), gauss);
-  /*formulation(0).galerkin(n % (dof(E(0)) % n), tf(*E_auxi0), sigma(0, 1),
-                          gauss);*/
-  formulation(0).galerkin(dof(E(0)) , tf(*E_auxi0), sigma(0, 1),gauss);
+  formulation(0).galerkin(n % (dof(E(0)) % n), tf(*E_auxi0), sigma(0, 1),
+                          gauss);
   formulation(0).galerkin(-1. / kepsilonsquare * curl(dof(E(0))),
                           curl(tf(*E_auxi0)), sigma(0, 1), gauss);
 
@@ -731,7 +719,7 @@ int main(int argc, char **argv) {
 
   formulation(1, 0).galerkin(dof(*E_auxi1Projected), tf(*E_auxi1Projected),
                              sigma(1, 0), gauss);
-  formulation(1, 0).galerkin(-*E_auxi1, tf(*E_auxi1Projected), sigma(1, 0),
+  formulation(1, 0).galerkin(- dof(*E_auxi1), tf(*E_auxi1Projected), sigma(1, 0),
                              gauss);
 
   formulation(1, 0).galerkin(-1. / Zm * dof(*fieldProjected1), tf(g(1, 0)),
@@ -747,7 +735,7 @@ int main(int argc, char **argv) {
   formulation(1, 0).galerkin(-1./kepsilonsquare*curl(E(1)), curl(tf(*E_auxi1)),
                             sigma(1, 0), gauss);
   for (int i = 0; i < padeOrder; ++i) {
-    formulation(1, 0).galerkin(-Aj[i] / Bj[i] * dof(*phi10[i]), tf(*E_auxi0),
+    formulation(1, 0).galerkin(-Aj[i] / Bj[i] * dof(*phi10[i]), tf(*E_auxi1),
                               sigma(1, 0), gauss);
     // Auxiliary equations phi10
     formulation(1, 0).galerkin(dof(*phi10[i]), tf(*phi10[i]), sigma(1, 0), gauss);
@@ -756,13 +744,13 @@ int main(int argc, char **argv) {
 
     formulation(1, 0).galerkin(-Bj[i] / kepsilonsquare * curl(dof(*phi10[i])),
                                curl(tf(*phi10[i])), sigma(1, 0), gauss);
-    formulation(1, 0).galerkin(-dof(*E_auxi1), tf(*phi10[i]), sigma(1, 0),
+    formulation(1, 0).galerkin(-dof(*E_auxi1),tf(*phi10[i]), sigma(1, 0),
                                gauss);
     // Auxiliary equations zeta10
     formulation(1, 0).galerkin(dof(*zeta10[i]), tf(*zeta10[i]), sigma(1, 0),gauss);
     formulation(1, 0).galerkin(1./kepsilonsquare* dof(*phi10[i]), grad(tf(*zeta10[i])),
                                sigma(1, 0),gauss);
-  }
+}
   // Solve the DDM formulation
   formulation.pre();
   formulation.solve("gmres", pow(10, -GMRESTol));
