@@ -412,8 +412,8 @@ int main(int argc, char **argv) {
                           tf(E(0)), sigma(0, 1), gauss);
   if (pade) {
     // all what we need for pade approximations
-    const double angle = pi / 2;
-    const double M = 2. * 4 + 1.;
+    const double angle = pi / angleDivisor;
+    const double M = 2. * padeOrder + 1.;
     std::complex<double> exp1 =
         std::complex<double>(std::cos(-angle / 2), std::sin(-angle / 2));
     std::complex<double> expC =
@@ -454,7 +454,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < padeOrder; ++i) {
       phi01.push_back(new Field<std::complex<double>, Form::Form1>(
           "phi01_" + std::to_string(i), sigma(0, 1),
-          gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl, 0));
+          gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl, FEorder));
       zeta01.push_back(new Field<std::complex<double>, Form::Form0>(
           "zeta01_" + std::to_string(i), sigma(0, 1),
           gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1));
