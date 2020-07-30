@@ -158,7 +158,7 @@ def clearGlobalVariable():
     del PrHdivBemToGMSH
 
 
-def solveIEext(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
+def solveIEext(g_bem,physicalSourceForIE,artificialSourceForIE,Zm,transmissionOpEval) :
     #print("gp_bem ",g_bem)
     if physicalSourceForIE==True and artificialSourceForIE==True:
         rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1./Zm*trace_Einc.projections())))
@@ -167,18 +167,24 @@ def solveIEext(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         rhs =np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem),0.5*np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhsext,rhs)
-    return x[int(len(x)/2):len(x)]
+    if transmissionOpEval ==True :
+        return x[0:int(len(x)/2)]
+    else :
+        return x[int(len(x)/2):len(x)]
 
 
 
-def solveIEint(g_bem) :
+
+def solveIEint(g_bem,transmissionOpEval) :
     rhs =0.5*np.array(np.concatenate((-np.dot(Rmatrix,g_bem),np.dot(Imatrix,g_bem))))
     x=np.linalg.solve(Matrixlhsint,rhs)
-    return x[int(len(x)/2):len(x)]
+    if transmissionOpEval == True  :
+        return x[0:int(len(x)/2)]
+    else :
+        return x[int(len(x)/2):len(x)]
 
 
 def _farField_bempp(g_bem,Zm,number_of_angles,ke,Zp): #plane y=0
-
     rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1./Zm*trace_Einc.projections())))
     MandJ=np.linalg.solve(Matrixlhsext,rhs)
     M=bempp.api.GridFunction(div_space, coefficients=MandJ[0:int(len(MandJ)/2)],dual_space=curl_space)

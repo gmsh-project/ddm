@@ -66,7 +66,7 @@ list(APPEND EXTRA_INCS ${GMSHDDM_INC}/gmshddm)
 
 # Eigen
 
-list(APPEND EXTRA_INCS ../../../../contrib/eigen/Eigen ../../../../contrib/eigen/Eigen/src/Core/util/)
+list(APPEND EXTRA_INCS ../../../contrib/eigen/Eigen ../../../contrib/eigen/Eigen/src/Core/util/)
 
 # OpenMP
 
