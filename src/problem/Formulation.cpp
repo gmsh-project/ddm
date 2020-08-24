@@ -223,7 +223,7 @@ namespace gmshddm
         VecSet(X, 0.);
         PetscReal norm = 1;
         int i = 0;
-        do{
+        do {
           iterativeSolver< T_Scalar >(A, X, Y);
           VecAYPX(Y, 1., _rhs.getPetsc());
           VecWAXPY(W, -1., X, Y);
@@ -361,10 +361,10 @@ namespace gmshddm
         vec.removePetsc();
         iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
         VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
-        aj[i+1] = aj[i];
+        aj[i + 1] = aj[i];
         for(unsigned int j = 0; j < aVector.size(); ++j) {
           if(aVector[j] != 0) {
-            aj[i+1] ++;
+            aj[i + 1]++;
             ai.push_back(j);
             a.push_back(aVector[j]);
           }

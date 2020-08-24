@@ -40,27 +40,27 @@ endif(NOT GMSH_INC)
 list(APPEND EXTRA_INCS ${GMSH_INC})
 list(APPEND EXTRA_LIBS ${GMSH_LIB})
 
-# Find GmshFem
+# Find GmshFEM
 find_library(GMSHFEM_LIB gmshfem)
 if(NOT GMSHFEM_LIB)
-  message(FATAL_ERROR "Could not find GmshFem library")
+  message(FATAL_ERROR "Could not find GmshFEM library")
 endif(NOT GMSHFEM_LIB)
 find_path(GMSHFEM_INC gmshfem/GmshFem.h)
 if(NOT GMSHFEM_INC)
-  message(FATAL_ERROR "Could not find GmshFem header 'gmshfem/GmshFem.h'")
+  message(FATAL_ERROR "Could not find GmshFEM header 'gmshfem/GmshFem.h'")
 endif(NOT GMSHFEM_INC)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
 list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/)
 
-# Find GmshDdm
+# Find GmshDDM
 find_library(GMSHDDM_LIB gmshddm)
 if(NOT GMSHDDM_LIB)
-  message(FATAL_ERROR "Could not find GmshDdm library")
+  message(FATAL_ERROR "Could not find GmshDDM library")
 endif(NOT GMSHDDM_LIB)
 
 find_path(GMSHDDM_INC gmshddm/GmshDdm.h)
 if(NOT GMSHDDM_INC)
-  message(FATAL_ERROR "Could not find GmshDdm header 'gmshddm/GmshDdm.h'")
+  message(FATAL_ERROR "Could not find GmshDDM header 'gmshddm/GmshDdm.h'")
 endif(NOT GMSHDDM_INC)
 list(APPEND EXTRA_LIBS ${GMSHDDM_LIB})
 list(APPEND EXTRA_INCS ${GMSHDDM_INC})

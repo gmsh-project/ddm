@@ -47,6 +47,19 @@ namespace gmshddm
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
       ~Formulation();
+      
+      template< class T_Class >
+      void setParameter(const std::string &name, const T_Class &parameter)
+      {
+        for(std::size_t i = 0; i < _volume.size(); i++) {
+          _volume[i]->setParameter(name, parameter);
+        }
+        for(std::size_t i = 0; i < _surface.size(); i++) {
+          for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
+            it->second->setParameter(name, parameter);
+          }
+        }
+      }
 
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
@@ -57,14 +70,14 @@ namespace gmshddm
 
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
-      
+
       gmshfem::common::Timer pre();
-      
+
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrix();
-      
+
       const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
-      
+
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
 

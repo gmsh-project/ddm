@@ -31,7 +31,7 @@ namespace gmshddm
       ~Subdomain();
 
       unsigned int numberOfSubdomains() const;
-      
+
       gmshfem::domain::Domain getUnion() const;
 
       const gmshfem::domain::Domain &operator()(unsigned int i) const;
