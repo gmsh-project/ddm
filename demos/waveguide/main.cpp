@@ -7,11 +7,9 @@
 // -----------------------------------------------------------------------------
 
 #include "gmsh.h"
-#include <chrono>
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshfem/Message.h>
-#include <iostream>
 
 using namespace gmshddm;
 using namespace gmshddm::common;
@@ -28,296 +26,106 @@ using namespace gmshfem::function;
 using namespace gmshfem::post;
 
 int main(int argc, char **argv) {
-  auto start = std::chrono::system_clock::now();
   GmshDdm gmshDdm(argc, argv);
-  int nDom = 5;
+  int nDom = 3;
+
   //***************************************
   // Données d'entrée
   //***************************************
   double pi = 3.14159265359;
-  int FEorder = 0;
-  gmshDdm.userDefinedParameter(FEorder, "FEorder");
+  double a = 0.05;
+  double b = 0.05;
   double k = 10;
+  double mode_m = 2.;
+  double mode_n = 1.;
+  int FEorder = 0;
+
   std::string gauss = "Gauss8";
-  gmshDdm.userDefinedParameter(gauss, "gauss");
-  gmshDdm.userDefinedParameter(k, "k");
   bool pade = true;
   gmshDdm.userDefinedParameter(pade, "pade");
+  gmshDdm.userDefinedParameter(k, "k");
+  gmshDdm.userDefinedParameter(FEorder, "FEorder");
+  gmshDdm.userDefinedParameter(gauss, "gauss");
+
+  double kx = mode_m * pi / a;
+  double ky = mode_n * pi / b;
+  double kc = sqrt(kx * kx + ky * ky);
+
   std::complex<double> im(0., 1.);
+
+  std::complex<double> beta;
+  if (-kc * kc + k * k >= 0) {
+    beta = sqrt(-kc * kc + k * k);
+  } else {
+    beta = -im * sqrt(kc * kc - k * k);
+  }
+  // TM
+  VectorFunction<std::complex<double>> Einc = vector<std::complex<double>>(
+      im * beta * kx / (kc * kc) *
+          cos<std::complex<double>>(kx * (x<std::complex<double>>() + 0.275)) *
+          sin<std::complex<double>>(ky * (y<std::complex<double>>() + 0.275)),
+      im * beta * ky / (kc * kc) *
+          cos<std::complex<double>>(ky * (y<std::complex<double>>() + 0.275)) *
+          sin<std::complex<double>>(kx * (x<std::complex<double>>() + 0.275)),
+      sin<std::complex<double>>(kx * (x<std::complex<double>>() + 0.275)) *
+          sin<std::complex<double>>(ky * (y<std::complex<double>>() + 0.275)));
+
   // Vecteur normal n
   VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
+
   // Fonction nul
   VectorFunction<std::complex<double>> functionZero =
       vector<std::complex<double>>(0., 0., 0.);
 
-  // Onde dans le cable
-  double xc, y1, y2, yc;
-  xc = -20.35993764347675e-3;
-  y1 = 19.26443680997603e-3;
-  y2 = 20.2644362018973e-3;
-  yc = (y1 + y2) / 2.;
-  VectorFunction<std::complex<double>> Einc =
-      vector<std::complex<double>>((x<std::complex<double>>() - xc) /
-                                       (pow(y<std::complex<double>>() - yc, 2) +
-                                        pow(x<std::complex<double>>() - xc, 2)),
-                                   (y<std::complex<double>>() - yc) /
-                                       (pow(y<std::complex<double>>() - yc, 2) +
-                                        pow(x<std::complex<double>>() - xc, 2)),
-                                   0.);
-
   msg::info << "data has been download" << msg::endl;
 
-  // geometry and subdomains
-
-  gmsh::model::add("geometry");
+  //***************************************
+  // GEOMETRY & DOMAINS
+  //***************************************
+  gmsh::model::add("Box_2.0");
 
   // -----------------------------------------------------------------------------
   // Construction géométrique des objects
   // -----------------------------------------------------------------------------
 
   // Box 1
-  int B1 = gmsh::model::occ::addBox(-40e-3, -40e-3, 0, 80e-3, 80e-3, 10e-3);
+  int B1 = gmsh::model::occ::addBox(0, 0, 0, 1, 1, 0.3);
 
   // Box 2
-  int B2 = gmsh::model::occ::addBox(-40e-3, -40e-3, 10e-3, 80e-3, 80e-3, 10e-3);
+  int B2 = gmsh::model::occ::addBox(0, 0, 0.3, 1, 1, 0.3);
 
   // Box 3 :3
-  int B3 = gmsh::model::occ::addBox(-40e-3, -40e-3, 20e-3, 80e-3, 80e-3, 10e-3);
+  int B3 = gmsh::model::occ::addBox(0, 0, 0.6, 1, 1, 0.3);
 
-  // Coaxial 1
-  double r, rint, yint1, yint2;
+  // Volume Entrée signal
+  int BOX_entree = gmsh::model::occ::addBox(0.275, 0.275, 0, 0.1, 0.1, -0.2);
 
-  xc = -20.35993764347675e-3;
-  y1 = 19.26443680997603e-3;
-  y2 = 20.2644362018973e-3;
-  yc = (y1 + y2) / 2.;
-  yint1 = 19.26443680997603e-3;
-  yint2 = 20.2644362018973e-3;
-  r = (y2 - y1) / 2.;
-  rint = (yint2 - yint1) / 2;
-  int cylindre_int1 = gmsh::model::occ::addCylinder(xc, yc, 0, 0, 0, -10e-3, r);
-
-  int cylindre_Box1_Coax =
-      gmsh::model::occ::addCylinder(xc, yc, 0, 0, 0, 4.9e-3, r);
-
-  y1 = 18.26443699396501e-3;
-  y2 = 21.26443650593666e-3;
-  r = (y2 - y1) / 2.;
-  int cylindre_ext1 = gmsh::model::occ::addCylinder(xc, yc, 0, 0, 0, -10e-3, r);
-  std::vector<std::pair<int, int>> coax1;
-  std::vector<std::vector<std::pair<int, int>>> parent_children_coax1;
-  gmsh::model::occ::cut({{3, cylindre_ext1}}, {{3, cylindre_int1}}, coax1,
-                        parent_children_coax1);
-
-  // Coaxial 2
-  xc = 24.03341005726799e-3;
-  y1 = -25.8322683627277e-3;
-  y2 = -24.83226874320513e-3;
-  yc = (y1 + y2) / 2.;
-  r = (y2 - y1) / 2.;
-  int cylindre_int2 =
-      gmsh::model::occ::addCylinder(xc, yc, 30e-3, 0, 0, 10e-3, r);
-
-  int cylindre_Box3_Coax =
-      gmsh::model::occ::addCylinder(xc, yc, 30e-3, 0, 0, -4.9e-3, r);
-
-  y1 = -26.8322682950441e-3;
-  y2 = -23.83226855296643e-3;
-  r = (y2 - y1) / 2.;
-  int cylindre_ext2 =
-      gmsh::model::occ::addCylinder(xc, yc, 30e-3, 0, 0, 10e-3, r);
-  std::vector<std::pair<int, int>> coax2;
-  std::vector<std::vector<std::pair<int, int>>> parent_children_coax2;
-  gmsh::model::occ::cut({{3, cylindre_ext2}}, {{3, cylindre_int2}}, coax2,
-                        parent_children_coax2);
+  // Volume Sortie signal
+  int BOX_sortie = gmsh::model::occ::addBox(0.575, 0.575, 0.9, 0.1, 0.1, 0.2);
 
   // -----------------------------------------------------------------------------
   // Construction géométrique des liaisons
   // -----------------------------------------------------------------------------
-
-  // -----------------------------------------------------------------------------
-  // Construction géométrique des liaisons
-  // -----------------------------------------------------------------------------
-
-  // Couche 2:  interfaces entre 2 matériaux diélectriques
-  xc = 19.94912162780938e-3;
-  y1 = 15.47450485293299e-3;
-  y2 = 21.47450470643843e-3;
-  yc = (y1 + y2) / 2.;
-  r = (y2 - y1) / 2.;
-  int disk_couche1 = gmsh::model::occ::addDisk(xc, yc, 20e-3, r, r);
-
-  int cylindre_Box1_Box2 =
-      gmsh::model::occ::addCylinder(xc, yc, 15.1e-3, 0, 0, 9.8e-3, rint);
 
   // Couche 1:  interfaces entre 2 matériaux diélectriques
-  xc = 11.73779825731265e-3;
-  y1 = -17.74717548621301e-3;
-  y2 = -11.74717588853356e-3;
-  yc = (y1 + y2) / 2.;
-  r = (y2 - y1) / 2.;
-  int disk_couche2 = gmsh::model::occ::addDisk(xc, yc, 10e-3, r, r);
+  int disk1_couche1 = gmsh::model::occ::addDisk(0.75, 0.25, 0.3, 0.075, 0.075);
+  int disk2_couche1 = gmsh::model::occ::addDisk(0.25, 0.75, 0.3, 0.075, 0.075);
 
-  int cylindre_Box2_Box3 =
-      gmsh::model::occ::addCylinder(xc, yc, 5.1e-3, 0, 0, 9.8e-3, rint);
-
-  // -----------------------------------------------------------------------------
-  // Liaisons entre les cylindres intèrieures
-  // -----------------------------------------------------------------------------
-
-  // Construction des liaisons au sein des volumes : Calcule vectoriel, dans la
-  // BOX 1
-  double xc1, yc1, xc2, yc2, z, Norm;
-
-  std::vector<double> v;
-  std::vector<double> u;
-  xc1 = 11.73779825731265e-3;
-  yc1 = (-17.74717548621301e-3 - 11.74717588853356e-3) / 2;
-  xc2 = -20.35993764347675e-3;
-  yc2 = (19.26443680997603e-3 + 20.26443680997603e-3) / 2;
-  z = 0.5 * 10e-3;
-  rint = (20.2644362018973e-3 - 19.26443680997603e-3) / 2;
-
-  v = {xc2 - xc1, yc2 - yc1};
-  Norm = sqrt(pow(yc1 - yc2, 2) + pow(xc2 - xc1, 2));
-  u = {(yc1 - yc2) / Norm, (xc2 - xc1) / Norm};
-
-  // Rectangle 1
-  int rectangle1 = gmsh::model::occ::addBox(
-      xc1 + rint * u[0], yc1 + rint * u[1], z - 0.1e-3, 2 * rint, Norm, 0.2e-3);
-  gmsh::model::occ::rotate({{3, rectangle1}}, xc1, yc1, z, 0, 0, 1,
-                           pi - acos(u[0]));
-
-  // Construction des liaisons au sein des volumes : Calcule vectoriel, dans la
-  // BOX 2
-  xc1 = 19.94912162780938e-3;
-  yc1 = (15.47450485293299e-3 + 21.47450470643843e-3) / 2;
-  xc2 = 11.73779825731265e-3;
-  yc2 = (-17.74717548621301e-3 - 11.74717588853356e-3) / 2;
-  z = 1.5 * 10e-3;
-
-  v = {xc2 - xc1, yc2 - yc1};
-  Norm = sqrt(pow(yc1 - yc2, 2) + pow(xc2 - xc1, 2));
-  u = {(yc1 - yc2) / Norm, (xc2 - xc1) / Norm};
-
-  // Rectangle 2
-  int rectangle2 = gmsh::model::occ::addBox(
-      xc1 - rint * u[0], yc1 - rint * u[1], z - 0.1e-3, 2 * rint, Norm, 0.2e-3);
-  gmsh::model::occ::rotate({{3, rectangle2}}, xc1, yc1, z, 0, 0, 1,
-                           pi - acos(u[0]));
-
-  // Construction des liaisons au sein des volumes : Calcule vectoriel, dans la
-  // BOX 3
-  xc1 = 19.94912162780938e-3;
-  yc1 = (15.47450485293299e-3 + 21.47450470643843e-3) / 2;
-  xc2 = 24.03341005726799e-3;
-  yc2 = (-25.8322683627277e-3 - 24.83226874320513e-3) / 2;
-  z = 2.5 * 10e-3;
-
-  v = {xc2 - xc1, yc2 - yc1};
-  Norm = sqrt(pow(yc1 - yc2, 2) + pow(xc2 - xc1, 2));
-  u = {(yc1 - yc2) / Norm, (xc2 - xc1) / Norm};
-
-  // Rectangle 3
-  int rectangle3 = gmsh::model::occ::addBox(
-      xc1 - rint * u[0], yc1 - rint * u[1], z - 0.1e-3, 2 * rint, Norm, 0.2e-3);
-  gmsh::model::occ::rotate({{3, rectangle3}}, xc1, yc1, z, 0, 0, 1,
-                           pi + acos(u[0]));
-
-  gmsh::model::occ::synchronize();
+  // Couche 2:  interfaces entre 2 matériaux diélectriques
+  int disk1_couche2 = gmsh::model::occ::addDisk(0.25, 0.25, 0.6, 0.075, 0.075);
+  int disk2_couche2 = gmsh::model::occ::addDisk(0.75, 0.75, 0.6, 0.075, 0.075);
 
   // Fragmentation de tous les objects, ceci permet de définir les surfaces
   // adéquates de l'object
-  std::vector<std::pair<int, int>> holes;
-  std::vector<std::pair<int, int>> volumes;
-  holes = {{3, cylindre_Box2_Box3}, {3, rectangle1},
-           {3, rectangle2},         {3, rectangle3},
-           {3, cylindre_Box1_Box2}, {3, cylindre_Box3_Coax},
-           {3, cylindre_Box1_Coax}};
-  volumes = {{3, B1}, {3, B2}, {3, B3}, coax1[0], coax2[0]};
-  std::vector<std::pair<int, int>> ov;
-  std::vector<std::vector<std::pair<int, int>>> ovv;
-  gmsh::model::occ::fragment(volumes, holes, ov, ovv);
-  gmsh::model::occ::synchronize();
-
-  /*gmsh::logger::write("volumes");
-  for(std::size_t i = 0; i < volumes.size(); i++)
-    gmsh::logger::write("(" + std::to_string(volumes[i].first) + "," +
-                        std::to_string(volumes[i].second) + ")");
-
-  gmsh::logger::write("holes");
-  for(std::size_t i = 0; i < holes.size(); i++)
-    gmsh::logger::write("(" + std::to_string(holes[i].first) + "," +
-                        std::to_string(holes[i].second) + ")");
-
-
-  gmsh::logger::write("fragment produced volumes:");
-  for(std::size_t i = 0; i < ov.size(); i++)
-    gmsh::logger::write("(" + std::to_string(ov[i].first) + "," +
-                        std::to_string(ov[i].second) + ")");
-
-  // ovv contains the parent-child relationships for all the input entities:
-  gmsh::logger::write("before/after volume relations:");
-  std::vector<std::pair<int, int> > in(1, std::pair<int, int>(3, 3));
-  in.insert(in.end(), holes.begin(), holes.end());
-  for(std::size_t i = 0; i < in.size(); i++) {
-    std::string s = "parent (" + std::to_string(in[i].first) + "," +
-                    std::to_string(in[i].second) + ") -> child";
-    for(std::size_t j = 0; j < ovv[i].size(); j++) {
-      s += " (" + std::to_string(ovv[i][j].first) + "," +
-           std::to_string(ovv[i][j].second) + ")";
-    }
-    gmsh::logger::write(s);
-  }
-  */
-
-  // Réidentification des volumes après fragment
-  B1 = ovv[0][0].second;
-  B2 = ovv[1][0].second;
-  B3 = ovv[2][0].second;
-  coax1[0] = ovv[3][0];
-  coax2[0] = ovv[4][0];
-
-  // Création des interfaces entre volumes
-  holes = {{3, B1}, {3, B2}, {3, B3}, coax1[0], coax2[0]};
-  std::vector<std::pair<int, int>> surfaces;
-  surfaces = {{2, disk_couche2}, {2, disk_couche1}};
-  gmsh::model::occ::fragment(surfaces, holes, ov, ovv);
-  gmsh::model::occ::synchronize();
-
-  /*
-  gmsh::logger::write("surfaces");
-  for(std::size_t i = 0; i < surfaces.size(); i++)
-    gmsh::logger::write("(" + std::to_string(surfaces[i].first) + "," +
-                        std::to_string(surfaces[i].second) + ")");
-
-  gmsh::logger::write("holes");
-  for(std::size_t i = 0; i < holes.size(); i++)
-    gmsh::logger::write("(" + std::to_string(holes[i].first) + "," +
-                        std::to_string(holes[i].second) + ")");
-
-  gmsh::logger::write("fragment produced volumes and surfaces:");
-  for(std::size_t i = 0; i < ov.size(); i++)
-    gmsh::logger::write("(" + std::to_string(ov[i].first) + "," +
-                        std::to_string(ov[i].second) + ")");
-
-  // ovv contains the parent-child relationships for all the input entities:
-  gmsh::logger::write("before/after volume relations:");
-  std::vector<std::pair<int, int> > in(1, std::pair<int, int>(3, 3));
-  in.insert(in.end(), holes.begin(), holes.end());
-  for(std::size_t i = 0; i < in.size(); i++) {
-    std::string s = "parent (" + std::to_string(in[i].first) + "," +
-                    std::to_string(in[i].second) + ") -> child";
-    for(std::size_t j = 0; j < ovv[i].size(); j++) {
-      s += " (" + std::to_string(ovv[i][j].first) + "," +
-           std::to_string(ovv[i][j].second) + ")";
-    }
-    gmsh::logger::write(s);
-  }
-  */
-  // Réidentification des surfaces après fragment
-  disk_couche2 = ovv[1][0].second;
-  disk_couche1 = ovv[0][0].second;
+  std::vector<std::pair<int, int>> surface_fragmentee;
+  std::vector<std::vector<std::pair<int, int>>> surface_fragmentee_construction;
+  gmsh::model::occ::fragment(
+      {{2, disk1_couche2},
+       {2, disk2_couche2},
+       {2, disk1_couche1},
+       {2, disk2_couche1}},
+      {{3, B1}, {3, B2}, {3, B3}, {3, BOX_entree}, {3, BOX_sortie}},
+      surface_fragmentee, surface_fragmentee_construction);
 
   gmsh::model::occ::synchronize();
 
@@ -337,15 +145,13 @@ int main(int argc, char **argv) {
   int Box3 = gmsh::model::addPhysicalGroup(3, {B3});
   gmsh::model::setPhysicalName(3, Box3, "Box3");
 
-  // Coaxial 1
-  int coaxial1 =
-      gmsh::model::addPhysicalGroup(coax1[0].first, {coax1[0].second});
-  gmsh::model::setPhysicalName(3, coaxial1, "cable coaxial d'entrée");
+  // BOX_entree
+  int box_entree = gmsh::model::addPhysicalGroup(3, {BOX_entree});
+  gmsh::model::setPhysicalName(3, box_entree, "box_entree");
 
-  // Coaxial 2
-  int coaxial2 =
-      gmsh::model::addPhysicalGroup(coax2[0].first, {coax2[0].second});
-  gmsh::model::setPhysicalName(3, coaxial2, "cable coaxial de sortie");
+  // BOX_sortie
+  int box_sortie = gmsh::model::addPhysicalGroup(3, {BOX_sortie});
+  gmsh::model::setPhysicalName(3, box_sortie, "box_sortie");
 
   // -----------------------------------------------------------------------------
   // Définition des surfaces
@@ -363,65 +169,49 @@ int main(int argc, char **argv) {
   std::vector<std::pair<int, int>> SurfacesBox3;
   gmsh::model::getBoundary({{3, B3}}, SurfacesBox3);
 
-  // Frontères du coaxial 1
-  std::vector<std::pair<int, int>> SurfacesCoax1;
-  gmsh::model::getBoundary({{3, coax1[0].second}}, SurfacesCoax1);
+  // Frontères de BOX_entree
+  std::vector<std::pair<int, int>> SurfacesBOXe;
+  gmsh::model::getBoundary({{3, BOX_entree}}, SurfacesBOXe);
 
-  // Frontères du coaxial 2
-  std::vector<std::pair<int, int>> SurfacesCoax2;
-  gmsh::model::getBoundary({{3, coax2[0].second}}, SurfacesCoax2);
+  // Frontères de BOX_sortie
+  std::vector<std::pair<int, int>> SurfacesBOXs;
+  gmsh::model::getBoundary({{3, BOX_sortie}}, SurfacesBOXs);
 
   // All surfaces
   std::vector<std::pair<int, int>> all_surfaces;
   gmsh::model::getEntities(all_surfaces, 2);
 
-  // Frontière d'entrée dans le cable coaxial 1
-  std::vector<std::pair<int, int>> Surface_entree;
-  gmsh::model::getEntitiesInBoundingBox(-40e-3, -40e-3, -11e-3, 40e-3, 40e-3,
-                                        -9e-3, Surface_entree, 2);
-
-  /*
-  gmsh::logger::write("surfaces");
-  for(std::size_t i = 0; i < surfacees.size(); i++)
-    gmsh::logger::write("(" + std::to_string(surfacees[i].first) + "," +
-                        std::to_string(surfacees[i].second) + ")");
-  */
-
-  // Frontière de sortie dans le cable coaxial 2
-  std::vector<std::pair<int, int>> Surface_sortie;
-  gmsh::model::getEntitiesInBoundingBox(-40e-3, -40e-3, 39e-3, 40e-3, 40e-3,
-                                        41e-3, Surface_sortie, 2);
-
   // -----------------------------------------------------------------------------
   // Séparation des frontières : surfaces_contours, surface_E_BOX1,
   // surface_S_BOX3, surfaces_B1_B2, surfaces_B2_B3, surface_contours_B1,
-  // surface_contours_B2 surface_contours_B3, surface_contours_coax1,
-  // surface_contours_coax2
+  // surface_contours_B2 surface_contours_B3
   // -----------------------------------------------------------------------------
 
   // surface_E_BOX1
   std::vector<std::pair<int, int>> surface_E_BOX1;
   std::sort(SurfacesBox1.begin(), SurfacesBox1.end());
-  std::sort(SurfacesCoax1.begin(), SurfacesCoax1.end());
+  std::sort(SurfacesBOXe.begin(), SurfacesBOXe.end());
   std::set_intersection(SurfacesBox1.begin(), SurfacesBox1.end(),
-                        SurfacesCoax1.begin(), SurfacesCoax1.end(),
+                        SurfacesBOXe.begin(), SurfacesBOXe.end(),
                         std::back_inserter(surface_E_BOX1));
 
   // surface_S_BOX3
   std::vector<std::pair<int, int>> surface_S_BOX3;
   std::sort(SurfacesBox3.begin(), SurfacesBox3.end());
-  std::sort(SurfacesCoax2.begin(), SurfacesCoax2.end());
+  std::sort(SurfacesBOXs.begin(), SurfacesBOXs.end());
   std::set_intersection(SurfacesBox3.begin(), SurfacesBox3.end(),
-                        SurfacesCoax2.begin(), SurfacesCoax2.end(),
+                        SurfacesBOXs.begin(), SurfacesBOXs.end(),
                         std::back_inserter(surface_S_BOX3));
 
   // surfaces_B1_B2
   std::vector<std::pair<int, int>> surfaces_B1_B2;
-  surfaces_B1_B2.push_back({2, disk_couche1});
+  surfaces_B1_B2.push_back({2, disk1_couche1});
+  surfaces_B1_B2.push_back({2, disk2_couche1});
 
   // surfaces_B2_B3
   std::vector<std::pair<int, int>> surfaces_B2_B3;
-  surfaces_B2_B3.push_back({2, disk_couche2});
+  surfaces_B2_B3.push_back({2, disk1_couche2});
+  surfaces_B2_B3.push_back({2, disk2_couche2});
 
   // Les surfaces déjà comptabilisées
   std::vector<std::pair<int, int>> surfaces_less;
@@ -433,10 +223,6 @@ int main(int argc, char **argv) {
                        surfaces_B1_B2.end());
   surfaces_less.insert(surfaces_less.end(), surfaces_B2_B3.begin(),
                        surfaces_B2_B3.end());
-  surfaces_less.insert(surfaces_less.end(), Surface_entree.begin(),
-                       Surface_entree.end());
-  surfaces_less.insert(surfaces_less.end(), Surface_sortie.begin(),
-                       Surface_sortie.end());
 
   // surfaces_contours
   std::vector<std::pair<int, int>> surfaces_contours;
@@ -469,22 +255,6 @@ int main(int argc, char **argv) {
   std::set_intersection(SurfacesBox3.begin(), SurfacesBox3.end(),
                         surfaces_contours.begin(), surfaces_contours.end(),
                         std::back_inserter(surfaces_contours_B3));
-
-  // surface_contours_coax1
-  std::vector<std::pair<int, int>> surface_contours_coax1;
-  std::sort(SurfacesCoax1.begin(), SurfacesCoax1.end());
-  std::sort(surfaces_contours.begin(), surfaces_contours.end());
-  std::set_intersection(SurfacesCoax1.begin(), SurfacesCoax1.end(),
-                        surfaces_contours.begin(), surfaces_contours.end(),
-                        std::back_inserter(surface_contours_coax1));
-
-  // surface_contours_coax2
-  std::vector<std::pair<int, int>> surface_contours_coax2;
-  std::sort(SurfacesCoax2.begin(), SurfacesCoax2.end());
-  std::sort(surfaces_contours.begin(), surfaces_contours.end());
-  std::set_intersection(SurfacesCoax2.begin(), SurfacesCoax2.end(),
-                        surfaces_contours.begin(), surfaces_contours.end(),
-                        std::back_inserter(surface_contours_coax2));
 
   // -----------------------------------------------------------------------------
   // Groupement des surfaces
@@ -549,42 +319,6 @@ int main(int argc, char **argv) {
   gmsh::model::setPhysicalName(2, surfaces_contours_B3_groupe,
                                "Surfaces du contours_B3");
 
-  // surface_contours_coax1
-  std::vector<int> surface_contours_coax1_vec;
-  for (std::size_t i = 0; i < surface_contours_coax1.size(); i++)
-    surface_contours_coax1_vec.push_back(surface_contours_coax1[i].second);
-  int surface_contours_coax1_groupe =
-      gmsh::model::addPhysicalGroup(2, surface_contours_coax1_vec);
-  gmsh::model::setPhysicalName(2, surface_contours_coax1_groupe,
-                               "Surfaces du contours_coax1");
-
-  // surface_contours_coax2
-  std::vector<int> surface_contours_coax2_vec;
-  for (std::size_t i = 0; i < surface_contours_coax2.size(); i++)
-    surface_contours_coax2_vec.push_back(surface_contours_coax2[i].second);
-  int surface_contours_coax2_groupe =
-      gmsh::model::addPhysicalGroup(2, surface_contours_coax2_vec);
-  gmsh::model::setPhysicalName(2, surface_contours_coax2_groupe,
-                               "Surfaces du contours_coax2");
-
-  // Surface_entree
-  std::vector<int> Surface_entree_vec;
-  for (std::size_t i = 0; i < Surface_entree.size(); i++)
-    Surface_entree_vec.push_back(Surface_entree[i].second);
-  int Surface_entree_groupe =
-      gmsh::model::addPhysicalGroup(2, Surface_entree_vec);
-  gmsh::model::setPhysicalName(2, Surface_entree_groupe,
-                               "Surfaces entrée du signal");
-
-  // Surface_sortie
-  std::vector<int> Surface_sortie_vec;
-  for (std::size_t i = 0; i < Surface_sortie.size(); i++)
-    Surface_sortie_vec.push_back(Surface_sortie[i].second);
-  int Surface_sortie_groupe =
-      gmsh::model::addPhysicalGroup(2, Surface_sortie_vec);
-  gmsh::model::setPhysicalName(2, Surface_sortie_groupe,
-                               "Surfaces sortie du signal");
-
   // -----------------------------------------------------------------------------
   gmsh::model::occ::synchronize();
 
@@ -592,24 +326,24 @@ int main(int argc, char **argv) {
   // La taille du maillage
   // -----------------------------------------------------------------------------
 
-  double lcar1 = 5e-3;
-  double lcar2 = 0.2e-3;
+  // double lcar1 = .1;
+  double lcar2 = .005;
 
   // Assign a mesh size to all the points:
-  std::vector<std::pair<int, int>> all_points;
-  gmsh::model::getEntities(all_points, 0.);
-  gmsh::model::mesh::setSize(all_points, lcar1);
+  // std::vector<std::pair<int, int> >all_points;
+  // gmsh::model::getEntities(all_points, 0.);
+  // gmsh::model::mesh::setSize(all_points, lcar1);
 
   // Un maillage plus précis est nécessaire dans les cables coaxiaux, et les
   // interfaces
   std::vector<std::pair<int, int>> zones_precises;
   std::vector<std::pair<int, int>> zone_precise;
 
-  gmsh::model::getBoundary(SurfacesCoax1, zone_precise, false, false, true);
+  gmsh::model::getBoundary(surface_E_BOX1, zone_precise, false, false, true);
   for (std::size_t i = 0; i < zone_precise.size(); i++)
     zones_precises.push_back(zone_precise[i]);
 
-  gmsh::model::getBoundary(SurfacesCoax2, zone_precise, false, false, true);
+  gmsh::model::getBoundary(surface_S_BOX3, zone_precise, false, false, true);
   for (std::size_t i = 0; i < zone_precise.size(); i++)
     zones_precises.push_back(zone_precise[i]);
 
@@ -623,11 +357,12 @@ int main(int argc, char **argv) {
 
   gmsh::model::mesh::setSize(zones_precises, lcar2);
 
+  // gmsh::model::mesh::generate(2);
   gmsh::model::mesh::generate();
   // gmsh::fltk::run();
-
+  // gmsh::write("box.msh");
   //***************************************
-  // SUBDOMAINS
+  // DOMAINS
   //***************************************
 
   // Les volumes
@@ -639,33 +374,23 @@ int main(int argc, char **argv) {
   Subdomain border(nDom);
   Interface sigma(nDom);
 
-  omega(0) = Domain(3, coaxial1);
-  omega(1) = Domain(3, Box1);
-  omega(2) = Domain(3, Box2);
-  omega(3) = Domain(3, Box3);
-  omega(4) = Domain(3, coaxial2);
+  omega(0) = Domain(3, Box1);
+  omega(1) = Domain(3, Box2);
+  omega(2) = Domain(3, Box3);
 
-  border(0) = Domain(2, surface_contours_coax1_groupe);
-  border(1) = Domain(2, surfaces_contours_B1_groupe);
-  border(2) = Domain(2, surfaces_contours_B2_groupe);
-  border(3) = Domain(2, surfaces_contours_B3_groupe);
-  border(4) = Domain(2, surface_contours_coax2_groupe);
+  border(0) = Domain(2, surfaces_contours_B1_groupe);
+  border(1) = Domain(2, surfaces_contours_B2_groupe);
+  border(2) = Domain(2, surfaces_contours_B3_groupe);
+  msg::info << "geometry & domains have been built" << msg::endl;
+  gammaDir(0) = Domain(2, surface_E_BOX1_groupe);
+  gammaInf(2) = Domain(2, surface_S_BOX3_groupe);
 
-  gammaDir(0) = Domain(2, Surface_entree_groupe);
-  gammaInf(4) = Domain(2, Surface_sortie_groupe);
+  sigma(0, 1) = Domain(2, surfaces_B1_B2_groupe);
+  sigma(1, 0) = Domain(2, surfaces_B1_B2_groupe);
+  sigma(1, 2) = Domain(2, surfaces_B2_B3_groupe);
+  sigma(2, 1) = Domain(2, surfaces_B2_B3_groupe);
 
-  sigma(0, 1) = Domain(2, surface_E_BOX1_groupe);
-  sigma(1, 0) = Domain(2, surface_E_BOX1_groupe);
 
-  sigma(1, 2) = Domain(2, surfaces_B1_B2_groupe);
-  sigma(2, 1) = Domain(2, surfaces_B1_B2_groupe);
-  sigma(2, 3) = Domain(2, surfaces_B2_B3_groupe);
-  sigma(3, 2) = Domain(2, surfaces_B2_B3_groupe);
-
-  sigma(3, 4) = Domain(2, surface_S_BOX3_groupe);
-  sigma(4, 3) = Domain(2, surface_S_BOX3_groupe);
-
-  gmsh::write("box.msh");
 
   //***************************************
   // Topology
@@ -702,7 +427,6 @@ int main(int argc, char **argv) {
   // Tell to the formulation that g is field that have to be exchanged between
   // subdomains
   formulation.addInterfaceField(g);
-
   /*****
   *** Pade coef
   *******/
@@ -737,9 +461,17 @@ int main(int argc, char **argv) {
   }
   // Declare Auxiliary  fields
   std::vector<FieldInterface<std::complex<double>> *> fieldBucket;
-  Field<std::complex<double>, Form::Form1> *E_aux[nDom][nDom];
-  Field<std::complex<double>, Form::Form1> *phi[nDom][nDom][padeOrder];
-  Field<std::complex<double>, Form::Form0> *zeta[nDom][nDom][padeOrder];
+  std::vector<std::unordered_map<unsigned int,
+                                 Field<std::complex<double>, Form::Form1> *>>
+      E_aux(nDom);
+  std::vector<std::unordered_map<
+      unsigned int, std::unordered_map<unsigned int, Field<std::complex<double>,
+                                                           Form::Form1> *>>>
+      phi(nDom);
+  std::vector<std::unordered_map<
+      unsigned int, std::unordered_map<unsigned int, Field<std::complex<double>,
+                                                           Form::Form0> *>>>
+      zeta(nDom);
   for (unsigned int i = 0; i < unsigned(nDom); ++i) {
     // VOLUME TERMS
     formulation(i).galerkin(curl(dof(E(i))), curl(tf(E(i))), omega(i), gauss);
@@ -765,25 +497,40 @@ int main(int argc, char **argv) {
     for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       if (pade) {
-        E_aux[i][j] = new Field<std::complex<double>, Form::Form1>(
-            "E_aux_" + std::to_string(i) + std::to_string(j), sigma(i, j),
-            gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl, FEorder);
+        E_aux[i].insert(std::make_pair(
+            j,
+            new Field<std::complex<double>, Form::Form1>(
+                "E_aux_" + std::to_string(i) + std::to_string(j), sigma(i, j),
+                gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl,
+                FEorder)));
         fieldBucket.push_back(E_aux[i][j]);
-
+        std::unordered_map<unsigned int,
+                           Field<std::complex<double>, Form::Form1> *>
+            phi_ij;
+        std::unordered_map<unsigned int,
+                           Field<std::complex<double>, Form::Form0> *>
+            zeta_ij;
         for (int Np = 0; Np < padeOrder; ++Np) {
-          phi[i][j][Np] = new Field<std::complex<double>, Form::Form1>(
-              "phi_" + std::to_string(i) + std::to_string(j) +
-                  std::to_string(Np),
-              sigma(i, j),
-              gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl, 0);
-          zeta[i][j][Np] = new Field<std::complex<double>, Form::Form0>(
-              "zeta_" + std::to_string(i) + std::to_string(j) +
-                  std::to_string(Np),
-              sigma(i, j),
-              gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1);
-          fieldBucket.push_back(zeta[i][j][Np]);
-          fieldBucket.push_back(zeta[i][j][Np]);
+          phi_ij.insert(std::make_pair(
+              Np, new Field<std::complex<double>, Form::Form1>(
+                      "phi_" + std::to_string(i) + std::to_string(j) +
+                          std::to_string(Np),
+                      sigma(i, j),
+                      gmshfem::field::FunctionSpaceTypeForm1::HierarchicalHCurl,
+                      0)));
+          zeta_ij.insert(std::make_pair(
+              Np,
+              new Field<std::complex<double>, Form::Form0>(
+                  "zeta_" + std::to_string(i) + std::to_string(j) +
+                      std::to_string(Np),
+                  sigma(i, j),
+                  gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1)));
+          fieldBucket.push_back(phi_ij[Np]);
+          fieldBucket.push_back(zeta_ij[Np]);
         }
+        phi[i].insert(std::make_pair(j, phi_ij));
+        zeta[i].insert(std::make_pair(j, zeta_ij));
+
         // Boundary conditions
         formulation(i).galerkin(im * k * dof(*E_aux[i][j]), tf(E(i)),
                                 sigma(i, j), gauss);
@@ -856,9 +603,5 @@ int main(int argc, char **argv) {
   for (int i = 0; i < int(nDom); ++i) {
     save(E(i), omega(i), "E" + std::to_string(i));
   }
-  auto end = std::chrono::system_clock::now();
-  auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(end - start);
-  std::cout << elapsed.count() << '\n';
-  // msg::info << "Le temps de calcul est de " << elapsed << msg::endl;
   return 0;
 }
