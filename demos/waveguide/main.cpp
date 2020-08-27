@@ -532,14 +532,14 @@ int main(int argc, char **argv) {
         zeta[i].insert(std::make_pair(j, zeta_ij));
 
         // Boundary conditions
-        formulation(i).galerkin(im * k * dof(*E_aux[i][j]), tf(E(i)),
+        formulation(i).galerkin( -im * k * dof(*E_aux[i][j]), tf(E(i)),
                                 sigma(i, j), gauss);
         // Auxiliary equations E_auxi0
         formulation(i).galerkin(C0 * dof(*E_aux[i][j]), tf(*E_aux[i][j]),
                                 sigma(i, j), gauss);
-        formulation(i).galerkin(dof(E(i)), tf(*E_aux[i][j]), sigma(i, j),
+        formulation(i).galerkin(-dof(E(i)), tf(*E_aux[i][j]), sigma(i, j),
                                 gauss);
-        formulation(i).galerkin(-1. / kepsilonsquare * curl(dof(E(i))),
+        formulation(i).galerkin(1. / kepsilonsquare * curl(dof(E(i))),
                                 curl(tf(*E_aux[i][j])), sigma(i, j), gauss);
 
         for (int Np = 0; Np < padeOrder; ++Np) {
