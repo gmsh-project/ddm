@@ -38,10 +38,10 @@ namespace gmshddm
     template< class T_Scalar >
     Formulation< T_Scalar >::~Formulation()
     {
-      for(std::size_t i = 0; i < _volume.size(); i++) {
+      for(std::size_t i = 0; i < _volume.size(); ++i) {
         delete _volume[i];
       }
-      for(std::size_t i = 0; i < _surface.size(); i++) {
+      for(std::size_t i = 0; i < _surface.size(); ++i) {
         for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
           delete it->second;
         }
@@ -103,6 +103,8 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
+      
+      gmshfem::msg::info << "Pre-process " << _name << "..." << gmshfem::msg::endl;
 
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
@@ -164,6 +166,8 @@ namespace gmshddm
       }
 
       time.tock();
+      gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
+      
       return time;
     }
 
@@ -172,6 +176,8 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
+      
+      gmshfem::msg::info << "Solve " << _name << "..." << gmshfem::msg::endl;
 
       // ******************************************************
       // Iterative solver
@@ -263,6 +269,8 @@ namespace gmshddm
       PetscScalar *array;
       VecGetArray(Y, &array);
       unsigned int pos = 0;
+      verbose = gmshfem::common::Options::instance()->verbose;
+      gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         _volume[idom]->pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
@@ -283,6 +291,7 @@ namespace gmshddm
           }
         }
       }
+      gmshfem::common::Options::instance()->verbose = verbose;
       VecRestoreArray(Y, &array);
 
       verbose = gmshfem::common::Options::instance()->verbose;
@@ -299,6 +308,8 @@ namespace gmshddm
       VecDestroy(&Y);
 
       time.tock();
+      gmshfem::msg::info << "Solve in " << time << "s" << gmshfem::msg::endl;
+      
       return time;
     }
 

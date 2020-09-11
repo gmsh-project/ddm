@@ -51,10 +51,10 @@ namespace gmshddm
       template< class T_Class >
       void setParameter(const std::string &name, const T_Class &parameter)
       {
-        for(std::size_t i = 0; i < _volume.size(); i++) {
+        for(std::size_t i = 0; i < _volume.size(); ++i) {
           _volume[i]->setParameter(name, parameter);
         }
-        for(std::size_t i = 0; i < _surface.size(); i++) {
+        for(std::size_t i = 0; i < _surface.size(); ++i) {
           for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
             it->second->setParameter(name, parameter);
           }
