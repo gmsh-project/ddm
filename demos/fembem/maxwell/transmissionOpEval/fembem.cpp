@@ -254,7 +254,7 @@ public:
     }
     _E->assignValues(E_gmshfem);
     time.tock();
-    msg::info << "bem solve in " << time << "s" << msg::endl;
+    msg::info <<pre( "bem solve in " << time << "s" << msg::endl;
     return time;
   }
 };
@@ -282,7 +282,7 @@ int main(int argc, char **argv) {
   double epsext = eps0 * epsrext;
   double muint = murint * mu0;
   double epsint = eps0 * epsrint;
-  double frequency = 6. / (2. * pi * std::sqrt(epsint * muint));
+  double frequency = 4. / (2. * pi * std::sqrt(epsint * muint));
   double w = 2 * pi * frequency;
   std::complex<double> im(0., 1.);
   std::complex<double> k1e = im * w * epsext;
@@ -297,7 +297,7 @@ int main(int argc, char **argv) {
   double r = 1;
   std::string gauss = "Gauss8";
   int FEorder = 0;
-  double GMRESTol = 4;
+  double GMRESTol = 6 ;
   double pointsByWl = 10.;
   bool pade = true;
   double angleDivisor = 2.;
@@ -412,8 +412,8 @@ int main(int argc, char **argv) {
                           tf(E(0)), sigma(0, 1), gauss);
   if (pade) {
     // all what we need for pade approximations
-    const double angle = pi / 2;
-    const double M = 2. * 4 + 1.;
+    const double angle = pi / angleDivisor;
+    const double M = 2. * padeOrder + 1.;
     std::complex<double> exp1 =
         std::complex<double>(std::cos(-angle / 2), std::sin(-angle / 2));
     std::complex<double> expC =
@@ -515,13 +515,13 @@ int main(int argc, char **argv) {
     // we project (.^n) into H(div)
     formulation(0, 1).galerkin(dof(*E_auxi0Projected), tf(*E_auxi0Projected),
                                sigma(0, 1), gauss);
-    formulation(0, 1).galerkin(-*E_auxi0, tf(*E_auxi0Projected), sigma(0, 1),
+    formulation(0, 1).galerkin(-*E_auxi0 , tf(*E_auxi0Projected), sigma(0, 1),
                                gauss);
     formulation(0, 1).galerkin(1. / Zp * dof(*E_auxi0Projected), tf(g(0, 1)),
                                sigma(0, 1), gauss);
     formulation(1, 0).galerkin(dof(*E_auxi1Projected), tf(*E_auxi1Projected),
                                sigma(1, 0), gauss);
-    formulation(1, 0).galerkin(-dof(*E_auxi1), tf(*E_auxi1Projected),
+    formulation(1, 0).galerkin(- dof(*E_auxi1) , tf(*E_auxi1Projected),
                                sigma(1, 0), gauss);
     formulation(1, 0).galerkin(-1. / Zp * dof(*E_auxi1Projected), tf(g(1, 0)),
                                sigma(1, 0), gauss);
