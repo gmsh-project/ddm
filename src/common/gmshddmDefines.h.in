@@ -1,15 +1,10 @@
 #ifndef H_GMSHDDM_GMSHDDMDEFINES
 #define H_GMSHDDM_GMSHDDMDEFINES
 
-#cmakedefine HAVE_BOOST
-#cmakedefine HAVE_COMPLEX
-#cmakedefine HAVE_DOUBLE
-#cmakedefine HAVE_FLOAT
 #cmakedefine HAVE_GMSH
+#cmakedefine HAVE_GMSHFEM
 #cmakedefine HAVE_OPENMP
 #cmakedefine HAVE_PETSC
-#cmakedefine HAVE_PROFILE
-#cmakedefine HAVE_REAL
 
 #define GMSHDDM_MAJOR_VERSION  ${GMSHDDM_MAJOR_VERSION}
 #define GMSHDDM_MINOR_VERSION  ${GMSHDDM_MINOR_VERSION}
