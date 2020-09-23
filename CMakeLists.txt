@@ -127,6 +127,8 @@ if(HAVE_O3)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
 endif()
 
+opt(MPI "Enable MPI" OFF)
+
 #----------------------------------
 #
 # A D D   D I R E C T O R I E S
@@ -296,6 +298,20 @@ if(PETSC_DIR)
       list(APPEND EXTRA_INCS ${PETSC_INC})
     endif()
   endif()
+
+# MPI
+
+if(ENABLE_MPI)
+  find_package(MPI)
+  if(MPI_FOUND)
+    list(APPEND EXTRA_INCS ${MPI_CXX_INCLUDE_PATH})
+    list(APPEND EXTRA_LIBS ${MPI_CXX_LIBRARIES})
+    set(CMAKE_C_COMPILER ${MPI_C_COMPILER})
+    set(CMAKE_CXX_COMPILER ${MPI_CXX_COMPILER})
+    set(CMAKE_Fortran_COMPILER ${MPI_Fortran_COMPILER})
+    set_config_option("MPI" HAVE_MPI)
+  endif()
+endif()
 
 # OpenMP
 
