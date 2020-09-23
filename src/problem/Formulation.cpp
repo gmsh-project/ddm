@@ -403,8 +403,8 @@ namespace gmshddm
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
-      PetscScalar *array;
-      VecGetArray(X, &array);
+      const PetscScalar *array;
+      VecGetArrayRead(X, &array);
       unsigned int pos = 0;
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
@@ -418,7 +418,7 @@ namespace gmshddm
           }
         }
       }
-      VecRestoreArray(X, &array);
+      VecRestoreArrayRead(X, &array);
 
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
