@@ -195,8 +195,8 @@ public:
     BemppMesh::generateKeysFromNumEdges(GmshGlobalEdgeNumFollowingBemDofOrder,
                                         _keysFollowingBemDofOrder);
     for (unsigned int i = 0; i < _keysFollowingBemDofOrder.size(); ++i) {
-      dofs::UnknownDof<scalar::Precision<std::complex<double>>> *dof =
-          new dofs::UnknownDof<scalar::Precision<std::complex<double>>>(
+      dofs::UnknownDof *dof =
+          new dofs::UnknownDof(
               _keysFollowingBemDofOrder[i].first +
                   GMSHFEM_DOF_FIELD_OFFSET * _H->tag(),
               _keysFollowingBemDofOrder[i].second);
@@ -208,7 +208,7 @@ public:
               << time << "s:" << msg::endl;
     return time;
   }
-  
+
   gmshfem::common::Timer solve(const bool reusePreconditioner = false) {
     msg::info << "bem solve" << msg::endl;
     gmshfem::common::Timer time;
