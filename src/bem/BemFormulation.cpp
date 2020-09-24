@@ -6,7 +6,7 @@ namespace gmshddm
   {
     template< class T_Scalar >
     BemFormulation< T_Scalar >::BemFormulation(const std::string &name) :
-      gmshfem::problem::Formulation< T_Scalar >(name)
+      gmshfem::problem::Formulation< T_Scalar >(name), _physicalSourceForIE(false), _artificialSourceForIE(false)
     {
     }
 
@@ -45,6 +45,18 @@ namespace gmshddm
       this->_artificialSourceForIE = artificialCommutator;
     }
 
+    template< class T_Scalar >
+    gmshfem::common::Timer BemFormulation< T_Scalar >::assemble(const gmshfem::problem::ElementsSort::Algorithm algo)
+    {
+      gmshfem::msg::info << "bem assemble" << gmshfem::msg::endl;
+      return gmshfem::common::Timer();
+    }
+
+    template class BemFormulation< std::complex< double > >;
+    template class BemFormulation< double >;
+
+    template class BemFormulation< std::complex< float > >;
+    template class BemFormulation< float >;
 
   } // namespace bem
 

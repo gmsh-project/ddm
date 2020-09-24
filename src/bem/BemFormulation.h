@@ -27,6 +27,9 @@ namespace gmshddm
       virtual void setRHSToZero();
       virtual void setPhysicalSource(bool physicalCommutator);
       virtual void setArtificialSource(bool artificialCommutator);
+      virtual gmshfem::common::Timer
+      assemble(const gmshfem::problem::ElementsSort::Algorithm algo =
+                 gmshfem::common::Options::instance()->elementsSortAlgorithm);
     };
 
 

@@ -5,10 +5,10 @@
 #include "AnalyticalFunction.h"
 #include "Function.h"
 #include "gmsh.h"
+#include <gmshddm/BemFormulation.h>
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshfem/Message.h>
-
 using namespace gmshfem;
 using namespace gmshfem::field;
 using namespace gmshfem::function;
@@ -136,8 +136,8 @@ public:
 };
 
 #pragma GCC visibility push(hidden)
-class BemFormulation
-    : public gmshfem::problem::Formulation<std::complex<double>> {
+class BemFormulationBemppElec
+    : public gmshddm::bem::BemFormulation<std::complex<double>> {
 private:
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_E;
@@ -147,34 +147,22 @@ private:
   std::complex<double> _Zp;
   double _ke;
   gmshfem::field::FieldInterface<std::complex<double>> *_interfaceFieldG;
-  bool _physicalSourceForIE;
-  bool _artificialSourceForIE;
   std::vector<double> _ChangeOfBasisVectorBemToGmsh;
 
 public:
-  BemFormulation(const std::string &name,
-                 gmshfem::field::FieldInterface<std::complex<double>> *E,
-                 const BemppMesh &surfaceMesh, const std::complex<double> &Zm,
-                 const std::complex<double> &Zp, const double &ke,
-                 gmshfem::field::FieldInterface<std::complex<double>> *g)
-      : gmshfem::problem::Formulation<std::complex<double>>(name), _E(E),
+  BemFormulationBemppElec(
+      const std::string &name,
+      gmshfem::field::FieldInterface<std::complex<double>> *E,
+      const BemppMesh &surfaceMesh, const std::complex<double> &Zm,
+      const std::complex<double> &Zp, const double &ke,
+      gmshfem::field::FieldInterface<std::complex<double>> *g)
+      : gmshddm::bem::BemFormulation<std::complex<double>>(name), _E(E),
         _surfaceMesh(surfaceMesh), _Zm(Zm), _Zp(Zp), _ke(ke),
-        _interfaceFieldG(g), _physicalSourceForIE(false),
-        _artificialSourceForIE(false), _ChangeOfBasisVectorBemToGmsh() {
+        _interfaceFieldG(g), _ChangeOfBasisVectorBemToGmsh() {
     // load our bem.py module
     _bem = pybind11::module::import("bem");
   }
-  void initSystem(const std::string &matrixOptions = "") {}
-  void removeTerms() { msg::info << "bem remove terms" << msg::endl; }
-  void removeSystem() { msg::info << "bem remove system" << msg::endl; }
-  void setSystemToZero() { msg::info << "bem set system to zero" << msg::endl; }
-  void setRHSToZero() { msg::info << "bem set rhs to zero" << msg::endl; }
-  void setPhysicalSource(bool physicalCommutator) {
-    this->_physicalSourceForIE = physicalCommutator;
-  }
-  void setArtificialSource(bool artificialCommutator) {
-    this->_artificialSourceForIE = artificialCommutator;
-  }
+
 
   gmshfem::common::Timer
   pre(const gmshfem::problem::DofsSort::Algorithm algo =
@@ -220,12 +208,6 @@ public:
               << time << "s:" << msg::endl;
     return time;
   }
-  gmshfem::common::Timer
-  assemble(const gmshfem::problem::ElementsSort::Algorithm algo =
-               gmshfem::common::Options::instance()->elementsSortAlgorithm) {
-    msg::info << "bem assemble" << msg::endl;
-    return gmshfem::common::Timer();
-  }
 
   gmshfem::common::Timer solve(const bool reusePreconditioner = false) {
     msg::info << "bem solve" << msg::endl;
@@ -254,7 +236,7 @@ public:
     }
     _E->assignValues(E_gmshfem);
     time.tock();
-    msg::info <<pre( "bem solve in " << time << "s" << msg::endl;
+    msg::info << "bem solve in " << time << "s" << msg::endl;
     return time;
   }
 };
@@ -297,7 +279,7 @@ int main(int argc, char **argv) {
   double r = 1;
   std::string gauss = "Gauss8";
   int FEorder = 0;
-  double GMRESTol = 6 ;
+  double GMRESTol = 6;
   double pointsByWl = 10.;
   bool pade = true;
   double angleDivisor = 2.;
@@ -387,7 +369,8 @@ int main(int argc, char **argv) {
   // Define subdomain formulations
   std::vector<gmshfem::problem::Formulation<std::complex<double>> *> vol(2);
   vol[0] = new gmshfem::problem::Formulation<std::complex<double>>("int");
-  vol[1] = new BemFormulation("ext", &E(1), surfaceMesh, Zm, Zp, ke, &g(0, 1));
+  vol[1] = new BemFormulationBemppElec("ext", &E(1), surfaceMesh, Zm, Zp, ke,
+                                       &g(0, 1));
   // Define interface formulations
   std::vector<std::unordered_map<
       unsigned int, gmshfem::problem::Formulation<std::complex<double>> *>>
@@ -515,13 +498,13 @@ int main(int argc, char **argv) {
     // we project (.^n) into H(div)
     formulation(0, 1).galerkin(dof(*E_auxi0Projected), tf(*E_auxi0Projected),
                                sigma(0, 1), gauss);
-    formulation(0, 1).galerkin(-*E_auxi0 , tf(*E_auxi0Projected), sigma(0, 1),
+    formulation(0, 1).galerkin(-*E_auxi0, tf(*E_auxi0Projected), sigma(0, 1),
                                gauss);
     formulation(0, 1).galerkin(1. / Zp * dof(*E_auxi0Projected), tf(g(0, 1)),
                                sigma(0, 1), gauss);
     formulation(1, 0).galerkin(dof(*E_auxi1Projected), tf(*E_auxi1Projected),
                                sigma(1, 0), gauss);
-    formulation(1, 0).galerkin(- dof(*E_auxi1) , tf(*E_auxi1Projected),
+    formulation(1, 0).galerkin(-dof(*E_auxi1), tf(*E_auxi1Projected),
                                sigma(1, 0), gauss);
     formulation(1, 0).galerkin(-1. / Zp * dof(*E_auxi1Projected), tf(g(1, 0)),
                                sigma(1, 0), gauss);
@@ -570,7 +553,7 @@ int main(int argc, char **argv) {
                              tf(g(0, 1)), sigma(0, 1), gauss);
   formulation(1, 0).galerkin(dof(g(1, 0)), tf(g(1, 0)), sigma(1, 0), gauss);
   formulation(1, 0).galerkin(-formulation.artificialSource(g(0, 1)),
-                            tf(g(1, 0)), sigma(1, 0), gauss);
+                             tf(g(1, 0)), sigma(1, 0), gauss);
   // we project (.^n) into H(div)
   formulation(0, 1).galerkin(dof(*l2projection_gamma_t_Em),
                              tf(*l2projection_gamma_t_Em), sigma(0, 1), gauss);

@@ -1,14 +1,14 @@
-#include <pybind11/complex.h>
-#include <pybind11/embed.h>
-#include <pybind11/stl.h>
-#include "PGFPlotsio.h"
 #include "AnalyticalFunction.h"
 #include "Function.h"
+#include "PGFPlotsio.h"
 #include "gmsh.h"
+#include <gmshddm/BemFormulation.h>
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshfem/Message.h>
-
+#include <pybind11/complex.h>
+#include <pybind11/embed.h>
+#include <pybind11/stl.h>
 using namespace gmshfem;
 using namespace gmshfem::field;
 using namespace gmshfem::function;
@@ -136,8 +136,8 @@ public:
 };
 
 #pragma GCC visibility push(hidden)
-class BemFormulation
-    : public gmshfem::problem::Formulation<std::complex<double>> {
+class BemFormulationBemppElecto
+    : public gmshddm::bem::BemFormulation<std::complex<double>> {
 private:
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_HorE;
@@ -147,36 +147,24 @@ private:
   std::complex<double> _Zp;
   double _k;
   gmshfem::field::FieldInterface<std::complex<double>> *_interfaceFieldG;
-  bool _physicalSourceForIE;
-  bool _artificialSourceForIE;
   std::vector<double> _ChangeOfBasisVectorBemToGmsh;
   bool _transmissionOpEval;
 
 public:
-  BemFormulation(const std::string &name,
-                 gmshfem::field::FieldInterface<std::complex<double>> *HorE,
-                 const BemppMesh &surfaceMesh, const std::complex<double> &Zm,
-                 const std::complex<double> &Zp, const double &k,
-                 gmshfem::field::FieldInterface<std::complex<double>> *g , const bool & transmissionOpEval)
-      : gmshfem::problem::Formulation<std::complex<double>>(name), _HorE(HorE),
+  BemFormulationBemppElecto(
+      const std::string &name,
+      gmshfem::field::FieldInterface<std::complex<double>> *HorE,
+      const BemppMesh &surfaceMesh, const std::complex<double> &Zm,
+      const std::complex<double> &Zp, const double &k,
+      gmshfem::field::FieldInterface<std::complex<double>> *g,
+      const bool &transmissionOpEval)
+      : gmshddm::bem::BemFormulation<std::complex<double>>(name), _HorE(HorE),
         _surfaceMesh(surfaceMesh), _Zm(Zm), _Zp(Zp), _k(k), _interfaceFieldG(g),
-        _physicalSourceForIE(false), _artificialSourceForIE(false),
-        _ChangeOfBasisVectorBemToGmsh(), _transmissionOpEval(transmissionOpEval){
+        _ChangeOfBasisVectorBemToGmsh(),
+        _transmissionOpEval(transmissionOpEval) {
     // load our bem.py module
     _bem = pybind11::module::import("bem");
   }
-  void initSystem(const std::string &matrixOptions = "") {}
-  void removeTerms() { msg::info << "bem remove terms" << msg::endl; }
-  void removeSystem() { msg::info << "bem remove system" << msg::endl; }
-  void setSystemToZero() { msg::info << "bem set system to zero" << msg::endl; }
-  void setRHSToZero() { msg::info << "bem set rhs to zero" << msg::endl; }
-  void setPhysicalSource(bool physicalCommutator) {
-    this->_physicalSourceForIE = physicalCommutator;
-  }
-  void setArtificialSource(bool artificialCommutator) {
-    this->_artificialSourceForIE = artificialCommutator;
-  }
-
   gmshfem::common::Timer
   pre(const gmshfem::problem::DofsSort::Algorithm algo =
           gmshfem::common::Options::instance()->dofsSortAlgorithm) {
@@ -229,12 +217,6 @@ public:
               << time << "s:" << msg::endl;
     return time;
   }
-  gmshfem::common::Timer
-  assemble(const gmshfem::problem::ElementsSort::Algorithm algo =
-               gmshfem::common::Options::instance()->elementsSortAlgorithm) {
-    msg::info << "bem assemble" << msg::endl;
-    return gmshfem::common::Timer();
-  }
 
   gmshfem::common::Timer solve(const bool reusePreconditioner = false) {
     msg::info << "bem solve" << msg::endl;
@@ -254,17 +236,19 @@ public:
     }
     pybind11::object HbemorEbemPython;
     if (!_name.compare("int")) {
-      HbemorEbemPython = _bem.attr("solveIEint")(g_bem,_transmissionOpEval);
+      HbemorEbemPython = _bem.attr("solveIEint")(g_bem, _transmissionOpEval);
     } else {
       HbemorEbemPython = _bem.attr("solveIEext")(g_bem, _physicalSourceForIE,
-                                           _artificialSourceForIE, _Zm,_transmissionOpEval);
+                                                 _artificialSourceForIE, _Zm,
+                                                 _transmissionOpEval);
     }
     std::vector<std::complex<double>> H_bemorE_bem =
-        pybind11::cast<std::vector<std::complex<double>>>(HbemorEbemPython );
+        pybind11::cast<std::vector<std::complex<double>>>(HbemorEbemPython);
     std::vector<std::complex<double>> HorE_gmshfem(nDof);
-    (_transmissionOpEval? coef=1 : coef=-1);
+    (_transmissionOpEval ? coef = 1 : coef = -1);
     for (unsigned int i = 0; i < nDof; i++) {
-      HorE_gmshfem[i] = coef * H_bemorE_bem[i] / _ChangeOfBasisVectorBemToGmsh[i];
+      HorE_gmshfem[i] =
+          coef * H_bemorE_bem[i] / _ChangeOfBasisVectorBemToGmsh[i];
     }
     _HorE->assignValues(HorE_gmshfem);
     time.tock();
@@ -367,13 +351,15 @@ int main(int argc, char **argv) {
   omega(1) = gmshfem::domain::Domain(2, tagSurface);
   sigma(0, 1) = gmshfem::domain::Domain(2, tagSurface);
   sigma(1, 0) = gmshfem::domain::Domain(2, tagSurface);
-  PGFPlotsio latexPlotError("relative residual vs L2 relative error (BEM-BEM weak coupling)");
-  PGFPlotsio latexPlotResidual("Number of GMRES iterations vs the relative residual (BEM-BEM weak coupling)");
-  for(int i=0;i<2;i++){
+  PGFPlotsio latexPlotError(
+      "relative residual vs L2 relative error (BEM-BEM weak coupling)");
+  PGFPlotsio latexPlotResidual("Number of GMRES iterations vs the relative "
+                               "residual (BEM-BEM weak coupling)");
+  for (int i = 0; i < 2; i++) {
     std::vector<double> L2RelativeError;
     std::vector<double> GMRESIterations;
     std::vector<double> relativeResid;
-    if(i==0){
+    if (i == 0) {
       // Create fields
       gmshddm::field::SubdomainField<std::complex<double>,
                                      gmshfem::field::Form::Form2>
@@ -381,64 +367,69 @@ int main(int argc, char **argv) {
             gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, 0);
       gmshddm::field::InterfaceField<std::complex<double>,
                                      gmshfem::field::Form::Form2>
-          g("g", sigma, gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl,
-            0);
+          g("g", sigma,
+            gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, 0);
       // Define subdomain formulations
       std::vector<gmshfem::problem::Formulation<std::complex<double>> *> vol(2);
-      vol[0] = new BemFormulation("int", &H(0), surfaceMesh, Zm, Zp, ki, &g(1, 0),false);
-      vol[1] = new BemFormulation("ext", &H(1), surfaceMesh, Zm, Zp, ke, &g(0, 1),false);
+      vol[0] = new BemFormulationBemppElecto("int", &H(0), surfaceMesh, Zm, Zp,
+                                             ki, &g(1, 0), false);
+      vol[1] = new BemFormulationBemppElecto("ext", &H(1), surfaceMesh, Zm, Zp,
+                                             ke, &g(0, 1), false);
       // Define interface formulations
       std::vector<std::unordered_map<
           unsigned int, gmshfem::problem::Formulation<std::complex<double>> *>>
           sur(2);
-      sur[0][1] =
-          new gmshfem::problem::Formulation<std::complex<double>>("interface_01");
-      sur[1][0] =
-          new gmshfem::problem::Formulation<std::complex<double>>("interface_10");
+      sur[0][1] = new gmshfem::problem::Formulation<std::complex<double>>(
+          "interface_01");
+      sur[1][0] = new gmshfem::problem::Formulation<std::complex<double>>(
+          "interface_10");
       // Define ddm formulation
       gmshddm::problem::Formulation<std::complex<double>> formulation(
           "weak coupling", vol, sur);
-      // Tell to the formulation that g is field that have to be exchanged between
-      // subdomains
+      // Tell to the formulation that g is field that have to be exchanged
+      // between subdomains
       formulation.addInterfaceField(g);
 
       // INTERFACE TERMS
       formulation(1, 0).galerkin(dof(g(1, 0)), tf(g(1, 0)), sigma(1, 0), gauss);
-      formulation(1, 0).galerkin(Zm / Zp * formulation.artificialSource(g(0, 1)),
+      formulation(1, 0).galerkin(Zm / Zp *
+                                     formulation.artificialSource(g(0, 1)),
                                  tf(g(1, 0)), sigma(1, 0), gauss);
-      formulation(1, 0).galerkin(-(1 + Zm / Zp) * H(1), tf(g(1, 0)), sigma(1, 0),
-                                 gauss);
+      formulation(1, 0).galerkin(-(1 + Zm / Zp) * H(1), tf(g(1, 0)),
+                                 sigma(1, 0), gauss);
 
       formulation(0, 1).galerkin(dof(g(0, 1)), tf(g(0, 1)), sigma(0, 1), gauss);
-      formulation(0, 1).galerkin(Zp / Zm * formulation.artificialSource(g(1, 0)),
+      formulation(0, 1).galerkin(Zp / Zm *
+                                     formulation.artificialSource(g(1, 0)),
                                  tf(g(0, 1)), sigma(0, 1), gauss);
-      formulation(0, 1).galerkin(-(1 + Zp / Zm) * H(0), tf(g(0, 1)), sigma(0, 1),
-                                 gauss);
+      formulation(0, 1).galerkin(-(1 + Zp / Zm) * H(0), tf(g(0, 1)),
+                                 sigma(0, 1), gauss);
       // Solve the DDM formulation
       formulation.pre();
-      int it=0;
-      for(int iGMREStol=1;iGMREStol<7;iGMREStol++){
+      int it = 0;
+      for (int iGMREStol = 1; iGMREStol < 7; iGMREStol++) {
         formulation.solve("gmres", pow(10, -iGMREStol));
-        std::vector< gmshfem::scalar::Precision<std::complex<double> > > relativeResidual= formulation.relativeResidual();
+        std::vector<gmshfem::scalar::Precision<std::complex<double>>>
+            relativeResidual = formulation.relativeResidual();
         /****
          * L2 relative error
          ******/
-        AnalyticalFunction<maxwell3D::JElectricSurfaceCurrent<std::complex<double>>>
+        AnalyticalFunction<
+            maxwell3D::JElectricSurfaceCurrent<std::complex<double>>>
             Jexact(ki, ke, k2i, k2e, r);
-        L2RelativeError.push_back(
-            real(sqrt(integrate(pow(abs(xComp(Jexact) - xComp(H(1))), 2) +
-                               pow(abs(yComp(Jexact) - yComp(H(1))), 2) +
-                               pow(abs(zComp(Jexact) - zComp(H(1))), 2),
-                           omega(1), gauss) /
-                 integrate(pow(abs(xComp(Jexact)), 2) + pow(abs(yComp(Jexact)), 2) +
-                               pow(abs(zComp(Jexact)), 2),
-                           omega(1), gauss))));
-        relativeResid.push_back(relativeResidual[relativeResidual.size()-1]);
-        GMRESIterations.push_back(relativeResidual.size()-it);
-        it=relativeResidual.size();
+        L2RelativeError.push_back(real(sqrt(
+            integrate(pow(abs(xComp(Jexact) - xComp(H(1))), 2) +
+                          pow(abs(yComp(Jexact) - yComp(H(1))), 2) +
+                          pow(abs(zComp(Jexact) - zComp(H(1))), 2),
+                      omega(1), gauss) /
+            integrate(pow(abs(xComp(Jexact)), 2) + pow(abs(yComp(Jexact)), 2) +
+                          pow(abs(zComp(Jexact)), 2),
+                      omega(1), gauss))));
+        relativeResid.push_back(relativeResidual[relativeResidual.size() - 1]);
+        GMRESIterations.push_back(relativeResidual.size() - it);
+        it = relativeResidual.size();
       }
-    }
-    else{
+    } else {
       // Create fields
       gmshddm::field::SubdomainField<std::complex<double>,
                                      gmshfem::field::Form::Form1>
@@ -447,26 +438,28 @@ int main(int argc, char **argv) {
 
       gmshddm::field::InterfaceField<std::complex<double>,
                                      gmshfem::field::Form::Form2>
-          g("g", sigma, gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl,
-            0);
+          g("g", sigma,
+            gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, 0);
       // Define subdomain formulations
       std::vector<gmshfem::problem::Formulation<std::complex<double>> *> vol(2);
-      vol[0] = new BemFormulation("int", &E(0), surfaceMesh, Zm, Zp, ki, &g(1, 0),true);
-      vol[1] = new BemFormulation("ext", &E(1), surfaceMesh, Zm, Zp, ke, &g(0, 1),true);
+      vol[0] = new BemFormulationBemppElecto("int", &E(0), surfaceMesh, Zm, Zp,
+                                             ki, &g(1, 0), true);
+      vol[1] = new BemFormulationBemppElecto("ext", &E(1), surfaceMesh, Zm, Zp,
+                                             ke, &g(0, 1), true);
       // Define interface formulations
       std::vector<std::unordered_map<
           unsigned int, gmshfem::problem::Formulation<std::complex<double>> *>>
           sur(2);
-      sur[0][1] =
-          new gmshfem::problem::Formulation<std::complex<double>>("interface_01");
-      sur[1][0] =
-          new gmshfem::problem::Formulation<std::complex<double>>("interface_10");
+      sur[0][1] = new gmshfem::problem::Formulation<std::complex<double>>(
+          "interface_01");
+      sur[1][0] = new gmshfem::problem::Formulation<std::complex<double>>(
+          "interface_10");
       // Define ddm formulation
       gmshddm::problem::Formulation<std::complex<double>> formulation(
           "weak coupling", vol, sur);
       VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
-      // Tell to the formulation that g is field that have to be exchanged between
-      // subdomains
+      // Tell to the formulation that g is field that have to be exchanged
+      // between subdomains
       formulation.addInterfaceField(g);
       // INTERFACE TERMS
       formulation(1, 0).galerkin(dof(g(1, 0)), tf(g(1, 0)), sigma(1, 0), gauss);
@@ -479,7 +472,8 @@ int main(int argc, char **argv) {
               gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, 0);
       formulation(1, 0).galerkin(dof(*fieldProjected1), tf(*fieldProjected1),
                                  sigma(1, 0), gauss);
-      formulation(1, 0).galerkin(E(1), tf(*fieldProjected1), sigma(1, 0), gauss);
+      formulation(1, 0).galerkin(E(1), tf(*fieldProjected1), sigma(1, 0),
+                                 gauss);
       formulation(1, 0).galerkin(-(1. / Zp + 1. / Zm) * dof(*fieldProjected1),
                                  tf(g(1, 0)), sigma(1, 0), gauss);
 
@@ -492,55 +486,63 @@ int main(int argc, char **argv) {
               gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, 0);
       formulation(0, 1).galerkin(dof(*fieldProjected0), tf(*fieldProjected0),
                                  sigma(0, 1), gauss);
-      formulation(0, 1).galerkin(E(0), tf(*fieldProjected0), sigma(0, 1), gauss);
+      formulation(0, 1).galerkin(E(0), tf(*fieldProjected0), sigma(0, 1),
+                                 gauss);
       formulation(0, 1).galerkin((1. / Zp + 1. / Zm) * dof(*fieldProjected0),
                                  tf(g(0, 1)), sigma(0, 1), gauss);
       // Solve the DDM formulation
       formulation.pre();
-      int it=0;
-      for(int iGMREStol=1;iGMREStol<7;iGMREStol++){
+      int it = 0;
+      for (int iGMREStol = 1; iGMREStol < 7; iGMREStol++) {
         formulation.solve("gmres", pow(10, -iGMREStol));
-        std::vector< gmshfem::scalar::Precision<std::complex<double> > > relativeResidual= formulation.relativeResidual();
+        std::vector<gmshfem::scalar::Precision<std::complex<double>>>
+            relativeResidual = formulation.relativeResidual();
         /****
          * L2 relative error
          ******/
-        AnalyticalFunction<maxwell3D::MMagneticSurfaceCurrent<std::complex<double>>>
+        AnalyticalFunction<
+            maxwell3D::MMagneticSurfaceCurrent<std::complex<double>>>
             Mexact(ki, ke, k2i, k2e, r);
         // low order basis Hdiv in gmshfem (ei low order hcurl basis): n^ei
         // low order basis Hdiv in bempp (ei low order hcurl basis): ei^n
-        L2RelativeError.push_back(real(sqrt(integrate(pow(abs(xComp(Mexact) - xComp(E(1)%n)), 2) +
-                                        pow(abs(yComp(Mexact) - yComp(E(1)%n)), 2) +
-                                        pow(abs(zComp(Mexact) - zComp(E(1)%n)), 2),
-                                    omega(1), gauss) /
-                          integrate(pow(abs(xComp(Mexact)), 2) +
-                                        pow(abs(yComp(Mexact)), 2) +
-                                        pow(abs(zComp(Mexact)), 2),
-                                    omega(1), gauss))));
+        L2RelativeError.push_back(real(sqrt(
+            integrate(pow(abs(xComp(Mexact) - xComp(E(1) % n)), 2) +
+                          pow(abs(yComp(Mexact) - yComp(E(1) % n)), 2) +
+                          pow(abs(zComp(Mexact) - zComp(E(1) % n)), 2),
+                      omega(1), gauss) /
+            integrate(pow(abs(xComp(Mexact)), 2) + pow(abs(yComp(Mexact)), 2) +
+                          pow(abs(zComp(Mexact)), 2),
+                      omega(1), gauss))));
 
-        relativeResid.push_back(relativeResidual[relativeResidual.size()-1]);
-        GMRESIterations.push_back(relativeResidual.size()-it);
-        it=relativeResidual.size();
+        relativeResid.push_back(relativeResidual[relativeResidual.size() - 1]);
+        GMRESIterations.push_back(relativeResidual.size() - it);
+        it = relativeResidual.size();
       }
       delete fieldProjected0;
       delete fieldProjected1;
       // Bistatic RCS
-      BemFormulation *formulationCopy =
-          dynamic_cast<BemFormulation *>(&formulation(1));
+      BemFormulationBemppElecto *formulationCopy =
+          dynamic_cast<BemFormulationBemppElecto *>(&formulation(1));
       formulationCopy->RCS_Plot(200);
     }
     Curve<double> curveResidual;
     Curve<double> curveRelativeError;
-    std::string transmissionOpEvalOrNot= (i==0 ? "_{T_{NotEval}}$; $e_{\\gamma_{t}^{-}\\textbf{H}}  $  " : "_{T_{Eval}}$; $e_{\\gamma_{t}^{-}\\textbf{E}}  $");
-    std::string loworder="$(\\Lambda_{+}^{0};\\Lambda_{-}^{0})" + transmissionOpEvalOrNot ;
+    std::string transmissionOpEvalOrNot =
+        (i == 0 ? "_{T_{NotEval}}$; $e_{\\gamma_{t}^{-}\\textbf{H}}  $  "
+                : "_{T_{Eval}}$; $e_{\\gamma_{t}^{-}\\textbf{E}}  $");
+    std::string loworder =
+        "$(\\Lambda_{+}^{0};\\Lambda_{-}^{0})" + transmissionOpEvalOrNot;
     curveRelativeError.setName(loworder);
-    std::string nameResidualCurve= (i==0 ? "_{T_{NotEval}}$ " : "_{T_{Eval}}$");
-    curveResidual.setName("$(\\Lambda_{+}^{0};\\Lambda_{-}^{0})" + nameResidualCurve);
+    std::string nameResidualCurve =
+        (i == 0 ? "_{T_{NotEval}}$ " : "_{T_{Eval}}$");
+    curveResidual.setName("$(\\Lambda_{+}^{0};\\Lambda_{-}^{0})" +
+                          nameResidualCurve);
     curveResidual.setData(GMRESIterations, relativeResid);
     curveRelativeError.setData(relativeResid, L2RelativeError);
     curveResidual.setMark("+");
     curveRelativeError.setMark("+");
-    curveResidual.setColor( i==0 ? Color::red() : Color::blue() );
-    curveRelativeError.setColor( i==0 ? Color::red() : Color::blue() );
+    curveResidual.setColor(i == 0 ? Color::red() : Color::blue());
+    curveRelativeError.setColor(i == 0 ? Color::red() : Color::blue());
     curveResidual.setLineStyle("dashed");
     curveRelativeError.setLineStyle("dashed");
     latexPlotResidual.addCurve(curveResidual);
@@ -549,7 +551,8 @@ int main(int argc, char **argv) {
   latexPlotResidual.xLabel("GMRES iterations");
   latexPlotResidual.yLabel("Relative residual");
   latexPlotError.xLabel("Relative residual");
-  latexPlotError.yLabel( "$e_{\\gamma_{t}^{-}\\textbf{H}}  $  or  $e_{\\gamma_{t}^{-}\\textbf{E}} $");
+  latexPlotError.yLabel("$e_{\\gamma_{t}^{-}\\textbf{H}}  $  or  "
+                        "$e_{\\gamma_{t}^{-}\\textbf{E}} $");
 
   latexPlotResidual.legendPos("outer north east");
   latexPlotError.legendPos("outer north east");

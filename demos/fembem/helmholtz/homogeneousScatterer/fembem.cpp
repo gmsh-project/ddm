@@ -1,13 +1,14 @@
-#include <pybind11/complex.h>
-#include <pybind11/embed.h>
-#include <pybind11/stl.h>
-#include "PGFPlotsio.h"
 #include "AnalyticalFunction.h"
 #include "Function.h"
+#include "PGFPlotsio.h"
 #include "gmsh.h"
+#include <gmshddm/BemFormulation.h>
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshfem/Message.h>
+#include <pybind11/complex.h>
+#include <pybind11/embed.h>
+#include <pybind11/stl.h>
 
 using namespace gmshfem;
 using namespace gmshfem::field;
@@ -143,8 +144,8 @@ public:
   }
 };
 #pragma GCC visibility push(hidden)
-class BemFormulation
-    : public gmshfem::problem::Formulation<std::complex<double>> {
+class BemFormulationBemppAcoustic
+    : public gmshddm::bem::BemFormulation<std::complex<double>> {
 private:
   pybind11::module _bem;
   gmshfem::field::FieldInterface<std::complex<double>> *_u;
@@ -154,32 +155,19 @@ private:
   double _kout;
   std::string _solverType;
   gmshfem::field::FieldInterface<std::complex<double>> *_interfaceFieldG;
-  bool _physicalSourceForIE;
-  bool _artificialSourceForIE;
 
 public:
-  BemFormulation(const std::string &name,
-                 gmshfem::field::FieldInterface<std::complex<double>> *u,
-                 const BemppMesh &surfaceMesh, const std::complex<double> &Tp,
-                 const double &kout, const std::string &solverType,
-                 gmshfem::field::FieldInterface<std::complex<double>> *g)
-      : gmshfem::problem::Formulation<std::complex<double>>(name), _u(u),
+  BemFormulationBemppAcoustic(
+      const std::string &name,
+      gmshfem::field::FieldInterface<std::complex<double>> *u,
+      const BemppMesh &surfaceMesh, const std::complex<double> &Tp,
+      const double &kout, const std::string &solverType,
+      gmshfem::field::FieldInterface<std::complex<double>> *g)
+      : gmshddm::bem::BemFormulation<std::complex<double>>(name), _u(u),
         _surfaceMesh(surfaceMesh), _Tp(Tp), _kout(kout),
-        _solverType(solverType), _interfaceFieldG(g),
-        _physicalSourceForIE(false), _artificialSourceForIE(false) {
+        _solverType(solverType), _interfaceFieldG(g) {
     // load our bem.py module
     _bem = pybind11::module::import("bem");
-  }
-  void initSystem(const std::string &matrixOptions = "") {}
-  void removeTerms() { msg::info << "bem remove terms" << msg::endl; }
-  void removeSystem() { msg::info << "bem remove system" << msg::endl; }
-  void setSystemToZero() { msg::info << "bem set system to zero" << msg::endl; }
-  void setRHSToZero() { msg::info << "bem set rhs to zero" << msg::endl; }
-  void setPhysicalSource(bool physicalCommutator) {
-    this->_physicalSourceForIE = physicalCommutator;
-  }
-  void setArtificialSource(bool artificialCommutator) {
-    this->_artificialSourceForIE = artificialCommutator;
   }
 
   gmshfem::common::Timer
@@ -190,11 +178,13 @@ public:
     time.tick();
     std::vector<unsigned int> numNodesGmshInBemDofOrder;
     _surfaceMesh.numNodesGmshInBemDofOrder(numNodesGmshInBemDofOrder);
-    BemppMesh::generateKeysFromNumNodes(numNodesGmshInBemDofOrder, _keysFollowingBemDofOrder);
+    BemppMesh::generateKeysFromNumNodes(numNodesGmshInBemDofOrder,
+                                        _keysFollowingBemDofOrder);
     for (unsigned int i = 0; i < _keysFollowingBemDofOrder.size(); ++i) {
       dofs::UnknownDof<scalar::Precision<std::complex<double>>> *dof =
           new dofs::UnknownDof<scalar::Precision<std::complex<double>>>(
-              _keysFollowingBemDofOrder[i].first + GMSHFEM_DOF_FIELD_OFFSET * _u->tag(),
+              _keysFollowingBemDofOrder[i].first +
+                  GMSHFEM_DOF_FIELD_OFFSET * _u->tag(),
               _keysFollowingBemDofOrder[i].second);
       dof->numDof(i + 1);
       _u->setDof(dof);
@@ -204,15 +194,9 @@ public:
         _surfaceMesh.getElementsNode2(), _surfaceMesh.getnodesCoordX(),
         _surfaceMesh.getnodesCoordY(), _surfaceMesh.getnodesCoordZ(), _Tp);
     time.tock();
-    msg::info <<  _keysFollowingBemDofOrder.size()
-              << " unknown dofs created in " << time << "s:" << msg::endl;
+    msg::info << _keysFollowingBemDofOrder.size() << " unknown dofs created in "
+              << time << "s:" << msg::endl;
     return time;
-  }
-  gmshfem::common::Timer
-  assemble(const gmshfem::problem::ElementsSort::Algorithm algo =
-               gmshfem::common::Options::instance()->elementsSortAlgorithm) {
-    msg::info << "bem assemble" << msg::endl;
-    return gmshfem::common::Timer();
   }
 
   gmshfem::common::Timer solve(const bool reusePreconditioner = false) {
@@ -221,35 +205,38 @@ public:
     time.tick();
     unsigned int nDofInBoundaryP1 = _keysFollowingBemDofOrder.size();
     std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_bem, 0, _keysFollowingBemDofOrder.size());
+    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_bem, 0,
+                                _keysFollowingBemDofOrder.size());
     pybind11::object res = _bem.attr("solveIE")(
         g_bem, _solverType, _physicalSourceForIE, _artificialSourceForIE);
     std::vector<std::complex<double>> u_gmshfem =
         pybind11::cast<std::vector<std::complex<double>>>(res);
     _u->assignValues(u_gmshfem);
     time.tock();
-    msg::info << "bem solve in " << time << "s"<< msg::endl;
+    msg::info << "bem solve in " << time << "s" << msg::endl;
     return time;
   }
 
-  void SCS_Plot(const int &nbrOfterm,const double &kint,const int &R,const int &rho,const int &number_of_angle) {
+  void SCS_Plot(const int &nbrOfterm, const double &kint, const int &R,
+                const int &rho, const int &number_of_angle) {
     msg::info << "SCS..." << msg::endl;
     gmshfem::common::Timer time;
     time.tick();
     unsigned int nDofInBoundaryP1 = _keysFollowingBemDofOrder.size();
     std::vector<std::complex<double>> g_bem(nDofInBoundaryP1);
-    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_bem, 0, _keysFollowingBemDofOrder.size());
+    _interfaceFieldG->getValues(_keysFollowingBemDofOrder, g_bem, 0,
+                                _keysFollowingBemDofOrder.size());
     std::vector<std::complex<double>> u_bem(nDofInBoundaryP1);
-    _u->getValues(_keysFollowingBemDofOrder, u_bem, 0, _keysFollowingBemDofOrder.size());
-    _bem.attr("plot_farField")(
-        nbrOfterm,kint,_kout,R,rho,number_of_angle,u_bem,g_bem,_Tp);
+    _u->getValues(_keysFollowingBemDofOrder, u_bem, 0,
+                  _keysFollowingBemDofOrder.size());
+    _bem.attr("plot_farField")(nbrOfterm, kint, _kout, R, rho, number_of_angle,
+                               u_bem, g_bem, _Tp);
     time.tock();
-    msg::info << "in " << time << "s"<< msg::endl;
+    msg::info << "in " << time << "s" << msg::endl;
   }
-
-
 };
 #pragma GCC visibility pop
+
 int main(int argc, char **argv) {
 
   gmshddm::common::GmshDdm gmshDdm(argc, argv);
@@ -264,13 +251,13 @@ int main(int argc, char **argv) {
   double pi = 3.14159265359;
   double r = 1;
   std::string gauss = "Gauss6";
-  double kint = 10;
-  double kout = 5;
-  double rhoint=1;
-  double rhoout=2;
+  double kint = 6;
+  double kout = 3;
+  double rhoint = 1;
+  double rhoout = 2;
   int tagSurface = 11;
   std::string bemSolverType = "gmres";
-  int FEorder = 1;
+  int FEorder = 2;
   std::string TmName = "pade";
   int padeOrder = 4;
   std::complex<double> im(0., 1.);
@@ -287,8 +274,8 @@ int main(int argc, char **argv) {
   gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
   double lc = 2 * pi / (10. * std::max(kint, kout));
   gmshDdm.userDefinedParameter(lc, "lc");
-  double rho=rhoout/rhoint;
-  std::complex<double> Tp = im * kint*rho;
+  double rho = rhoout / rhoint;
+  std::complex<double> Tp = im * kint * rho;
   /****
    * Gmsh part
    ****/
@@ -303,8 +290,8 @@ int main(int argc, char **argv) {
   gmsh::option::setNumber("Mesh.CharacteristicLengthMin", lc);
   gmsh::option::setNumber("Mesh.CharacteristicLengthMax", lc);
   gmsh::model::mesh::generate(3);
-  //gmsh::fltk::run();
-  //gmsh::write("mesh.msh");
+  // gmsh::fltk::run();
+  // gmsh::write("mesh.msh");
 
   /****
    * create surface mesh
@@ -319,11 +306,11 @@ int main(int argc, char **argv) {
   msg::info << " - kint = " << kint << " [1/m]." << msg::endl;
   msg::info << " - kout = " << kout << " [1/m]." << msg::endl;
   msg::info << " Problem properties:" << msg::endl;
-  msg::info << " - rho : " <<rho<< msg::endl;
+  msg::info << " - rho : " << rho << msg::endl;
   msg::info << " - sphere scattering by a plan wave." << msg::endl;
   msg::info << " - using "
             << (TmName == "pade" ? "order " + std::to_string(padeOrder) : " ")
-            <<" "<< TmName << "  approximation of Tm" << msg::endl;
+            << " " << TmName << "  approximation of Tm" << msg::endl;
   msg::info << " - FEOrder = " << FEorder << "" << msg::endl;
   msg::info << " Mesh properties:" << msg::endl;
   unsigned int pointsByWl = (2 * pi / std::max(kint, kout)) / lc;
@@ -348,10 +335,11 @@ int main(int argc, char **argv) {
       g("g", sigma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, 1);
 
   // Define subdomain formulations
+
   std::vector<gmshfem::problem::Formulation<std::complex<double>> *> vol(2);
   vol[0] = new gmshfem::problem::Formulation<std::complex<double>>("int");
-  vol[1] = new BemFormulation("ext", &u(1), surfaceMesh, Tp, kout,
-                              bemSolverType, &g(0, 1));
+  vol[1] = new BemFormulationBemppAcoustic("ext", &u(1), surfaceMesh, Tp, kout,
+                                           bemSolverType, &g(0, 1));
   // Define interface formulations
   std::vector<std::unordered_map<
       unsigned int, gmshfem::problem::Formulation<std::complex<double>> *>>
@@ -368,8 +356,10 @@ int main(int argc, char **argv) {
   // subdomains
   formulation.addInterfaceField(g);
 
-  formulation(0).galerkin(rho * grad(dof(u(0))), grad(tf(u(0))), omega(0), gauss);
-  formulation(0).galerkin(-rho * kint * kint * dof(u(0)), tf(u(0)), omega(0), gauss);
+  formulation(0).galerkin(rho * grad(dof(u(0))), grad(tf(u(0))), omega(0),
+                          gauss);
+  formulation(0).galerkin(-rho * kint * kint * dof(u(0)), tf(u(0)), omega(0),
+                          gauss);
   formulation(0).galerkin(formulation.artificialSource(-g(1, 0)), tf(u(0)),
                           sigma(0, 1), gauss);
   // INTERFACE TERMS
@@ -469,20 +459,21 @@ int main(int argc, char **argv) {
   // Solve the DDM formulation
   formulation.pre();
   formulation.solve("gmres");
-  //Bistatic SCS
-  BemFormulation *formulationCopy = dynamic_cast<BemFormulation*>(&formulation(1));
-  formulationCopy->SCS_Plot(10,kint,r,rho,200);
+  // Bistatic SCS
+  BemFormulationBemppAcoustic *formulationCopy =
+      dynamic_cast<BemFormulationBemppAcoustic *>(&formulation(1));
+  formulationCopy->SCS_Plot(10, kint, r, rho, 200);
   /****
    * L2 relative error
    ******/
   AnalyticalFunction<
       helmholtz3D::transmissionScatteringByASphere<std::complex<double>>>
-      solution(kint, kout, r,rhoint,rhoout);
+      solution(kint, kout, r, rhoint, rhoout);
   std::complex<double> num =
       integrate(pow(abs(solution - u(1)), 2), omega(1), gauss);
   std::complex<double> den = integrate(pow(abs(solution), 2), omega(1), gauss);
   msg::info << "L_2 relative error = " << sqrt(num / den) << msg::endl;
-  gmshfem::post::save(u(0),omega(0),"uint");
+  gmshfem::post::save(u(0), omega(0), "uint");
   for (unsigned int i = 0; i < fieldBucket.size(); ++i) {
     delete fieldBucket[i];
   }
