@@ -3,7 +3,7 @@
 
 #include "InterfaceField.h"
 #include "SubdomainField.h"
-
+#include "BemFormulation.h"
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
 #include <vector>
@@ -57,14 +57,14 @@ namespace gmshddm
 
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
-      
+
       gmshfem::common::Timer pre();
-      
+
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrix();
-      
+
       const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
-      
+
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
 
