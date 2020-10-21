@@ -81,6 +81,16 @@ elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
   message(STATUS "Found OpenMP[MacPorts]")
 endif()
 
+# MPI
+find_package(MPI)
+if(MPI_FOUND)
+  list(APPEND EXTRA_INCS ${MPI_CXX_INCLUDE_PATH})
+  list(APPEND EXTRA_LIBS ${MPI_CXX_LIBRARIES})
+  set(CMAKE_C_COMPILER ${MPI_C_COMPILER})
+  set(CMAKE_CXX_COMPILER ${MPI_CXX_COMPILER})
+  set(CMAKE_Fortran_COMPILER ${MPI_Fortran_COMPILER})
+endif()
+
 # Eigen
 list(APPEND EXTRA_INCS ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen/Eigen
                        ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen/Eigen/src/Core/util/)

@@ -1,7 +1,6 @@
 #include "Formulation.h"
-
 #include "petsc.h"
-
+#include "mpi.h"
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Message.h>
 #include <gmshfem/Vector.h>
@@ -53,9 +52,14 @@ namespace gmshddm
     {
       _absoluteResidual.push_back(rnorm);
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
-      gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
+      
+      int MPI_rank; 
+      MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank); 
+      if ( MPI_rank == 0 ) {
+        gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
+      }
     }
-
+    
     template< class T_Scalar >
     const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
     {
@@ -104,21 +108,31 @@ namespace gmshddm
       gmshfem::common::Timer time;
       time.tick();
       
-      gmshfem::msg::info << "Pre-process " << _name << "..." << gmshfem::msg::endl;
+      int MPI_rank; int MPI_size;
+      unsigned int MPI_Rank; unsigned int MPI_Size;
+      MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
+      MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank); 
+      MPI_Rank = (unsigned int) MPI_rank;
+      MPI_Size = (unsigned int) MPI_size;
+   
+      // Initialize MPI variables
+      if ( MPI_Rank == 0 ) {
+        gmshfem::msg::info << "Pre-process " << _name << "..." << gmshfem::msg::endl;
+      }
 
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
 
       // ******************************************************
-      // Initialize Kyrlov solver (compute b of (A-I) g^n = b)
+      // Initialize Kyrlov solver (compute b of (I-A) g^n = b)
       // ******************************************************
-
       _physicalCommutator = true;
       _artificialCommutator = false;
 
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
+      // Pre-process the problem for all subdomains to get the dofs from the neighbours
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom]->pre();
       }
@@ -126,48 +140,76 @@ namespace gmshddm
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           it->second->pre();
-        }
+        }  
       }
 
+      // Assemble and solve locally on each processor
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->assemble();
-        _volume[idom]->solve();
+        if ( idom % MPI_Size == MPI_Rank ) {
+          _volume[idom]->assemble();
+          _volume[idom]->solve();
+        }
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second->assemble();
-          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-            if((*itTerm)->isBilinear()) {
-              (*itTerm)->desactivate();
+        if ( idom % MPI_Size == MPI_Rank ) {
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            it->second->assemble();
+            for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+              if((*itTerm)->isBilinear()) {
+                (*itTerm)->desactivate();
+              }  
             }
-          }
+          } 
         }
       }
 
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          it->second->solve();
+        if ( idom % MPI_Size == MPI_Rank ) {
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            it->second->solve();
+          }  
         }
       }
+
       gmshfem::common::Options::instance()->verbose = verbose;
-
-      // WARNING: Since here, surface formulations cannot call 'pre'!
+      // Gather the interface unknowns
+      gmshfem::algebra::Vector< T_Scalar > vectorRHS;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
-            if(_interfaceFields[i]->isDefined(idom, it->first)) {
-              gmshfem::algebra::Vector< T_Scalar > vector;
-              (*_interfaceFields[i])(idom, it->first).getVector(vector);
-              _rhs.concatenate(vector);
+        if (idom % MPI_Size == MPI_Rank ) {      
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
+              if(_interfaceFields[i]->isDefined(idom, it->first)) {
+                gmshfem::algebra::Vector< T_Scalar > vector;
+                (*_interfaceFields[i])(idom, it->first).getVector(vector);
+                vectorRHS.concatenate(vector); 
+              }
             }
           }
         }
       }
+	    
+	    int localsum = vectorRHS.size(); 
+	    std::vector<int> displs(MPI_Size); 
+	    displs[0] = 0; 
+	    std::vector<int> recvcounts(MPI_Size);
+	    MPI_Allgather(&localsum, 1, MPI_INT, &recvcounts[0], 1, MPI_INT, MPI_COMM_WORLD);
+	    for ( unsigned int i = 1 ; i < MPI_Size ; ++i) {
+	      displs[i] = displs[i-1] + recvcounts[i-1];
+	    }
+	   
+	    int Global_Length = 0; // total rhs length
+	    for ( unsigned int j = 0; j < recvcounts.size(); ++j ) {
+	      Global_Length += recvcounts[j];
+	    } 
+	    _rhs.resize(Global_Length); // create a global rhs containing all the interface unknowns from all procs
+	    MPI_Allgatherv(&vectorRHS[0], vectorRHS.size(), MPI_DOUBLE_COMPLEX, &_rhs[0], &recvcounts[0], &displs[0], MPI_DOUBLE_COMPLEX, MPI_COMM_WORLD);
+	    //MPI_Gatherv(&vectorRHS[0], vectorRHS.size(), MPI_DOUBLE_COMPLEX, &_rhs[0], &recvcounts[0], &displs[0], MPI_DOUBLE_COMPLEX, 0, MPI_COMM_WORLD);
 
-      time.tock();
-      gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
-      
+	    time.tock();
+      if ( MPI_Rank == 0 ) {
+        gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
+      }
       return time;
     }
 
@@ -177,8 +219,16 @@ namespace gmshddm
       gmshfem::common::Timer time;
       time.tick();
       
-      gmshfem::msg::info << "Solve " << _name << "..." << gmshfem::msg::endl;
+      int MPI_rank; int MPI_size;
+      unsigned int MPI_Rank; unsigned int MPI_Size;
+      MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
+      MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank); 
+      MPI_Rank = (unsigned int) MPI_rank;
+      MPI_Size = (unsigned int) MPI_size;
 
+      if (MPI_Rank == 0) {
+        gmshfem::msg::info << "Solve " << _name << gmshfem::msg::endl;
+      }
       // ******************************************************
       // Iterative solver
       // ******************************************************
@@ -189,13 +239,14 @@ namespace gmshddm
 
       VecDuplicate(_rhs.getPetsc(), &X);
       VecDuplicate(_rhs.getPetsc(), &Y);
-
+      
       MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
-      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->removeSystem();
-        _volume[idom]->initSystem();
+        if ( idom % MPI_Size == MPI_Rank ) {
+          _volume[idom]->removeSystem();
+          _volume[idom]->initSystem();
+        }
       }
 
       _physicalCommutator = false;
@@ -203,29 +254,35 @@ namespace gmshddm
 
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
+      // Assemble the volumic systems for each subdomain
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->pre();
-        _volume[idom]->assemble();
-        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-          if((*it)->isBilinear()) {
-            (*it)->desactivate();
-          }
+        if ( idom % MPI_Size == MPI_Rank ) {
+          _volume[idom]->pre();
+          _volume[idom]->assemble();
+          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+            if((*it)->isBilinear()) {
+              (*it)->desactivate();
+            }
+          } 
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
 
-      if(solver == "jacobi") { // Jacobi
+      if(solver == "jacobi") { 
+        if ( MPI_Rank == 0 ) {
+		      gmshfem::msg::info << "enter jacobi solver" << gmshfem::msg::endl;
+        }
         _IA = false;
         Vec W;
         VecDuplicate(_rhs.getPetsc(), &W);
         VecSet(X, 0.);
         PetscReal norm = 1;
         int i = 0;
-        do {
-          iterativeSolver< T_Scalar >(A, X, Y);
-          VecAYPX(Y, 1., _rhs.getPetsc());
+        do { 
+          MatVectProduct< T_Scalar >(A, X, Y); 
+          VecAYPX(Y, 1., _rhs.getPetsc()); 
           VecWAXPY(W, -1., X, Y);
-          VecCopy(Y, X);
+          VecCopy(Y,X);
 
           VecNorm(W, NORM_2, &norm);
           _runIterationOperations(i, norm);
@@ -233,7 +290,7 @@ namespace gmshddm
         } while(_relativeResidual.back() > tolerance && i < iterMax);
         VecDestroy(&W);
       }
-      else if(solver == "gmres") { // gmres
+      else if(solver == "gmres") { 
         _IA = true;
         KSP ksp;
         PC pc;
@@ -252,54 +309,60 @@ namespace gmshddm
       // ******************************************************
       // Final solution
       // ******************************************************
-
+      // Gather
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->removeSystem();
-        _volume[idom]->initSystem();
-        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-          if((*it)->isBilinear()) {
-            (*it)->activate();
+        if ( idom % MPI_Size == MPI_Rank ) {
+          _volume[idom]->removeSystem();
+          _volume[idom]->initSystem();
+          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+            if((*it)->isBilinear()) {
+              (*it)->activate();
+            }
           }
-        }
+        }  
       }
 
       _physicalCommutator = true;
       _artificialCommutator = true;
-
+      
       PetscScalar *array;
       VecGetArray(Y, &array);
-      unsigned int pos = 0;
+      
+      unsigned int pos=0;
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        _volume[idom]->pre();
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          // useful if we resolve this formulation
-          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-            if((*itTerm)->isBilinear()) {
-              (*itTerm)->activate();
-            }
-          }
+        if ( idom % MPI_Size == MPI_Rank ) {
+          _volume[idom]->pre();
+           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+             for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+               if((*itTerm)->isBilinear()) {
+                 (*itTerm)->activate();
+               }
+             } 
 
-          for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
-            if(_interfaceFields[i]->isDefined(idom, it->first)) {
-              unsigned int size = (*_interfaceFields[i])(idom, it->first).size();
-              gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
-              (*_interfaceFields[i])(idom, it->first).setVector(vector);
-              pos += size;
+           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
+              if(_interfaceFields[i]->isDefined(idom, it->first)) {
+                unsigned int size = (*_interfaceFields[i])(idom, it->first).size();
+                gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
+                (*_interfaceFields[i])(idom, it->first).setVector(vector);
+                pos += size;
+              }  
             }
           }
-        }
+        }        
       }
+
       gmshfem::common::Options::instance()->verbose = verbose;
       VecRestoreArray(Y, &array);
-
       verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+      gmshfem::common::Options::instance()->verbose = 2; 
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        _volume[idom]->assemble();
-        _volume[idom]->solve();
+        if ( idom % MPI_Size == MPI_Rank ) {
+          _volume[idom]->assemble();
+          _volume[idom]->solve();
+        }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
 
@@ -308,8 +371,10 @@ namespace gmshddm
       VecDestroy(&Y);
 
       time.tock();
-      gmshfem::msg::info << "Solve in " << time << "s" << gmshfem::msg::endl;
-      
+      if ( MPI_Rank == 0 ) {
+        gmshfem::msg::info << "Solve in " << time << "s" << gmshfem::msg::endl;
+      }
+
       return time;
     }
 
@@ -323,7 +388,7 @@ namespace gmshddm
       VecDuplicate(_rhs.getPetsc(), &Y);
 
       MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
-      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & iterativeSolver< T_Scalar >);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProduct< T_Scalar >);
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
         _volume[idom]->removeSystem();
@@ -342,10 +407,9 @@ namespace gmshddm
 
       _IA = true;
 
-
       gmshfem::algebra::Vector< std::complex< double > > vec(_rhs.size());
       std::vector< PetscInt > aiVector(_rhs.size());
-      for(int i = 0; i < _rhs.size(); ++i) {
+      for(unsigned int i = 0; i < _rhs.size(); ++i) {
         aiVector[i] = i;
       }
       std::vector< T_Scalar > aVector(_rhs.size());
@@ -359,7 +423,7 @@ namespace gmshddm
         gmshfem::msg::info << "Column number " << i << " over " << _rhs.size() << "." << gmshfem::msg::endl;
         vec[i] = 1.;
         vec.removePetsc();
-        iterativeSolver< T_Scalar >(A, vec.getPetsc(), Y);
+        MatVectProduct< T_Scalar >(A, vec.getPetsc(), Y);
         VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
         aj[i + 1] = aj[i];
         for(unsigned int j = 0; j < aVector.size(); ++j) {
@@ -397,68 +461,105 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    static int iterativeSolver(Mat A, Vec X, Vec Y)
+    static int MatVectProduct(Mat A, Vec X, Vec Y)
     {
+
+      int MPI_rank; int MPI_size;
+      unsigned int MPI_Rank; unsigned int MPI_Size;
+      MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
+      MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank); 
+      MPI_Rank = (unsigned int) MPI_rank;
+      MPI_Size = (unsigned int) MPI_size;
 
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
-
+      
       const PetscScalar *array;
       VecGetArrayRead(X, &array);
-      unsigned int pos = 0;
+      unsigned int pos=0; 
+
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
-              unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).size();
-              gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
-              (*formulation->_interfaceFields[i])(idom, it->first).setVector(vector);
-              pos += size;
+                unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).size();
+                gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
+                (*formulation->_interfaceFields[i])(idom, it->first).setVector(vector);
+                pos += size;
             }
           }
         }
       }
       VecRestoreArrayRead(X, &array);
-
+      
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
       for(unsigned int idom = 0; idom < formulation->_volume.size(); ++idom) {
-        formulation->_volume[idom]->setRHSToZero();
-        formulation->_volume[idom]->assemble();
+        if ( idom % MPI_Size == MPI_Rank ) {
+          formulation->_volume[idom]->setRHSToZero();
+          formulation->_volume[idom]->assemble();
+        }
       }
 
       for(unsigned int idom = 0; idom < formulation->_volume.size(); ++idom) {
-        formulation->_volume[idom]->solve(true);
-      }
+        if ( idom % MPI_Size == MPI_Rank ) {
+          formulation->_volume[idom]->solve(true);
+        }
+      } 
 
       // SolveSurfacePDE:
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
-        for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          it->second->setRHSToZero();
-          it->second->assemble();
-        }
+        if ( idom % MPI_Size == MPI_Rank ) {
+          for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
+            it->second->setRHSToZero();
+            it->second->assemble();
+          } 
+        }  
       }
 
+
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
-        for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          it->second->solve(true);
-        }
+        if ( idom % MPI_Size == MPI_Rank ) {
+          for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
+            it->second->solve(true);
+          } 
+        }  
       }
       gmshfem::common::Options::instance()->verbose = verbose;
 
-      gmshfem::algebra::Vector< std::complex< double > > gTot;
+      gmshfem::algebra::Vector< std::complex< double > > gTot_local;
       for(unsigned int idom = 0; idom < formulation->_surface.size(); ++idom) {
-        for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-          for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
-            if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
-              gmshfem::algebra::Vector< std::complex< double > > vector;
-              (*formulation->_interfaceFields[i])(idom, it->first).getVector(vector);
-              gTot.concatenate(vector);
+        if ( idom % MPI_Size == MPI_Rank ) {
+          for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
+            for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
+              if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
+                gmshfem::algebra::Vector< std::complex< double > > vector;
+                (*formulation->_interfaceFields[i])(idom, it->first).getVector(vector);
+                gTot_local.concatenate(vector);
+              }
             }
           }
         }
       }
+
+      int localsum = gTot_local.size();
+	    std::vector<int> displs(MPI_Size); 
+	    displs[0] = 0;
+	    std::vector<int> recvcounts(MPI_Size);
+	    MPI_Allgather(&localsum, 1, MPI_INT, &recvcounts[0], 1, MPI_INT, MPI_COMM_WORLD);
+	    for ( unsigned int i = 1 ; i < MPI_Size ; ++i) {
+	      displs[i] = displs[i-1] + recvcounts[i-1];
+	    }
+	   
+	    int Global_Length = 0;
+	    for ( unsigned int j = 0; j < recvcounts.size(); ++j ) {
+	      Global_Length += recvcounts[j];
+	    } 
+      gmshfem::algebra::Vector< std::complex< double > > gTot(Global_Length);
+	    MPI_Allgatherv(&gTot_local[0], gTot_local.size(), MPI_DOUBLE_COMPLEX, &gTot[0], &recvcounts[0], &displs[0], MPI_DOUBLE_COMPLEX, MPI_COMM_WORLD);
+	    //MPI_Gatherv(&gTot_local[0], gTot_local.size(), MPI_DOUBLE_COMPLEX, &gTot[0], &recvcounts[0], &displs[0], MPI_DOUBLE_COMPLEX, 0, MPI_COMM_WORLD);
+      
       VecCopy(gTot.getPetsc(), Y);
       if(formulation->_IA) {
         VecAYPX(Y, -1., X);
@@ -475,8 +576,7 @@ namespace gmshddm
       return 0;
     }
 
-
-    template class Formulation< std::complex< double > >;
+      template class Formulation< std::complex< double > >;
     //template class Formulation< std::complex< float > >;
     //template class Formulation< double >;
     //template class Formulation< float >;

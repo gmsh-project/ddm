@@ -20,7 +20,7 @@ namespace gmshddm
   {
 
     template< class T_Scalar >
-    static int iterativeSolver(Mat A, Vec X, Vec Y);
+    static int MatVectProduct(Mat A, Vec X, Vec Y);
 
     template< class T_Scalar >
     static int kspPrint(KSP ksp, int it, double rnorm, void *mctx);
@@ -81,7 +81,7 @@ namespace gmshddm
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
 
-      friend int iterativeSolver< T_Scalar >(Mat A, Vec X, Vec Y);
+      friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int kspPrint< T_Scalar >(KSP ksp, int it, double rnorm, void *mctx);
     };
 

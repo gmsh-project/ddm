@@ -127,7 +127,7 @@ if(HAVE_O3)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
 endif()
 
-opt(MPI "Enable MPI" OFF)
+opt(MPI "Enable MPI" ON)
 
 #----------------------------------
 #

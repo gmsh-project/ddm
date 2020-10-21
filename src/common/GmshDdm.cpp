@@ -1,7 +1,7 @@
 #include "GmshDdm.h"
 
 #include "gmshddmDefines.h"
-
+#include "mpi.h"
 #include <gmshfem/ArgsManager.h>
 #include <gmshfem/Exception.h>
 #include <gmshfem/GmshFem.h>
@@ -63,6 +63,7 @@ namespace gmshddm
       _gmshFem(nullptr)
     {
       _gmshFem = new gmshfem::common::GmshFem(argc, argv, "GmshDDM", updateCommand);
+      MPI_Init(&argc,&argv);
     }
 
     GmshDdm::~GmshDdm()
@@ -70,6 +71,7 @@ namespace gmshddm
       if(_gmshFem) {
         delete _gmshFem;
       }
+      MPI_Finalize();
     }
 
     void GmshDdm::setVerbosity(const int verbose)
