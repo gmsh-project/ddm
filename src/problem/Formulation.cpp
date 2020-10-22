@@ -84,6 +84,7 @@ namespace gmshddm
     void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)
     {
       _interfaceFields.push_back(&interfaceField);
+      gmshfem::msg::debug << "New InterfaceField named " << _interfaceFields.back()->name() << " is added to the formulation '" << _name << "'." << gmshfem::msg::endl;
     }
 
     template< class T_Scalar >
@@ -177,7 +178,7 @@ namespace gmshddm
       gmshfem::common::Timer time;
       time.tick();
       
-      gmshfem::msg::info << "Solve " << _name << "..." << gmshfem::msg::endl;
+      gmshfem::msg::info << "Solve " << _name << " using " << solver << "..." << gmshfem::msg::endl;
 
       // ******************************************************
       // Iterative solver
@@ -246,6 +247,21 @@ namespace gmshddm
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
         KSPGMRESSetRestart(ksp, 10000);
+        KSPSolve(ksp, _rhs.getPetsc(), Y);
+      }
+      else if(solver == "bicgl") { // bicgl
+        _IA = true;
+        KSP ksp;
+        PC pc;
+        KSPCreate(PETSC_COMM_SELF, &ksp);
+        KSPSetFromOptions(ksp);
+        KSPSetOperators(ksp, A, A);
+        KSPSetType(ksp, "bcgsl");
+        KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
+        KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
+        KSPGetPC(ksp, &pc);
+        PCSetType(pc, PCNONE);
+        // KSPBCGSLSetEll(ksp, 2);
         KSPSolve(ksp, _rhs.getPetsc(), Y);
       }
 
