@@ -104,7 +104,7 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
-      
+
       gmshfem::msg::info << "Pre-process " << _name << "..." << gmshfem::msg::endl;
 
       if(_interfaceFields.size() == 0) {
@@ -168,7 +168,7 @@ namespace gmshddm
 
       time.tock();
       gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
-      
+
       return time;
     }
 
@@ -177,7 +177,7 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
-      
+
       gmshfem::msg::info << "Solve " << _name << " using " << solver << "..." << gmshfem::msg::endl;
 
       // ******************************************************
@@ -234,34 +234,22 @@ namespace gmshddm
         } while(_relativeResidual.back() > tolerance && i < iterMax);
         VecDestroy(&W);
       }
-      else if(solver == "gmres") { // gmres
+      else { // gmres, bcgs, bcgsl, ...
         _IA = true;
         KSP ksp;
         PC pc;
         KSPCreate(PETSC_COMM_SELF, &ksp);
         KSPSetFromOptions(ksp);
         KSPSetOperators(ksp, A, A);
-        KSPSetType(ksp, "gmres");
+        KSPSetType(ksp, solver.c_str());
         KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
         KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
-        KSPGMRESSetRestart(ksp, 10000);
-        KSPSolve(ksp, _rhs.getPetsc(), Y);
-      }
-      else if(solver == "bicgl") { // bicgl
-        _IA = true;
-        KSP ksp;
-        PC pc;
-        KSPCreate(PETSC_COMM_SELF, &ksp);
-        KSPSetFromOptions(ksp);
-        KSPSetOperators(ksp, A, A);
-        KSPSetType(ksp, "bcgsl");
-        KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
-        KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
-        KSPGetPC(ksp, &pc);
-        PCSetType(pc, PCNONE);
-        // KSPBCGSLSetEll(ksp, 2);
+        if(solver == "gmres")
+          KSPGMRESSetRestart(ksp, 10000);
+        else if(solver == "bcgsl")
+          KSPBCGSLSetEll(ksp, 6);
         KSPSolve(ksp, _rhs.getPetsc(), Y);
       }
 
@@ -325,7 +313,7 @@ namespace gmshddm
 
       time.tock();
       gmshfem::msg::info << "Solve in " << time << "s" << gmshfem::msg::endl;
-      
+
       return time;
     }
 
