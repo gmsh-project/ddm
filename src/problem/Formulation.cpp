@@ -159,7 +159,7 @@ namespace gmshddm
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
               gmshfem::algebra::Vector< T_Scalar > vector;
-              (*_interfaceFields[i])(idom, it->first).getVector(vector);
+              (*_interfaceFields[i])(idom, it->first).getUnknownVector(vector);
               _rhs.concatenate(vector);
             }
           }
@@ -287,9 +287,9 @@ namespace gmshddm
 
           for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
             if(_interfaceFields[i]->isDefined(idom, it->first)) {
-              unsigned int size = (*_interfaceFields[i])(idom, it->first).size();
+              unsigned int size = (*_interfaceFields[i])(idom, it->first).numberOfUnknownDofs();
               gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
-              (*_interfaceFields[i])(idom, it->first).setVector(vector);
+              (*_interfaceFields[i])(idom, it->first).setUnknownVector(vector);
               pos += size;
             }
           }
@@ -414,9 +414,9 @@ namespace gmshddm
         for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
-              unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).size();
+              unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).numberOfUnknownDofs();
               gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
-              (*formulation->_interfaceFields[i])(idom, it->first).setVector(vector);
+              (*formulation->_interfaceFields[i])(idom, it->first).setUnknownVector(vector);
               pos += size;
             }
           }
@@ -457,7 +457,7 @@ namespace gmshddm
           for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
             if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
               gmshfem::algebra::Vector< std::complex< double > > vector;
-              (*formulation->_interfaceFields[i])(idom, it->first).getVector(vector);
+              (*formulation->_interfaceFields[i])(idom, it->first).getUnknownVector(vector);
               gTot.concatenate(vector);
             }
           }
