@@ -77,7 +77,7 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
-  //rank and size
+  // rank and size
   int MPI_Size; int MPI_Rank;
   MPI_Comm_size(MPI_COMM_WORLD,&MPI_Size);
   MPI_Comm_rank(MPI_COMM_WORLD,&MPI_Rank);
@@ -98,13 +98,14 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(k, "k");
   gmshDdm.userDefinedParameter(kIn, "kIn");
 
-  int FEMorder = 4;
+  int FEMorder = 3;
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
   // Build geometry and mesh using gmsh API
-  waveguide(nDom, l, L, lc); // for the moment all the rank do the meshing
+  // for the moment all the procs do the meshing
+  waveguide(nDom, l, L, lc); 
 
   // Define domain
   Subdomain omega(nDom);
@@ -157,19 +158,19 @@ int main(int argc, char **argv)
   double Argsqrt = k*k - (kIn * pi / l)*(kIn * pi / l);
   if (Argsqrt >= 0) {
     kx = sqrt(Argsqrt);
-    if ( MPI_Rank == 0 ) { // print physical info
+    if ( MPI_Rank == 0 ) {
       msg::info << " propagative mode " << msg::endl;
     }
   }
   else {
     kx = - im * sqrt(abs(Argsqrt));
-    if ( MPI_Rank == 0 ) { // print physical info
+    if ( MPI_Rank == 0 ) { 
       msg::info << " evanescent mode " << msg::endl;
     }
   }
 
   float pointsByWl = (2*pi*FEMorder/k) / lc;
-  if ( MPI_Rank == 0 ) { // print physical info
+  if ( MPI_Rank == 0 ) {
     msg::info << " - Approximate dofs by wavelength = " << pointsByWl << "" << msg::endl;
   }
 
@@ -214,7 +215,7 @@ int main(int argc, char **argv)
   
   for(unsigned int i = 0; i < nDom; ++i) {
     if ( i % MPI_Size == MPI_Rank ) {
-      save(u(i));
+      save(+u(i),omega(i),"u_"+std::to_string(i));
     }
   }
 

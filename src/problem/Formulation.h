@@ -34,6 +34,7 @@ namespace gmshddm
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::vector< field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
+      int _rhs_local_size;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
       bool _physicalCommutator;
