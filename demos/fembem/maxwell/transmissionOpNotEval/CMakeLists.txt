@@ -85,5 +85,5 @@ endif()
 add_subdirectory(pybind11)
 
 include_directories(${EXTRA_INCS})
-add_executable(fembem fembem.cpp ${EXTRA_INCS})
-target_link_libraries(fembem ${EXTRA_LIBS} pybind11::embed)
+add_executable(main main.cpp ${EXTRA_INCS})
+target_link_libraries(main ${EXTRA_LIBS} pybind11::embed)
