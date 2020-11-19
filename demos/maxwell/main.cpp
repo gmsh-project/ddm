@@ -1,4 +1,4 @@
-#if false
+#if 0
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 
@@ -346,6 +346,9 @@ int main(int argc, char **argv) {
   return 0;
 }
 #endif
+
+
+
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 
@@ -564,7 +567,7 @@ int main(int argc, char **argv) {
     formulation.galerkin(dof(lambda), tf(E), gammaDir | border, gauss);
     formulation.galerkin(dof(E), tf(lambda), gammaDir | border, gauss);
     formulation.galerkin(Einc, tf(lambda), gammaDir, gauss);
-    formulation.galerkin(0, tf(lambda), border, gauss); // not required
+    formulation.galerkin(vector<std::complex<double>>(0,0,0), tf(lambda), border, gauss); // not required
     formulation.pre();
     formulation.assemble();
     formulation.solve();
