@@ -9,40 +9,71 @@ namespace gmshddm
   namespace field
   {
 
-
+    //
+    // class InterfaceFieldInterface
+    //
+    
+    template< class T_Scalar >
+    InterfaceFieldInterface< T_Scalar >::InterfaceFieldInterface(const std::string &name) :
+      _name(name)
+    {
+    }
+    
+    template< class T_Scalar >
+    InterfaceFieldInterface< T_Scalar >::~InterfaceFieldInterface()
+    {
+    }
+    
+    template< class T_Scalar >
+    std::string InterfaceFieldInterface< T_Scalar >::name() const
+    {
+      return _name;
+    }
+    
+    
+    template class InterfaceFieldInterface< std::complex< double > >;
+    template class InterfaceFieldInterface< double >;
+    template class InterfaceFieldInterface< std::complex< float > >;
+    template class InterfaceFieldInterface< float >;
+    
+    
+    //
+    // class InterfaceField
+    //
+    
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField() :
-      InterfaceFieldInterface< T_Scalar >(), _name(), _fields()
+      InterfaceFieldInterface< T_Scalar >(), _fields()
     {
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
-      InterfaceFieldInterface< T_Scalar >(), _name(name), _fields(domains.numberOfSubdomains())
+      InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
     {
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree)));
+          _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree)));
         }
       }
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const InterfaceField< T_Scalar, T_Form > &other) :
-      InterfaceFieldInterface< T_Scalar >(), _name(other._name), _fields(other._fields)
+      InterfaceFieldInterface< T_Scalar >(other._name), _fields(other._fields)
     {
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(InterfaceField< T_Scalar, T_Form > &&other) :
-      InterfaceFieldInterface< T_Scalar >(), _name(std::move(other._name)), _fields(std::move(other._fields))
+      InterfaceFieldInterface< T_Scalar >(other._name), _fields(std::move(other._fields))
     {
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator=(const InterfaceField< T_Scalar, T_Form > &other)
     {
-      _name = other._name;
+      this->_name = other._name;
       _fields = other._fields;
       return *this;
     }
@@ -72,11 +103,11 @@ namespace gmshddm
     const gmshfem::field::Field< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator()(const unsigned int i, const unsigned int j) const
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
       auto it = _fields[i].find(j);
       if(it == _fields[i].end()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
 
       return it->second;
@@ -86,11 +117,11 @@ namespace gmshddm
     gmshfem::field::Field< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator()(const unsigned int i, const unsigned int j)
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
       auto it = _fields[i].find(j);
       if(it == _fields[i].end()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
 
       return it->second;
