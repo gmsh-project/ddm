@@ -553,10 +553,11 @@ int main(int argc, char **argv) {
         "E", omega | gammaDir | gammaInf | border,
         FunctionSpaceTypeForm1::HierarchicalHCurl, FEorder);
     Field<std::complex<double>, Form::Form1> lambda(
-        "lambda", gammaDir | border, FunctionSpaceTypeForm1::HierarchicalHCurl,
+        "lambda", gammaDir , FunctionSpaceTypeForm1::HierarchicalHCurl,
         FEorder);
     // VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
     // VOLUME TERMS
+    E.addConstraint(border, vector<std::complex<double>>(0.,0.,0.));
     formulation.galerkin(curl(dof(E)), curl(tf(E)), omega, gauss);
     formulation.galerkin(-k * k * dof(E), tf(E), omega, gauss);
     // Silver Muller
@@ -564,10 +565,9 @@ int main(int argc, char **argv) {
     // gauss);
     formulation.galerkin(-im * k * dof(E), tf(E), gammaInf, gauss);
     // Physical source using Lagrange mutiplier
-    formulation.galerkin(dof(lambda), tf(E), gammaDir | border, gauss);
-    formulation.galerkin(dof(E), tf(lambda), gammaDir | border, gauss);
+    formulation.galerkin(dof(lambda), tf(E), gammaDir , gauss);
+    formulation.galerkin(dof(E), tf(lambda), gammaDir, gauss);
     formulation.galerkin(Einc, tf(lambda), gammaDir, gauss);
-    formulation.galerkin(vector<std::complex<double>>(0,0,0), tf(lambda), border, gauss); // not required
     formulation.pre();
     formulation.assemble();
     formulation.solve();
@@ -630,7 +630,7 @@ int main(int argc, char **argv) {
         "E", omega | gammaDir | gammaInf | border | sigma,
         FunctionSpaceTypeForm1::HierarchicalHCurl, FEorder);
     SubdomainField<std::complex<double>, Form::Form1> lambda(
-        "lambda", gammaDir | border, FunctionSpaceTypeForm1::HierarchicalHCurl,
+        "lambda", gammaDir, FunctionSpaceTypeForm1::HierarchicalHCurl,
         FEorder);
     InterfaceField<std::complex<double>, Form::Form1> g(
         "g", sigma, FunctionSpaceTypeForm1::HierarchicalHCurl, 0);
@@ -641,6 +641,10 @@ int main(int argc, char **argv) {
     VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
     VectorFunction<std::complex<double>> functionZero =
         vector<std::complex<double>>(0., 0., 0.);
+    for (unsigned int i = 0; i < unsigned(nDom); ++i){
+        E(i).addConstraint(border(i), functionZero);
+    }
+
     // Add terms to the formulation
     for (unsigned int i = 0; i < unsigned(nDom); ++i) {
       // VOLUME TERMS
@@ -652,14 +656,13 @@ int main(int argc, char **argv) {
       formulation(i).galerkin(-im * k * dof(E(i)), tf(E(i)), gammaInf(i),
                               gauss);
       // Physical source using Lagrange mutiplier
-      formulation(i).galerkin(dof(lambda(i)), tf(E(i)), gammaDir(i) | border(i),
+      formulation(i).galerkin(dof(lambda(i)), tf(E(i)), gammaDir(i) ,
                               gauss);
-      formulation(i).galerkin(dof(E(i)), tf(lambda(i)), gammaDir(i) | border(i),
+      formulation(i).galerkin(dof(E(i)), tf(lambda(i)), gammaDir(i) ,
                               gauss);
       formulation(i).galerkin(formulation.physicalSource(Einc), tf(lambda(i)),
                               gammaDir(i), gauss);
-      formulation(i).galerkin(formulation.physicalSource(functionZero),
-                                tf(lambda(i)), border(i), gauss);//not required
+
 
       // Artificial source on transmission boundaries
       for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
