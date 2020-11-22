@@ -279,10 +279,10 @@ int main(int argc, char **argv) {
                                                                     topology);
     // Create fields
     SubdomainField<std::complex<double>, Form::Form1> E(
-        "E", omega | gammaDir | gammaInf | border | sigma,
+        "E", omega | gammaDir | gammaInf | sigma,
         FunctionSpaceTypeForm1::HierarchicalHCurl, FEorder);
     SubdomainField<std::complex<double>, Form::Form1> lambda(
-        "lambda", gammaDir | border, FunctionSpaceTypeForm1::HierarchicalHCurl,
+        "lambda", gammaDir, FunctionSpaceTypeForm1::HierarchicalHCurl,
         FEorder);
     InterfaceField<std::complex<double>, Form::Form1> g(
         "g", sigma, FunctionSpaceTypeForm1::HierarchicalHCurl, 0);
@@ -293,16 +293,16 @@ int main(int argc, char **argv) {
     formulation.addInterfaceField(g);
     VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
     VectorFunction<std::complex<double>> functionZero =
-        vector<std::complex<double>>(0., 0., 0.);
-    /*for (unsigned int i = 0; i < unsigned(nDom); ++i){
-        E(i).addConstraint(border(i), functionZero);
-        lambda(i).addConstraint(border(i), functionZero);
-        for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-          const unsigned int j = topology[i][jj];
-          g(i, j).addConstraint(border(i), functionZero);
-        }
+      vector<std::complex<double>>(0., 0., 0.);
+    for (unsigned int i = 0; i < unsigned(nDom); ++i){
+      E(i).addConstraint(border(i), functionZero);
+      lambda(i).addConstraint(border(i), functionZero);
+      for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        g(i, j).addConstraint(border(i), functionZero);
+      }
     }
-*/
+
     // Add terms to the formulation
     for (unsigned int i = 0; i < unsigned(nDom); ++i) {
       // VOLUME TERMS
@@ -314,15 +314,12 @@ int main(int argc, char **argv) {
       formulation(i).galerkin(-im * k * dof(E(i)), tf(E(i)), gammaInf(i),
                               gauss);
       // Physical source using Lagrange mutiplier
-      formulation(i).galerkin(dof(lambda(i)), tf(E(i)), gammaDir(i) | border(i),
+      formulation(i).galerkin(dof(lambda(i)), tf(E(i)), gammaDir(i),
                               gauss);
-      formulation(i).galerkin(dof(E(i)), tf(lambda(i)), gammaDir(i) | border(i) ,
+      formulation(i).galerkin(dof(E(i)), tf(lambda(i)), gammaDir(i) ,
                               gauss);
       formulation(i).galerkin(formulation.physicalSource(Einc), tf(lambda(i)),
                               gammaDir(i), gauss);
-
-      formulation(i).galerkin(formulation.physicalSource(functionZero),
-                                tf(lambda(i)), border(i), gauss);//not required
 
       // Artificial source on transmission boundaries
       for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
