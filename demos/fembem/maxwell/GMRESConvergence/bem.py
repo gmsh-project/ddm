@@ -11,7 +11,6 @@ def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoord
     global trace_Hinc
     global Rmatrix
     global Imatrix
-    global Matrixlhs
     global edgeNum
     global PrHdivBemToGMSH
     global lu
