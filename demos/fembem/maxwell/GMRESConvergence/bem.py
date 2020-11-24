@@ -1,20 +1,21 @@
 import bempp.api
 import numpy as np
-import scipy.special as sp
-from matplotlib import pyplot as plt
+from scipy.linalg import lu_solve, lu_factor
 from math import sqrt
-
+import gmsh
 def _getEdgeSize(v1,v2):
     return sqrt((v1[0]-v2[0])**2+(v1[1]-v2[1])**2+(v1[2]-v2[2])**2)
 
-def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoordY, nodesCoordZ, Zm,Zp,localMultiplersGMSH) :
+def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoordY, nodesCoordZ, Zi,Ze,ElementTag,mapBemppToGmsh) :
     global trace_Einc
     global trace_Hinc
     global Rmatrix
     global Imatrix
     global Matrixlhs
-    global edgeList
+    global edgeNum
     global PrHdivBemToGMSH
+    global lu
+    global piv
     nodesCoord =[]
     nodesCoord.append(nodesCoordX)
     nodesCoord.append(nodesCoordY)
@@ -26,8 +27,8 @@ def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoord
     nodesCoord = np.array(nodesCoord)
     elementsNode = np.array(elementsNode)
     grid = bempp.api.grid.Grid(nodesCoord, elementsNode)
-    #print("number of elements in surface mesh:", grid.number_of_elements)
-    #print("number of vertices in surface mesh", grid.number_of_vertices)
+    print("Info	: Number of elements in surface mesh:", grid.number_of_elements)
+    print("Info	: Number of vertices in surface mesh", grid.number_of_vertices)
     div_space = bempp.api.function_space(grid, "RWG", 0)
     curl_space = bempp.api.function_space(grid, "SNC", 0)
     elec = bempp.api.operators.boundary.maxwell.electric_field(
@@ -46,56 +47,62 @@ def pre(ke, elementsNode0, elementsNode1, elementsNode2, nodesCoordX, nodesCoord
         result[:] = np.cross(incident_field, n)
     @bempp.api.complex_callable
     def tangential_trace_hinc(x, n, domain_index, result):
-        value = np.cross(direction, polarization) * np.exp(1j * ke * np.dot(x, direction))/Zp
+        value = np.cross(direction, polarization) * np.exp(1j * ke * np.dot(x, direction))/Ze
         result[:] =np.cross(value, n)
     trace_Einc = bempp.api.GridFunction(div_space, fun=tangential_trace_einc,dual_space=curl_space)
     trace_Hinc = bempp.api.GridFunction(div_space, fun=tangential_trace_hinc,dual_space=curl_space)
     Rmatrix=R.weak_form().A.toarray()
     Imatrix=I.weak_form().A.toarray()
-    Matrixlhs=np.block([[Imatrix/(2*Zm)+elec.weak_form().A/Zp,-magn.weak_form().A],[magn.weak_form().A/Zm,Imatrix/2.+Zp/Zm*elec.weak_form().A]])
-    print("Info	: ****************************")
-    print("Info	: **********Warnings!********")
-    print("Info	: ****************************")
-    print("Info	: outward normal vector")
-    print("Info	: local Orientation is the same for gmsh and bempp")
+
+    Matrixlhs=np.block([[Imatrix/(2*Zi)+elec.weak_form().A/Ze,-magn.weak_form().A],[magn.weak_form().A/Zi,Imatrix/2.+Ze/Zi*elec.weak_form().A]])
+    print("Info	: End assemble Matrixlhs")
+    lu, piv = lu_factor(Matrixlhs)
+    print("Info	: Size Bem System",Matrixlhs.shape)
+    #Local Orientation is the same for gmsh and bempp
+    # e0bempp=e0GMSH; e1bempp=e2GMSH
+    #The order of the elements is the same in gmsh and bempp (+same local numbering of vertices
+    # with bempp, numDof==numEdges
     numberOfEdges=grid.number_of_edges
     edgeList=[]
     PrHdivBemToGMSH=np.zeros(numberOfEdges)
     matchingEdgeLocalBemppTogmsh=[0,2,1]
-    print("Info	: e0bempp=e0GMSH; e1bempp=e2GMSH")
-    print("Info	: it only works beacause the order of the elements is the same in gmsh and bempp (+same local numbering of vertices)")
-    print("Info	: with bempp, numDof==numEdges")
+    elementTagEdge=[]
+    for i in range(numberOfEdges):#numDof==numEdges
+        v1=grid.edges[:,i][0]
+        v2=grid.edges[:,i][1]
+        edgeList.append(mapBemppToGmsh[v1])
+        edgeList.append(mapBemppToGmsh[v2])
+        elementTagEdge.append(ElementTag[div_space.global2local[i][0][0]])
+    edgeNum,localMultiplersGMSH=gmsh.model.mesh.getLocalMultipliersForHcurl0(  edgeList,elementTagEdge)
     for i in range(numberOfEdges):#numDof==numEdges
         v1=grid.edges[:,i][0]
         v2=grid.edges[:,i][1]
         idElement=div_space.global2local[i][0][0]
         idEdgeLoca=div_space.global2local[i][0][1]
         matchingOrientation=1
-        if localMultiplersGMSH[idElement*3+matchingEdgeLocalBemppTogmsh[idEdgeLoca]]!=div_space.local_multipliers[idElement][idEdgeLoca] :
+        if localMultiplersGMSH[i]!=div_space.local_multipliers[idElement][idEdgeLoca] :
            matchingOrientation=-1
         PrHdivBemToGMSH[i]=matchingOrientation*2./_getEdgeSize(nodesCoord[:,v1],nodesCoord[:,v2])# *2 because in Hcurl0 functions in gmsh, the is a factor of two (see HierarchicalBasisHcurlTri.cpp in gmsh)
-        edgeList.append(v1)
-        edgeList.append(v2)
 
-def getEdgeNodesInBemDofOrder():
-    return edgeList
+def getEdgeNumInBemDofOrder():
+    return edgeNum
 
 def getChangeOfBasisVector():
     return PrHdivBemToGMSH
 
 def clearGlobalVariable():
-    global edgeList
+    global edgeNum
     global PrHdivBemToGMSH
-    del edgeList
+    del edgeNum
     del PrHdivBemToGMSH
 
 
-def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE,Zm) :
+def solveIE(g_bem,physicalSourceForIE,artificialSourceForIE,Zi) :
     if physicalSourceForIE==True and artificialSourceForIE==True:
-        rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1./Zm*trace_Einc.projections())))
+        rhs=np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem)-trace_Hinc.projections(),0.5*np.dot(Imatrix,g_bem)+1./Zi*trace_Einc.projections())))
     if  physicalSourceForIE==True and artificialSourceForIE==False:
-        rhs =np.array(np.concatenate((-trace_Hinc.projections(),1./Zm*trace_Einc.projections())))
+        rhs =np.array(np.concatenate((-trace_Hinc.projections(),1./Zi*trace_Einc.projections())))
     if  physicalSourceForIE==False and artificialSourceForIE==True:
         rhs =np.array(np.concatenate((0.5*np.dot(Rmatrix,g_bem),0.5*np.dot(Imatrix,g_bem))))
-    x=np.linalg.solve(Matrixlhs,rhs)
+    x=lu_solve((lu, piv), rhs)
     return x[0:int(len(x)/2)]
