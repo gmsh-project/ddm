@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.0 FATAL_ERROR)
 
-project(bembem CXX)
+project(main CXX)
 
 include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag("-std=c++11" HAVE_CXX11)
@@ -85,5 +85,5 @@ endif()
 add_subdirectory(pybind11)
 
 include_directories(${EXTRA_INCS})
-add_executable(bembem bembem.cpp ${EXTRA_INCS})
-target_link_libraries(bembem ${EXTRA_LIBS} pybind11::embed)
+add_executable(main main.cpp ${EXTRA_INCS})
+target_link_libraries(main ${EXTRA_LIBS} pybind11::embed)
