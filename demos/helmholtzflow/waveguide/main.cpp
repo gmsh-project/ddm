@@ -1,0 +1,301 @@
+#include <gmshddm/GmshDdm.h>
+#include <gmshddm/Formulation.h>
+#include <gmshfem/Message.h>
+#include "mpi.h"
+#include "gmsh.h"
+#include "AnalyticalFunction.h"
+
+using namespace gmshddm;
+using namespace gmshddm::common;
+using namespace gmshddm::domain;
+using namespace gmshddm::problem;
+using namespace gmshddm::field;
+
+using namespace gmshfem;
+using namespace gmshfem::domain;
+using namespace gmshfem::equation;
+using namespace gmshfem::problem;
+using namespace gmshfem::field;
+using namespace gmshfem::function;
+using namespace gmshfem::analytics;
+using namespace gmshfem::post;
+
+void waveguide(const unsigned int nDom, const double l, const double L, const double lc)
+{
+  if(nDom < 2) {
+    gmshfem::msg::error << "nDom should be at least equal to 2." << gmshfem::msg::endl;
+    exit(0);
+  }
+  gmsh::model::add("waveguide");
+
+  const double domainSize = L / nDom;
+
+  std::vector< std::vector< int > > borders(nDom);
+  std::vector< int > omegas(nDom);
+  std::vector< int > sigmas(nDom - 1);
+
+  int p[2];
+
+  p[0] = gmsh::model::geo::addPoint(0., l, 0., lc);
+  p[1] = gmsh::model::geo::addPoint(0., 0., 0., lc);
+
+  int line = gmsh::model::geo::addLine(p[0], p[1]);
+  gmsh::model::addPhysicalGroup(1, {line}, 1);
+  gmsh::model::setPhysicalName(1, 1, "gammaDir");
+
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+    std::vector< std::pair< int, int > > extrudeEntities;
+    gmsh::model::geo::extrude({std::make_pair(1, line)}, domainSize, 0., 0., extrudeEntities, {static_cast< int >((domainSize) / lc)}, std::vector< double >(), true);
+    line = extrudeEntities[0].second;
+    omegas[i] = extrudeEntities[1].second;
+    borders[i].push_back(extrudeEntities[2].second);
+    borders[i].push_back(extrudeEntities[3].second);
+    sigmas[i] = line;
+  }
+
+  gmsh::model::addPhysicalGroup(1, {line}, 2);
+  gmsh::model::setPhysicalName(1, 2, "gammaInf");
+
+  for(unsigned int i = 0; i < borders.size(); ++i) {
+    gmsh::model::addPhysicalGroup(1, borders[i], 100 + i);
+    gmsh::model::setPhysicalName(1, 100 + i, "border_" + std::to_string(i));
+  }
+
+  for(unsigned int i = 0; i < omegas.size(); ++i) {
+    gmsh::model::addPhysicalGroup(2, {omegas[i]}, i + 1);
+    gmsh::model::setPhysicalName(2, i + 1, "omega_" + std::to_string(i));
+  }
+
+  for(unsigned int i = 0; i < sigmas.size(); ++i) {
+    gmsh::model::addPhysicalGroup(1, {sigmas[i]}, 200 + i);
+    gmsh::model::setPhysicalName(1, 200 + i, "sigma_" + std::to_string(i) + "_" + std::to_string(i + 1));
+  }
+
+  gmsh::model::geo::synchronize();
+  gmsh::model::mesh::generate();
+  //gmsh::write("m.msh");
+}
+
+int main(int argc, char **argv)
+{
+  GmshDdm gmshDdm(argc, argv);
+
+  // rank and size        
+  int MPI_rank; int MPI_size;
+  unsigned int MPI_Rank; unsigned int MPI_Size;
+  MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
+  MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank); 
+  MPI_Rank = (unsigned int) MPI_rank;
+  MPI_Size = (unsigned int) MPI_size;
+  printf("I am processor of rank %d out of %d processes \n", MPI_Rank, MPI_Size);
+
+  double pi = 3.14159265359;
+
+  int nDom = 2;
+  gmshDdm.userDefinedParameter(nDom, "nDom");
+  // duct geometry parameters
+  double L = 0.5;
+  double H = 0.25;
+  double lc = sqrt(L*H)/40.0;
+  gmshDdm.userDefinedParameter(lc, "lc");
+  // upper wall boundary condition
+  std::string wallType = "hard";
+  gmshDdm.userDefinedParameter(wallType, "wallType");
+
+  // physical parameters
+  double k = 70;
+  gmshDdm.userDefinedParameter(k, "k");
+  int mode = 3;
+  double ky = mode*pi/H;
+  // relative Mach number
+  double M = 0.8;
+  gmshDdm.userDefinedParameter(M, "M");
+  double beta = sqrt(1-M*M);
+  double beta2 = beta*beta;
+  // transmission conditions
+  std::string Transmission = "DtN";
+  gmshDdm.userDefinedParameter(Transmission, "transmission");
+
+  // numerical parameters
+  int FEMorder = 5;
+  gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
+  std::string gauss = "Gauss10";
+  gmshDdm.userDefinedParameter(gauss, "gauss");
+
+  // Build geometry and mesh using gmsh API
+  // for the moment all the procs do the meshing
+  waveguide(nDom, H, L, lc); 
+
+  // Define domain
+  Subdomain omega(nDom);
+  Subdomain gammaInf(nDom);
+  Subdomain gammaDir(nDom);
+  Subdomain border(nDom);
+  Interface sigma(nDom);
+
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+    omega(i) = Domain(2, i + 1);
+    if(i == (static_cast< unsigned int >(nDom-1)) ) {
+      gammaInf(i) = Domain(1, 2);
+    }
+
+    if(i == 0) {
+      gammaDir(i) = Domain(1, 1);
+    }
+    border(i) = Domain(1, 100 + i);
+
+    if(i != 0) {
+      sigma(i, i - 1) = Domain(1, 200 + i - 1);
+    }
+    if(i != (static_cast< unsigned int >(nDom-1)) ) {
+      sigma(i, i + 1) = Domain(1, 200 + i);
+    }
+  }
+
+  // Define topology
+  std::vector< std::vector< unsigned int > > topology(nDom);
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+    omega(i) = Domain(2, i + 1);
+    if(i != 0) {
+      topology[i].push_back(i - 1);
+    }
+    if(i !=  (static_cast< unsigned int >(nDom-1)) ) {
+      topology[i].push_back(i + 1);
+    } 
+  }
+
+  // Create DDM formulation
+  gmshddm::problem::Formulation< std::complex< double > > formulation("HelmholtzFlow", topology);
+
+  // Create fields
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  SubdomainField< std::complex< double >, Form::Form0 > lambda("lambda", gammaDir | border, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  // define analytical solution
+  Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
+  if ( wallType == "hard" ) {
+    solution = new AnalyticalFunction< helmholtz2D::DuctModeSolution< std::complex< double > > >(k, M, H, 0., 0., mode, 0);
+  }
+  else if ( wallType == "soft" ) {
+    solution = new AnalyticalFunction< helmholtz2D::DuctModeSolution< std::complex< double > > >(k, M, H, 0., 0., mode, 1);
+    for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) { 
+      u(i).addConstraint(border(i), 0.);
+    }
+  }
+  solution->activateMemorization();
+
+  std::complex< double > im(0., 1.);
+  std::complex< double > kx;
+  double Argsqrt = k*k-beta2*ky*ky;
+  ScalarFunction< std::complex< double > > Mn = vector< std::complex< double > > (M,0.,0.)*normal< std::complex< double > >();
+
+  if (Argsqrt >= 0) {
+    if ( MPI_Rank == 0 ) {
+      kx = (1/(beta2))*(-M*k + sqrt(Argsqrt));
+      msg::info << " propagative mode " << msg::endl;
+    }
+  }
+  else {
+    if ( MPI_Rank == 0 ) {
+      kx = (1/(beta2))*(-M*k - im*sqrt(abs(Argsqrt)));
+      msg::info << " evanescent mode " << msg::endl;
+    }
+  }
+
+  if ( k>(beta*ky) && k<ky ) {
+    msg::info << " - inverse upstream mode ! " << msg::endl;
+  }
+
+  float pointsByWl = (2*pi*FEMorder*(1+M)/k) / lc;
+  if ( MPI_Rank == 0 ) {
+    msg::info << " - Approximate dofs by wavelength = " << pointsByWl << "" << msg::endl;
+  }
+
+  ScalarFunction< std::complex< double > > Si, Sj;
+  double alpha; // rotation branch-cut
+  if ( Transmission == "T0" ) {
+    alpha = 0.;
+    Si = im*k*(exp(im*alpha/2.)-M)/beta2;
+    Sj = im*k*(exp(im*alpha/2.)+M)/beta2;
+  }
+  else if ( Transmission == "T2" ) {
+    alpha = 0.;
+    Si = im*k*(cos(alpha/2.)-M)/beta2 - im*ky*ky*exp(-im*alpha/2.)/(2*k); // use for the moment the eigenvalues of the Laplace-Beltrami operator
+    Sj = im*k*(cos(alpha/2.)+M)/beta2 - im*ky*ky*exp(-im*alpha/2.)/(2*k);
+  }
+  else if ( Transmission == "DtN" ) { // exact DtN relative the normal of the artificial boundary
+    Si = im*kx;
+    Sj = im*( kx + 2*M*k/(beta2) ); // or Sj = im*( (M*k + sqrt(Argsqrt)) / beta2 );
+  }
+  // define output absorbing boundary condition
+  std::complex< double > ABC = im*kx;
+
+  // Tell to the formulation that g is field that have to be exchanged between subdomains
+  formulation.addInterfaceField(g);
+
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) { 
+    // VOLUME TERMS
+    formulation(i).galerkin(vector< std::complex< double > >(beta*beta, 0., 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).galerkin(vector< std::complex< double > >(0., 1., 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).galerkin(vector< std::complex< double > >(im*k*M, 0., 0.) * grad(dof(u(i))), tf(u(i)), omega(i), gauss);
+    formulation(i).galerkin(dof(u(i)), vector< std::complex< double > >(-im*k*M, 0., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).galerkin(- k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
+    // SURFACE TERMS
+    // artificial boundary condition, use analytical DtN
+    formulation(i).galerkin(beta2 * ABC * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
+    // Contribution from the mass boundary matrix
+    formulation(i).galerkin( (im*k*M) * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
+
+    // Physical source
+    if ( wallType == "soft" ) {
+      formulation(i).galerkin(formulation.physicalSource( -im*kx*beta2*sin< std::complex< double > >(ky * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
+    }
+    else if ( wallType == "hard" ) {
+      formulation(i).galerkin(formulation.physicalSource( -im*kx*beta2*cos< std::complex< double > >(ky * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
+    }
+    // Contribution from the mass boundary matrix
+    formulation(i).galerkin( (-im*k*M) * dof(u(i)), tf(u(i)), gammaDir(i), gauss);
+
+    // Artificial source
+    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+      const unsigned int j = topology[i][jj];
+      formulation(i).galerkin(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+      formulation(i).galerkin(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
+      // Contribution from the mass boundary matrix
+      formulation(i).galerkin( (im*k*M) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+    }
+
+    // INTERFACE TERMS
+    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+      const unsigned int j = topology[i][jj];
+      formulation(i,j).galerkin(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
+      formulation(i,j).galerkin(formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
+      formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);
+    }  
+  }
+
+  // Solve the DDM formulation
+  formulation.pre();
+  formulation.solve("jacobi",1e-8);
+  //formulation.solve("gmres");
+
+  double num = 0., den = 0.; // L2 error
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+    if ( i % MPI_Size == MPI_Rank ) {
+      save(+u(i),omega(i),"u_"+std::to_string(i));
+      save(*solution, omega(i), "uex_" + std::to_string(i));
+      save(*solution - u(i), omega(i), "err_" + std::to_string(i));
+
+      std::complex< double > denLocal = integrate(pow(abs(*solution), 2), omega(i), gauss);
+      std::complex< double > numLocal = integrate(pow(abs(*solution - u(i)), 2), omega(i), gauss);
+      num += numLocal.real();
+      den += denLocal.real();
+    }
+  }
+
+  if ( MPI_Rank == 0 ) {
+    msg::info << "Global L2 error = " << sqrt(num / den) << msg::endl;
+  }
+
+  return 0;
+}
