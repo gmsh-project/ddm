@@ -218,6 +218,7 @@ namespace gmshddm
           gmshfem::msg::info << "Solve " << _name << gmshfem::msg::endl;
         }
 
+        // ******************************************************
         // Iterative solver
         // ******************************************************
 
@@ -331,6 +332,10 @@ namespace gmshddm
         VecGetArray(Y, &array);
 
         unsigned int pos=0;
+        MPI_Status status;
+        MPI_Request request;
+        int tag = 999;
+
         verbose = gmshfem::common::Options::instance()->verbose;
         gmshfem::common::Options::instance()->verbose = 2;
         for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
@@ -345,17 +350,23 @@ namespace gmshddm
 
               for(unsigned int i = 0; i < _interfaceFields.size(); ++i) {
                 if(_interfaceFields[i]->isDefined(idom, it->first)) {
-                  unsigned int size = (*_interfaceFields[i])(idom, it->first).size();
+                  unsigned int size = (*_interfaceFields[i])(idom, it->first).numberOfDofs();
                   gmshfem::algebra::Vector< std::complex< double > > vector(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
                   (*_interfaceFields[i])(idom, it->first).setVector(vector);
+                  if (MPI_Size != 1) {
+                    MPI_Isend(&vector[0], vector.size(), MPI_DOUBLE_COMPLEX, it->first, tag, MPI_COMM_WORLD, &request);
+                    MPI_Irecv(&vector[0], vector.size(), MPI_DOUBLE_COMPLEX, it->first, tag, MPI_COMM_WORLD, &request);
+                    MPI_Wait(&request, &status);
+                    (*_interfaceFields[i])(it->first, idom).setVector(vector); 
+                  }
                   pos += size;
                 }  
               }  
             }
           }             
         }
-
         gmshfem::common::Options::instance()->verbose = verbose;
+        
         VecRestoreArray(Y, &array);
         verbose = gmshfem::common::Options::instance()->verbose;
         gmshfem::common::Options::instance()->verbose = 2; 
@@ -490,7 +501,7 @@ namespace gmshddm
             for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
               for(unsigned int i = 0; i < formulation->_interfaceFields.size(); ++i) {
                 if(formulation->_interfaceFields[i]->isDefined(idom, it->first)) {
-                  unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).size();
+                  unsigned int size = (*formulation->_interfaceFields[i])(idom, it->first).numberOfDofs();
                   gmshfem::algebra::Vector< std::complex< double > > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
                   // set g_ij into the formulation
                   (*formulation->_interfaceFields[i])(idom, it->first).setVector(g_ij);
