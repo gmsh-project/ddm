@@ -1,7 +1,7 @@
 #include "GmshDdm.h"
 
 #include "gmshddmDefines.h"
-#include "mpi.h"
+#include "petscsys.h" // initialize and finalize MPI automatically, #include "mpi.h"
 #include <gmshfem/ArgsManager.h>
 #include <gmshfem/Exception.h>
 #include <gmshfem/GmshFem.h>
@@ -43,7 +43,7 @@ namespace gmshddm
 
     void version(gmshfem::common::ArgsManager *argsManager)
     {
-      gmshfem::msg::print << "GsmhDDM " << GMSHDDM_MAJOR_VERSION << "." << GMSHDDM_MINOR_VERSION << "." << GMSHDDM_PATCH_VERSION << gmshfem::msg::endl;
+      gmshfem::msg::print << "GmshDDM " << GMSHDDM_MAJOR_VERSION << "." << GMSHDDM_MINOR_VERSION << "." << GMSHDDM_PATCH_VERSION << gmshfem::msg::endl;
     }
 
     void updateCommand(gmshfem::common::GmshFem *gmshfem)
@@ -59,11 +59,29 @@ namespace gmshddm
       }
     }
 
+    unsigned int getSize_MPI() 
+    {
+      int MPI_size;
+      unsigned int MPI_Size;
+      MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
+      MPI_Size = (unsigned int) MPI_size;
+      return MPI_Size;
+    }
+
+    unsigned int getRank_MPI() 
+    {
+      int MPI_rank;
+      unsigned int MPI_Rank;
+      MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank);
+      MPI_Rank = (unsigned int) MPI_rank;
+      return MPI_Rank;
+    }
+
     GmshDdm::GmshDdm(int argc, char **argv) :
       _gmshFem(nullptr)
     {
       _gmshFem = new gmshfem::common::GmshFem(argc, argv, "GmshDDM", updateCommand);
-      MPI_Init(&argc,&argv);
+      //MPI_Init(&argc,&argv);
     }
 
     GmshDdm::~GmshDdm()
@@ -71,9 +89,9 @@ namespace gmshddm
       if(_gmshFem) {
         delete _gmshFem;
       }
-      MPI_Finalize();
+      //MPI_Finalize();
     }
-
+    
     void GmshDdm::setVerbosity(const int verbose)
     {
       if(!_gmshFem) {

@@ -18,7 +18,10 @@ namespace gmshddm
   namespace common
   {
 
-
+    // Functions
+    unsigned int getSize_MPI();
+    unsigned int getRank_MPI(); 
+    
     class GmshDdm
     {
      private:
