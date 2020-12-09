@@ -1,7 +1,8 @@
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/Formulation.h>
 #include <gmshfem/Message.h>
-#include "mpi.h"
+// #include "mpi.h"
+// #include "petscsys.h"
 #include "gmsh.h"
 #include "AnalyticalFunction.h"
 
@@ -80,18 +81,18 @@ int main(int argc, char **argv)
   GmshDdm gmshDdm(argc, argv);
 
   // rank and size
-  int MPI_Size; int MPI_Rank;
-  MPI_Comm_size(MPI_COMM_WORLD,&MPI_Size);
-  MPI_Comm_rank(MPI_COMM_WORLD,&MPI_Rank);
+  unsigned int MPI_Size = getSize_MPI();
+  unsigned int MPI_Rank = getRank_MPI();
+  
   printf("I am processor of rank %d out of %d processes \n", MPI_Rank, MPI_Size);
 
   double pi = 3.14159265359;
 
-  int nDom = 3;
+  int nDom = 4;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   double L = 5;
   double l = 1;
-  double lc = 0.01;
+  double lc = 0.05;
   double k = 5 * pi;
   double kIn = 3.;
   gmshDdm.userDefinedParameter(L, "L");
@@ -100,7 +101,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(k, "k");
   gmshDdm.userDefinedParameter(kIn, "kIn");
 
-  int FEMorder = 2;
+  int FEMorder = 3;
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
@@ -198,10 +199,10 @@ int main(int argc, char **argv)
     formulation(i).galerkin(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).galerkin(- k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
     formulation(i).galerkin(ABC * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
-
+    
     // Physical source
     formulation(i).galerkin(formulation.physicalSource( -im*kx*sin< std::complex< double > >((kIn * pi / l) * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
-
+    
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
@@ -223,7 +224,8 @@ int main(int argc, char **argv)
   formulation.solve("jacobi",1e-8);
   //formulation.solve("gmres");
    
-  double num = 0., den = 0.; // L2 error
+  double num = 0., den = 0.; 
+  double local_err; // local L2 error
   for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
     if ( i % MPI_Size == MPI_Rank ) {
       save(+u(i),omega(i),"u_"+std::to_string(i));
@@ -234,12 +236,18 @@ int main(int argc, char **argv)
       std::complex< double > numLocal = integrate(pow(abs(*solution - u(i)), 2), omega(i), gauss);
       num += numLocal.real();
       den += denLocal.real();
+      local_err = sqrt(num / den);
     }
   }
 
+  // Compute global sum - requires "mpi.h"
+  /* double L2_err;
+  MPI_Reduce(&local_err, &L2_err, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
   if ( MPI_Rank == 0 ) {
-    msg::info << "Global L2 error = " << sqrt(num / den) << msg::endl;
-  }
+    msg::info << "Global L2 error = " << L2_err/MPI_Size << msg::endl;
+  } */
 
+  msg::info << "Local L2 error = " << local_err << " on rank " << MPI_Rank << msg::endl;
+  
   return 0;
 }
