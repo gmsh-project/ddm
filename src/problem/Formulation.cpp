@@ -360,6 +360,11 @@ namespace gmshddm
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
+        bem::BemFormulation< T_Scalar > *bemFormulation = dynamic_cast<bem::BemFormulation< T_Scalar >* >(_volume[idom]);
+        if(bemFormulation != nullptr) {
+          bemFormulation->setPhysicalSource(_physicalCommutator);
+          bemFormulation->setArtificialSource(_artificialCommutator);
+        }
         _volume[idom]->pre();
       }
       gmshfem::common::Options::instance()->verbose = verbose;
