@@ -33,6 +33,7 @@ namespace gmshddm
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::vector< field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
+      std::unordered_map< unsigned int, std::vector< unsigned int > > _interfaceEdgeNumMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
@@ -42,12 +43,13 @@ namespace gmshddm
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
+      gmshfem::algebra::Vector< std::complex< double > > _sortDofValues(const gmshfem::algebra::Vector< std::complex< double > > &vector, const unsigned int fieldTag);
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
       ~Formulation();
-      
+
       template< class T_Class >
       void setParameter(const std::string &name, const T_Class &parameter)
       {

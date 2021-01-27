@@ -2,6 +2,7 @@
 
 #include "gmshddmDefines.h"
 #include "petscsys.h" // initialize and finalize MPI automatically, #include "mpi.h"
+
 #include <gmshfem/ArgsManager.h>
 #include <gmshfem/Exception.h>
 #include <gmshfem/GmshFem.h>
@@ -59,21 +60,21 @@ namespace gmshddm
       }
     }
 
-    unsigned int getSize_MPI() 
+    unsigned int getSize_MPI()
     {
       int MPI_size;
       unsigned int MPI_Size;
       MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
-      MPI_Size = (unsigned int) MPI_size;
+      MPI_Size = (unsigned int)MPI_size;
       return MPI_Size;
     }
 
-    unsigned int getRank_MPI() 
+    unsigned int getRank_MPI()
     {
       int MPI_rank;
       unsigned int MPI_Rank;
       MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank);
-      MPI_Rank = (unsigned int) MPI_rank;
+      MPI_Rank = (unsigned int)MPI_rank;
       return MPI_Rank;
     }
 
@@ -81,7 +82,6 @@ namespace gmshddm
       _gmshFem(nullptr)
     {
       _gmshFem = new gmshfem::common::GmshFem(argc, argv, "GmshDDM", updateCommand);
-      //MPI_Init(&argc,&argv);
     }
 
     GmshDdm::~GmshDdm()
@@ -89,9 +89,8 @@ namespace gmshddm
       if(_gmshFem) {
         delete _gmshFem;
       }
-      //MPI_Finalize();
     }
-    
+
     void GmshDdm::setVerbosity(const int verbose)
     {
       if(!_gmshFem) {
