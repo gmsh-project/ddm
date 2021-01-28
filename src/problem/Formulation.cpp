@@ -225,24 +225,6 @@ namespace gmshddm
     {
       return *_surface[i].at(j);
     }
-    
-    static void generateEdgeAndFaceTags(const gmshfem::domain::Domain &domain, std::vector< unsigned int > &edgeTags, std::vector< unsigned int > &faceTags)
-    {
-      for(auto itEntity = domain.cbegin(); itEntity != domain.cend(); ++itEntity) {
-        // edge case
-        std::vector< int > elementTypes;
-        std::vector< std::size_t > edgeNodes, localEdgeTags;
-        gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
-        for(unsigned int iElementType = 0; iElementType < elementTypes.size(); ++iElementType) {
-          gmsh::model::mesh::getElementEdgeNodes(elementTypes[iElementType], edgeNodes, itEntity->second, true);
-          gmsh::model::mesh::getEdgeTags(edgeNodes, localEdgeTags);
-          edgeTags.reserve(edgeTags.size() + localEdgeTags.size());
-          for(unsigned int i = 0; i < localEdgeTags.size(); ++i) {
-            edgeTags.push_back(localEdgeTags[i]);
-          }
-        }
-      }
-    }
 
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
@@ -385,8 +367,51 @@ namespace gmshddm
                 faceTagsNeighbor[currentSubdomain][currentInterface].push_back(std::vector< unsigned int >());
                 
                 // build the interface map
-                gmshfem::domain::Domain domain = (*_interfaceFields[iField])(idom, it->first).domain();
-                generateEdgeAndFaceTags(domain, edgeTags[currentSubdomain][currentInterface][currentField], faceTags[currentSubdomain][currentInterface][currentField]);
+                const gmshfem::domain::Domain domain = (*_interfaceFields[iField])(idom, it->first).domain();
+                for(auto itEntity = domain.cbegin(); itEntity != domain.cend(); ++itEntity) {
+                  // edge case
+                  if((*_interfaceFields[iField])(idom, it->first).getFunctionSpace()->getNumberOfKeysByEdge()) {
+                    std::vector< int > elementTypes;
+                    std::vector< std::size_t > edgeNodes, localEdgeTags;
+                    gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
+                    for(unsigned int iElementType = 0; iElementType < elementTypes.size(); ++iElementType) {
+                      gmsh::model::mesh::getElementEdgeNodes(elementTypes[iElementType], edgeNodes, itEntity->second, true);
+                      gmsh::model::mesh::getEdgeTags(edgeNodes, localEdgeTags);
+                      edgeTags[currentSubdomain][currentInterface][currentField].reserve(edgeTags[currentSubdomain][currentInterface][currentField].size() + localEdgeTags.size());
+                      for(unsigned int i = 0; i < localEdgeTags.size(); ++i) {
+                        edgeTags[currentSubdomain][currentInterface][currentField].push_back(localEdgeTags[i]);
+                      }
+                    }
+                  }
+                  // face (triangle) case
+                  if((*_interfaceFields[iField])(idom, it->first).getFunctionSpace()->getNumberOfKeysByTriangularFace()) {
+                    std::vector< int > elementTypes;
+                    std::vector< std::size_t > faceNodes, localFaceTags;
+                    gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
+                    for(unsigned int iElementType = 0; iElementType < elementTypes.size(); ++iElementType) {
+                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
+                      gmsh::model::mesh::getFaceTags(3, faceNodes, localFaceTags);
+                      faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
+                      for(unsigned int i = 0; i < localFaceTags.size(); ++i) {
+                        faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
+                      }
+                    }
+                  }
+                  // face (quadrangle) case
+                  if((*_interfaceFields[iField])(idom, it->first).getFunctionSpace()->getNumberOfKeysByQuadrangularFace()) {
+                    std::vector< int > elementTypes;
+                    std::vector< std::size_t > faceNodes, localFaceTags;
+                    gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
+                    for(unsigned int iElementType = 0; iElementType < elementTypes.size(); ++iElementType) {
+                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
+                      gmsh::model::mesh::getFaceTags(4, faceNodes, localFaceTags);
+                      faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
+                      for(unsigned int i = 0; i < localFaceTags.size(); ++i) {
+                        faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
+                      }
+                    }
+                  }
+                }
                 edgeTagsNeighbor[currentSubdomain][currentInterface][currentField].resize(edgeTags[currentSubdomain][currentInterface][currentField].size());
                 faceTagsNeighbor[currentSubdomain][currentInterface][currentField].resize(faceTags[currentSubdomain][currentInterface][currentField].size());
                 
@@ -495,15 +520,25 @@ namespace gmshddm
                 (*_interfaceFields[iField])(it->first, idom).getAllDofVector(myDofs);
                 
                 _interfaceMapping.insert(std::make_pair(tagIJ, std::vector< unsigned int >(myDofs.size())));
+                
+                const unsigned int numberOfNodeKey = (*_interfaceFields[iField])(idom, it->first).getFunctionSpace()->getNumberOfKeysByNode();
+                const unsigned int numberOfEdgeKey = (*_interfaceFields[iField])(idom, it->first).getFunctionSpace()->getNumberOfKeysByEdge();
+                const unsigned int numberOfFaceKey = (*_interfaceFields[iField])(idom, it->first).getFunctionSpace()->getNumberOfKeysByTriangularFace() + (*_interfaceFields[iField])(idom, it->first).getFunctionSpace()->getNumberOfKeysByQuadrangularFace();
 #pragma omp parallel for
                 for(unsigned int i = 0; i < myDofs.size(); ++i) {
-                  if(myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI == 0) { // if the dof is assocated to a node
+                  const unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
+                  if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
                     // nothing to do
                   }
-                  else { // if the dof is assocated to a edge
+                  else if (firstKey >= numberOfNodeKey && firstKey < numberOfNodeKey + numberOfEdgeKey) { // if the dof is assocated to a edge
                     myDofs[i].entity = edgeToEdge[myDofs[i].entity];
                   }
-                  // if the dof is assocated to a face ...
+                  else if (firstKey >= numberOfNodeKey + numberOfEdgeKey && firstKey < numberOfNodeKey + numberOfEdgeKey + numberOfFaceKey) { // if the dof is assocated to a face
+                    myDofs[i].entity = faceToFace[myDofs[i].entity];
+                  }
+                  else {
+                    gmshfem::msg::error << "An unknown key is found" << gmshfem::msg::endl;
+                  }
                                       
                   auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField].begin(), dofKeys[currentSubdomain][currentInterface][currentField].end(), [&](const gmshfem::dofs::RawDofKey &other){ return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity;});
                   if(itFind == dofKeys[currentSubdomain][currentInterface][currentField].end()) {
@@ -747,6 +782,9 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::algebra::MatrixCCS< T_Scalar > Formulation< T_Scalar >::computeMatrix()
     {
+      if(common::getMPISize() != 0) {
+        throw gmshfem::common::Exception("Formulation< T_Scalar >::computeMatrix() do not work on multiple processes.");
+      }
       Mat A;
       Vec X, Y;
 
