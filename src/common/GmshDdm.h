@@ -17,10 +17,7 @@ namespace gmshddm
 
   namespace common
   {
-
-    // Functions
-    unsigned int getSize_MPI();
-    unsigned int getRank_MPI();
+  
 
     class GmshDdm
     {
@@ -39,6 +36,13 @@ namespace gmshddm
       void userDefinedParameter(std::string &value, const std::string &name) const;
       void userDefinedParameter(bool &value, const std::string &name) const;
     };
+    
+    
+    // Functions
+    unsigned int getMPISize();
+    unsigned int getMPIRank();
+    bool isItMySubdomain(const unsigned int iDom);
+    unsigned int rankOfSubdomain(const unsigned int iDom);
 
 
   } // namespace common

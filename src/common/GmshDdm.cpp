@@ -60,24 +60,6 @@ namespace gmshddm
       }
     }
 
-    unsigned int getSize_MPI()
-    {
-      int MPI_size;
-      unsigned int MPI_Size;
-      MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
-      MPI_Size = (unsigned int)MPI_size;
-      return MPI_Size;
-    }
-
-    unsigned int getRank_MPI()
-    {
-      int MPI_rank;
-      unsigned int MPI_Rank;
-      MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank);
-      MPI_Rank = (unsigned int)MPI_rank;
-      return MPI_Rank;
-    }
-
     GmshDdm::GmshDdm(int argc, char **argv) :
       _gmshFem(nullptr)
     {
@@ -137,6 +119,38 @@ namespace gmshddm
         throw gmshfem::common::Exception("GmshDDM is not initialized");
       }
       _gmshFem->userDefinedParameter(value, name);
+    }
+    
+    
+    // Functions
+    
+    unsigned int getMPISize()
+    {
+      int MPI_size;
+      unsigned int MPI_Size;
+      MPI_Comm_size(MPI_COMM_WORLD, &MPI_size);
+      MPI_Size = (unsigned int)MPI_size;
+      return MPI_Size;
+    }
+
+    unsigned int getMPIRank()
+    {
+      int MPI_rank;
+      unsigned int MPI_Rank;
+      MPI_Comm_rank(MPI_COMM_WORLD, &MPI_rank);
+      MPI_Rank = (unsigned int)MPI_rank;
+      return MPI_Rank;
+    }
+    
+    bool isItMySubdomain(const unsigned int iDom)
+    {
+      if(getMPIRank() > iDom) return false;
+      return iDom % getMPISize() == getMPIRank();
+    }
+    
+    unsigned int rankOfSubdomain(const unsigned int iDom)
+    {
+      return iDom % getMPISize();
     }
 
 
