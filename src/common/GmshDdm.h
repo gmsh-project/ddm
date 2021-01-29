@@ -31,10 +31,13 @@ namespace gmshddm
       void setVerbosity(const int verbose);
 
       void userDefinedParameter(int &value, const std::string &name) const;
+      void userDefinedParameter(unsigned int &value, const std::string &name) const;
       void userDefinedParameter(double &value, const std::string &name) const;
       void userDefinedParameter(float &value, const std::string &name) const;
       void userDefinedParameter(std::string &value, const std::string &name) const;
       void userDefinedParameter(bool &value, const std::string &name) const;
+
+      static GmshDdm *currentInstance();
     };
 
 

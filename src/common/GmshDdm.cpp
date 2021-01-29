@@ -1,11 +1,16 @@
 #include "GmshDdm.h"
 
+#include "Options.h"
 #include "gmshddmDefines.h"
 
 #include <gmshfem/ArgsManager.h>
 #include <gmshfem/Exception.h>
 #include <gmshfem/GmshFem.h>
 #include <gmshfem/Message.h>
+
+#ifdef HAVE_PETSC
+#include "petsc.h"
+#endif // HAVE_PETSC
 
 namespace gmshddm
 {
@@ -14,7 +19,9 @@ namespace gmshddm
   namespace common
   {
 
+    static GmshDdm *s_gmshddm = nullptr;
 
+    //Unary commands
     void info(gmshfem::common::ArgsManager *argsManager)
     {
       gmshfem::msg::print << gmshfem::msg::endl;
@@ -28,41 +35,56 @@ namespace gmshddm
       gmshfem::msg::print << "# Build OS: " << GMSHDDM_OS << gmshfem::msg::endl;
       gmshfem::msg::print << "# Build options: " << GMSHDDM_CONFIG_OPTIONS << gmshfem::msg::endl;
       gmshfem::msg::print << "# CXX flags: " << GMSHDDM_CXX_FLAGS << gmshfem::msg::endl;
-      gmshfem::msg::print << "#" << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> GmshFEM:" << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> Version: " << argsManager->gmshFem()->version() << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> Build date: " << argsManager->gmshFem()->date() << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> Build host: " << argsManager->gmshFem()->host() << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> Packager: " << argsManager->gmshFem()->packager() << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> Build OS: " << argsManager->gmshFem()->os() << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> Build options: " << argsManager->gmshFem()->configOptions() << gmshfem::msg::endl;
-      gmshfem::msg::print << "#> CXX flags: " << argsManager->gmshFem()->cxxFalgs() << gmshfem::msg::endl;
-
+#ifdef HAVE_PETSC
+      gmshfem::msg::print << "# PETSc arithmetic: " << gmshfem::scalar::Name< PetscScalar >::name << gmshfem::msg::endl;
+#endif
       gmshfem::msg::print << gmshfem::msg::endl;
     }
 
     void version(gmshfem::common::ArgsManager *argsManager)
     {
-      gmshfem::msg::print << "GsmhDDM " << GMSHDDM_MAJOR_VERSION << "." << GMSHDDM_MINOR_VERSION << "." << GMSHDDM_PATCH_VERSION << gmshfem::msg::endl;
+      gmshfem::msg::print << "GmshDDM " << GMSHDDM_MAJOR_VERSION << "." << GMSHDDM_MINOR_VERSION << "." << GMSHDDM_PATCH_VERSION << gmshfem::msg::endl;
     }
 
-    void updateCommand(gmshfem::common::GmshFem *gmshfem)
+    //Binary commands
+    void affinity(gmshfem::common::ArgsManager *argsManager, const gmshfem::common::CommandLine::Parameter &parameters)
     {
-      gmshfem::common::ArgsManager *argsManager = gmshfem->getArgsManager();
-      for(auto it = argsManager->begin(); it != argsManager->end(); ++it) {
-        if((*it)->name() == "info") {
-          static_cast< gmshfem::common::UnaryCL * >(*it)->action(info);
-        }
-        else if((*it)->name() == "version") {
-          static_cast< gmshfem::common::UnaryCL * >(*it)->action(version);
-        }
+      switch(parameters.i) {
+      case 1:
+        common::Options::instance()->processAffinity = problem::ProcessAffinity::ABCABC;
+        break;
+      case 2:
+        common::Options::instance()->processAffinity = problem::ProcessAffinity::AABBCC;
+        break;
+        break;
+      default: break;
       }
     }
 
     GmshDdm::GmshDdm(int argc, char **argv) :
       _gmshFem(nullptr)
     {
-      _gmshFem = new gmshfem::common::GmshFem(argc, argv, "GmshDDM", updateCommand);
+      if(s_gmshddm == nullptr) {
+        _gmshFem = new gmshfem::common::GmshFem("GmshDDM");
+        gmshfem::common::ArgsManager *argsManager = _gmshFem->getArgsManager();
+
+        //Unary commands
+        gmshfem::common::UnaryCL *unaryCL = nullptr;
+        unaryCL = new gmshfem::common::UnaryCL("infoDDM", "Get compile information about GmshDDM", true, true, info);
+        argsManager->insert(unaryCL);
+        unaryCL = new gmshfem::common::UnaryCL("versionDDM", "Get GmshDDM version", true, true, version);
+        argsManager->insert(unaryCL);
+
+        //Binary commands
+        gmshfem::common::BinaryCL *binaryCL = nullptr;
+        binaryCL = new gmshfem::common::BinaryCL("affinity", "Choose the process/subdomain affinity (1:ABCABC type, 2:AABBCC type)", false, true, gmshfem::common::CommandLine::Parameter::Type::Integer, affinity);
+        argsManager->insert(binaryCL);
+
+        _gmshFem->finalizeInit(argc, argv);
+      }
+      else {
+        throw gmshfem::common::Exception("Only one object of class GmshDdm can be instantiated.");
+      }
     }
 
     GmshDdm::~GmshDdm()
@@ -74,50 +96,43 @@ namespace gmshddm
 
     void GmshDdm::setVerbosity(const int verbose)
     {
-      if(!_gmshFem) {
-        throw gmshfem::common::Exception("GmshDDM is not initialized");
-      }
       _gmshFem->setVerbosity(verbose);
     }
 
     void GmshDdm::userDefinedParameter(int &value, const std::string &name) const
     {
-      if(!_gmshFem) {
-        throw gmshfem::common::Exception("GmshDDM is not initialized");
-      }
+      _gmshFem->userDefinedParameter(value, name);
+    }
+
+    void GmshDdm::userDefinedParameter(unsigned int &value, const std::string &name) const
+    {
       _gmshFem->userDefinedParameter(value, name);
     }
 
     void GmshDdm::userDefinedParameter(double &value, const std::string &name) const
     {
-      if(!_gmshFem) {
-        throw gmshfem::common::Exception("GmshDDM is not initialized");
-      }
       _gmshFem->userDefinedParameter(value, name);
     }
 
     void GmshDdm::userDefinedParameter(float &value, const std::string &name) const
     {
-      if(!_gmshFem) {
-        throw gmshfem::common::Exception("GmshDDM is not initialized");
-      }
       _gmshFem->userDefinedParameter(value, name);
     }
 
     void GmshDdm::userDefinedParameter(std::string &value, const std::string &name) const
     {
-      if(!_gmshFem) {
-        throw gmshfem::common::Exception("GmshDDM is not initialized");
-      }
       _gmshFem->userDefinedParameter(value, name);
     }
 
     void GmshDdm::userDefinedParameter(bool &value, const std::string &name) const
     {
-      if(!_gmshFem) {
-        throw gmshfem::common::Exception("GmshDDM is not initialized");
-      }
       _gmshFem->userDefinedParameter(value, name);
+    }
+
+    // static method
+    GmshDdm *GmshDdm::currentInstance()
+    {
+      return s_gmshddm;
     }
 
 

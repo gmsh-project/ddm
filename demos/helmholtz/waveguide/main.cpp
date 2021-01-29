@@ -77,22 +77,27 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
 int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
-
+  
+  const unsigned int MPI_Size = getSize_MPI();
+  const unsigned int MPI_Rank = getRank_MPI();
+  
   double pi = 3.14159265359;
 
-  int nDom = 2;
+  int nDom = 10;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   double L = 5;
   double l = 1;
-  double lc = 0.1;
+  double lc = 0.02;
   double k = 2 * pi;
   double kIn = 1.;
+  int order = 1;
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(l, "l");
   gmshDdm.userDefinedParameter(lc, "lc");
   gmshDdm.userDefinedParameter(k, "k");
   gmshDdm.userDefinedParameter(kIn, "kIn");
-  std::string gauss = "Gauss3";
+  gmshDdm.userDefinedParameter(order, "order");
+  std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
   // Build geometry and mesh using gmsh API
@@ -142,9 +147,9 @@ int main(int argc, char **argv)
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
 
   // Create fields
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange);
-  SubdomainField< std::complex< double >, Form::Form0 > lambda("lambda", gammaDir | border, FunctionSpaceTypeForm0::Lagrange);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< std::complex< double >, Form::Form0 > lambda("lambda", gammaDir | border, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
 
   std::complex< double > im(0., 1.);
 
@@ -162,7 +167,7 @@ int main(int argc, char **argv)
     // Physical source
     formulation(i).galerkin(dof(lambda(i)), tf(u(i)), gammaDir(i) | border(i), gauss);
     formulation(i).galerkin(dof(u(i)), tf(lambda(i)), gammaDir(i) | border(i), gauss);
-    formulation(i).galerkin(formulation.physicalSource( -sin< std::complex< double > >((kIn * pi / l) * y< std::complex< double > >() ) ), tf(lambda(i)), gammaDir(i) | border(i), gauss);
+    formulation(i).galerkin(formulation.physicalSource( -sin< std::complex< double > >((kIn * pi / l) * y< std::complex< double > >() ) ), tf(lambda(i)), gammaDir(i), gauss);
 
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
@@ -182,10 +187,14 @@ int main(int argc, char **argv)
 
   // Solve the DDM formulation
   formulation.pre();
-  formulation.solve("gmres");
+  int iterMax;
+  gmshDdm.userDefinedParameter(iterMax, "iter");
+  formulation.solve("gmres", 1e-6, iterMax);
 
   for(unsigned int i = 0; i < nDom; ++i) {
-    save(u(i));
+    if(i % MPI_Size == MPI_Rank) {
+     save(u(i), omega(i), "u_" + std::to_string(i));
+    }
   }
 
   return 0;
