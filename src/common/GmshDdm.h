@@ -17,7 +17,7 @@ namespace gmshddm
 
   namespace common
   {
-  
+
 
     class GmshDdm
     {
@@ -36,10 +36,9 @@ namespace gmshddm
       void userDefinedParameter(float &value, const std::string &name) const;
       void userDefinedParameter(std::string &value, const std::string &name) const;
       void userDefinedParameter(bool &value, const std::string &name) const;
-      
+
       static GmshDdm *currentInstance();
     };
-
 
 
   } // namespace common

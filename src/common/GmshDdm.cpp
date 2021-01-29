@@ -1,7 +1,7 @@
 #include "GmshDdm.h"
 
-#include "gmshddmDefines.h"
 #include "Options.h"
+#include "gmshddmDefines.h"
 
 #include <gmshfem/ArgsManager.h>
 #include <gmshfem/Exception.h>
@@ -18,9 +18,9 @@ namespace gmshddm
 
   namespace common
   {
-    
+
     static GmshDdm *s_gmshddm = nullptr;
-    
+
     //Unary commands
     void info(gmshfem::common::ArgsManager *argsManager)
     {
@@ -45,7 +45,7 @@ namespace gmshddm
     {
       gmshfem::msg::print << "GmshDDM " << GMSHDDM_MAJOR_VERSION << "." << GMSHDDM_MINOR_VERSION << "." << GMSHDDM_PATCH_VERSION << gmshfem::msg::endl;
     }
-    
+
     //Binary commands
     void affinity(gmshfem::common::ArgsManager *argsManager, const gmshfem::common::CommandLine::Parameter &parameters)
     {
@@ -56,7 +56,7 @@ namespace gmshddm
       case 2:
         common::Options::instance()->processAffinity = problem::ProcessAffinity::AABBCC;
         break;
-      break;
+        break;
       default: break;
       }
     }
@@ -67,7 +67,7 @@ namespace gmshddm
       if(s_gmshddm == nullptr) {
         _gmshFem = new gmshfem::common::GmshFem("GmshDDM");
         gmshfem::common::ArgsManager *argsManager = _gmshFem->getArgsManager();
-        
+
         //Unary commands
         gmshfem::common::UnaryCL *unaryCL = nullptr;
         unaryCL = new gmshfem::common::UnaryCL("infoDDM", "Get compile information about GmshDDM", true, true, info);
@@ -79,7 +79,7 @@ namespace gmshddm
         gmshfem::common::BinaryCL *binaryCL = nullptr;
         binaryCL = new gmshfem::common::BinaryCL("affinity", "Choose the process/subdomain affinity (1:ABCABC type, 2:AABBCC type)", false, true, gmshfem::common::CommandLine::Parameter::Type::Integer, affinity);
         argsManager->insert(binaryCL);
-        
+
         _gmshFem->finalizeInit(argc, argv);
       }
       else {
@@ -103,7 +103,7 @@ namespace gmshddm
     {
       _gmshFem->userDefinedParameter(value, name);
     }
-    
+
     void GmshDdm::userDefinedParameter(unsigned int &value, const std::string &name) const
     {
       _gmshFem->userDefinedParameter(value, name);
@@ -128,13 +128,12 @@ namespace gmshddm
     {
       _gmshFem->userDefinedParameter(value, name);
     }
-    
+
     // static method
     GmshDdm *GmshDdm::currentInstance()
     {
       return s_gmshddm;
     }
-    
 
 
   } // namespace common

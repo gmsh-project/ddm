@@ -38,25 +38,25 @@ namespace gmshddm
       return 0;
 #endif
     }
-    
+
     bool isItMySubdomain(const unsigned int iDom)
     {
       if(common::Options::instance()->processAffinity == problem::ProcessAffinity::ABCABC) {
         return iDom % getMPISize() == getMPIRank();
       }
       else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::AABBCC) {
-        return iDom/2 % getMPISize() == getMPIRank();
+        return iDom / 2 % getMPISize() == getMPIRank();
       }
       return false;
     }
-    
+
     unsigned int rankOfSubdomain(const unsigned int iDom)
     {
       if(common::Options::instance()->processAffinity == problem::ProcessAffinity::ABCABC) {
         return iDom % getMPISize();
       }
       else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::AABBCC) {
-        return iDom/2 % getMPISize();
+        return iDom / 2 % getMPISize();
       }
       return 0;
     }
