@@ -316,22 +316,22 @@ namespace gmshddm
         unsigned int currentSubdomain = 0;
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
-        std::vector< std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > > > > dofKeys;
+        std::vector< std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > > > dofKeys;
         std::vector< std::vector< std::vector< MPI_Request * > > > request;
 
         for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
-            dofKeys.push_back(std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > > >());
+            dofKeys.push_back(std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > >());
             request.push_back(std::vector< std::vector< MPI_Request * > >());
             for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
               it->second->pre();
               if(mpi::isItMySubdomain(it->first)) continue;
-              dofKeys[currentSubdomain].push_back(std::vector< std::vector< gmshfem::dofs::RawDofKey > >());
+              dofKeys[currentSubdomain].push_back(std::vector< std::vector< gmshfem::dofs::RawDofKey > * >());
               request[currentSubdomain].push_back(std::vector< MPI_Request * >());
               for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
-                dofKeys[currentSubdomain][currentInterface].push_back(std::vector< gmshfem::dofs::RawDofKey >());
-                request[currentSubdomain][currentInterface].push_back(new MPI_Request());
+                dofKeys[currentSubdomain][currentInterface].push_back(new std::vector< gmshfem::dofs::RawDofKey >());
+                request[currentSubdomain][currentInterface].push_back(new MPI_Request);
 
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                 const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
@@ -339,7 +339,7 @@ namespace gmshddm
                 std::vector< gmshfem::dofs::RawDofKey > myDofKeys;
                 // get dofs
                 (*itField->first)(idom, it->first).getUnknownDofVector(dofs);
-                dofKeys[currentSubdomain][currentInterface][currentField].resize(dofs.size());
+                dofKeys[currentSubdomain][currentInterface][currentField]->resize(dofs.size());
                 myDofKeys.resize(dofs.size());
 #pragma omp parallel for
                 for(unsigned int i = 0; i < dofs.size(); ++i) {
@@ -352,7 +352,7 @@ namespace gmshddm
                 (*itField->second)(it->first, idom).setUnknownDofVector(dofs);
                 // send and recv
                 MPI_Send(&myDofKeys[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                MPI_Irecv(&dofKeys[currentSubdomain][currentInterface][currentField][0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
 
                 currentField += 1;
               }
@@ -562,12 +562,13 @@ namespace gmshddm
                     gmshfem::msg::error << "An unknown key is found" << gmshfem::msg::endl;
                   }
 
-                  auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField].begin(), dofKeys[currentSubdomain][currentInterface][currentField].end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
-                  if(itFind == dofKeys[currentSubdomain][currentInterface][currentField].end()) {
+                  auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
+                  if(itFind == dofKeys[currentSubdomain][currentInterface][currentField]->end()) {
                     gmshfem::msg::error << "Unable to find the corresponding interface" << gmshfem::msg::endl;
                   }
-                  _interfaceMapping[tagIJ][i] = std::distance(dofKeys[currentSubdomain][currentInterface][currentField].begin(), itFind);
+                  _interfaceMapping[tagIJ][i] = std::distance(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), itFind);
                 }
+                delete dofKeys[currentSubdomain][currentInterface][currentField];
 
                 currentField += 1;
               }
