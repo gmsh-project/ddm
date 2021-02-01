@@ -316,7 +316,6 @@ namespace gmshddm
         MPI_Type_create_struct(2, block_lengths, struct_data, types, &MPI_DOF);
         MPI_Type_commit(&MPI_DOF);
 
-        MPI_Status statusSend;
         MPI_Status statusRecv;
 
         // Send the RawDofKey vector
