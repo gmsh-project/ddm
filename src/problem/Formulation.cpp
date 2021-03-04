@@ -141,8 +141,8 @@ namespace gmshddm
 
                   (*itField->first)(idom, it->first).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
                   
-                  MPI_Send(&g_ij[0], g_ij.size(), MPI_CXX_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                  MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_CXX_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                  MPI_Send(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
+                  MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
                   
                   pos += size;
                   currentField += 1;
@@ -393,12 +393,12 @@ namespace gmshddm
                 for(auto itEntity = domain.cbegin(); itEntity != domain.cend(); ++itEntity) {
                   // edge case
                   if((*itField->first)(idom, it->first).getFunctionSpace()->getNumberOfKeysByEdge()) {
-                    std::vector< int > elementTypes;
+                    std::vector< int > elementTypes, orientations;
                     std::vector< std::size_t > edgeNodes, localEdgeTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(unsigned int iElementType = 0; iElementType < elementTypes.size(); ++iElementType) {
                       gmsh::model::mesh::getElementEdgeNodes(elementTypes[iElementType], edgeNodes, itEntity->second, true);
-                      gmsh::model::mesh::getEdgeTags(edgeNodes, localEdgeTags);
+                      gmsh::model::mesh::getEdges(edgeNodes, localEdgeTags, orientations);
                       edgeTags[currentSubdomain][currentInterface][currentField].reserve(edgeTags[currentSubdomain][currentInterface][currentField].size() + localEdgeTags.size());
                       for(unsigned int i = 0; i < localEdgeTags.size(); ++i) {
                         edgeTags[currentSubdomain][currentInterface][currentField].push_back(localEdgeTags[i]);
@@ -407,12 +407,12 @@ namespace gmshddm
                   }
                   // face (triangle) case
                   if((*itField->first)(idom, it->first).getFunctionSpace()->getNumberOfKeysByTriangularFace()) {
-                    std::vector< int > elementTypes;
+                    std::vector< int > elementTypes, orientations;
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(unsigned int iElementType = 0; iElementType < elementTypes.size(); ++iElementType) {
                       gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
-                      gmsh::model::mesh::getFaceTags(3, faceNodes, localFaceTags);
+                      gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(unsigned int i = 0; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
@@ -421,12 +421,12 @@ namespace gmshddm
                   }
                   // face (quadrangle) case
                   if((*itField->first)(idom, it->first).getFunctionSpace()->getNumberOfKeysByQuadrangularFace()) {
-                    std::vector< int > elementTypes;
+                    std::vector< int > elementTypes, orientations;
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(unsigned int iElementType = 0; iElementType < elementTypes.size(); ++iElementType) {
                       gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
-                      gmsh::model::mesh::getFaceTags(4, faceNodes, localFaceTags);
+                      gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(unsigned int i = 0; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
