@@ -1,5 +1,6 @@
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/Formulation.h>
+#include <gmshddm/MPIInterface.h>
 
 #include <gmshfem/Message.h>
 
@@ -10,6 +11,7 @@ using namespace gmshddm::common;
 using namespace gmshddm::domain;
 using namespace gmshddm::problem;
 using namespace gmshddm::field;
+using namespace gmshddm::mpi;
 
 using namespace gmshfem;
 using namespace gmshfem::domain;
@@ -78,12 +80,12 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
   
-  const unsigned int MPI_Size = getSize_MPI();
-  const unsigned int MPI_Rank = getRank_MPI();
+  const unsigned int MPI_Size = getMPISize();
+  const unsigned int MPI_Rank = getMPIRank();
   
   double pi = 3.14159265359;
 
-  int nDom = 10;
+  int nDom = 3;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   double L = 5;
   double l = 1;
@@ -187,7 +189,7 @@ int main(int argc, char **argv)
 
   // Solve the DDM formulation
   formulation.pre();
-  int iterMax;
+  int iterMax = 1000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
   formulation.solve("gmres", 1e-6, iterMax);
 

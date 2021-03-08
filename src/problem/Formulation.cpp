@@ -93,7 +93,7 @@ namespace gmshddm
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
               if((*itField->first).isDefined(idom, it->first)) {
-                const unsigned int size = (*itField->first)(idom, it->first).numberOfDofs();
+                const unsigned int size = (*itField->first)(idom, it->first).numberOfUnknownDofs();
                 gmshfem::algebra::Vector< T_Scalar > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
                 (*itField->first)(idom, it->first).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
                 pos += size;
@@ -118,7 +118,7 @@ namespace gmshddm
               if(mpi::isItMySubdomain(it->first)) {
                 for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                   if((*itField->first).isDefined(idom, it->first)) {
-                    const unsigned int size = (*itField->first)(idom, it->first).numberOfDofs();
+                    const unsigned int size = (*itField->first)(idom, it->first).numberOfUnknownDofs();
                     gmshfem::algebra::Vector< T_Scalar > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
                     (*itField->first)(idom, it->first).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
                     pos += size;
@@ -132,7 +132,7 @@ namespace gmshddm
                   if(!(*itField->first).isDefined(idom, it->first)) continue;
                   const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                   const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
-                  const unsigned int size = (*itField->first)(idom, it->first).numberOfDofs();
+                  const unsigned int size = (*itField->first)(idom, it->first).numberOfUnknownDofs();
 
                   gmshfem::algebra::Vector< T_Scalar > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
                   
