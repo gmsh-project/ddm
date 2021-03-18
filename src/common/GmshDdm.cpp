@@ -65,6 +65,8 @@ namespace gmshddm
       _gmshFem(nullptr)
     {
       if(s_gmshddm == nullptr) {
+        s_gmshddm = this;
+      
         _gmshFem = new gmshfem::common::GmshFem("GmshDDM");
         gmshfem::common::ArgsManager *argsManager = _gmshFem->getArgsManager();
 
