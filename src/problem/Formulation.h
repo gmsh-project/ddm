@@ -57,6 +57,7 @@ namespace gmshddm
       const gmshfem::function::VectorFunction< T_Scalar > artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
+      field::InterfaceFieldInterface< T_Scalar > *getInterfaceField(const std::string &name) const;
 
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);

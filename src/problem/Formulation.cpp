@@ -218,6 +218,17 @@ namespace gmshddm
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
       gmshfem::msg::debug << "New InterfaceField named " << interfaceField.name() << " is added to the formulation '" << _name << "'." << gmshfem::msg::endl;
     }
+    
+    template< class T_Scalar >
+    field::InterfaceFieldInterface< T_Scalar > *Formulation< T_Scalar >::getInterfaceField(const std::string &name) const
+    {
+      for(auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
+        if(it->first->name() == name) {
+          return it->first;
+        }
+      }
+      return nullptr;
+    }
 
     template< class T_Scalar >
     gmshfem::problem::Formulation< T_Scalar > &Formulation< T_Scalar >::operator()(unsigned int i)
