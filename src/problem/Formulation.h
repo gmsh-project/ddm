@@ -32,7 +32,8 @@ namespace gmshddm
       const std::string _name;
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
-      std::vector< field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
+      std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
+      std::unordered_map< unsigned int, std::vector< unsigned int > > _interfaceMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
@@ -42,24 +43,13 @@ namespace gmshddm
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
+      gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
+      void _fillG(const T_Scalar *array);
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
       ~Formulation();
-      
-      template< class T_Class >
-      void setParameter(const std::string &name, const T_Class &parameter)
-      {
-        for(std::size_t i = 0; i < _volume.size(); ++i) {
-          _volume[i]->setParameter(name, parameter);
-        }
-        for(std::size_t i = 0; i < _surface.size(); ++i) {
-          for(auto it = _surface[i].begin(); it != _surface[i].end(); ++it) {
-            it->second->setParameter(name, parameter);
-          }
-        }
-      }
 
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
@@ -67,6 +57,7 @@ namespace gmshddm
       const gmshfem::function::VectorFunction< T_Scalar > artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
+      field::InterfaceFieldInterface< T_Scalar > *getInterfaceField(const std::string &name) const;
 
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);

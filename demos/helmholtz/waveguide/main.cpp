@@ -1,16 +1,17 @@
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/Formulation.h>
+#include <gmshddm/MPIInterface.h>
+
 #include <gmshfem/Message.h>
-// #include "mpi.h"
-// #include "petscsys.h"
+
 #include "gmsh.h"
-#include "AnalyticalFunction.h"
 
 using namespace gmshddm;
 using namespace gmshddm::common;
 using namespace gmshddm::domain;
 using namespace gmshddm::problem;
 using namespace gmshddm::field;
+using namespace gmshddm::mpi;
 
 using namespace gmshfem;
 using namespace gmshfem::domain;
@@ -18,7 +19,6 @@ using namespace gmshfem::equation;
 using namespace gmshfem::problem;
 using namespace gmshfem::field;
 using namespace gmshfem::function;
-using namespace gmshfem::analytics;
 using namespace gmshfem::post;
 
 void waveguide(const unsigned int nDom, const double l, const double L, const double lc)
@@ -79,36 +79,31 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
 int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
-
-  // rank and size
-  unsigned int MPI_Size = getSize_MPI();
-  unsigned int MPI_Rank = getRank_MPI();
   
-  printf("I am processor of rank %d out of %d processes \n", MPI_Rank, MPI_Size);
-
+  const unsigned int MPI_Size = getMPISize();
+  const unsigned int MPI_Rank = getMPIRank();
+  
   double pi = 3.14159265359;
 
-  int nDom = 4;
+  int nDom = 3;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   double L = 5;
   double l = 1;
-  double lc = 0.05;
-  double k = 5 * pi;
-  double kIn = 3.;
+  double lc = 0.02;
+  double k = 2 * pi;
+  double kIn = 1.;
+  int order = 1;
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(l, "l");
   gmshDdm.userDefinedParameter(lc, "lc");
   gmshDdm.userDefinedParameter(k, "k");
   gmshDdm.userDefinedParameter(kIn, "kIn");
-
-  int FEMorder = 3;
-  gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
+  gmshDdm.userDefinedParameter(order, "order");
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
   // Build geometry and mesh using gmsh API
-  // for the moment let all the processes do the meshing
-  waveguide(nDom, l, L, lc); 
+  waveguide(nDom, l, L, lc);
 
   // Define domain
   Subdomain omega(nDom);
@@ -119,6 +114,7 @@ int main(int argc, char **argv)
 
   for(unsigned int i = 0; i < nDom; ++i) {
     omega(i) = Domain(2, i + 1);
+
     if(i == nDom - 1) {
       gammaInf(i) = Domain(1, 2);
     }
@@ -126,6 +122,7 @@ int main(int argc, char **argv)
     if(i == 0) {
       gammaDir(i) = Domain(1, 1);
     }
+
     border(i) = Domain(1, 100 + i);
 
     if(i != 0) {
@@ -139,74 +136,45 @@ int main(int argc, char **argv)
   // Define topology
   std::vector< std::vector< unsigned int > > topology(nDom);
   for(unsigned int i = 0; i < nDom; ++i) {
-    omega(i) = Domain(2, i + 1);
     if(i != 0) {
       topology[i].push_back(i - 1);
     }
     if(i != nDom - 1) {
       topology[i].push_back(i + 1);
-    } 
+    }
   }
+
 
   // Create DDM formulation
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
 
   // Create fields
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
-
-  // define analytical solution
-  Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
-  solution = new AnalyticalFunction< helmholtz2D::DuctModeSolution< std::complex< double > > >(k, 0., l, 0., 0., kIn, 1);
-  solution->activateMemorization();
- 
-  // add Dirichlet constraint 
-  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) { 
-    u(i).addConstraint(border(i), 0.);
-  }
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< std::complex< double >, Form::Form0 > lambda("lambda", gammaDir | border, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
 
   std::complex< double > im(0., 1.);
-  std::complex< double > kx; // propagative wavenumber for analytical solution
-  double Argsqrt = k*k - (kIn * pi / l)*(kIn * pi / l);
-  if (Argsqrt >= 0) {
-    kx = sqrt(Argsqrt);
-    if ( MPI_Rank == 0 ) {
-      msg::info << " propagative mode " << msg::endl;
-    }
-  }
-  else {
-    kx = - im * sqrt(abs(Argsqrt));
-    if ( MPI_Rank == 0 ) { 
-      msg::info << " evanescent mode " << msg::endl;
-    }
-  }
-
-  float pointsByWl = (2*pi*FEMorder/k) / lc;
-  if ( MPI_Rank == 0 ) {
-    msg::info << " - Approximate dofs by wavelength = " << pointsByWl << "" << msg::endl;
-  }
-
-  // define transmission condition
-  std::complex< double > S = im*kx; // analytic DtN as transmission condition
-  // define output absorbing boundary condition
-  std::complex< double > ABC = im*kx; // analytic DtN as outgoing BC
 
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
-  
-  for(unsigned int i = 0; i < nDom; ++i) { 
+
+  // Add terms to the formulation
+  for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
+
     formulation(i).galerkin(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).galerkin(- k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
-    formulation(i).galerkin(ABC * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
-    
+    formulation(i).galerkin(- im * k * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
+
     // Physical source
-    formulation(i).galerkin(formulation.physicalSource( -im*kx*sin< std::complex< double > >((kIn * pi / l) * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
-    
+    formulation(i).galerkin(dof(lambda(i)), tf(u(i)), gammaDir(i) | border(i), gauss);
+    formulation(i).galerkin(dof(u(i)), tf(lambda(i)), gammaDir(i) | border(i), gauss);
+    formulation(i).galerkin(formulation.physicalSource( -sin< std::complex< double > >((kIn * pi / l) * y< std::complex< double > >() ) ), tf(lambda(i)), gammaDir(i), gauss);
+
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i).galerkin( S * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+      formulation(i).galerkin(- im * k * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
       formulation(i).galerkin(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
     }
 
@@ -215,39 +183,21 @@ int main(int argc, char **argv)
       const unsigned int j = topology[i][jj];
       formulation(i,j).galerkin(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
       formulation(i,j).galerkin(formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(-2. * S * u(i), tf(g(i,j)), sigma(i,j), gauss);
-    }  
-  }
- 
-  // Solve the DDM formulation
-  formulation.pre();
-  formulation.solve("jacobi",1e-8);
-  //formulation.solve("gmres");
-   
-  double num = 0., den = 0.; 
-  double local_err; // local L2 error
-  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
-    if ( i % MPI_Size == MPI_Rank ) {
-      save(+u(i),omega(i),"u_"+std::to_string(i));
-      save(*solution, omega(i), "uex_" + std::to_string(i));
-      save(*solution - u(i), omega(i), "err_" + std::to_string(i));
-
-      std::complex< double > denLocal = integrate(pow(abs(*solution), 2), omega(i), gauss);
-      std::complex< double > numLocal = integrate(pow(abs(*solution - u(i)), 2), omega(i), gauss);
-      num += numLocal.real();
-      den += denLocal.real();
-      local_err = sqrt(num / den);
+      formulation(i,j).galerkin(2. * im * k * u(i), tf(g(i,j)), sigma(i,j), gauss);
     }
   }
 
-  // Compute global sum - requires "mpi.h"
-  /* double L2_err;
-  MPI_Reduce(&local_err, &L2_err, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
-  if ( MPI_Rank == 0 ) {
-    msg::info << "Global L2 error = " << L2_err/MPI_Size << msg::endl;
-  } */
+  // Solve the DDM formulation
+  formulation.pre();
+  int iterMax = 1000;
+  gmshDdm.userDefinedParameter(iterMax, "iter");
+  formulation.solve("gmres", 1e-6, iterMax);
 
-  msg::info << "Local L2 error = " << local_err << " on rank " << MPI_Rank << msg::endl;
-  
+  for(unsigned int i = 0; i < nDom; ++i) {
+    if(i % MPI_Size == MPI_Rank) {
+     save(u(i), omega(i), "u_" + std::to_string(i));
+    }
+  }
+
   return 0;
 }
