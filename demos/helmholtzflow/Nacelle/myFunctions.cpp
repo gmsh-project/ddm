@@ -377,23 +377,33 @@ void Nacelle(const double h_near=0.01, const double h_far=0.02, const double Lx=
   gmsh::model::occ::addSpline(t, 7);
 
   if (Npml != 0) {
-    gmsh::model::occ::addCurveLoop({17,-7,-6,-5,-4,-3,-2,-1, -21, -22, -23, -24, -25}, 1);
+    gmsh::model::occ::addCurveLoop({17, -7, -6, -5, -4, -3, -2, -1, -20, -19, -18}, 1);
+    gmsh::model::occ::addCurveLoop({18, 19, 20, -21, -22, -23, -24, -25}, 2);
+    //gmsh::model::occ::addCurveLoop({17,-7,-6,-5,-4,-3,-2,-1, -21, -22, -23, -24, -25}, 3);
+    gmsh::model::occ::addPlaneSurface({1}, 1);
+    gmsh::model::occ::addPlaneSurface({2}, 2);
   }
   else {
     gmsh::model::occ::addCurveLoop({17, -7, -6, -5, -4, -3, -2, -1, -20, -19, -18}, 1);
+    gmsh::model::occ::addPlaneSurface({1}, 1);
   }
-
-  gmsh::model::occ::addPlaneSurface({1}, 1);
 
   gmsh::model::occ::synchronize();
-  if (Npml != 0) {
-    gmsh::model::mesh::embed(1,{18,19,20},2,1);
-  }
+  
   // Physical groups
   // Volumes
-  gmsh::model::addPhysicalGroup(2, {1}, 2000);
-  gmsh::model::setPhysicalName(2, 2000, "omega");
-
+  if (Npml != 0) {
+    gmsh::model::addPhysicalGroup(2, {1,2}, 1000);
+    gmsh::model::setPhysicalName(2, 1000, "omega");
+    gmsh::model::addPhysicalGroup(2, {1}, 2000);
+    gmsh::model::setPhysicalName(2, 2000, "omega_phy");
+    gmsh::model::addPhysicalGroup(2, {2}, 3000);
+    gmsh::model::setPhysicalName(2, 3000, "omega_pml");
+  }
+  else {
+    gmsh::model::addPhysicalGroup(2, {1}, 1000);
+    gmsh::model::setPhysicalName(2, 1000, "omega");
+    }
   // Boundaries
   gmsh::model::addPhysicalGroup(1, {6,7}, 6000);
   gmsh::model::setPhysicalName(1, 6000, "Spinner");
@@ -436,43 +446,6 @@ void Nacelle(const double h_near=0.01, const double h_far=0.02, const double Lx=
 
 // ***************************************************************************************
 
-void partitionChess(int Nx, int Ny)
-{
-  double xmin, xmax, ymin, ymax, zmin, zmax;
-  gmsh::model::getBoundingBox(2, 1, xmin, ymin, zmin, xmax, ymax, zmax);
-  std::cout << "xmin = " << xmin << ", ymin = " << ymin << ", xmax = " << xmax << ", ymax = " << ymax << "\n";  
-  gmsh::model::occ::addRectangle(xmin, ymin, 0, xmax-xmin, ymax-ymin, 2);
-
-  std::vector<std::vector<std::pair<int, int> > > ovv;
-
-  std::vector<std::pair<int, int> > inside;
-  gmsh::model::occ::cut({{2, 2}}, {{2, 1}}, inside, ovv);
-
-  double dx = (xmax - xmin) / Nx;
-  double dy = (ymax - ymin) / Ny;
-  std::cout << "dx = " << dx << ", dy = " << dy << "\n";
-  std::vector<std::pair<int, int> > doms;
-  for(int i = 1; i <= Nx; i++) {
-    for(int j = 1; j <= Ny; j++) {
-      int tag = 100 * i + j;
-      gmsh::model::occ::addRectangle(xmin + (i-1)*dx, ymin + (j-1)*dy, 0, dx,dy, tag);
-      doms.push_back(std::pair<int, int>(2, tag));
-    }
-  }
-  std::vector<std::pair<int, int> > dom;
-  gmsh::model::occ::cut(doms, inside, dom, ovv);
-
-  std::vector<std::pair<int, int> > frag;
-  gmsh::model::occ::fragment(dom, {}, frag, ovv);
-
-  gmsh::model::occ::synchronize();
-
-  gmsh::model::mesh::generate(2);
-  gmsh::write("part_chess.msh");
-}
-
-// ***************************************************************************************
-
 void partitionMetis(unsigned int nDom)
 {
   gmsh::model::mesh::generate(2);
@@ -482,13 +455,12 @@ void partitionMetis(unsigned int nDom)
 
 // ***************************************************************************************
 
-void GetTopology(std::vector< std::vector< unsigned int > > &topology, Subdomain &omega, Interface &sigma, std::vector<Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC, int ndim = 2) 
+void GetTopologyPml(std::vector< std::vector< unsigned int > > &topology, Subdomain &omegaPhy, Subdomain &omegaPml, Interface &sigmaPhy, Interface &sigmaPml, std::vector<Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC, int ndim = 2) 
 { 
   // Extract topology for the ddm formulation
   // Currently works with Metis in 2D 
   std::vector<std::pair<int, int> > entities;
   gmsh::model::getEntities(entities);
-
   for(auto e: entities) {
     std::vector<int> partitions;
     gmsh::model::getPartitions(e.first, e.second, partitions);
@@ -518,24 +490,38 @@ void GetTopology(std::vector< std::vector< unsigned int > > &topology, Subdomain
       std::cout << "\n";
 
       if (type == "Partition surface") {
-        gmsh::model::addPhysicalGroup(2, {e.second}, e.second);
-        gmsh::model::setPhysicalName(2, e.second, "omega_" + std::to_string(partitions[0]-1) );
-        omega(partitions[0]-1) = Domain(2,e.second);
+        if (ptag == 1) {
+          gmsh::model::addPhysicalGroup(2, {e.second}, e.second);
+          gmsh::model::setPhysicalName(2, e.second, "omegaPhy_" + std::to_string(partitions[0]-1) );
+          omegaPhy(partitions[0]-1) = Domain(2,e.second);
+        }
+        else if (ptag == 2) {
+          gmsh::model::addPhysicalGroup(2, {e.second}, e.second);
+          gmsh::model::setPhysicalName(2, e.second, "omegaPml_" + std::to_string(partitions[0]-1) );
+          omegaPml(partitions[0]-1) = Domain(2,e.second);
+        }
       }
 
       if ( (pdim == 2) && (type == "Partition curve") ) {
-        gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
-        gmsh::model::setPhysicalName(1, e.second, "sigma_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
-        sigma(partitions[0]-1,partitions[1]-1) = Domain(1,e.second);
-        sigma(partitions[1]-1,partitions[0]-1) = Domain(1,e.second);
-        topology[partitions[0]-1].push_back(partitions[1]-1);
-        topology[partitions[1]-1].push_back(partitions[0]-1);
+        if (ptag == 1) {
+          gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
+          gmsh::model::setPhysicalName(1, e.second, "sigmaPhy_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          gmsh::model::setPhysicalName(1, e.second, "sigmaPhy_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          sigmaPhy(partitions[0]-1,partitions[1]-1) |= Domain(1,e.second);
+          sigmaPhy(partitions[1]-1,partitions[0]-1) |= Domain(1,e.second);
+          topology[partitions[0]-1].push_back(partitions[1]-1);
+          topology[partitions[1]-1].push_back(partitions[0]-1);
+        }
+        else if (ptag == 2) {
+          gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
+          gmsh::model::setPhysicalName(1, e.second, "sigmaPml_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          gmsh::model::setPhysicalName(1, e.second, "sigmaPml_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          sigmaPml(partitions[0]-1,partitions[1]-1) |= Domain(1,e.second);
+          sigmaPml(partitions[1]-1,partitions[0]-1) |= Domain(1,e.second);
+          topology[partitions[0]-1].push_back(partitions[1]-1);
+          topology[partitions[1]-1].push_back(partitions[0]-1);
+        }
       }
-      /* if ( (type == "Partition curve") && (pdim == 1) && (ptag == 5) ) {
-         gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
-         gmsh::model::setPhysicalName(1, e.second, "fanFace_" + std::to_string(partitions[0]-1) );
-         InputBC(partitions[0]-1) |= Domain(1, e.second);
-         } */ // implement multiple BC case
       for(unsigned t = 0; t < tagNameBC.size(); t++) {
         if ( (type == "Partition curve") && (pdim == 1) && ( ptag == tagNameBC[t].first ) ) {
           std::cout << "Set up boundary of tag " << tagNameBC[t].first << " and name " << tagNameBC[t].second << "\n";
@@ -544,13 +530,61 @@ void GetTopology(std::vector< std::vector< unsigned int > > &topology, Subdomain
           gammaBC[t](partitions[0]-1) |= Domain(1, e.second);
         }
       }
-
     }
   }
 }
 
 // ***************************************************************************************
+void GetTopology(std::vector< std::vector< unsigned int > > &topology, Subdomain &omega, Interface &sigma, std::vector<Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC, int ndim = 2) 
+{ 
+  // Extract topology for the ddm formulation
+  // Currently works with Metis in 2D 
+  std::vector<std::pair<int, int> > entities;
+  gmsh::model::getEntities(entities);
+  for(auto e: entities) {
+    std::vector<int> partitions;
+    gmsh::model::getPartitions(e.first, e.second, partitions);
 
+    if(partitions.size()) {
+      std::string type;
+      gmsh::model::getType(e.first, e.second, type);
+
+      // get Parent
+      int pdim, ptag;
+      gmsh::model::getParent(e.first, e.second, pdim, ptag);
+      if (type == "Partition surface") {
+        if (ptag == 1) {
+          gmsh::model::addPhysicalGroup(2, {e.second}, e.second);
+          gmsh::model::setPhysicalName(2, e.second, "omega_" + std::to_string(partitions[0]-1) );
+          omega(partitions[0]-1) = Domain(2,e.second);
+        }
+      }
+
+      if ( (pdim == 2) && (type == "Partition curve") ) {
+        if (ptag == 1) {
+          gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
+          gmsh::model::setPhysicalName(1, e.second, "sigma_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          gmsh::model::setPhysicalName(1, e.second, "sigma_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          sigma(partitions[0]-1,partitions[1]-1) |= Domain(1,e.second);
+          sigma(partitions[1]-1,partitions[0]-1) |= Domain(1,e.second);
+          topology[partitions[0]-1].push_back(partitions[1]-1);
+          topology[partitions[1]-1].push_back(partitions[0]-1);
+        }
+      }
+      for(unsigned t = 0; t < tagNameBC.size(); t++) {
+        if ( (type == "Partition curve") && (pdim == 1) && ( ptag == tagNameBC[t].first ) ) {
+          std::cout << "Set up boundary of tag " << tagNameBC[t].first << " and name " << tagNameBC[t].second << "\n";
+          gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
+          gmsh::model::setPhysicalName(1, e.second, tagNameBC[t].second + "_" + std::to_string(partitions[0]-1) );
+          gammaBC[t](partitions[0]-1) |= Domain(1, e.second);
+        }
+      }
+    }
+  }
+}
+
+
+// ***************************************************************************************
 void getInputMode(double z, int m, int n, double w, double M, std::complex<double> &kzmn, double &krmn, ScalarFunction< std::complex<double> > &psi, double Rin) {
 
   ScalarFunction< std::complex<double> > Umn;
