@@ -135,11 +135,8 @@ namespace gmshddm
 
 
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        bem::BemFormulation< T_Scalar > *bemFormulation = dynamic_cast<bem::BemFormulation< T_Scalar >* >(_volume[idom]);
-        if(bemFormulation != nullptr) {
-          bemFormulation->setPhysicalSource(_physicalCommutator);
-          bemFormulation->setArtificialSource(_artificialCommutator);
-        }
+        _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+        _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->assemble();
         _volume[idom]->solve();
       }
@@ -214,11 +211,8 @@ namespace gmshddm
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        bem::BemFormulation< T_Scalar > *bemFormulation = dynamic_cast<bem::BemFormulation< T_Scalar >* >(_volume[idom]);
-        if(bemFormulation != nullptr) {
-          bemFormulation->setPhysicalSource(_physicalCommutator);
-          bemFormulation->setArtificialSource(_artificialCommutator);
-        }
+        _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+        _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->pre();
         _volume[idom]->assemble();
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -291,11 +285,8 @@ namespace gmshddm
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _surface.size(); ++idom) {
-        bem::BemFormulation< T_Scalar > *bemFormulation = dynamic_cast<bem::BemFormulation< T_Scalar >* >(_volume[idom]);
-        if(bemFormulation != nullptr) {
-          bemFormulation->setPhysicalSource(_physicalCommutator);
-          bemFormulation->setArtificialSource(_artificialCommutator);
-        }
+        _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+        _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->pre();
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           // useful if we resolve this formulation
@@ -360,11 +351,8 @@ namespace gmshddm
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(unsigned int idom = 0; idom < _volume.size(); ++idom) {
-        bem::BemFormulation< T_Scalar > *bemFormulation = dynamic_cast<bem::BemFormulation< T_Scalar >* >(_volume[idom]);
-        if(bemFormulation != nullptr) {
-          bemFormulation->setPhysicalSource(_physicalCommutator);
-          bemFormulation->setArtificialSource(_artificialCommutator);
-        }
+        _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+        _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->pre();
       }
       gmshfem::common::Options::instance()->verbose = verbose;
