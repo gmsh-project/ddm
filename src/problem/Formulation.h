@@ -23,7 +23,7 @@ namespace gmshddm
     static int MatVectProduct(Mat A, Vec X, Vec Y);
 
     template< class T_Scalar >
-    static int kspPrint(KSP ksp, int it, double rnorm, void *mctx);
+    static int kspPrint(KSP ksp, long long it, double rnorm, void *mctx);
 
     template< class T_Scalar >
     class Formulation
@@ -73,7 +73,7 @@ namespace gmshddm
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
-      friend int kspPrint< T_Scalar >(KSP ksp, int it, double rnorm, void *mctx);
+      friend int kspPrint< T_Scalar >(KSP ksp, long long it, double rnorm, void *mctx);
     };
 
 

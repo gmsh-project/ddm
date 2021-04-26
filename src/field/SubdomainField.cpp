@@ -20,7 +20,7 @@ namespace gmshddm
     SubdomainField< T_Scalar, T_Form >::SubdomainField(const std::string &name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
       _name(name), _fields()
     {
-      for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
+      for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         _fields.push_back(gmshfem::field::Field< T_Scalar, T_Form >(_name + "_" + std::to_string(i), domains(i), type, degree));
       }
     }
