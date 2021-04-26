@@ -28,7 +28,7 @@ namespace gmshddm
     Subdomain::Subdomain(const Interface &other) :
       _domains(other._domains.size())
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
           _domains[i] |= it->second;
         }
@@ -38,7 +38,7 @@ namespace gmshddm
     Subdomain::Subdomain(Interface &&other) :
       _domains(other._domains.size())
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
           _domains[i] |= it->second;
         }
@@ -58,7 +58,7 @@ namespace gmshddm
     gmshfem::domain::Domain Subdomain::getUnion() const
     {
       gmshfem::domain::Domain un;
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         un |= _domains[i];
       }
       return un;
@@ -98,7 +98,7 @@ namespace gmshddm
 
     Subdomain &Subdomain::operator=(const Interface &other)
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         _domains[i] = gmshfem::domain::Domain();
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
           _domains[i] |= it->second;
@@ -109,7 +109,7 @@ namespace gmshddm
 
     Subdomain &Subdomain::operator=(Interface &&other)
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         _domains[i] = gmshfem::domain::Domain();
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
           _domains[i] |= it->second;
@@ -121,7 +121,7 @@ namespace gmshddm
 
     Subdomain &Subdomain::operator|=(const Subdomain &other)
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         _domains[i] |= other._domains[i];
       }
       return *this;
@@ -137,7 +137,7 @@ namespace gmshddm
 
     Subdomain &Subdomain::operator&=(const Subdomain &other)
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         _domains[i] &= other._domains[i];
       }
       return *this;
@@ -153,7 +153,7 @@ namespace gmshddm
 
     Subdomain &Subdomain::operator|=(const Interface &other)
     {
-      for(unsigned int i = 0; i < _domains.size(); ++i) {
+      for(auto i = 0ULL; i < _domains.size(); ++i) {
         for(auto it = other._domains[i].begin(); it != other._domains[i].end(); ++it) {
           _domains[i] |= it->second;
         }

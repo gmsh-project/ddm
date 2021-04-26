@@ -51,7 +51,7 @@ namespace gmshddm
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
       InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
     {
-      for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
+      for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
           _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree)));
         }

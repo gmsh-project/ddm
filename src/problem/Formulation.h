@@ -23,7 +23,7 @@ namespace gmshddm
     static int MatVectProduct(Mat A, Vec X, Vec Y);
 
     template< class T_Scalar >
-    static int kspPrint(KSP ksp, int it, double rnorm, void *mctx);
+    static int kspPrint(KSP ksp, long long it, double rnorm, void *mctx);
 
     template< class T_Scalar >
     class Formulation
@@ -33,7 +33,7 @@ namespace gmshddm
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
-      std::unordered_map< unsigned int, std::vector< unsigned int > > _interfaceMapping;
+      std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
@@ -73,7 +73,7 @@ namespace gmshddm
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
-      friend int kspPrint< T_Scalar >(KSP ksp, int it, double rnorm, void *mctx);
+      friend int kspPrint< T_Scalar >(KSP ksp, long long it, double rnorm, void *mctx);
     };
 
 
