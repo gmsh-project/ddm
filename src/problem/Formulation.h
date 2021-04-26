@@ -33,7 +33,7 @@ namespace gmshddm
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
       std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
-      std::unordered_map< unsigned int, std::vector< unsigned int > > _interfaceMapping;
+      std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
