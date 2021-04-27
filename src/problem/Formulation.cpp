@@ -12,7 +12,6 @@
 #include "petsc.h"
 #endif // HAVE_PETSC
 
-
 namespace gmshddm
 {
 
@@ -598,6 +597,8 @@ namespace gmshddm
       // Assemble and solve locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->assemble();
           _volume[idom]->solve();
         }
@@ -698,6 +699,8 @@ namespace gmshddm
       // Assemble the volumic systems for each subdomain
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->pre();
           _volume[idom]->assemble();
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -749,6 +752,7 @@ namespace gmshddm
         else if(solver == "bcgsl")
           KSPBCGSLSetEll(ksp, 6);
         KSPSolve(ksp, RHS, Y);
+        KSPDestroy(&ksp);
       }
 
       // ******************************************************
@@ -776,6 +780,8 @@ namespace gmshddm
       gmshfem::common::Options::instance()->verbose = 2;
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->pre();
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
@@ -841,6 +847,8 @@ namespace gmshddm
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+        _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->pre();
       }
       gmshfem::common::Options::instance()->verbose = verbose;
