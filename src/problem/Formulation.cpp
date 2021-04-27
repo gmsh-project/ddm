@@ -134,15 +134,15 @@ namespace gmshddm
                   const unsigned long long size = (*itField->first)(idom, it->first).numberOfUnknownDofs();
 
                   gmshfem::algebra::Vector< T_Scalar > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
-                  
+
                   g_ji[currentSubdomain][currentInterface].push_back(new gmshfem::algebra::Vector< T_Scalar >(g_ij));
                   request[currentSubdomain][currentInterface].push_back(new MPI_Request);
 
                   (*itField->first)(idom, it->first).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
-                  
+
                   MPI_Send(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
                   MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
-                  
+
                   pos += size;
                   currentField += 1;
                 }
@@ -166,15 +166,15 @@ namespace gmshddm
               for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
-                
+
                 // wait until we receive the data
                 MPI_Status status;
                 MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
                 delete request[currentSubdomain][currentInterface][currentField];
-                
+
                 (*itField->second)(it->first, idom).setUnknownVector(_sortDofValues(*g_ji[currentSubdomain][currentInterface][currentField], tagIJ), gmshfem::dofs::RawOrder::Hash);
                 delete g_ji[currentSubdomain][currentInterface][currentField];
-                
+
                 currentField += 1;
               }
               currentField = 0;
@@ -217,7 +217,7 @@ namespace gmshddm
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
       gmshfem::msg::debug << "New InterfaceField named " << interfaceField.name() << " is added to the formulation '" << _name << "'." << gmshfem::msg::endl;
     }
-    
+
     template< class T_Scalar >
     field::InterfaceFieldInterface< T_Scalar > *Formulation< T_Scalar >::getInterfaceField(const std::string &name) const
     {
@@ -258,7 +258,7 @@ namespace gmshddm
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
-      
+
       // Build interface field mapping
       if(MPI_Size != 1) {
         const unsigned int nDom = _volume.size();
@@ -266,10 +266,10 @@ namespace gmshddm
           for(auto i = 0U; i < nDom; ++i) {
             for(auto j = 0U; j < nDom; ++j) {
               if(!it->first->isDefined(i, j)) continue;
-              
+
               for(auto it2 = _interfaceFields.begin(); it2 != _interfaceFields.end(); ++it2) {
                 if(!it2->first->isDefined(j, i)) continue;
-                
+
                 if((*it2->first)(j,i).domain() == (*it->first)(i,j).domain()) {
                   it->second = it2->first;
                   gmshfem::msg::debug << "Interface field '" << it->first->name() << "' is mapped with interface field '" << it2->first->name() << "'" << gmshfem::msg::endl;
@@ -280,7 +280,7 @@ namespace gmshddm
             }
             if(it->second != nullptr) break;
           }
-          
+
           if(it->second == nullptr){
             throw gmshfem::common::Exception("Unpossible to match the interface field '" + it->first->name() + "' with another interface field");
           }
@@ -514,7 +514,7 @@ namespace gmshddm
             currentSubdomain += 1;
           }
         }
-        
+
 
         // Generate the interface mapping
         currentSubdomain = 0;
@@ -531,7 +531,7 @@ namespace gmshddm
 
                 const unsigned long long numberOfEdges = edgeTags[currentSubdomain][currentInterface][currentField].size();
                 const unsigned long long numberOfFaces = faceTags[currentSubdomain][currentInterface][currentField].size();
-                
+
                 // wait until the previous send/recv is done
                 MPI_Status status;
                 MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
@@ -979,8 +979,9 @@ namespace gmshddm
       PetscFunctionReturn(0);
     }
 
+    // FIXME: int and double should be PetscInt and PetscReal
     template< class T_Scalar >
-    static int kspPrint(KSP ksp, long long it, double rnorm, void *mctx)
+    static int kspPrint(KSP ksp, int it, double rnorm, void *mctx)
     {
       Formulation< T_Scalar > *formulation = static_cast< Formulation< T_Scalar > * >(mctx);
       formulation->_runIterationOperations(it, rnorm);
