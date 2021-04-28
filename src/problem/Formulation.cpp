@@ -12,7 +12,6 @@
 #include "petsc.h"
 #endif // HAVE_PETSC
 
-
 namespace gmshddm
 {
 
@@ -135,15 +134,15 @@ namespace gmshddm
                   const unsigned long long size = (*itField->first)(idom, it->first).numberOfUnknownDofs();
 
                   gmshfem::algebra::Vector< T_Scalar > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
-                  
+
                   g_ji[currentSubdomain][currentInterface].push_back(new gmshfem::algebra::Vector< T_Scalar >(g_ij));
                   request[currentSubdomain][currentInterface].push_back(new MPI_Request);
 
                   (*itField->first)(idom, it->first).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
-                  
+
                   MPI_Send(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
                   MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
-                  
+
                   pos += size;
                   currentField += 1;
                 }
@@ -167,15 +166,15 @@ namespace gmshddm
               for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
-                
+
                 // wait until we receive the data
                 MPI_Status status;
                 MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
                 delete request[currentSubdomain][currentInterface][currentField];
-                
+
                 (*itField->second)(it->first, idom).setUnknownVector(_sortDofValues(*g_ji[currentSubdomain][currentInterface][currentField], tagIJ), gmshfem::dofs::RawOrder::Hash);
                 delete g_ji[currentSubdomain][currentInterface][currentField];
-                
+
                 currentField += 1;
               }
               currentField = 0;
@@ -218,7 +217,7 @@ namespace gmshddm
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
       gmshfem::msg::debug << "New InterfaceField named " << interfaceField.name() << " is added to the formulation '" << _name << "'." << gmshfem::msg::endl;
     }
-    
+
     template< class T_Scalar >
     field::InterfaceFieldInterface< T_Scalar > *Formulation< T_Scalar >::getInterfaceField(const std::string &name) const
     {
@@ -259,7 +258,7 @@ namespace gmshddm
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
-      
+
       // Build interface field mapping
       if(MPI_Size != 1) {
         const unsigned int nDom = _volume.size();
@@ -267,10 +266,10 @@ namespace gmshddm
           for(auto i = 0U; i < nDom; ++i) {
             for(auto j = 0U; j < nDom; ++j) {
               if(!it->first->isDefined(i, j)) continue;
-              
+
               for(auto it2 = _interfaceFields.begin(); it2 != _interfaceFields.end(); ++it2) {
                 if(!it2->first->isDefined(j, i)) continue;
-                
+
                 if((*it2->first)(j,i).domain() == (*it->first)(i,j).domain()) {
                   it->second = it2->first;
                   gmshfem::msg::debug << "Interface field '" << it->first->name() << "' is mapped with interface field '" << it2->first->name() << "'" << gmshfem::msg::endl;
@@ -281,7 +280,7 @@ namespace gmshddm
             }
             if(it->second != nullptr) break;
           }
-          
+
           if(it->second == nullptr){
             throw gmshfem::common::Exception("Unpossible to match the interface field '" + it->first->name() + "' with another interface field");
           }
@@ -515,7 +514,7 @@ namespace gmshddm
             currentSubdomain += 1;
           }
         }
-        
+
 
         // Generate the interface mapping
         currentSubdomain = 0;
@@ -532,7 +531,7 @@ namespace gmshddm
 
                 const unsigned long long numberOfEdges = edgeTags[currentSubdomain][currentInterface][currentField].size();
                 const unsigned long long numberOfFaces = faceTags[currentSubdomain][currentInterface][currentField].size();
-                
+
                 // wait until the previous send/recv is done
                 MPI_Status status;
                 MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
@@ -559,7 +558,11 @@ namespace gmshddm
                 const unsigned int numberOfFaceKey = (*itField->first)(idom, it->first).getFunctionSpace()->getNumberOfKeysByTriangularFace() + (*itField->first)(idom, it->first).getFunctionSpace()->getNumberOfKeysByQuadrangularFace();
 #pragma omp parallel for
                 for(auto i = 0ULL; i < myDofs.size(); ++i) {
-                  const unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
+                  unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
+                  if(numberOfNodeKey == 0) { // 1-Form as the firstKey for edges always starts with value '1', even if there is no node keys.
+                    firstKey--;
+                  }
+                  
                   if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
                     // nothing to do
                   }
@@ -598,6 +601,8 @@ namespace gmshddm
       // Assemble and solve locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->assemble();
           _volume[idom]->solve();
         }
@@ -698,6 +703,8 @@ namespace gmshddm
       // Assemble the volumic systems for each subdomain
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->pre();
           _volume[idom]->assemble();
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -740,7 +747,7 @@ namespace gmshddm
         KSPSetFromOptions(ksp);
         KSPSetOperators(ksp, A, A);
         KSPSetType(ksp, solver.c_str());
-        KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
+        KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, PETSC_NULL);
         KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
@@ -749,6 +756,7 @@ namespace gmshddm
         else if(solver == "bcgsl")
           KSPBCGSLSetEll(ksp, 6);
         KSPSolve(ksp, RHS, Y);
+        KSPDestroy(&ksp);
       }
 
       // ******************************************************
@@ -769,13 +777,17 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = true;
 
-      PetscScalar *array;
-      VecGetArray(Y, &array);
+      const PetscScalar *petscArray;
+      PetscInt petscArraySize;
+      VecGetArrayRead(Y, &petscArray);
+      VecGetSize(Y, &petscArraySize);
 
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->pre();
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
@@ -787,9 +799,11 @@ namespace gmshddm
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
+      const T_Scalar *array = PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
       _fillG(array);
 
-      VecRestoreArray(Y, &array);
+      PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
+      VecRestoreArrayRead(Y, &petscArray);
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
@@ -841,6 +855,8 @@ namespace gmshddm
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+        _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->pre();
       }
       gmshfem::common::Options::instance()->verbose = verbose;
@@ -852,7 +868,7 @@ namespace gmshddm
       for(auto i = 0ULL; i < _rhs.size(); ++i) {
         aiVector[i] = i;
       }
-      std::vector< T_Scalar > aVector(_rhs.size());
+      std::vector< PetscScalar > aVector(_rhs.size());
 
       std::vector< unsigned long long > aj(_rhs.size() + 1, 0);
       std::vector< unsigned long long > ai;
@@ -870,7 +886,7 @@ namespace gmshddm
           if(aVector[j] != 0) {
             aj[i + 1]++;
             ai.push_back(j);
-            a.push_back(aVector[j]);
+            a.push_back(T_Scalar(aVector[j]));
           }
         }
         ai.reserve(aj.size() + _rhs.size());
@@ -906,10 +922,14 @@ namespace gmshddm
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
-      const PetscScalar *array;
-      VecGetArrayRead(X, &array);
+      const PetscScalar *petscArray;
+      PetscInt petscArraySize;
+      VecGetArrayRead(X, &petscArray);
+      VecGetSize(X, &petscArraySize);
+      const T_Scalar *array = Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
       formulation->_fillG(array);
-      VecRestoreArrayRead(X, &array);
+      Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
+      VecRestoreArrayRead(X, &petscArray);
 
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
@@ -971,18 +991,8 @@ namespace gmshddm
       PetscFunctionReturn(0);
     }
 
-    template< class T_Scalar >
-    static int kspPrint(KSP ksp, long long it, double rnorm, void *mctx)
-    {
-      Formulation< T_Scalar > *formulation = static_cast< Formulation< T_Scalar > * >(mctx);
-      formulation->_runIterationOperations(it, rnorm);
-      return 0;
-    }
-
     template class Formulation< std::complex< double > >;
-    //template class Formulation< std::complex< float > >;
-    //template class Formulation< double >;
-    //template class Formulation< float >;
+    template class Formulation< std::complex< float > >;
 
 
   } // namespace problem

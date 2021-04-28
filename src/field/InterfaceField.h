@@ -21,7 +21,7 @@ namespace gmshddm
     {
      protected:
       std::string _name;
-      
+
      public:
       InterfaceFieldInterface(const std::string &name = "");
       virtual ~InterfaceFieldInterface();
@@ -29,7 +29,7 @@ namespace gmshddm
       virtual bool isDefined(const unsigned int i, const unsigned int j) const = 0;
       virtual const gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) const = 0;
       virtual gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) = 0;
-      
+
       std::string name() const;
     };
 
@@ -41,6 +41,7 @@ namespace gmshddm
      public:
       InterfaceField();
       InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree = 1);
+      InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const std::vector<unsigned int> & degree);
       InterfaceField(const InterfaceField< T_Scalar, T_Form > &other);
       InterfaceField(InterfaceField< T_Scalar, T_Form > &&other);
       ~InterfaceField();

@@ -366,7 +366,7 @@ if(NOT APPLE)
   set(CMAKE_SKIP_RPATH TRUE)
 endif()
 
-file(GLOB_RECURSE HEADERS src/common/*.h src/domain/*.h src/field/*.h src/function/*.h src/problem/*.h src/topology/*.h ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
+file(GLOB_RECURSE HEADERS  src/common/*.h src/domain/*.h src/field/*.h src/function/*.h src/problem/*.h src/topology/*.h ${CMAKE_CURRENT_BINARY_DIR}/common/gmshddmDefines.h)
 
 add_library(shared SHARED ${GMSHDDM_SRC})
 set_target_properties(shared PROPERTIES OUTPUT_NAME gmshddm VERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} SOVERSION ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION})
