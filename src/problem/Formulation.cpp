@@ -777,8 +777,10 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = true;
 
-      PetscScalar *petscArray;
-      VecGetArray(Y, &petscArray);
+      const PetscScalar *petscArray;
+      PetscInt petscArraySize;
+      VecGetArrayRead(Y, &petscArray);
+      VecGetSize(Y, &petscArraySize);
 
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
@@ -797,9 +799,11 @@ namespace gmshddm
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
-      _fillG(petscArray);
+      const T_Scalar *array = PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
+      _fillG(array);
 
-      VecRestoreArray(Y, &petscArray);
+      PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
+      VecRestoreArrayRead(Y, &petscArray);
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
@@ -864,7 +868,7 @@ namespace gmshddm
       for(auto i = 0ULL; i < _rhs.size(); ++i) {
         aiVector[i] = i;
       }
-      std::vector< T_Scalar > aVector(_rhs.size());
+      std::vector< PetscScalar > aVector(_rhs.size());
 
       std::vector< unsigned long long > aj(_rhs.size() + 1, 0);
       std::vector< unsigned long long > ai;
@@ -882,7 +886,7 @@ namespace gmshddm
           if(aVector[j] != 0) {
             aj[i + 1]++;
             ai.push_back(j);
-            a.push_back(aVector[j]);
+            a.push_back(T_Scalar(aVector[j]));
           }
         }
         ai.reserve(aj.size() + _rhs.size());
@@ -918,10 +922,14 @@ namespace gmshddm
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
-      const PetscScalar *array;
-      VecGetArrayRead(X, &array);
+      const PetscScalar *petscArray;
+      PetscInt petscArraySize;
+      VecGetArrayRead(X, &petscArray);
+      VecGetSize(X, &petscArraySize);
+      const T_Scalar *array = Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
       formulation->_fillG(array);
-      VecRestoreArrayRead(X, &array);
+      Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
+      VecRestoreArrayRead(X, &petscArray);
 
       int verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
@@ -984,7 +992,7 @@ namespace gmshddm
     }
 
     template class Formulation< std::complex< double > >;
-//    template class Formulation< std::complex< float > >;
+    template class Formulation< std::complex< float > >;
 
 
   } // namespace problem
