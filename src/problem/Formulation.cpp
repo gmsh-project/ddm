@@ -558,7 +558,11 @@ namespace gmshddm
                 const unsigned int numberOfFaceKey = (*itField->first)(idom, it->first).getFunctionSpace()->getNumberOfKeysByTriangularFace() + (*itField->first)(idom, it->first).getFunctionSpace()->getNumberOfKeysByQuadrangularFace();
 #pragma omp parallel for
                 for(auto i = 0ULL; i < myDofs.size(); ++i) {
-                  const unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
+                  unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
+                  if(numberOfNodeKey == 0) { // 1-Form as the firstKey for edges always starts with value '1', even if there is no node keys.
+                    firstKey--;
+                  }
+                  
                   if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
                     // nothing to do
                   }
