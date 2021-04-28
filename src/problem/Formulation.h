@@ -21,10 +21,6 @@ namespace gmshddm
     template< class T_Scalar >
     static int MatVectProduct(Mat A, Vec X, Vec Y);
 
-    // FIXME: int and double should be PetscInt and PetscReal
-    template< class T_Scalar >
-    static int kspPrint(KSP ksp, int it, double rnorm, void *mctx);
-
     template< class T_Scalar >
     class Formulation
     {
@@ -71,10 +67,19 @@ namespace gmshddm
 
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
+      
+      // T_Scalar, PetscScalar, T_Interger
+      template< class T_Scalar1, class T_Scalar2, class T_Integer >
+      struct PetscInterface {
+        static int kspPrint(KSP ksp, T_Integer it, gmshfem::scalar::Precision< T_Scalar2 > rnorm, void *mctx)
+        {
+          Formulation< T_Scalar > *formulation = static_cast< Formulation< T_Scalar > * >(mctx);
+          formulation->_runIterationOperations(it, rnorm);
+          return 0;
+        }
+      };
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
-      // FIXME: int and double should be PetscInt and PetscReal
-      friend int kspPrint< T_Scalar >(KSP ksp, int it, double rnorm, void *mctx);
     };
 
 

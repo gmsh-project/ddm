@@ -747,7 +747,7 @@ namespace gmshddm
         KSPSetFromOptions(ksp);
         KSPSetOperators(ksp, A, A);
         KSPSetType(ksp, solver.c_str());
-        KSPMonitorSet(ksp, kspPrint< T_Scalar >, this, PETSC_NULL);
+        KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, PETSC_NULL);
         KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
@@ -777,8 +777,8 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = true;
 
-      PetscScalar *array;
-      VecGetArray(Y, &array);
+      PetscScalar *petscArray;
+      VecGetArray(Y, &petscArray);
 
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
@@ -797,9 +797,9 @@ namespace gmshddm
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
-      _fillG(array);
+      _fillG(petscArray);
 
-      VecRestoreArray(Y, &array);
+      VecRestoreArray(Y, &petscArray);
       verbose = gmshfem::common::Options::instance()->verbose;
       gmshfem::common::Options::instance()->verbose = 2;
       // SolveVolumePDE:
@@ -983,19 +983,8 @@ namespace gmshddm
       PetscFunctionReturn(0);
     }
 
-    // FIXME: int and double should be PetscInt and PetscReal
-    template< class T_Scalar >
-    static int kspPrint(KSP ksp, int it, double rnorm, void *mctx)
-    {
-      Formulation< T_Scalar > *formulation = static_cast< Formulation< T_Scalar > * >(mctx);
-      formulation->_runIterationOperations(it, rnorm);
-      return 0;
-    }
-
     template class Formulation< std::complex< double > >;
-    //template class Formulation< std::complex< float > >;
-    //template class Formulation< double >;
-    //template class Formulation< float >;
+//    template class Formulation< std::complex< float > >;
 
 
   } // namespace problem
