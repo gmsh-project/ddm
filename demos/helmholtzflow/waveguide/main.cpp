@@ -1,6 +1,7 @@
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/Formulation.h>
 #include <gmshfem/Message.h>
+#include <gmshddm/MPIInterface.h>
 // #include "mpi.h"
 // #include "petscsys.h"
 #include "gmsh.h"
@@ -11,6 +12,7 @@ using namespace gmshddm::common;
 using namespace gmshddm::domain;
 using namespace gmshddm::problem;
 using namespace gmshddm::field;
+using namespace gmshddm::mpi;
 
 using namespace gmshfem;
 using namespace gmshfem::domain;
@@ -82,8 +84,8 @@ int main(int argc, char **argv)
   GmshDdm gmshDdm(argc, argv);
 
   // rank and size        
-  unsigned int MPI_Rank = getRank_MPI(); 
-  unsigned int MPI_Size = getSize_MPI();
+  const unsigned int MPI_Size = getMPISize();
+  const unsigned int MPI_Rank = getMPIRank();
   printf("I am processor of rank %d out of %d processes \n", MPI_Rank, MPI_Size);
 
   double pi = 3.14159265359;
@@ -361,8 +363,8 @@ int main(int argc, char **argv)
 
   // Solve the DDM formulation
   formulation.pre();
-  formulation.solve("jacobi",1e-6);
-  //formulation.solve("gmres");
+  //formulation.solve("jacobi",1e-6);
+  formulation.solve("gmres");
 
   double num = 0., den = 0.;
   double local_err; // L2 local error
@@ -381,16 +383,13 @@ int main(int argc, char **argv)
   }
 
   // Compute global err - requires "mpi.h"
-  /* double L2_err;
+  double L2_err;
   MPI_Reduce(&local_err, &L2_err, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
   
   msg::info << "Local L2 error = " << local_err << " on rank " << MPI_Rank << msg::endl;
   if ( MPI_Rank == 0 ) {
     msg::info << "Global L2 error = " << L2_err << msg::endl;
   }
-  */
-
-  msg::info << "Local L2 error = " << local_err << " on rank " << MPI_Rank <<msg::endl; 
 
   for(unsigned int i = 0; i < fieldBucket.size(); ++i) {
     delete fieldBucket[i];

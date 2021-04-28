@@ -13,6 +13,7 @@ using namespace gmshddm::common;
 using namespace gmshddm::domain;
 using namespace gmshddm::problem;
 using namespace gmshddm::field;
+using namespace gmshddm::mpi;
 
 using namespace gmshfem;
 using namespace gmshfem::problem;
@@ -27,8 +28,8 @@ int main(int argc, char **argv)
 {
   gmshddm::common::GmshDdm gmshDdm(argc, argv);
 
-  const unsigned int MPI_Size = gmshddm::mpi::getMPISize();
-  const unsigned int MPI_Rank = gmshddm::mpi::getMPIRank();
+  const unsigned int MPI_Size = getMPISize();
+  const unsigned int MPI_Rank = getMPIRank();
   
   int ElemOrder = 2;
   double h_near = 0.25;
@@ -43,7 +44,7 @@ int main(int argc, char **argv)
   Nacelle(h_near, h_far, D, R, ElemOrder, Lpml);
 
   // build mesh partition
-  unsigned int nDom = 2;
+  unsigned int nDom = 4;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   partitionMetis(nDom);
   
@@ -131,7 +132,7 @@ int main(int argc, char **argv)
   }
 
   // Solve DDM
-  double tolerence = 1e-8;
+  double tolerence = 1e-6;
   int maxIter = 1000;
   formulation.pre();
   formulation.solve("gmres", tolerence, maxIter);
@@ -172,15 +173,24 @@ int main(int argc, char **argv)
 
   // Monodomain L2 error
   double num = 0., den = 0.;
+  double local_err;
   for(unsigned int i = 0; i < nDom; ++i) {
     if ( i % MPI_Size == MPI_Rank) {
       std::complex< double > denLocal = integrate(pow(abs( uMono ), 2), omega(i), gauss);
       std::complex< double > numLocal = integrate(pow(abs(uMono - u(i)), 2), omega(i), gauss);
       num += numLocal.real();
       den += denLocal.real();
+      local_err = sqrt(num / den);
     }
-    gmshfem::msg::info << "ddm-monodomain L2 error = " << std::sqrt(num/den) << " on subdomain " << i << gmshfem::msg::endl;
   }
+
+  double L2_err;
+  MPI_Reduce(&local_err, &L2_err, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
+  gmshfem::msg::info << "ddm-monodomain L2 error = " << local_err << " on rank " << MPI_Rank << msg::endl;
+  if ( MPI_Rank == 0 ) {
+    msg::info << "Global ddm-monodomain L2 error = " << L2_err << msg::endl;
+  }
+
 
   return 0;
 }
