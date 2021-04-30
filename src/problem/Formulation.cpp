@@ -650,6 +650,23 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
       }
+      
+      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getTotalNumberOfDof() << " dofs" << gmshfem::msg::endl;
+          unsigned long long totalInterfaceSize = 0;
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            totalInterfaceSize += it->second->getTotalNumberOfDof();
+          }
+          gmshfem::msg::info << " - Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getTotalNumberOfDof() << " dofs" << gmshfem::msg::endl;
+          }
+        }
+        MPI_Barrier(PETSC_COMM_WORLD);
+      }
+      
       return time;
     }
 
