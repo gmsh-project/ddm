@@ -63,7 +63,7 @@ namespace gmshddm
    InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
  {
 
-   if(domains.numberOfSubdomains() >= degree.size()) {
+   if(domains.numberOfSubdomains() > degree.size()) {
      throw gmshfem::common::Exception("Wrong size of degree");
    }
    for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
