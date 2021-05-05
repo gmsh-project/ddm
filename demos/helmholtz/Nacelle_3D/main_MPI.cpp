@@ -4,7 +4,6 @@
 #include <gmshddm/Formulation.h>
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
-
 #include "gmsh.h"
 #include "myFunctions.h"
 
@@ -26,25 +25,27 @@ using namespace gmshfem::equation;
 
 int main(int argc, char **argv)
 {
-  gmshddm::common::GmshDdm gmshDdm(argc, argv);
+  GmshDdm gmshDdm(argc, argv);
 
   const unsigned int MPI_Size = getMPISize();
   const unsigned int MPI_Rank = getMPIRank();
   
-  int ElemOrder = 2;
-  double h_near = 0.25;
-  double h_far = 0.3;
+  double h_near = 0.2;
+  double h_far = 0.2;
   gmshDdm.userDefinedParameter(h_far, "h_far");
   gmshDdm.userDefinedParameter(h_near, "h_near");
+
+  // Build geometry and mesh using gmsh API
+  int ElemOrder = 2;
   double D = 3.;
   double R = 3.;
   double Lpml = h_far;
-
-  // Build geometry and mesh using gmsh API
   Nacelle(h_near, h_far, D, R, ElemOrder, Lpml);
 
+  //gmsh::open("nacelle.msh");
+  
   // build mesh partition
-  unsigned int nDom = 4;
+  unsigned int nDom = 8;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   partitionMetis(nDom);
   
@@ -72,13 +73,23 @@ int main(int argc, char **argv)
   gammaExt = gammaBC[1] | gammaBC[2] | gammaBC[3]; 
   
   // Physical parameters
-  double frequency = 1; // Hz
+  double frequency = 0.5*1300/340.; // Normalized frequency, 1BPF
   double w = 2*pi*frequency;
   std::complex< double > im(0., 1.);
   float pointsByWlFar = 2*pi*FEMorder / w / h_far;
   float pointsByWlNear = 2*pi*FEMorder / w / h_near;
-  msg::info << " - Approximate number of points by wavelength (far) = " << pointsByWlFar << "" << msg::endl;
-  msg::info << " - Approximate number of points by wavelength (near) = " << pointsByWlNear << "" << msg::endl;
+  if (MPI_Rank == 0) {
+    msg::info << " - Approximate number of points by wavelength (far) = " << pointsByWlFar << "" << msg::endl;
+    msg::info << " - Approximate number of points by wavelength (near) = " << pointsByWlNear << "" << msg::endl;
+  }
+  // Annular duct mode
+  std::complex<double> kzmn;
+  double krmn;
+  ScalarFunction< std::complex<double> > psi;
+  getInputMode(-0.4, 6, 0, w, 0., kzmn, krmn, psi); 
+  if (MPI_Rank == 0) {
+    msg::info << " - Axial wavenumber kzmn = " << kzmn << ", radial wavenumber krmn = " << krmn << msg::endl;
+  }
 
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
   // Create fields
@@ -105,7 +116,11 @@ int main(int argc, char **argv)
     // Volume weak form
     formulation(i).galerkin( grad(dof( u(i) )), grad(tf( u(i) )), omega(i), gauss);
     formulation(i).galerkin(- w * w * dof( u(i) ), tf( u(i) ), omega(i), gauss);
-    formulation(i).galerkin(formulation.physicalSource(-im*w), tf(u(i)), gammaBC[0](i), gauss);
+    
+    // Mode BC at the fan face
+    //formulation(i).galerkin(formulation.physicalSource(-im*w), tf(u(i)), gammaBC[0](i), gauss);
+    formulation(i).galerkin(formulation.physicalSource(-im*kzmn*psi), tf(u(i)), gammaBC[0](i), gauss);
+  
     // Sommerfeld BC
     formulation(i).galerkin( im*w * dof(u(i)) , tf(u(i)), gammaExt(i), gauss);
     // Artificial source
@@ -155,12 +170,14 @@ int main(int argc, char **argv)
   monodomain.galerkin(- w * w * dof(uMono), tf(uMono), omegaMono, gauss);
   // Sommerfeld BC
   monodomain.galerkin( im * w * dof(uMono), tf(uMono), GammaExtMono, gauss);
-  monodomain.galerkin(-im*w, tf(uMono), fanFaceMono, gauss);
+  // Mode BC fan face
+  //monodomain.galerkin(-im*w, tf(uMono), fanFaceMono, gauss);
+  monodomain.galerkin(-im*kzmn*psi, tf(uMono), fanFaceMono, gauss);
   
   monodomain.pre();
   monodomain.assemble();
   monodomain.solve();
-
+  
   // ***************************************************************************************
   // Post-pro
   save(+uMono, omegaMono, "uMono");
@@ -190,7 +207,6 @@ int main(int argc, char **argv)
   if ( MPI_Rank == 0 ) {
     msg::info << "Global ddm-monodomain L2 error = " << L2_err << msg::endl;
   }
-
 
   return 0;
 }

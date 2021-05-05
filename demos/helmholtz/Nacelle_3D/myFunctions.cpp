@@ -501,7 +501,7 @@ void GetTopology(std::vector< std::vector< unsigned int > > &topology, gmshddm::
   }
 }
 
-void getInputMode(double z, int m, int n, double w, double M, std::complex<double> &kzmn, double &krmn, ScalarFunction< std::complex<double> > &psi, double Rin) {
+void getInputMode(double X, int m, int n, double w, double M, std::complex<double> &kzmn, double &krmn, ScalarFunction< std::complex<double> > &psi, double Rin=0.3586206896556000) {
 
   ScalarFunction< std::complex<double> > Umn;
   ScalarFunction< std::complex<double> > Bmn;
@@ -541,6 +541,7 @@ void getInputMode(double z, int m, int n, double w, double M, std::complex<doubl
   // compute Bmn
   ScalarFunction<std::complex<double> > dJmdr, dYmdr; 
   ScalarFunction<std::complex<double> > kr = krmn*Rin;
+  ScalarFunction<std::complex<double> > ryz = sqrt( y<std::complex<double>>()*y<std::complex<double>>() + z<std::complex<double>>()*z<std::complex<double>>() );
   if (m == 0) {
     dJmdr = -cyl_bessel_j(kr,1);
     dYmdr = -cyl_neumann(kr,1);
@@ -553,12 +554,16 @@ void getInputMode(double z, int m, int n, double w, double M, std::complex<doubl
 
   // compute Umn
   if (krmn == 0) {
-    Umn = cyl_bessel_j(krmn * y<std::complex<double>>(), 0);
+    Umn = cyl_bessel_j(krmn * ryz, 0);
   }
   else {
-    Umn = cyl_bessel_j(krmn * y<std::complex<double>>(), m) 
-      + Bmn*cyl_neumann( krmn * y<std::complex<double>>(), m);
+    Umn = cyl_bessel_j(krmn * ryz, m) 
+      + Bmn*cyl_neumann( krmn * ryz, m);
   }
 
-  psi = 1.0*exp(-im*kzmn*z)*Umn*exp( -im*(double)m*theta<std::complex<double>>() );
+  ScalarFunction<std::complex<double> > cosT, sinT; 
+  cosT = y<std::complex<double>>() / ryz;
+  sinT = z<std::complex<double>>() / ryz;
+  // Small trick with De Moivre's formula to get exp(-im*m*theta)
+  psi = exp(-im*kzmn*X)*Umn*pow((cosT - im*sinT), m);
 }
