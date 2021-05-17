@@ -83,21 +83,21 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
-  // rank and size        
+  // rank and size
   const unsigned int MPI_Size = getMPISize();
   const unsigned int MPI_Rank = getMPIRank();
   printf("I am processor of rank %d out of %d processes \n", MPI_Rank, MPI_Size);
 
-  double pi = 3.14159265359;
-  int nDom = 4;
+  double pi = 3.14159265358979323846264338327950288;
+  int nDom = 2;
   gmshDdm.userDefinedParameter(nDom, "nDom");
-  
+
   // duct geometry parameters
   double L = 0.5;
   double H = 0.25;
   double lc = sqrt(L*H)/(40.0);
   gmshDdm.userDefinedParameter(lc, "lc");
-  
+
   // upper wall boundary condition
   std::string wallType = "hard";
   gmshDdm.userDefinedParameter(wallType, "wallType");
@@ -107,13 +107,13 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(k, "k");
   int mode = 3;
   double ky = mode*pi/H;
-  
+
   // relative Mach number
   double M = 0.8;
   gmshDdm.userDefinedParameter(M, "M");
   double beta = sqrt(1-M*M);
   double beta2 = beta*beta;
-  
+
   // transmission conditions
   std::string Transmission = "DtN";
   gmshDdm.userDefinedParameter(Transmission, "transmission");
@@ -132,16 +132,16 @@ int main(int argc, char **argv)
       msg::error << "Pade condition not available yet for Dirichlet wall " << msg::endl;
     }
   }
-    
+
   // numerical parameters
   int FEMorder = 4;
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
-  std::string gauss = "Gauss10";
+  std::string gauss = "Gauss"+std::to_string(2*FEMorder+1);
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
   // Build geometry and mesh using gmsh API
   // for the moment all the procs do the meshing
-  waveguide(nDom, H, L, lc); 
+  waveguide(nDom, H, L, lc);
 
   // Define domain
   Subdomain omega(nDom);
@@ -178,7 +178,7 @@ int main(int argc, char **argv)
     }
     if(i != (static_cast< unsigned int >(nDom-1)) ) {
       topology[i].push_back(i + 1);
-    } 
+    }
   }
 
   // Create DDM formulation
@@ -188,7 +188,7 @@ int main(int argc, char **argv)
   // Create fields
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
-  
+
   // define analytical solution
   Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
   if ( wallType == "hard" ) {
@@ -196,7 +196,7 @@ int main(int argc, char **argv)
   }
   else if ( wallType == "soft" ) {
     solution = new AnalyticalFunction< helmholtz2D::DuctModeSolution< std::complex< double > > >(k, M, H, 0., 0., mode, 1);
-    for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) { 
+    for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
       u(i).addConstraint(border(i), 0.);
     }
   }
@@ -227,14 +227,14 @@ int main(int argc, char **argv)
     msg::info << " - Approximate dofs by wavelength = " << pointsByWl << "" << msg::endl;
     msg::info << " - Mach number = " << M << "" << msg::endl;
   }
-  
+
   // define output absorbing boundary condition
   std::complex< double > ABC = im*kx;
-  
+
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
 
-  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) { 
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
     // VOLUME TERMS
     formulation(i).galerkin(vector< std::complex< double > >(beta2, 0., 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
     formulation(i).galerkin(vector< std::complex< double > >(0., 1., 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega(i), gauss);
@@ -279,7 +279,7 @@ int main(int argc, char **argv)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         formulation(i).galerkin(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
+        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);
       }
     }
     else if ( Transmission == "Taylor2" ) {
@@ -290,7 +290,7 @@ int main(int argc, char **argv)
         const unsigned int j = topology[i][jj];
         formulation(i).galerkin(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
         formulation(i).galerkin(- beta2 * dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
-        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
+        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);
         formulation(i,j).galerkin(+ beta2 * (2.*dS) * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
       }
     }
@@ -300,7 +300,7 @@ int main(int argc, char **argv)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         formulation(i).galerkin(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
+        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);
       }
     }
     else if ( Transmission == "Pade" ) {
@@ -314,14 +314,14 @@ int main(int argc, char **argv)
       const std::complex< double > exp1 = std::complex<double>(std::cos(alpha),std::sin(alpha));
       const std::complex< double > exp2 = std::complex<double>(std::cos(alpha/2.),std::sin(alpha/2.));
       const std::complex< double > coef = 2./Np;
-    
+
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         formulation(i).galerkin( im * k * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
         formulation(i).galerkin(- (im*M*k) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
         // interface unknowns
-        formulation(i,j).galerkin(- 2. * (im * k * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
-        
+        formulation(i,j).galerkin(- 2. * (im * k * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);
+
         // define Pade coefficients
         std::vector< std::complex< double > > c(padeOrder, 0.);
         for(int l = 0; l < padeOrder; ++l) {
@@ -335,7 +335,7 @@ int main(int argc, char **argv)
           phi.push_back(new Field< std::complex< double >, Form::Form0 >("phi_" + std::to_string(l), sigma(i,j), FunctionSpaceTypeForm0::HierarchicalH1, FEMorder));
           fieldBucket.push_back(phi.back());
         }
-      
+
         // write the augmented weak form
         for(int l = 0; l < padeOrder; ++l) {
           // boundary integral terms relating the auxiliary fields
@@ -346,7 +346,7 @@ int main(int argc, char **argv)
           formulation(i).galerkin(- (k*k)/ beta2 * (exp1 * c[l] + 1.) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
           formulation(i).galerkin(- (k*k)/ beta2 * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
         }
-        
+
         // interfaces unknowns
         for(int l = 0; l < padeOrder; ++l) {
           formulation(i,j).galerkin(- 2. * (im * k * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
@@ -354,7 +354,7 @@ int main(int argc, char **argv)
         }
       }
     }
-    else { 
+    else {
       msg::error << "Transmission condition not available !" << msg::endl;
       exit(0);
     }
@@ -363,8 +363,25 @@ int main(int argc, char **argv)
 
   // Solve the DDM formulation
   formulation.pre();
-  //formulation.solve("jacobi",1e-6);
+
+
+  // save matrix
+  /*
+  gmshfem::algebra::MatrixCCS<std::complex<double>> mat;
+  mat = formulation.computeMatrix();
+  msg::info << "nnz = " << mat.numberOfNonZero() << ", symmetric = " << mat.isSymmetric() << ", hermitian = " << mat.isHermitian() << msg::endl;
+  mat.save("Mymatrix_"+Transmission);
+  */
+
+  // formulation.solve("jacobi",1e-6);
   formulation.solve("gmres");
+
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+    if ( i % MPI_Size == MPI_Rank ) {
+      Line myline("lineDuct"+std::to_string(i), 0., H, 0., L, H, 0., 200);
+      save(u(i), myline, "uLine_"+std::to_string(i),"csv");
+    }
+  }
 
   double num = 0., den = 0.;
   double local_err; // L2 local error
@@ -385,7 +402,7 @@ int main(int argc, char **argv)
   // Compute global err - requires "mpi.h"
   double L2_err;
   MPI_Reduce(&local_err, &L2_err, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
-  
+
   msg::info << "Local L2 error = " << local_err << " on rank " << MPI_Rank << msg::endl;
   if ( MPI_Rank == 0 ) {
     msg::info << "Global L2 error = " << L2_err << msg::endl;

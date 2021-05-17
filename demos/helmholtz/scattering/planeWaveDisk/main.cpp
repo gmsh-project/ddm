@@ -2,6 +2,7 @@
 #include <gmshddm/Formulation.h>
 #include <gmshfem/Message.h>
 #include <gmshfem/AnalyticalFunction.h>
+#include <gmshddm/MPIInterface.h>
 #include "gmsh.h"
 
 using namespace gmshddm;
@@ -9,6 +10,7 @@ using namespace gmshddm::common;
 using namespace gmshddm::domain;
 using namespace gmshddm::problem;
 using namespace gmshddm::field;
+using namespace gmshddm::mpi;
 
 using namespace gmshfem;
 using namespace gmshfem::domain;
@@ -37,7 +39,7 @@ void circlesConcentric(const unsigned int nDom, const double r0, const double rI
   for(unsigned int i = 0; i <= (nDom+1); ++i) {
     tagsCurve[i] = gmsh::model::occ::addCurveLoop({tagsCircle[i]});
   }
-  
+
   std::vector< int > tagsSurface(nDom+1);
   for(unsigned int i = 0; i <= nDom; ++i) {
     tagsSurface[i] = gmsh::model::occ::addPlaneSurface({tagsCurve[i], tagsCurve[i+1]});
@@ -50,10 +52,10 @@ void circlesConcentric(const unsigned int nDom, const double r0, const double rI
 
   gmsh::model::addPhysicalGroup(1, {tagsCircle[nDom]}, 92);
   gmsh::model::setPhysicalName(1, 92, "gammaInf");
-  
+
   gmsh::model::addPhysicalGroup(1, {tagsCircle[nDom+1]}, 93);
   gmsh::model::setPhysicalName(1, 93, "gammaPml");
-  
+
 
   for(unsigned int i = 0; i < nDom; ++i) {
     gmsh::model::addPhysicalGroup(2, {tagsCircle[i]}, i+1);
@@ -67,7 +69,7 @@ void circlesConcentric(const unsigned int nDom, const double r0, const double rI
 
   gmsh::model::addPhysicalGroup(2, {tagsCircle[nDom]}, 1 + nDom);
   gmsh::model::setPhysicalName(2, 1 + nDom, "omega_pml");
-  
+
   std::vector< std::pair< int, int > > out;
   gmsh::model::getEntities(out, 0);
   gmsh::model::mesh::setSize(out, lc);
@@ -81,22 +83,22 @@ int main(int argc, char **argv)
 
   unsigned int nDom = 3;
   //gmshDdm.userDefinedParameter(nDom, "nDom");
-  unsigned int MPI_Size = getSize_MPI();
-  unsigned int MPI_Rank = getRank_MPI();
-  
+  const unsigned int MPI_Size = getMPISize();
+  const unsigned int MPI_Rank = getMPIRank();
+
   double rInf = 5.;
   double r0 = 1;
   double lc = 0.1;
 
   int Npml = 4;
   double rPml = rInf+Npml*lc;
-  
+
   gmshDdm.userDefinedParameter(rInf, "rInf");
   gmshDdm.userDefinedParameter(r0, "r0");
   gmshDdm.userDefinedParameter(lc, "lc");
-  
-  int FEMorder = 3;    
-  std::string gauss = "Gauss10";
+
+  int FEMorder = 3;
+  std::string gauss = "Gauss"+std::to_string(2*FEMorder+1);
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
   const double pi = 3.14159265358979323846264338327950288;
@@ -112,12 +114,12 @@ int main(int argc, char **argv)
   // Define domain
   Subdomain omega(nDom);
   Subdomain gammaPml(nDom);
-  Subdomain gammaInf(nDom); 
+  Subdomain gammaInf(nDom);
   Subdomain gammaScat(nDom);
   Interface sigma(nDom);
 
   for(unsigned int i = 0; i < nDom; ++i) { // ddm entities
-    
+
     if(i == (nDom - 1) ) {
       gammaPml(i) = Domain(1, 93);
       gammaInf(i) = Domain(1, 92);
@@ -161,7 +163,8 @@ int main(int argc, char **argv)
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
 
   Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
-  
+
+  // solution with e^(-i w t) convention !
   solution = new AnalyticalFunction< helmholtz2D::ScatteringByASoftCylinder< std::complex< double > > >(w, r0, 0., 0., 2*w, theta);
   for(unsigned int i = 0; i < nDom; ++i) {
     // physical source constraint
@@ -178,7 +181,7 @@ int main(int argc, char **argv)
     S = -im*w*cos(alpha/2.);
     dS = -im*exp(-im*alpha/2.0)/(2.0*w);
   }
-  
+
   // add interface field
   formulation.addInterfaceField(g);
 
@@ -235,7 +238,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(maxIter, "maxIter");
   formulation.pre();
   formulation.solve("gmres", tolerence, maxIter);
-  
+
   // L2 error
   double num = 0., den = 0.;
   Subdomain omega_err(nDom);
