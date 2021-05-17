@@ -562,7 +562,7 @@ namespace gmshddm
                   if(numberOfNodeKey == 0) { // 1-Form as the firstKey for edges always starts with value '1', even if there is no node keys.
                     firstKey--;
                   }
-                  
+
                   if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
                     // nothing to do
                   }
@@ -598,6 +598,11 @@ namespace gmshddm
         MPI_Type_free(&MPI_DOF);
       }
 
+      gmshfem::common::Options::instance()->verbose = verbose;
+      double bytesIni;
+      PetscMemoryGetCurrentUsage(&bytesIni);
+      gmshfem::msg::info << "memory usage before initialization: " << bytesIni/(1024*1024) << " MB on rank: " << MPI_Rank << gmshfem::msg::endl;
+
       // Assemble and solve locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -607,6 +612,8 @@ namespace gmshddm
           _volume[idom]->solve();
         }
       }
+
+      gmshfem::common::Options::instance()->verbose = 2;
 
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -629,7 +636,6 @@ namespace gmshddm
         }
       }
 
-      gmshfem::common::Options::instance()->verbose = verbose;
       // get the local interface unknowns for each processor
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -646,11 +652,13 @@ namespace gmshddm
         }
       }
 
+      gmshfem::common::Options::instance()->verbose = verbose;
       time.tock();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
       }
-      
+
+
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
@@ -666,7 +674,7 @@ namespace gmshddm
         }
         MPI_Barrier(PETSC_COMM_WORLD);
       }
-      
+
       return time;
     }
 
@@ -732,6 +740,9 @@ namespace gmshddm
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
+      double bytesPre;
+      PetscMemoryGetCurrentUsage(&bytesPre);
+      gmshfem::msg::info << "memory usage before entering iterative solver: " << bytesPre/(1024*1024) << " MB on rank: " << MPI_Rank << gmshfem::msg::endl;
 
       if(solver == "jacobi") {
         if(MPI_Rank == 0) {
@@ -769,10 +780,13 @@ namespace gmshddm
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
         if(solver == "gmres")
-          KSPGMRESSetRestart(ksp, 10000);
+          KSPGMRESSetRestart(ksp, 1000);
         else if(solver == "bcgsl")
           KSPBCGSLSetEll(ksp, 6);
         KSPSolve(ksp, RHS, Y);
+        double bytes;
+        PetscMemoryGetCurrentUsage(&bytes);
+        gmshfem::msg::info << "Memory usage after iterative solver: " << bytes/(1024*1024) << " MB on rank: " << MPI_Rank << gmshfem::msg::endl;
         KSPDestroy(&ksp);
       }
 
