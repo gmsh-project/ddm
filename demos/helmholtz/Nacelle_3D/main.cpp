@@ -26,11 +26,11 @@ int main(int argc, char **argv)
   gmshddm::common::GmshDdm gmshDdm(argc, argv);
 
   int ElemOrder = 2;
-  double h_near = 0.2;
-  double h_far = 0.3;
+  double h_near = 0.15;
+  double h_far = 0.15;
   double D = 3.;
-  double R = 3.;
-  double Lpml = h_far;
+  double R = 2.5;
+  double Lpml = 2*h_far;
 
   // Build geometry and mesh using gmsh API
   Nacelle(h_near, h_far, D, R, ElemOrder, Lpml);
@@ -38,11 +38,11 @@ int main(int argc, char **argv)
   // build mesh partition
   unsigned int nDom = 6;
   partitionMetis(nDom);
-  
-  int FEMorder = 3;
+
+  int FEMorder = 2;
   std::string gauss = "Gauss"+std::to_string(2*FEMorder+1);
   double pi = 3.14159265358979323846264338327950288;
-  
+
   std::vector< std::vector< unsigned int > > topology(nDom);
   Subdomain omega(nDom);
   Interface sigma(nDom);
@@ -58,37 +58,36 @@ int main(int argc, char **argv)
   GetTopology(topology, omega, sigma, gammaBC, tag_name);
   gmsh::model::occ::synchronize();
   gmsh::write("nacelle_post.msh");
-  
-  Subdomain gammaExt(nDom); 
-  gammaExt = gammaBC[1] | gammaBC[2] | gammaBC[3]; 
-  
+
+  Subdomain gammaExt(nDom);
+  gammaExt = gammaBC[1] | gammaBC[2] | gammaBC[3];
+
   // Physical parameters
-  double frequency = 2; // Hz
-  double w = 2*pi*frequency;
+  double frequency = 0.5*1300; // Hz
+  double w = 2*pi*frequency/340.;
   std::complex< double > im(0., 1.);
   float pointsByWl = 2*pi*FEMorder / w / h_far;
   msg::info << " - Approximate number of points by wavelength = " << pointsByWl << "" << msg::endl;
 
-  std::pair<int,int> mn(2,0);
   double Rin = 0.3586206896556000; // Inner Turbofan radius
-  double L_duct = 0.4; // duct length at fan face 
+  double L_duct = -0.4; // duct length at fan face
   ScalarFunction< std::complex<double> > psi;
   std::complex< double > kx; // propagative wavenumber
   double ky;
-  getInputMode(-L_duct, mn.first, mn.second, w, 0, kx, ky, psi, Rin);
-  // msg::info << "propagative wavenumber kx = " << kx << ", transverse wavenumber ky = " << ky << msg::endl;
-  msg::info << "plane wave input " << msg::endl;
-  
+  getInputMode(0., 4, 0, w, 0, kx, ky, psi, Rin);
+  msg::info << "propagative wavenumber kx = " << kx << ", transverse wavenumber ky = " << ky << msg::endl;
+  //msg::info << "plane wave input " << msg::endl;
+
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
   // Create fields
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | sigma | gammaBC[0] | gammaExt, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   formulation.addInterfaceField(g);
-  
+
   // Choose transmission condition
   std::string Transmission = "Taylor2";
   gmshDdm.userDefinedParameter(Transmission, "TC");
-  double alpha = -pi/3.;
+  double alpha = -pi/2.;
   gmshDdm.userDefinedParameter(alpha, "alpha");
   ScalarFunction< std::complex< double > > Si, dS;
   if ( Transmission == "Taylor0" ) {
@@ -99,7 +98,7 @@ int main(int argc, char **argv)
     Si = im*w*cos(alpha/2.);
     dS = im*exp(-im*alpha/2.) / (2.0*w);
   }
-  
+
   // PML (Bermudez) - Cylindrical coordinates
   double Sigma0 = 1;
   // r, theta = (y,z)
@@ -111,7 +110,9 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex< double > > cR = 1. - im * dampingProfileR / w;
   ScalarFunction< std::complex< double > > cStretch = 1. - im * (1. / ryz) * dampingProfileInt / w;
   // X
+  double L_ductpml = L_duct - Lpml;
   ScalarFunction< std::complex< double > > SigmaX = heaviside(x< std::complex< double > >() - D) * Sigma0 / ( (Lpml+D) - abs(x< std::complex< double > >()) );
+    + heaviside(-x< std::complex< double > >() + L_duct ) * Sigma0/(abs(L_ductpml) - abs(x< std::complex< double > >()) );
   ScalarFunction< std::complex< double > > gammaX = 1-(im/w)*SigmaX;
   ScalarFunction< std::complex< double > > detJpml = cStretch * cR * gammaX;
   TensorFunction< std::complex< double > > Dpml = tensor< std::complex <double > >(cR*cStretch/gammaX,0.,0.,
@@ -120,19 +121,19 @@ int main(int argc, char **argv)
                                                         0.,
                                                         gammaX*(cStretch / cR  - cR / cStretch) * cosT * sinT,
                                                         gammaX*(cStretch / cR * sinT * sinT + cR / cStretch * cosT * cosT) );
-  
+
   for(unsigned int i = 0; i < nDom; ++i) {
     // Volume weak form
     // Pml
-    //formulation(i).galerkin( Dpml * grad(dof( u(i) )), grad(tf( u(i) )), omega(i), gauss);
-    //formulation(i).galerkin(- w * w * detJpml * dof( u(i) ), tf( u(i) ), omega(i), gauss);
-    
-    formulation(i).galerkin( grad(dof( u(i) )), grad(tf( u(i) )), omega(i), gauss);
-    formulation(i).galerkin(- w * w * dof( u(i) ), tf( u(i) ), omega(i), gauss);
-    formulation(i).galerkin(formulation.physicalSource(-im*w), tf(u(i)), gammaBC[0](i), gauss);
-    //formulation(i).galerkin(formulation.physicalSource(-im*kx*psi), tf(u(i)), gammaBC[0](i), gauss);
+    formulation(i).galerkin( Dpml * grad(dof( u(i) )), grad(tf( u(i) )), omega(i), gauss);
+    formulation(i).galerkin(- w * w * detJpml * dof( u(i) ), tf( u(i) ), omega(i), gauss);
+
+    //formulation(i).galerkin( grad(dof( u(i) )), grad(tf( u(i) )), omega(i), gauss);
+    //formulation(i).galerkin(- w * w * dof( u(i) ), tf( u(i) ), omega(i), gauss);
+    //formulation(i).galerkin(formulation.physicalSource(-im*kx), tf(u(i)), gammaBC[0](i), gauss);
+    formulation(i).galerkin(formulation.physicalSource(-im*kx*psi), tf(u(i)), gammaBC[0](i), gauss);
     // Sommerfeld BC
-    formulation(i).galerkin( im*w * dof(u(i)) , tf(u(i)), gammaExt(i), gauss);
+    //formulation(i).galerkin( im*w * dof(u(i)) , tf(u(i)), gammaExt(i), gauss);
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
@@ -157,11 +158,11 @@ int main(int argc, char **argv)
   }
 
   // Solve DDM
-  double tolerence = 1e-8;
+  double tolerence = 1e-6;
   int maxIter = 1000;
   formulation.pre();
   formulation.solve("gmres", tolerence, maxIter);
-  
+
   // ***************************************************************************************
   // monodomain solution
   Domain fanFaceMono;
@@ -176,15 +177,15 @@ int main(int argc, char **argv)
   gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaMono | fanFaceMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   gmshfem::problem::Formulation< std::complex< double > > monodomain("Helmholtz");
 
-  monodomain.galerkin( grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
-  monodomain.galerkin(- w * w * dof(uMono), tf(uMono), omegaMono, gauss);
-  //monodomain.galerkin( Dpml * grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
-  //monodomain.galerkin(- w * w * detJpml * dof(uMono), tf(uMono), omegaMono, gauss);
+  //monodomain.galerkin( grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
+  //monodomain.galerkin(- w * w * dof(uMono), tf(uMono), omegaMono, gauss);
+  monodomain.galerkin( Dpml * grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
+  monodomain.galerkin(- w * w * detJpml * dof(uMono), tf(uMono), omegaMono, gauss);
   // Sommerfeld BC
-  monodomain.galerkin( im * w * dof(uMono), tf(uMono), GammaExtMono, gauss);
-  //monodomain.galerkin( -im*kx*psi, tf(uMono), fanFaceMono, gauss);
-  monodomain.galerkin(-im*w, tf(uMono), fanFaceMono, gauss);
-  
+  //monodomain.galerkin( im * w * dof(uMono), tf(uMono), GammaExtMono, gauss);
+  monodomain.galerkin( -im*kx*psi, tf(uMono), fanFaceMono, gauss);
+  //monodomain.galerkin(-im*kx, tf(uMono), fanFaceMono, gauss);
+
   monodomain.pre();
   monodomain.assemble();
   monodomain.solve();
@@ -206,6 +207,6 @@ int main(int argc, char **argv)
     den += denLocal.real();
   }
   gmshfem::msg::info << "ddm-monodomain L2 error = " << std::sqrt(num/den) << gmshfem::msg::endl;
-  
+
   return 0;
 }

@@ -27,8 +27,8 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
 
   gmsh::model::add("Nacelle");
 
-  double L_duct = 0.4; // duct length at fan face 
-  double RefCoef = 3.; // refinement coefficient
+  double L_duct = -0.4; // duct length at fan face
+  double RefCoef = 2.; // refinement coefficient
 
   gmsh::option::setNumber("Mesh.CharacteristicLengthMax", 0.2);
 
@@ -268,8 +268,8 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   gmsh::model::occ::addPoint( 0.0000000000000000, 1.2000000000000000, 0, h_near/RefCoef*2,  233);
 
   // Fan duct (points)
-  gmsh::model::occ::addPoint( -L_duct, 1.2000000000000000, 0, h_near/RefCoef*2, 234);
-  gmsh::model::occ::addPoint( -L_duct, 0.3586206896556000, 0, h_near/RefCoef*2, 235);
+  gmsh::model::occ::addPoint( L_duct, 1.2000000000000000, 0, h_near/RefCoef*2, 234);
+  gmsh::model::occ::addPoint( L_duct, 0.3586206896556000, 0, h_near/RefCoef*2, 235);
 
   // Spinner (points)
   gmsh::model::occ::addPoint( 0.0000000000000000, 0.3586206896556000, 0, h_near/RefCoef, 236);
@@ -326,11 +326,11 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   // Surrounding boundary (points)
   gmsh::model::occ::addPoint(D, 0 , 0, h_far, 286);
   gmsh::model::occ::addPoint(D, R , 0, h_far, 287);
-  gmsh::model::occ::addPoint(-L_duct, R , 0, h_far, 288);
-  gmsh::model::occ::addPoint(-L_duct, 1.50, 0, h_far, 289);
+  gmsh::model::occ::addPoint(L_duct, R , 0, h_far, 288);
+  gmsh::model::occ::addPoint(L_duct, 1.50, 0, h_far, 289);
 
   // For rotation
-  gmsh::model::occ::addPoint(-L_duct, 0 , 0, h_near, 290);
+  gmsh::model::occ::addPoint(L_duct, 0 , 0, h_near, 290);
 
   // Nacelle surface (hard wall)
   std::vector<int> t;
@@ -393,10 +393,10 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   gmsh::model::occ::addPlaneSurface({37}, 7);
 
   std::vector<std::pair<int,int> >ov3;
-  gmsh::model::occ::copy({{2, 1}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {2, 6}, {2, 7}}, ov3); 
-  
+  gmsh::model::occ::copy({{2, 1}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {2, 6}, {2, 7}}, ov3);
+
   // Revolve Extrusion of 2*Pi
-  std::vector<std::pair<int,int> > ov4; 
+  std::vector<std::pair<int,int> > ov4;
   // 1) chapeau: nouvelle surface
   // 2) volume
   // 3) nouvelles entités dans l'ordre des bords initiaux
@@ -407,7 +407,7 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   std::vector<std::vector<std::pair<int, int> > > ovv;
   gmsh::model::occ::fuse({ {3,1},{3,2},{3,3},{3,4},{3,5},{3,6} }, {{3, 7}}, ov10, ovv, 8, 1);
   //BooleanUnion(8) = { Volume{1,2,3,4,5,6,7}; Delete; };
-  
+
   gmsh::model::occ::removeAllDuplicates();
   // Physical groups
   // Volumes
@@ -416,14 +416,14 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   // Input boundary
   gmsh::model::addPhysicalGroup(2, {23}, 10);
   gmsh::model::setPhysicalName(2, 10, "fanFace");
-  // External boundary 
+  // External boundary
   gmsh::model::addPhysicalGroup(2, {15}, 11);
   gmsh::model::setPhysicalName(2, 11, "GammaExt_1");
   gmsh::model::addPhysicalGroup(2, {16}, 12);
   gmsh::model::setPhysicalName(2, 12, "GammaExt_2");
   gmsh::model::addPhysicalGroup(2, {17}, 13);
   gmsh::model::setPhysicalName(2, 13, "GammaExt_3");
-  
+
   gmsh::model::occ::synchronize();
   gmsh::model::mesh::setOrder(ElementOrder);
   gmsh::option::setNumber("Mesh.ElementOrder", ElementOrder);
@@ -440,8 +440,8 @@ void partitionMetis(unsigned int nDom)
 }
 
 
-void GetTopology(std::vector< std::vector< unsigned int > > &topology, gmshddm::domain::Subdomain &omega, gmshddm::domain::Interface &sigma, std::vector<gmshddm::domain::Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC) 
-{ 
+void GetTopology(std::vector< std::vector< unsigned int > > &topology, gmshddm::domain::Subdomain &omega, gmshddm::domain::Interface &sigma, std::vector<gmshddm::domain::Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC)
+{
   // Extract topology for the ddm formulation
   std::vector<std::pair<int, int> > entities;
   gmsh::model::getEntities(entities);
@@ -480,7 +480,7 @@ void GetTopology(std::vector< std::vector< unsigned int > > &topology, gmshddm::
       }
 
       if ( (pdim == 3) && (type == "Partition surface") ) {
-        gmsh::model::addPhysicalGroup(2, {e.second}, e.second);  
+        gmsh::model::addPhysicalGroup(2, {e.second}, e.second);
         gmsh::model::setPhysicalName(2, e.second, "sigma_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
         sigma(partitions[0]-1,partitions[1]-1) |= Domain(2,e.second);
         sigma(partitions[1]-1,partitions[0]-1) |= Domain(2,e.second);
@@ -510,14 +510,14 @@ void getInputMode(double X, int m, int n, double w, double M, std::complex<doubl
   double data[50][30];
   std::ifstream table("../Turbofan_annular_zeros_m50_n30.txt"); // tabulated values for a given Rin, Rout !!
   if (! table) {
-    std::cout << "Error, file couldn't be opened" << std::endl; 
+    std::cout << "Error, file couldn't be opened" << std::endl;
   }
   else {
     for(int row = 0; row < 50; row++) {  // stop loops if nothing to read
       for(int column = 0; column < 30; column++){
         table >> data[row][column];
         if ( ! table ) {
-          std::cout << "Error reading file for element " << row << "," << column << std::endl; 
+          std::cout << "Error reading file for element " << row << "," << column << std::endl;
         }
       }
     }
@@ -539,29 +539,28 @@ void getInputMode(double X, int m, int n, double w, double M, std::complex<doubl
     msg::info << " Input inverse upstream mode ! " << msg::endl;
   }
   // compute Bmn
-  ScalarFunction<std::complex<double> > dJmdr, dYmdr; 
+  ScalarFunction<std::complex<double> > dJmdr, dYmdr;
   ScalarFunction<std::complex<double> > kr = krmn*Rin;
   ScalarFunction<std::complex<double> > ryz = sqrt( y<std::complex<double>>()*y<std::complex<double>>() + z<std::complex<double>>()*z<std::complex<double>>() );
   if (m == 0) {
-    dJmdr = -cyl_bessel_j(kr,1);
-    dYmdr = -cyl_neumann(kr,1);
+    dJmdr = -cylBesselJ(1,kr);
+    dYmdr = -cylNeumann(1,kr);
   }
   else{
-    dJmdr = 0.5*( cyl_bessel_j(kr, m-1) - cyl_bessel_j(kr, m+1) );
-    dYmdr = 0.5*( cyl_neumann(kr, m-1) - cyl_neumann(kr, m+1) );
+    dJmdr = 0.5*( cylBesselJ(m-1, kr) - cylBesselJ(m+1, kr) );
+    dYmdr = 0.5*( cylNeumann(m-1, kr) - cylNeumann(m+1, kr) );
   }
   Bmn = -dJmdr/dYmdr;
 
   // compute Umn
   if (krmn == 0) {
-    Umn = cyl_bessel_j(krmn * ryz, 0);
+    Umn = cylBesselJ(0, krmn * ryz);
   }
   else {
-    Umn = cyl_bessel_j(krmn * ryz, m) 
-      + Bmn*cyl_neumann( krmn * ryz, m);
+    Umn = cylBesselJ(m, krmn * ryz) + Bmn*cylNeumann(m, krmn * ryz);
   }
 
-  ScalarFunction<std::complex<double> > cosT, sinT; 
+  ScalarFunction<std::complex<double> > cosT, sinT;
   cosT = y<std::complex<double>>() / ryz;
   sinT = z<std::complex<double>>() / ryz;
   // Small trick with De Moivre's formula to get exp(-im*m*theta)
