@@ -389,7 +389,7 @@ void Nacelle(const double h_near=0.01, const double h_far=0.02, const double Lx=
   }
 
   gmsh::model::occ::synchronize();
-  
+
   // Physical groups
   // Volumes
   if (Npml != 0) {
@@ -408,7 +408,9 @@ void Nacelle(const double h_near=0.01, const double h_far=0.02, const double Lx=
   gmsh::model::addPhysicalGroup(1, {6,7}, 6000);
   gmsh::model::setPhysicalName(1, 6000, "Spinner");
 
-  gmsh::model::addPhysicalGroup(1, {1,2,3,4}, 4000);
+  gmsh::model::addPhysicalGroup(1, {2}, 25000);
+  gmsh::model::setPhysicalName(1, 25000, "Liner");
+  gmsh::model::addPhysicalGroup(1, {1,3,4}, 4000);
   gmsh::model::setPhysicalName(1, 4000, "NacelleSurface");
 
   gmsh::model::addPhysicalGroup(1, {5}, 5000);
@@ -455,10 +457,10 @@ void partitionMetis(unsigned int nDom)
 
 // ***************************************************************************************
 
-void GetTopologyPml(std::vector< std::vector< unsigned int > > &topology, Subdomain &omegaPhy, Subdomain &omegaPml, Interface &sigmaPhy, Interface &sigmaPml, std::vector<Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC, int ndim = 2) 
-{ 
+void GetTopologyPml(std::vector< std::vector< unsigned int > > &topology, Subdomain &omegaPhy, Subdomain &omegaPml, Interface &sigmaPhy, Interface &sigmaPml, std::vector<Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC, int ndim = 2)
+{
   // Extract topology for the ddm formulation
-  // Currently works with Metis in 2D 
+  // Currently works with Metis in 2D
   std::vector<std::pair<int, int> > entities;
   gmsh::model::getEntities(entities);
   for(auto e: entities) {
@@ -468,26 +470,26 @@ void GetTopologyPml(std::vector< std::vector< unsigned int > > &topology, Subdom
     if(partitions.size()) {
       std::string type;
       gmsh::model::getType(e.first, e.second, type);
-      std::cout << "Entity (" << e.first << "," << e.second << ") "
-        << "of type " << type << "\n";
+      //std::cout << "Entity (" << e.first << "," << e.second << ") "
+      //  << "of type " << type << "\n";
 
       // get Parent
       int pdim, ptag;
       gmsh::model::getParent(e.first, e.second, pdim, ptag);
-      std::cout << " - Parent: (" << pdim << "," << ptag << ")\n";
+      //std::cout << " - Parent: (" << pdim << "," << ptag << ")\n";
 
       // get Partition
-      std::cout << " - Partition(s):";
-      for(auto p: partitions) {
-        std::cout << " " << p;
-      }
-      std::cout << "\n";
+      //std::cout << " - Partition(s):";
+      //for(auto p: partitions) {
+      //  std::cout << " " << p;
+      //}
+      //std::cout << "\n";
       std::vector<std::pair<int, int> > bnd;
       gmsh::model::getBoundary({e}, bnd);
-      std::cout << " - Boundary:";
-      for(auto b: bnd)
-        std::cout << " (" << b.first << "," << b.second << ")";
-      std::cout << "\n";
+      //std::cout << " - Boundary:";
+      //for(auto b: bnd)
+      //  std::cout << " (" << b.first << "," << b.second << ")";
+      //std::cout << "\n";
 
       if (type == "Partition surface") {
         if (ptag == 1) {
@@ -506,7 +508,7 @@ void GetTopologyPml(std::vector< std::vector< unsigned int > > &topology, Subdom
         if (ptag == 1) {
           gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
           gmsh::model::setPhysicalName(1, e.second, "sigmaPhy_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
-          gmsh::model::setPhysicalName(1, e.second, "sigmaPhy_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          //gmsh::model::setPhysicalName(1, e.second, "sigmaPhy_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
           sigmaPhy(partitions[0]-1,partitions[1]-1) |= Domain(1,e.second);
           sigmaPhy(partitions[1]-1,partitions[0]-1) |= Domain(1,e.second);
           topology[partitions[0]-1].push_back(partitions[1]-1);
@@ -515,7 +517,7 @@ void GetTopologyPml(std::vector< std::vector< unsigned int > > &topology, Subdom
         else if (ptag == 2) {
           gmsh::model::addPhysicalGroup(1, {e.second}, e.second);
           gmsh::model::setPhysicalName(1, e.second, "sigmaPml_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
-          gmsh::model::setPhysicalName(1, e.second, "sigmaPml_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
+          //gmsh::model::setPhysicalName(1, e.second, "sigmaPml_" + std::to_string(partitions[0]-1) + "_" + std::to_string(partitions[1]-1) );
           sigmaPml(partitions[0]-1,partitions[1]-1) |= Domain(1,e.second);
           sigmaPml(partitions[1]-1,partitions[0]-1) |= Domain(1,e.second);
           topology[partitions[0]-1].push_back(partitions[1]-1);
@@ -535,10 +537,10 @@ void GetTopologyPml(std::vector< std::vector< unsigned int > > &topology, Subdom
 }
 
 // ***************************************************************************************
-void GetTopology(std::vector< std::vector< unsigned int > > &topology, Subdomain &omega, Interface &sigma, std::vector<Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC, int ndim = 2) 
-{ 
+void GetTopology(std::vector< std::vector< unsigned int > > &topology, Subdomain &omega, Interface &sigma, std::vector<Subdomain> &gammaBC, std::vector< std::pair<int,std::string> > tagNameBC, int ndim = 2)
+{
   // Extract topology for the ddm formulation
-  // Currently works with Metis in 2D 
+  // Currently works with Metis in 2D
   std::vector<std::pair<int, int> > entities;
   gmsh::model::getEntities(entities);
   for(auto e: entities) {
@@ -594,14 +596,14 @@ void getInputMode(double z, int m, int n, double w, double M, std::complex<doubl
   double data[50][30];
   std::ifstream table("../Turbofan_annular_zeros_m50_n30.txt"); // tabulated values for a given Rin, Rout !!
   if (! table) {
-    std::cout << "Error, file couldn't be opened" << std::endl; 
+    std::cout << "Error, file couldn't be opened" << std::endl;
   }
   else {
     for(int row = 0; row < 50; row++) {  // stop loops if nothing to read
       for(int column = 0; column < 30; column++){
         table >> data[row][column];
         if ( ! table ) {
-          std::cout << "Error reading file for element " << row << "," << column << std::endl; 
+          std::cout << "Error reading file for element " << row << "," << column << std::endl;
         }
       }
     }
@@ -624,25 +626,25 @@ void getInputMode(double z, int m, int n, double w, double M, std::complex<doubl
   }
 
   // compute Bmn
-  ScalarFunction<std::complex<double> > dJmdr, dYmdr; 
+  ScalarFunction<std::complex<double> > dJmdr, dYmdr;
   ScalarFunction<std::complex<double> > kr = krmn*Rin;
   if (m == 0) {
-    dJmdr = -cyl_bessel_j(kr,1);
-    dYmdr = -cyl_neumann(kr,1);
+    dJmdr = -cylBesselJ(1, kr);
+    dYmdr = -cylNeumann(1, kr);
   }
   else{
-    dJmdr = 0.5*( cyl_bessel_j(kr, m-1) - cyl_bessel_j(kr, m+1) );
-    dYmdr = 0.5*( cyl_neumann(kr, m-1) - cyl_neumann(kr, m+1) );
+    dJmdr = 0.5*( cylBesselJ(m-1, kr) - cylBesselJ(m+1, kr) );
+    dYmdr = 0.5*( cylNeumann(m-1, kr) - cylNeumann(m+1, kr) );
   }
   Bmn = -dJmdr/dYmdr;
 
   // compute Umn
   if (krmn == 0) {
-    Umn = cyl_bessel_j(krmn * y<std::complex<double>>(), 0);
+    Umn = cylBesselJ(0, krmn * y<std::complex<double>>());
   }
   else {
-    Umn = cyl_bessel_j(krmn * y<std::complex<double>>(), m) 
-      + Bmn*cyl_neumann( krmn * y<std::complex<double>>(), m);
+    Umn = cylBesselJ(m, krmn * y<std::complex<double>>())
+      + Bmn*cylNeumann(m, krmn * y<std::complex<double>>());
     }
   psi = exp(-im*kzmn*z)*Umn;
 }

@@ -4,5 +4,5 @@ project(demo CXX)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../demos.cmake)
 
-add_executable(demo main.cpp myFunctions.cpp ${EXTRA_INCS})
+add_executable(demo main25D_PML.cpp myFunctions.cpp ${EXTRA_INCS})
 target_link_libraries(demo ${EXTRA_LIBS})
