@@ -2,6 +2,7 @@
 
 #include "GmshDdm.h"
 #include "MPIInterface.h"
+#include "Options.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -239,6 +240,18 @@ namespace gmshddm
     gmshfem::problem::Formulation< T_Scalar > &Formulation< T_Scalar >::operator()(unsigned int i, unsigned int j)
     {
       return *_surface[i].at(j);
+    }
+    
+    static gmshfem::common::Memory s_printMemory(const std::string &str)
+    {
+      gmshfem::common::Memory memory;
+      if(gmshddm::common::Options::instance()->memory) {
+        double bytes;
+        PetscMemoryGetCurrentUsage(&bytes);
+        memory = gmshfem::common::Memory(static_cast< unsigned long long >(bytes));
+        gmshfem::msg::info << str << memory << " on rank: " << mpi::getMPIRank() << gmshfem::msg::endl;
+      }
+      return memory;
     }
 
     template< class T_Scalar >
@@ -599,9 +612,7 @@ namespace gmshddm
       }
 
       gmshfem::common::Options::instance()->verbose = verbose;
-      double bytesIni;
-      PetscMemoryGetCurrentUsage(&bytesIni);
-      gmshfem::msg::info << "memory usage before initialization: " << bytesIni/(1024*1024) << " MB on rank: " << MPI_Rank << gmshfem::msg::endl;
+      s_printMemory("Memory usage before initialization: ");
 
       // Assemble and solve locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -740,9 +751,7 @@ namespace gmshddm
         }
       }
       gmshfem::common::Options::instance()->verbose = verbose;
-      double bytesPre;
-      PetscMemoryGetCurrentUsage(&bytesPre);
-      gmshfem::msg::info << "memory usage before entering iterative solver: " << bytesPre/(1024*1024) << " MB on rank: " << MPI_Rank << gmshfem::msg::endl;
+      s_printMemory("Memory usage before entering iterative solver: ");
 
       if(solver == "jacobi") {
         if(MPI_Rank == 0) {
@@ -784,9 +793,7 @@ namespace gmshddm
         else if(solver == "bcgsl")
           KSPBCGSLSetEll(ksp, 6);
         KSPSolve(ksp, RHS, Y);
-        double bytes;
-        PetscMemoryGetCurrentUsage(&bytes);
-        gmshfem::msg::info << "Memory usage after iterative solver: " << bytes/(1024*1024) << " MB on rank: " << MPI_Rank << gmshfem::msg::endl;
+        s_printMemory("Memory usage after iterative solver: ");
         KSPDestroy(&ksp);
       }
 

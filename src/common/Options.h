@@ -32,6 +32,7 @@ namespace gmshddm
       void _setDefault();
 
      public:
+      bool memory;
       problem::ProcessAffinity processAffinity;
 
      public:
