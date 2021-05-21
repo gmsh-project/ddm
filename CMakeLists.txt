@@ -376,6 +376,11 @@ if(WIN32)
 endif()
 target_link_libraries(shared ${EXTRA_LIBS})
 
+# Windows specific linker options
+if(WIN32 AND NOT MSVC)
+  set_target_properties(shared PROPERTIES LINK_FLAGS "-static")
+endif()
+
 install(TARGETS shared DESTINATION ${GMSHDDM_LIB})
 install(FILES ${HEADERS} DESTINATION ${GMSHDDM_INC})
 
