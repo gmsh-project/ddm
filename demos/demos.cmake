@@ -92,7 +92,6 @@ if(MPI_FOUND)
 endif()
 
 # Eigen
-list(APPEND EXTRA_INCS ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen/Eigen
-                       ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen/Eigen/src/Core/util/)
+list(APPEND EXTRA_INCS ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen)
 
 include_directories(${EXTRA_INCS})

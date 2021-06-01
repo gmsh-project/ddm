@@ -140,7 +140,7 @@ add_subdirectory(src/domain)
 add_subdirectory(src/field)
 add_subdirectory(src/problem)
 include_directories(src/common src/domain src/field src/problem)
-include_directories(contrib/eigen/Eigen)
+include_directories(contrib/eigen)
 
 #----------------------------------
 #
@@ -375,6 +375,11 @@ if(WIN32)
     IMPORT_SUFFIX ".lib" COMPILE_FLAGS "-DGMSHDDM_DLL -DGMSHDDM_DLL_EXPORT")
 endif()
 target_link_libraries(shared ${EXTRA_LIBS})
+
+# Windows specific linker options
+if(WIN32 AND NOT MSVC)
+  set_target_properties(shared PROPERTIES LINK_FLAGS "-static -Wl,-allow-multiple-definition")
+endif()
 
 install(TARGETS shared DESTINATION ${GMSHDDM_LIB})
 install(FILES ${HEADERS} DESTINATION ${GMSHDDM_INC})
