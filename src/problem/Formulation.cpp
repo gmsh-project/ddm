@@ -654,14 +654,14 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
-          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getTotalNumberOfDof() << " dofs" << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           unsigned long long totalInterfaceSize = 0;
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            totalInterfaceSize += it->second->getTotalNumberOfDof();
+            totalInterfaceSize += it->second->getNumberOfUnknownDof();
           }
           gmshfem::msg::info << " - Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getTotalNumberOfDof() << " dofs" << gmshfem::msg::endl;
+            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           }
         }
         MPI_Barrier(PETSC_COMM_WORLD);
