@@ -180,6 +180,7 @@ endif()
 set_config_option("GmshFEM" HAVE_GMSHFEM)
 
 list(APPEND EXTRA_INCS ${GMSHFEM_INC})
+list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/contrib)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
 
 # PETSc (Mandatory)
