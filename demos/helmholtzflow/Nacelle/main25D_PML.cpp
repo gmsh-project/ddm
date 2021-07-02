@@ -5,7 +5,8 @@
 #include <gmshfem/Message.h>
 #include "gmsh.h"
 #include <gmshfem/AnalyticalFunction.h>
-#include "myFunctions.h"
+#include "../../common/NacelleFunctions.h"
+#include "../../common/Topology.h"
 
 using namespace gmshddm;
 using namespace gmshddm::common;
@@ -27,96 +28,34 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
-  int ElemOrder = 2; // mesh order
-  double h_near = 0.01;
-  double h_far = 0.03;
+  int ElemOrder = 4; // mesh order
+  double h_near = 0.02;
+  double h_far = 0.04;
   double Lx = 3.;
   double Ly = 2.5;
-  double L_duct = -0.4; // -0.3 fan face position
-  int Npml = 4;
+  double L_duct = -0.4; // fan face position
+  int Npml = 2;
   // Build geometry and mesh using gmsh API
   // h_near, h_far, Lx, Ly, elemOrder, pml
-  Nacelle(h_near, h_far, Lx, Ly, L_duct, ElemOrder, Npml);
+  Nacelle2D(h_near, h_far, Lx, Ly, L_duct, ElemOrder, Npml);
 
-  int FEMorder = 2; // FEM basis order
+  int FEMorder = 4; // FEM basis order
   std::string gauss = "Gauss"+std::to_string(2*FEMorder+1);
   double pi = 3.14159265358979323846264338327950288;
   std::complex< double > im(0., 1.);
 
-  // ***************************************************************************************
-  // 1 - Compute mean flow properties, Poisson problem
-  // Mean flow parameters
-  double gamma0 = 1.4;
-  double rho_inf = 1.23;
-  double c_inf = 340;
-  double v_inf = -85;
-  double v_face;
-  std::string flow = "sideline";
-  gmshDdm.userDefinedParameter(flow, "flow");
-  if (flow == "approach") {
-    v_face = 74.8;
-    gmshfem::msg::info << " - approach case " << gmshfem::msg::endl;
-  }
-  else if (flow == "cutback") {
-    v_face = 153;
-    gmshfem::msg::info << " - cutback case " << gmshfem::msg::endl;
-  }
-  else if (flow == "sideline") {
-    v_face = 187;
-    gmshfem::msg::info << " - sideline case " << gmshfem::msg::endl;
-  }
-  else {
-    gmshfem::msg::error << "- undefined mean flow !" << gmshfem::msg::endl;
-    exit(0);
-  }
+  // initialize DDM
 
-  // Define FEM domains from CAD
-  Domain omegaFlow = Domain(2,1000);
-  Domain Input = Domain(1,5000);
-  Domain GammaInfR = Domain(1,24000);
-  Domain GammaInfL = Domain(1,22000);
+  // initialize parents and partitions if necessary
+  std::map<std::pair<int, int>, std::pair<int, int>> parents;
+  std::map<std::pair<int, int>, std::vector<int>> partitions;
 
-  gmshfem::field::Field< std::complex<double>, Form::Form0 > phi("phi", omegaFlow | Input | GammaInfR | GammaInfL, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
-  gmshfem::problem::Formulation< std::complex<double> >  MeanFlow("poisson");
-
-  // Apply Dirichlet BC
-  phi.addConstraint(GammaInfL, 0.);
-  // Weak formulation
-  MeanFlow.galerkin(-rho_inf * grad(dof(phi)), grad(tf(phi)), omegaFlow, gauss);
-  MeanFlow.galerkin(v_face, tf(phi), Input, gauss);
-  // Apply Neumann BC
-  MeanFlow.galerkin(v_inf, tf(phi), GammaInfR, gauss); // Apply Neumann BCl
-
-  MeanFlow.pre();
-  MeanFlow.assemble();
-  MeanFlow.solve();
-  // Compute mean flow properties
-  ScalarFunction < std::complex<double> > v2, c2, c0, rho0, M0x, M0y;
-  v2 = xComp(grad(phi))*xComp(grad(phi)) + yComp(grad(phi))*yComp(grad(phi));
-
-  // density
-  rho0 = rho_inf * pow( (1 + (gamma0-1)/2.* (v_inf*v_inf - v2) / (c_inf*c_inf) ), 1/(gamma0-1) );
-  save( rho0 , omegaFlow, "rho0");
-  // speed of sound
-  c0 = sqrt( c_inf*c_inf* ( 1 + (gamma0-1)/2. * (v_inf*v_inf - v2) / (c_inf*c_inf) ) );
-  save(c0 , omegaFlow, "c0");
-
-  // Mean flow components
-  M0x = xComp(grad(phi)) / c0;
-  M0y = yComp(grad(phi)) / c0;
-  save(M0x, omegaFlow, "Mx");
-  save(M0y, omegaFlow, "My");
-  save(sqrt(M0x*M0x+M0y*M0y), omegaFlow, "Mach");
-  save(phi, omegaFlow, "phi");
-  // ***************************************************************************************
-
-  // ***************************************************************************************
-  // 2 - DDM problem
-  // a - Set up
-
-  unsigned int nDom = 16;
-  // build mesh partition
+  // partition
+  unsigned int nDom = 9;
   partitionMetis(nDom);
+  //int Nx = 3; int Ny = 3;
+  //partitionChess(Nx, Ny, parents, partitions);
+  //unsigned int nDom = Nx*Ny;
 
   // Specify the CAD boundaries where a BC is imposed
   std::vector< std::pair<int,std::string> > tag_name;
@@ -131,7 +70,7 @@ int main(int argc, char **argv)
   Interface sigma_pml(nDom);
   std::vector< Subdomain > gammaBC(tag_name.size(), nDom);
   std::vector< std::vector< unsigned int > > topologyS(nDom);
-  GetTopologyPml(topologyS, omega_phy, omega_pml, sigma_phy, sigma_pml, gammaBC, tag_name);
+  GetTopologyPml(topologyS, omega_phy, omega_pml, sigma_phy, sigma_pml, gammaBC, tag_name, parents, partitions);
 
   Domain omegaPml;
   Domain omegaPhy;
@@ -171,7 +110,84 @@ int main(int argc, char **argv)
   gmsh::model::occ::synchronize();
   gmsh::write("nacelle_post.msh");
 
-  // b - Physical parameters
+  // ***************************************************************************************
+  // Compute mean flow properties, Poisson problem
+  // Mean flow parameters
+  double gamma0 = 1.4;
+  double rho_inf = 1.23;
+  double c_inf = 340;
+  double v_inf = -85;
+  double v_face;
+  std::string flow = "sideline";
+  gmshDdm.userDefinedParameter(flow, "flow");
+  if (flow == "approach") {
+    v_face = 74.8;
+    gmshfem::msg::info << " - approach case " << gmshfem::msg::endl;
+  }
+  else if (flow == "cutback") {
+    v_face = 153;
+    gmshfem::msg::info << " - cutback case " << gmshfem::msg::endl;
+  }
+  else if (flow == "sideline") {
+    v_face = 187;
+    gmshfem::msg::info << " - sideline case " << gmshfem::msg::endl;
+  }
+  else {
+    gmshfem::msg::error << "- undefined mean flow !" << gmshfem::msg::endl;
+    exit(0);
+  }
+
+  // Define FEM domains from CAD
+  Domain omegaFlow = Domain(2,1000);
+  Domain Input = Domain(1,5000);
+  Domain GammaInfR = Domain(1,24000);
+  Domain GammaInfL = Domain(1,22000);
+  ScalarFunction < std::complex<double> > v, c0, rho0, M0x, M0y;
+
+  gmshfem::field::Field< std::complex<double>, Form::Form0 > phi("phi", omegaFlow | Input | GammaInfR | GammaInfL, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  gmshfem::problem::Formulation< std::complex<double> >  MeanFlow("poisson");
+
+  // Apply Dirichlet BC
+  phi.addConstraint(GammaInfL, 0.);
+  // Weak formulation
+  MeanFlow.galerkin(-y<std::complex<double>>() * rho_inf * grad(dof(phi)), grad(tf(phi)), omegaFlow , gauss);
+  MeanFlow.galerkin(y<std::complex<double>>() * rho_inf * v_face, tf(phi), Input, gauss); // Neumann BC fan face
+  MeanFlow.galerkin(y<std::complex<double>>() * rho_inf * v_inf, tf(phi), GammaInfR, gauss); // Neumann BC
+
+  MeanFlow.pre();
+  MeanFlow.assemble();
+  MeanFlow.solve();
+  // Compute mean flow properties
+  v = norm(grad(phi),2);
+
+  //gmsh::open("../phi.pos");
+  //VectorFunction < std::complex<double> > phi_Interp;
+  //phi_Interp = probeGradScalarView< std::complex<double> >(0,0,2); // view, step, dim, tol
+  //gmsh::model::setCurrent("Nacelle");
+  //save( xComp(phi_Interp) , omegaFlow, "testphi");
+  //v = norm(phi_Interp,2);
+
+  // density
+  rho0 = rho_inf * pow( (1 + (gamma0-1)/2.* (v_inf*v_inf - v*v) / (c_inf*c_inf) ), 1/(gamma0-1) );
+  save( rho0 , omegaFlow, "rho0");
+  // speed of sound
+  c0 = sqrt( c_inf*c_inf* ( 1 + (gamma0-1)/2. * (v_inf*v_inf - v*v) / (c_inf*c_inf) ) );
+  save(c0 , omegaFlow, "c0");
+
+  // Mean flow components
+  //M0x = xComp(phi_Interp) / c0;
+  //M0y = yComp(phi_Interp) / c0;
+  M0x = xComp(grad(phi)) / c0;
+  M0y = yComp(grad(phi)) / c0;
+
+  save(M0x, omegaFlow, "Mx");
+  save(M0y, omegaFlow, "My");
+  save(sqrt(M0x*M0x+M0y*M0y), omegaFlow, "Mach");
+  // ***************************************************************************************
+
+  // ***************************************************************************************
+  // DDM problem
+  // Physical parameters
   double w = 2*pi*1300*1; // frequency - Hz
   gmshDdm.userDefinedParameter(w, "omega");
   ScalarFunction< std::complex< double > > k0 = w/c0;
@@ -182,7 +198,7 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex< double > > Mx = M0x; // Mf
   ScalarFunction< std::complex< double > > My = M0y; // 0
   // normalized impedance (by rho0*c0) for Myers BC
-  int SetLiner = 1;
+  int SetLiner = 0;
   std::complex< double > Z(0.4, -0.2);
 
   // Get Input Modal function and wavenumber
@@ -191,12 +207,12 @@ int main(int argc, char **argv)
   int m = 24;
   int n = 0;
   ScalarFunction< std::complex<double> > psi;
-  getInputMode(L_duct, m, n, w/c_inf, Mf, kx, ky, psi);
+  getInputMode(L_duct, m, n, w/c_inf, Mf, kx, ky, psi, 2);
   msg::info << "propagative wavenumber kx = " << kx << ", transverse wavenumber ky = " << ky << msg::endl;
 
   float pointsByWl = ( 2*pi*FEMorder*c_inf*( 1 - abs(Mf) ) ) / (h_far*w);
   msg::info << " - FEM basis order = " << FEMorder << "" << msg::endl;
-  msg::info << " - Approx. dofs by wavelength = " << pointsByWl << msg::endl;
+  msg::info << " - Approx. dofs by wavelength at fan Face = " << pointsByWl << msg::endl;
 
   // -------------------------------------------------------------------------
   // Parameters for Inverse Lorentz transformation
@@ -231,10 +247,9 @@ int main(int argc, char **argv)
   TensorFunction< std::complex< double > > J_PML_Linv  = J_PML_inv_T * Linv;
   // -------------------------------------------------------------------------
 
-  // c - weak formulation
+  // weak formulation
   gmshddm::problem::Formulation< std::complex< double > > formulation("HelmholtzFlow", topology);
   // Create fields
-
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega_pml | omega_phy | sigma | gammaBC[0] | gammaBC[1] | gammaBC[2], FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   // g is field that has to be exchanged between subdomains
@@ -243,7 +258,7 @@ int main(int argc, char **argv)
   // Choose transmission condition
   std::string Transmission = "Taylor2";
   gmshDdm.userDefinedParameter(Transmission, "TC");
-  double alpha = -pi/3.;
+  double alpha = -pi/2.;
   gmshDdm.userDefinedParameter(alpha, "alpha");
   ScalarFunction< std::complex< double > > Si, Sj, Sti, Stj, dS;
   if ( Transmission == "Taylor0" ) {
@@ -349,12 +364,9 @@ int main(int argc, char **argv)
 
   gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaPhy | omegaPml | Input | symAxisMono | linerMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   gmshfem::problem::Formulation< std::complex< double > > monodomain("HelmholtzFlow");
-
   if (m!=0) {
     uMono.addConstraint(symAxisMono, 0.);
   }
-
-  msg::info << " - Use stable pml formulation "  << msg::endl;
   monodomain.galerkin(rho0S * det_J * J_PML_Linv*grad(dof(uMono)) , J_PML_Linv*grad(tf(uMono)) , omegaPml, gauss);
   monodomain.galerkin(+rho0S * k0*k0/(beta*beta) * det_J * J_PML_inv_T_M * dof(uMono) , J_PML_inv_T_M * tf(uMono), omegaPml, gauss);
   monodomain.galerkin(+rho0S * im*k0/beta* det_J * J_PML_Linv * grad(dof(uMono)), J_PML_inv_T_M * tf(uMono), omegaPml, gauss);
