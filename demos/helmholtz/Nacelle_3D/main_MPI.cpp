@@ -5,7 +5,8 @@
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
 #include "gmsh.h"
-#include "myFunctions.h"
+#include "../../common/NacelleFunctions.h"
+#include "../../common/Topology.h"
 
 using namespace gmshddm;
 using namespace gmshddm::common;
@@ -29,8 +30,12 @@ int main(int argc, char **argv)
   const unsigned int MPI_Size = getMPISize();
   const unsigned int MPI_Rank = getMPIRank();
 
-  double h_near = 0.15;
-  double h_far = 0.15;
+  int FEMorder = 2;
+  std::string gauss = "Gauss"+std::to_string(2*FEMorder+4);
+  double pi = 3.14159265358979323846264338327950288;
+
+  double h_near = 0.18;
+  double h_far = 0.18;
   gmshDdm.userDefinedParameter(h_far, "h_far");
   gmshDdm.userDefinedParameter(h_near, "h_near");
 
@@ -38,19 +43,13 @@ int main(int argc, char **argv)
   int ElemOrder = 2;
   double D = 3.;
   double R = 2.5;
-  double Lpml = h_far;
-  Nacelle(h_near, h_far, D, R, ElemOrder, Lpml);
-
+  Nacelle(h_near, h_far, D, R, ElemOrder, 0.);
   //gmsh::open("nacelle.msh");
 
   // build mesh partition
-  unsigned int nDom = 6;
+  unsigned int nDom = 4;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   partitionMetis(nDom);
-
-  int FEMorder = 2;
-  std::string gauss = "Gauss"+std::to_string(2*FEMorder+1);
-  double pi = 3.14159265358979323846264338327950288;
 
   std::vector< std::vector< unsigned int > > topology(nDom);
   Subdomain omega(nDom);
@@ -58,18 +57,19 @@ int main(int argc, char **argv)
 
   // Specify the CAD boundaries where a BC is imposed
   std::vector< std::pair< int, std::string > > tag_name;
-  tag_name.push_back({23,"fanFace"});
-  tag_name.push_back({15,"GammaExt_1"});
-  tag_name.push_back({16,"GammaExt_2"});
-  tag_name.push_back({17,"GammaExt_3"});
+  tag_name.push_back({10,"fanFace"});
+  tag_name.push_back({7,"liner"});
+  tag_name.push_back({2,"GammaExt_1"});
+  tag_name.push_back({3,"GammaExt_2"});
+  tag_name.push_back({4,"GammaExt_3"});
   std::vector< Subdomain > gammaBC(tag_name.size(), nDom);
 
-  GetTopology(topology, omega, sigma, gammaBC, tag_name);
+  GetTopology(topology, omega, sigma, gammaBC, tag_name, {}, {}, 3);
   gmsh::model::occ::synchronize();
   gmsh::write("nacelle_post.msh");
 
   Subdomain gammaExt(nDom);
-  gammaExt = gammaBC[1] | gammaBC[2] | gammaBC[3];
+  gammaExt = gammaBC[2] | gammaBC[3] | gammaBC[4];
 
   // Physical parameters
   double frequency = 0.5*1300; // Normalized frequency, 1BPF
@@ -85,8 +85,8 @@ int main(int argc, char **argv)
   std::complex<double> kx;
   double krmn;
   ScalarFunction< std::complex<double> > psi;
-  double z_duct = 0; // duct length at fan face
-  getInputMode(z_duct, 6, 0, w, 0., kx, krmn, psi);
+  double z_duct = 0.; // duct length at fan face
+  getInputMode(z_duct, 6, 0, w, 0, kx, krmn, psi, 3);
   if (MPI_Rank == 0) {
     msg::info << " - Axial wavenumber kx = " << kx << ", radial wavenumber krmn = " << krmn << msg::endl;
   }
@@ -159,14 +159,7 @@ int main(int argc, char **argv)
     }
   }
 
-  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
-    if ( i % MPI_Size == MPI_Rank ) {
-      // plot solution on cutting planes - small issue petsc seg fault
-      // Plane(xOrigin, yOrigin, zOrigin, vecXX, vecXY, vecXZ, vecYX, vecYY, vecYZ, nX, nY);
-      Plane planeXY("planeXY_"+std::to_string(i), -0.4, -R, 0., D+0.4, 0., 0., 0., 2*R, 0., 100, 100);
-      save(u(i), planeXY, "uXY_"+std::to_string(i), "pos");
-    }
-  }
+  // TODO plot DDM solution on cutting planes
 
   // ***************************************************************************************
   // monodomain solution
@@ -187,7 +180,6 @@ int main(int argc, char **argv)
   // Sommerfeld BC
   monodomain.galerkin( im * w * dof(uMono), tf(uMono), GammaExtMono, gauss);
   // Mode BC fan face
-  //monodomain.galerkin(-im*kx, tf(uMono), fanFaceMono, gauss);
   monodomain.galerkin(-im*kx*psi, tf(uMono), fanFaceMono, gauss);
 
   monodomain.pre();
@@ -196,9 +188,13 @@ int main(int argc, char **argv)
 
   // ***************************************************************************************
   // Post-pro - small issue petsc seg fault
-  // Plane planeXYMono("planeXYmono", -0.4, -3.0, 0., 3.4, 0., 0., 0., 6.0, 0., 100, 100);
-  // save(uMono, planeXYMono, "uMonoXY", "pos");
   save(uMono, omegaMono, "uMono");
+  Plane planeXYMono("planeXYmono", -0.4, -R, 0., D+0.9, 0., 0., 0., 2*R, 0., 200, 200);
+  Plane planeXZMono("planeXZmono", -0.4, 0., -R, D+0.9, 0., 0., 0., 0., 2*R, 200, 200);
+  Disk planeYZ("planeYZmono", -0.4, 0., 0., 1.5, 1., 0., 0., 400);
+  save(uMono, planeYZ, "FanFace", "pos");
+  save(uMono, planeXYMono, "uMonoXY", "pos");
+  save(uMono, planeXZMono, "uMonoXZ", "pos");
   // Monodomain L2 error
   double num = 0., den = 0.;
   double local_err;
