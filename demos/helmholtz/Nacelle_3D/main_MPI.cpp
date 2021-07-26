@@ -34,8 +34,8 @@ int main(int argc, char **argv)
   std::string gauss = "Gauss"+std::to_string(2*FEMorder+4);
   double pi = 3.14159265358979323846264338327950288;
 
-  double h_near = 0.18;
-  double h_far = 0.18;
+  double h_near = 0.2;
+  double h_far = 0.2;
   gmshDdm.userDefinedParameter(h_far, "h_far");
   gmshDdm.userDefinedParameter(h_near, "h_near");
 
@@ -46,12 +46,25 @@ int main(int argc, char **argv)
   Nacelle(h_near, h_far, D, R, ElemOrder, 0.);
   //gmsh::open("nacelle.msh");
 
+  // initialize parents and partitions if necessary
+  std::map<std::pair<int, int>, std::pair<int, int>> parents;
+  std::map<std::pair<int, int>, std::vector<int>> partitions;
+
+  std::string ddm = "Chess";
+  unsigned int nDom;
+  int Nx=1, Ny=2, Nz=2;
   // build mesh partition
-  unsigned int nDom = 4;
-  gmshDdm.userDefinedParameter(nDom, "nDom");
-  partitionMetis(nDom);
+  if (ddm == "Metis") {
+    nDom = 4;
+    partitionMetis(nDom);
+  }
+  else if (ddm == "Chess") {
+    partitionChess3D(Nx, Ny, Nz, parents, partitions);
+    nDom = Nx*Ny*Nz;
+  }
 
   std::vector< std::vector< unsigned int > > topology(nDom);
+  std::vector<Subdomain> omegaT(1,nDom);
   Subdomain omega(nDom);
   Interface sigma(nDom);
 
@@ -64,10 +77,12 @@ int main(int argc, char **argv)
   tag_name.push_back({4,"GammaExt_3"});
   std::vector< Subdomain > gammaBC(tag_name.size(), nDom);
 
-  GetTopology(topology, omega, sigma, gammaBC, tag_name, {}, {}, 3);
+  std::pair<gmshddm::domain::Interface, gmshddm::domain::Interface > corners(nDom,nDom);
+  GetTopology(topology, omegaT, sigma, gammaBC, tag_name, corners, parents, partitions, 3);
   gmsh::model::occ::synchronize();
   gmsh::write("nacelle_post.msh");
 
+  omega = omegaT[0];
   Subdomain gammaExt(nDom);
   gammaExt = gammaBC[2] | gammaBC[3] | gammaBC[4];
 
@@ -93,6 +108,7 @@ int main(int argc, char **argv)
 
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
   // Create fields
+  std::vector< FieldInterface< std::complex< double > > * > fieldBucket;
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | sigma | gammaBC[0] | gammaExt, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   formulation.addInterfaceField(g);
@@ -102,7 +118,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(Transmission, "TC");
   double alpha = -pi/2.;
   gmshDdm.userDefinedParameter(alpha, "alpha");
-  ScalarFunction< std::complex< double > > Si, dS;
+  ScalarFunction< std::complex< double > > Si=0., dS=0.;
   if ( Transmission == "Taylor0" ) {
     Si = im*w*exp(im*alpha/2.);
     dS = 0.;
@@ -144,6 +160,52 @@ int main(int argc, char **argv)
         formulation(i,j).galerkin( 2. * dS * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
       }
     }
+    if ( Transmission == "Pade" ) {
+      int padeOrder = 4;
+      gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
+      const double Np = 2. * padeOrder + 1.;
+      const std::complex< double > exp1 = std::complex<double>(std::cos(alpha),std::sin(alpha));
+      const std::complex< double > exp2 = std::complex<double>(std::cos(alpha/2.),std::sin(alpha/2.));
+      const std::complex< double > coef = 2./Np;
+
+      for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        formulation(i).galerkin( im * w * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        // interface unknowns
+        formulation(i,j).galerkin(-2. * (im * w * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);
+
+        // define Pade coefficients
+        std::vector< std::complex< double > > c(padeOrder, 0.);
+        for(int l = 0; l < padeOrder; ++l) {
+          c[l] = std::tan((l + 1) * pi / Np);
+          c[l] *= c[l];
+        }
+
+        // define the auxiliary fields
+        std::vector< Field< std::complex< double >, Form::Form0 >* > phi;
+        for(int l = 0; l < padeOrder; ++l) {
+          phi.push_back(new Field< std::complex< double >, Form::Form0 >("phi_" + std::to_string(l), sigma(i,j), FunctionSpaceTypeForm0::HierarchicalH1, FEMorder));
+          fieldBucket.push_back(phi.back());
+        }
+
+        // write the augmented weak form
+        for(int l = 0; l < padeOrder; ++l) {
+          // boundary integral terms relating the auxiliary fields
+          formulation(i).galerkin(im * w * exp2 * coef * c[l] * dof(*phi[l]), tf(u(i)), sigma(i,j), gauss);
+          formulation(i).galerkin(im * w * exp2 * coef * c[l] * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+          // coupling of the auxiliary equations
+          //std::complex<double> weps = w - im*0.4;
+          formulation(i).galerkin(- grad(dof(*phi[l])), grad(tf(*phi[l])), sigma(i,j), gauss);
+          formulation(i).galerkin( (w*w) * (exp1 * c[l] + 1.) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).galerkin( (w*w) * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
+        }
+        // interfaces unknowns
+        for(int l = 0; l < padeOrder; ++l) {
+          formulation(i,j).galerkin(- 2. * (im * w * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).galerkin(- 2. * (im * w * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
+        }
+      } // end loop topology j
+    } // end condition padé
   }
 
   // Solve DDM
@@ -155,7 +217,7 @@ int main(int argc, char **argv)
   // save solutions
   for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
     if ( i % MPI_Size == MPI_Rank) {
-      save(u(i), omega(i),"u_"+std::to_string(i));
+      save(u(i), omega(i),"u_"+std::to_string(i), "pos");
     }
   }
 
