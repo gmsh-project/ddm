@@ -401,6 +401,8 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
     gmsh::model::occ::removeAllDuplicates();
   }
 
+  gmsh::model::occ::remove({{2,surf_phy}},true);
+  gmsh::model::occ::remove({{1,curv_phy}}, true);
   gmsh::model::occ::synchronize();
   int ff, liner, om_phy, gam_pml1, gam_pml2, gam_pml3, om_pml;
   int gam_phy1, gam_phy2, gam_phy3;
@@ -413,11 +415,9 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
     //ffpml = gmsh::model::addPhysicalGroup(2, {22});
     //gmsh::model::setPhysicalName(2, ffpml, "fanFace_apml");
 
-    //liner = gmsh::model::addPhysicalGroup(2, {13});
     liner = gmsh::model::addPhysicalGroup(2, {12});
     gmsh::model::setPhysicalName(2, liner, "liner");
 
-    //gam_phy1 = gmsh::model::addPhysicalGroup(2, {10,9,8});
     gam_phy1 = gmsh::model::addPhysicalGroup(2, {7,8,9});
     gmsh::model::setPhysicalName(2, gam_phy1, "ExtGamma_phy");
 
@@ -426,7 +426,6 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
     gmsh::model::setPhysicalName(3, om_phy, "omega");
 
     // pml
-    //gam_pml = gmsh::model::addPhysicalGroup(2, {29,28,27});
     gam_pml1 = gmsh::model::addPhysicalGroup(2, {19});
     gmsh::model::setPhysicalName(2, gam_pml1, "ExtGamma_pml1");
     gam_pml2 = gmsh::model::addPhysicalGroup(2, {20});
