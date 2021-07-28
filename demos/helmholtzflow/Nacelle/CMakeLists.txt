@@ -4,5 +4,5 @@ project(demo CXX)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../demos.cmake)
 
-add_executable(demo main25D.cpp ../../common/NacelleFunctions.cpp ../../common/Topology.cpp ${EXTRA_INCS})
+add_executable(demo main.cpp ../../common/NacelleFunctions.cpp ../../common/Topology.cpp ${EXTRA_INCS})
 target_link_libraries(demo ${EXTRA_LIBS})

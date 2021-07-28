@@ -28,89 +28,105 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
-  int ElemOrder = 4; // mesh order
+  int ElemOrder = 1; // mesh order
   double h_near = 0.02;
   double h_far = 0.04;
   double Lx = 3.;
   double Ly = 2.5;
   double L_duct = -0.4; // fan face position
-  int Npml = 2;
+  bool PML = true;
+  int Npml;
+  if (PML) {
+    Npml = 2;
+  }
+  else {
+    Npml = 0;
+  }
   // Build geometry and mesh using gmsh API
-  // h_near, h_far, Lx, Ly, elemOrder, pml
   Nacelle2D(h_near, h_far, Lx, Ly, L_duct, ElemOrder, Npml);
-
   int FEMorder = 4; // FEM basis order
   std::string gauss = "Gauss"+std::to_string(2*FEMorder+1);
   double pi = 3.14159265358979323846264338327950288;
   std::complex< double > im(0., 1.);
 
-  // initialize DDM
-
-  // initialize parents and partitions if necessary
+  // DDM
+  std::string ddm = "Chess";
+  gmshDdm.userDefinedParameter(ddm, "ddm");
+  unsigned int nDom;
+  int Nx=3, Ny=3;
+  // initialize parents and partitions
   std::map<std::pair<int, int>, std::pair<int, int>> parents;
   std::map<std::pair<int, int>, std::vector<int>> partitions;
-
-  // partition
-  unsigned int nDom = 9;
-  partitionMetis(nDom);
-  //int Nx = 3; int Ny = 3;
-  //partitionChess(Nx, Ny, parents, partitions);
-  //unsigned int nDom = Nx*Ny;
+  // build mesh partition
+  if (ddm == "Metis") {
+    nDom = 9;
+    gmshDdm.userDefinedParameter(nDom, "nDom");
+    partitionMetis(nDom);
+  }
+  else if (ddm == "Chess") {
+    gmshDdm.userDefinedParameter(Nx, "Nx");
+    gmshDdm.userDefinedParameter(Ny, "Ny");
+    partitionChess(Nx, Ny, parents, partitions);
+    nDom = Nx*Ny;
+  }
+  msg::info << "Use " << ddm << " partitioning with " << nDom << " partitions ! " << msg::endl;
 
   // Specify the CAD boundaries where a BC is imposed
   std::vector< std::pair<int,std::string> > tag_name;
   tag_name.push_back({5,"fanFace"}); // ({int gmshTag, string boundaryName})
   tag_name.push_back({17,"symAxis"});
   tag_name.push_back({2,"liner"});
+  tag_name.push_back({18,"ExtBoundary_Right"});
+  tag_name.push_back({19,"ExtBoundary_Top"});
+  tag_name.push_back({20,"ExtBoundary_Left"});
 
   // Define DDM topology
+  Interface sigma(nDom);
+  std::vector<Subdomain> omegaT(2,nDom);
+  std::vector< Subdomain > gammaBC(tag_name.size(), nDom);
+  std::pair< gmshddm::domain::Interface, gmshddm::domain::Interface > cornerInterface(nDom,nDom);
+  std::vector< std::vector< unsigned int > > topology(nDom);
+  GetTopology(topology, omegaT, sigma, gammaBC, tag_name, cornerInterface, parents, partitions);
+
+  Subdomain gammaExt(nDom);
+  gammaExt = gammaBC[3] | gammaBC[4] | gammaBC[5];
+
   Subdomain omega_phy(nDom);
   Subdomain omega_pml(nDom);
-  Interface sigma_phy(nDom);
-  Interface sigma_pml(nDom);
-  std::vector< Subdomain > gammaBC(tag_name.size(), nDom);
-  std::vector< std::vector< unsigned int > > topologyS(nDom);
-  GetTopologyPml(topologyS, omega_phy, omega_pml, sigma_phy, sigma_pml, gammaBC, tag_name, parents, partitions);
-
+  for (unsigned int i=0; i<nDom; i++) {
+    omega_phy(i) = omegaT[0](i);
+    if (PML) {
+      omega_pml(i) = omegaT[1](i);
+    }
+  }
   Domain omegaPml;
   Domain omegaPhy;
   for (unsigned int i=0; i<nDom; i++) {
-    omegaPml |= omega_pml(i);
     omegaPhy |= omega_phy(i);
+    if (PML) {
+      omegaPml |= omega_pml(i);
+    }
   }
 
   Subdomain omega(nDom);
-  Interface sigma(nDom);
-  std::vector< std::vector< unsigned int > > topology(nDom);
   for (unsigned int i=0; i<nDom; i++) {
     if(!omega_pml(i).isEmpty()) {
       omega(i) = omega_phy(i) | omega_pml(i);
-      gmshfem::msg::info << "set up omega(" << i << ") containing PML" << gmshfem::msg::endl;
+      msg::info << "set up omega(" << i << ") containing PML" << msg::endl;
     }
     else {
       omega(i) = omega_phy(i);
-      gmshfem::msg::info << "set up omega(" << i << ")" << gmshfem::msg::endl;
-    }
-    for (unsigned int j=0; j<nDom; j++) {
-      if( !sigma_phy(i,j).isEmpty() ) {
-        if( !sigma_pml(i,j).isEmpty() ) {
-          sigma(i,j) = sigma_phy(i,j) | sigma_pml(i,j);
-          gmshfem::msg::info << "set up sigma(" << i << "," << j <<") containing PML" << gmshfem::msg::endl;
-        }
-        else {
-          sigma(i,j) = sigma_phy(i,j);
-          gmshfem::msg::info << "set up sigma(" << i << "," << j <<")" << gmshfem::msg::endl;
-        }
-        topology[i].push_back(j);
-        topology[j].push_back(i);
-      }
+      msg::info << "set up omega(" << i << ")" << msg::endl;
     }
   }
 
   gmsh::model::occ::synchronize();
+  gmsh::model::mesh::generate(2);
+  gmsh::model::mesh::setOrder(ElemOrder);
   gmsh::write("nacelle_post.msh");
 
-  // ***************************************************************************************
+  bool computeFlow = 1;
+  bool saveFlow = 0;
   // Compute mean flow properties, Poisson problem
   // Mean flow parameters
   double gamma0 = 1.4;
@@ -140,52 +156,61 @@ int main(int argc, char **argv)
   // Define FEM domains from CAD
   Domain omegaFlow = Domain(2,1000);
   Domain Input = Domain(1,5000);
-  Domain GammaInfR = Domain(1,24000);
-  Domain GammaInfL = Domain(1,22000);
+  Domain GammaInfL, GammaInfR;
+  if (PML) {
+    GammaInfR = Domain(1,24000);
+    GammaInfL = Domain(1,22000);
+  }
+  else {
+    GammaInfR = Domain(1,18000);
+    GammaInfL = Domain(1,20000);
+  }
   ScalarFunction < std::complex<double> > v, c0, rho0, M0x, M0y;
-
   gmshfem::field::Field< std::complex<double>, Form::Form0 > phi("phi", omegaFlow | Input | GammaInfR | GammaInfL, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
-  gmshfem::problem::Formulation< std::complex<double> >  MeanFlow("poisson");
 
-  // Apply Dirichlet BC
-  phi.addConstraint(GammaInfL, 0.);
-  // Weak formulation
-  MeanFlow.galerkin(-y<std::complex<double>>() * rho_inf * grad(dof(phi)), grad(tf(phi)), omegaFlow , gauss);
-  MeanFlow.galerkin(y<std::complex<double>>() * rho_inf * v_face, tf(phi), Input, gauss); // Neumann BC fan face
-  MeanFlow.galerkin(y<std::complex<double>>() * rho_inf * v_inf, tf(phi), GammaInfR, gauss); // Neumann BC
+  if (computeFlow) { // solve Poisson problem
+    gmshfem::problem::Formulation< std::complex<double> >  MeanFlow("poisson");
+    // Apply Dirichlet BC
+    phi.addConstraint(GammaInfL, 0.);
+    // Weak formulation
+    MeanFlow.galerkin(-y<std::complex<double>>() * rho_inf * grad(dof(phi)), grad(tf(phi)), omegaFlow , gauss);
+    MeanFlow.galerkin(y<std::complex<double>>() * rho_inf * v_face, tf(phi), Input, gauss); // Neumann BC fan face
+    MeanFlow.galerkin(y<std::complex<double>>() * rho_inf * v_inf, tf(phi), GammaInfR, gauss); // Neumann BC
 
-  MeanFlow.pre();
-  MeanFlow.assemble();
-  MeanFlow.solve();
-  // Compute mean flow properties
-  v = norm(grad(phi),2);
-
-  //gmsh::open("../phi.pos");
-  //VectorFunction < std::complex<double> > phi_Interp;
-  //phi_Interp = probeGradScalarView< std::complex<double> >(0,0,2); // view, step, dim, tol
-  //gmsh::model::setCurrent("Nacelle");
-  //save( xComp(phi_Interp) , omegaFlow, "testphi");
-  //v = norm(phi_Interp,2);
+    MeanFlow.pre();
+    MeanFlow.assemble();
+    MeanFlow.solve();
+    // Compute mean flow properties
+    v = norm(grad(phi),2);
+    // speed of sound
+    c0 = sqrt( c_inf*c_inf* ( 1 + (gamma0-1)/2. * (v_inf*v_inf - v*v) / (c_inf*c_inf) ) );
+    // Mach vector
+    M0x = xComp(grad(phi)) / c0;
+    M0y = yComp(grad(phi)) / c0;
+  }
+  else {
+    gmsh::open("../phi.pos");
+    VectorFunction < std::complex<double> > phi_Interp;
+    phi_Interp = probeGradScalarView< std::complex<double> >(0,0,2); // view, step, dim, tol
+    gmsh::model::setCurrent("Nacelle");
+    v = norm(phi_Interp,2);
+    // speed of sound
+    c0 = sqrt( c_inf*c_inf* ( 1 + (gamma0-1)/2. * (v_inf*v_inf - v*v) / (c_inf*c_inf) ) );
+    // Mach vector
+    M0x = xComp(phi_Interp) / c0;
+    M0y = yComp(phi_Interp) / c0;
+  }
 
   // density
   rho0 = rho_inf * pow( (1 + (gamma0-1)/2.* (v_inf*v_inf - v*v) / (c_inf*c_inf) ), 1/(gamma0-1) );
-  save( rho0 , omegaFlow, "rho0");
-  // speed of sound
-  c0 = sqrt( c_inf*c_inf* ( 1 + (gamma0-1)/2. * (v_inf*v_inf - v*v) / (c_inf*c_inf) ) );
-  save(c0 , omegaFlow, "c0");
 
-  // Mean flow components
-  //M0x = xComp(phi_Interp) / c0;
-  //M0y = yComp(phi_Interp) / c0;
-  M0x = xComp(grad(phi)) / c0;
-  M0y = yComp(grad(phi)) / c0;
+  if (saveFlow) {
+    save(rho0, omegaFlow, "rho0");
+    save(c0, omegaFlow, "c0");
+    save(M0x, omegaFlow, "Mx");
+    save(M0y, omegaFlow, "My");
+  }
 
-  save(M0x, omegaFlow, "Mx");
-  save(M0y, omegaFlow, "My");
-  save(sqrt(M0x*M0x+M0y*M0y), omegaFlow, "Mach");
-  // ***************************************************************************************
-
-  // ***************************************************************************************
   // DDM problem
   // Physical parameters
   double w = 2*pi*1300*1; // frequency - Hz
@@ -198,7 +223,7 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex< double > > Mx = M0x; // Mf
   ScalarFunction< std::complex< double > > My = M0y; // 0
   // normalized impedance (by rho0*c0) for Myers BC
-  int SetLiner = 0;
+  int SetLiner = 1;
   std::complex< double > Z(0.4, -0.2);
 
   // Get Input Modal function and wavenumber
@@ -250,24 +275,24 @@ int main(int argc, char **argv)
   // weak formulation
   gmshddm::problem::Formulation< std::complex< double > > formulation("HelmholtzFlow", topology);
   // Create fields
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega_pml | omega_phy | sigma | gammaBC[0] | gammaBC[1] | gammaBC[2], FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  std::vector< FieldInterface< std::complex< double > > * > fieldBucket;
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega_pml | omega_phy | sigma | gammaBC[0] | gammaBC[1] | gammaBC[2] | gammaExt, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   // g is field that has to be exchanged between subdomains
   formulation.addInterfaceField(g);
 
   // Choose transmission condition
-  std::string Transmission = "Taylor2";
+  std::string Transmission = "Pade";
   gmshDdm.userDefinedParameter(Transmission, "TC");
   double alpha = -pi/2.;
   gmshDdm.userDefinedParameter(alpha, "alpha");
-  ScalarFunction< std::complex< double > > Si, Sj, Sti, Stj, dS;
+  ScalarFunction< std::complex< double > > Si=0., Sj=0., Sti=0., Stj=0., dS=0.;
   if ( Transmission == "Taylor0" ) {
     msg::info << " - Use Sommerfeld transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im*k0*(exp(im*alpha/2.)-Mn); // if alpha=0, we get beta*beta*Si = i*k*(1-Mn)
     Sj = im*k0*(exp(im*alpha/2.)+Mn);
     Sti = -Mn*Mt;
     Stj = +Mn*Mt;
-    dS = 0.;
   }
   else if ( Transmission == "Taylor2" ) {
     msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
@@ -286,14 +311,15 @@ int main(int argc, char **argv)
   }
 
   for(unsigned int i = 0; i < nDom; ++i) {
-    // stable pml formulation
-    formulation(i).galerkin(rho0S * det_J * J_PML_Linv*grad(dof(u(i))) , J_PML_Linv*grad(tf(u(i))) , omega_pml(i), gauss);
-    formulation(i).galerkin(+ rho0S * k0*k0/(beta*beta) * det_J * J_PML_inv_T_M * dof(u(i)) , J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss);
-    formulation(i).galerkin(+ rho0S * im*k0/beta * det_J * J_PML_Linv * grad(dof(u(i))), J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss);
-    formulation(i).galerkin(- rho0S * im*k0/beta * det_J * J_PML_inv_T_M * dof(u(i)), J_PML_Linv * grad(tf(u(i))), omega_pml(i), gauss);
-    formulation(i).galerkin(- rho0S * k0*k0/(beta*beta) * det_J * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
-    formulation(i).galerkin(+ rho0S *(m*m) / ( y< std::complex< double > >()*y< std::complex< double > >() ) * det_J * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
-
+    if(PML) {
+      // stable pml formulation
+      formulation(i).galerkin(rho0S * det_J * J_PML_Linv*grad(dof(u(i))) , J_PML_Linv*grad(tf(u(i))) , omega_pml(i), gauss);
+      formulation(i).galerkin(+ rho0S * k0*k0/(beta*beta) * det_J * J_PML_inv_T_M * dof(u(i)) , J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss);
+      formulation(i).galerkin(+ rho0S * im*k0/beta * det_J * J_PML_Linv * grad(dof(u(i))), J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss);
+      formulation(i).galerkin(- rho0S * im*k0/beta * det_J * J_PML_inv_T_M * dof(u(i)), J_PML_Linv * grad(tf(u(i))), omega_pml(i), gauss);
+      formulation(i).galerkin(- rho0S * k0*k0/(beta*beta) * det_J * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
+      formulation(i).galerkin(+ rho0S *(m*m) / ( y< std::complex< double > >()*y< std::complex< double > >() ) * det_J * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
+    }
     // convected Helmholz weak form
     formulation(i).galerkin(rho0S * vector< std::complex< double > >(1-Mx*Mx, -Mx*My, 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega_phy(i), gauss);
     formulation(i).galerkin(rho0S * vector< std::complex< double > >(-Mx*My, 1-My*My, 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega_phy(i), gauss);
@@ -306,8 +332,13 @@ int main(int argc, char **argv)
     formulation(i).galerkin(formulation.physicalSource(-rho0S * im * kx * (betaf*betaf) * psi ), tf(u(i)), gammaBC[0](i), gauss);
     formulation(i).galerkin(- rho0S* im * k0 * Mf * dof(u(i)), tf(u(i)), gammaBC[0](i), gauss);
 
-    // Myer's BC on Liner
+    if (!PML) {
+      // Sommerfeld ABC on external boundary
+      formulation(i).galerkin(rho0S * im * k0 * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
+    }
+
     if (SetLiner) {
+      // Myer's BC on Liner
       formulation(i).galerkin( im*rho0S*k0 / Z * dof(u(i)), tf(u(i)), gammaBC[2](i), gauss);
       formulation(i).galerkin( -rho0S / Z * dof(u(i)), Mt * tangent< std::complex< double > >() * grad(tf(u(i))), gammaBC[2](i), gauss);
       formulation(i).galerkin( +rho0S / Z * Mt * tangent< std::complex< double > >() * grad(dof(u(i))), tf(u(i)), gammaBC[2](i), gauss);
@@ -342,9 +373,77 @@ int main(int argc, char **argv)
       }
     }
 
+    if ( Transmission == "Pade" ) {
+      int padeOrder = 4;
+      gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
+      msg::info << " - Use Pade transmission condition of order " << padeOrder << " with rotation angle = " << alpha << "" << msg::endl;
+      const double Np = 2. * padeOrder + 1.;
+      const std::complex< double > exp1 = std::complex<double>(std::cos(alpha),std::sin(alpha));
+      const std::complex< double > exp2 = std::complex<double>(std::cos(alpha/2.),std::sin(alpha/2.));
+      const std::complex< double > coef = 2./Np;
+
+      for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        formulation(i).galerkin( rho0S * im * k0 * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).galerkin(- rho0S * (im*Mn*k0) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).galerkin(- rho0S * Mn*Mt * tangent< std::complex< double > >() * grad( dof(u(i)) ), tf(u(i)), sigma(i,j), gauss);
+        // interface unknowns
+        formulation(i,j).galerkin(-2.* rho0S * (im * k0 * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);
+
+        // define Pade coefficients
+        std::vector< std::complex< double > > c(padeOrder, 0.);
+        for(int l = 0; l < padeOrder; ++l) {
+          c[l] = std::tan((l + 1) * pi / Np);
+          c[l] *= c[l];
+        }
+
+        // define the auxiliary fields
+        std::vector< Field< std::complex< double >, Form::Form0 >* > phi;
+        for(int l = 0; l < padeOrder; ++l) {
+          phi.push_back(new Field< std::complex< double >, Form::Form0 >("phi_" + std::to_string(l), sigma(i,j), FunctionSpaceTypeForm0::HierarchicalH1, FEMorder));
+          fieldBucket.push_back(phi.back());
+        }
+
+        // write the augmented weak form
+        for(int l = 0; l < padeOrder; ++l) {
+          // boundary integral terms relating the auxiliary fields
+          formulation(i).galerkin(rho0S * im * k0 * exp2 * coef * c[l] * dof(*phi[l]), tf(u(i)), sigma(i,j), gauss);
+          formulation(i).galerkin(rho0S * im * k0 * exp2 * coef * c[l] * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+          // coupling of the auxiliary equations
+          formulation(i).galerkin(- rho0S * (beta*beta) * grad(dof(*phi[l])), grad(tf(*phi[l])), sigma(i,j), gauss);
+          formulation(i).galerkin(- rho0S * (beta*beta) * (m*m)/(y< std::complex< double > >()*y< std::complex< double > >()) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).galerkin(- 2. * rho0S * im * k0 * Mt * tangent< std::complex< double > >() * grad(dof(*phi[l])), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).galerkin( rho0S * (k0*k0) * (exp1 * c[l] + 1.) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).galerkin( rho0S * (k0*k0) * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
+        }
+        // interfaces unknowns
+        for(int l = 0; l < padeOrder; ++l) {
+          formulation(i,j).galerkin(- 2. * rho0S * (im * k0 * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).galerkin(- 2. * rho0S * (im * k0 * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
+        }
+        // Corner treatment
+        int Corner = 0;
+        gmshDdm.userDefinedParameter(Corner, "Corner");
+        if (Corner) {
+          msg::info << "cross-point treatment" << msg::endl;
+          if(!cornerInterface.first(i, j).isEmpty()) { // si le point existe
+            msg::info << "1st corner" << ", ij: "<< i << j << msg::endl;
+            for(int l = 0; l < padeOrder; ++l) {
+              formulation(i).galerkin( -rho0S * im * k0 * dof(*phi[l]), tf(*phi[l]), cornerInterface.first(i, j), gauss); // TC
+            }
+          }
+          if(!cornerInterface.second(i, j).isEmpty()) { // si le point existe
+            msg::info << "2nd corner" << ", ij: "<< i << j << msg::endl;
+            for(int l = 0; l < padeOrder; ++l) {
+              formulation(i).galerkin( -rho0S * im * k0 * dof(*phi[l]), tf(*phi[l]), cornerInterface.second(i, j), gauss); // TC
+            }
+          }
+        } // end corner treatment
+      } // end loop topology j
+    } // end condition padé
   }
 
-  // d - Solve the DDM formulation
+  // Solve the DDM formulation
   double tolerence = 1e-10;
   int maxIter = 1000;
   formulation.pre();
@@ -356,23 +455,30 @@ int main(int argc, char **argv)
 
   // ***************************************************************************************
   // 3 - Compute FEM monodomain solution
+  Domain omegaMono;
+  Domain fanFaceMono, linerMono, symAxisMono, GammaExtMono;
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+    omegaMono |= omega(i);
+    fanFaceMono |= gammaBC[0](i);
+    symAxisMono |= gammaBC[1](i);
+    linerMono |= gammaBC[2](i);
+    GammaExtMono |= gammaExt(i);
+  }
 
-  Domain fanFaceMono = Domain(1,5000);
-  Domain linerMono = Domain(1,25000);
-  Domain symAxisMono = Domain(1,17000);
-  Domain omegaMono = omegaPhy | omegaPml;
-
-  gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaPhy | omegaPml | Input | symAxisMono | linerMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaPhy | omegaPml | Input | symAxisMono | linerMono | GammaExtMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   gmshfem::problem::Formulation< std::complex< double > > monodomain("HelmholtzFlow");
   if (m!=0) {
     uMono.addConstraint(symAxisMono, 0.);
   }
-  monodomain.galerkin(rho0S * det_J * J_PML_Linv*grad(dof(uMono)) , J_PML_Linv*grad(tf(uMono)) , omegaPml, gauss);
-  monodomain.galerkin(+rho0S * k0*k0/(beta*beta) * det_J * J_PML_inv_T_M * dof(uMono) , J_PML_inv_T_M * tf(uMono), omegaPml, gauss);
-  monodomain.galerkin(+rho0S * im*k0/beta* det_J * J_PML_Linv * grad(dof(uMono)), J_PML_inv_T_M * tf(uMono), omegaPml, gauss);
-  monodomain.galerkin(-rho0S * im*k0/beta* det_J * J_PML_inv_T_M * dof(uMono), J_PML_Linv * grad(tf(uMono)), omegaPml, gauss);
-  monodomain.galerkin(-rho0S * k0*k0/(beta*beta) * det_J * dof(uMono), tf(uMono), omegaPml, gauss);
-  monodomain.galerkin(+ rho0S *(m*m) / ( y< std::complex< double > >()*y< std::complex< double > >() ) * det_J * dof(uMono), tf(uMono), omegaPml, gauss);
+
+  if (PML) {
+    monodomain.galerkin(rho0S * det_J * J_PML_Linv*grad(dof(uMono)) , J_PML_Linv*grad(tf(uMono)) , omegaPml, gauss);
+    monodomain.galerkin(+rho0S * k0*k0/(beta*beta) * det_J * J_PML_inv_T_M * dof(uMono) , J_PML_inv_T_M * tf(uMono), omegaPml, gauss);
+    monodomain.galerkin(+rho0S * im*k0/beta* det_J * J_PML_Linv * grad(dof(uMono)), J_PML_inv_T_M * tf(uMono), omegaPml, gauss);
+    monodomain.galerkin(-rho0S * im*k0/beta* det_J * J_PML_inv_T_M * dof(uMono), J_PML_Linv * grad(tf(uMono)), omegaPml, gauss);
+    monodomain.galerkin(-rho0S * k0*k0/(beta*beta) * det_J * dof(uMono), tf(uMono), omegaPml, gauss);
+    monodomain.galerkin(+ rho0S *(m*m) / ( y< std::complex< double > >()*y< std::complex< double > >() ) * det_J * dof(uMono), tf(uMono), omegaPml, gauss);
+  }
 
   monodomain.galerkin(rho0S * vector< std::complex< double > >(1-Mx*Mx, -Mx*My, 0.) * grad(dof(uMono)), vector< std::complex< double > >(1., 0., 0.) * grad(tf(uMono)), omegaPhy, gauss);
   monodomain.galerkin(rho0S * vector< std::complex< double > >(-Mx*My, 1-My*My, 0.) * grad(dof(uMono)), vector< std::complex< double > >(0., 1., 0.) * grad(tf(uMono)), omegaPhy, gauss);
@@ -384,6 +490,11 @@ int main(int argc, char **argv)
   // source
   monodomain.galerkin(-rho0S * im * kx * (betaf*betaf) * psi, tf(uMono), fanFaceMono, gauss);
   monodomain.galerkin(-rho0S * im * k0 * Mf * dof(uMono), tf(uMono), fanFaceMono, gauss);
+
+  if(!PML) {
+    // Sommerfeld ABC on external boundary
+    monodomain.galerkin(rho0S * im * k0 * dof(uMono), tf(uMono), GammaExtMono, gauss);
+  }
 
   // Myer's BC on Liner
   if (SetLiner) {
