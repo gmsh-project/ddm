@@ -127,8 +127,8 @@ int main(int argc, char **argv)
   }
   else if (ddm == "Chess") {
     gmshDdm.userDefinedParameter(Nx, "Nx");
-    gmshDdm.userDefinedParameter(Ny, "Nx");
-    partitionChess(Nx, Ny, parents, partitions);
+    gmshDdm.userDefinedParameter(Ny, "Ny");
+    partitionChess(Nx, Ny, parents, partitions, 1);
     nDom = Nx*Ny;
     tag_name.push_back({99,"Source"});
   }
