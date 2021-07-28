@@ -253,11 +253,8 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   double dx = (xmax - xmin) / Nx;
   double dy = (ymax - ymin) / Ny;
   double dz = (zmax - zmin) / Nz;
-  std::cout << "dx " << dx << " dy " << dy << " dz" << dz << " \n";
-  std::vector<std::pair<int, int> > cuts_L;
   std::vector<std::pair<int, int> > cuts;
   for(int i = 1; i < Nx; i++) {
-    std::cout << "test x, xmin: " << xmin << "xmax" << xmax << "dx" << dx << " \n";
     int p[4];
     int l[4];
     //  z
@@ -278,12 +275,10 @@ void partitionChess3D(int Nx, int Ny, int Nz,
     l[2] = gmsh::model::occ::addLine(p[2], p[3]);
     l[3] = gmsh::model::occ::addLine(p[3], p[0]);
     int c = gmsh::model::occ::addCurveLoop({l[0],l[1],l[2],l[3]});
-    cuts_L.push_back(std::make_pair(1, c));
     int s = gmsh::model::occ::addPlaneSurface({c});
     cuts.push_back(std::make_pair(2, s));
   }
   for(int j = 1; j < Ny; j++) {
-    std::cout << "test y, ymin: " << ymin << "ymax" << ymax << "dy" << dy << " \n";
     // x
     // |
     // -- > z
@@ -298,12 +293,10 @@ void partitionChess3D(int Nx, int Ny, int Nz,
     l[2] = gmsh::model::occ::addLine(p[2], p[3]);
     l[3] = gmsh::model::occ::addLine(p[3], p[0]);
     int c = gmsh::model::occ::addCurveLoop({l[0],l[1],l[2],l[3]});
-    cuts_L.push_back(std::make_pair(1, c));
     int s = gmsh::model::occ::addPlaneSurface({c});
     cuts.push_back(std::make_pair(2, s));
   }
   for(int k = 1; k < Nz; k++) {
-    std::cout << "test z, zmin: " << zmin << "zmax" << zmax << "dz" << dz << " \n";
     // y
     // |
     // -- > x
@@ -318,13 +311,11 @@ void partitionChess3D(int Nx, int Ny, int Nz,
     l[2] = gmsh::model::occ::addLine(p[2], p[3]);
     l[3] = gmsh::model::occ::addLine(p[3], p[0]);
     int c = gmsh::model::occ::addCurveLoop({l[0],l[1],l[2],l[3]});
-    cuts_L.push_back(std::make_pair(1, c));
     int s = gmsh::model::occ::addPlaneSurface({c});
     cuts.push_back(std::make_pair(2, s));
   }
 
   unsigned int ncuts = cuts.size();
-  //unsigned int ncuts_L = cuts_L.size();
 
   // get all curves, and add them to the cutting lines
   //std::vector<std::pair<int, int>> allcurv;
@@ -379,13 +370,7 @@ void partitionChess3D(int Nx, int Ny, int Nz,
     if(!name.empty()) names[g] = name;
   }
 
-  // remove all physical groups (they would be destroyed by the next synchronize
-  // after the fragmentation anyway)
   gmsh::model::removePhysicalGroups();
-
-  // fragment all the surfaces with the cutting lines as well as the
-  // pre-existing curves (so that we get before/after correspondances also for
-  // boundary conditions, if any)
   std::vector<std::pair<int, int> > frag;
   std::vector<std::vector<std::pair<int, int> > > corr;
   gmsh::model::occ::fragment(cuts, allvol, frag, corr);
@@ -431,12 +416,14 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   gmsh::model::getEntities(ent, 0);
   gmsh::model::removeEntities(ent);
 
+  gmsh::model::getEntities(ent, 2);
   std::vector<int> orph;
   for(auto e : ent) {
     if(!parents.count(e)) {
       orph.push_back(e.second);
       std::vector<int> up, down;
       gmsh::model::getAdjacencies(e.first, e.second, up, down);
+      std::cout << "Entity: (" << e.first << "," << e.second << ") up size" << up.size() << "\n";
       if(up.size() == 2) {
         std::pair<int, int> e0(3, up[0]);
         std::pair<int, int> e1(3, up[1]);
@@ -511,22 +498,28 @@ void partitionChess3D(int Nx, int Ny, int Nz,
 
         //}
         for(auto e : ents3) {
+          // volumes
           std::cout << "Entity part 3rd: (" << e.first << "," << e.second << ") \n";
           parts[e].insert(part);
           std::vector<std::pair<int, int> > boundary;
           // surf
-          gmsh::model::getBoundary({e}, boundary, false, false, false);
+          /*gmsh::model::getBoundary({e}, boundary, false, false, false);
           for(auto b : boundary)
-            parts[b].insert(part);
+            parts[b].insert(part);*/
           // points + curves
-          gmsh::model::getBoundary({e}, boundary, false, false, true);
-          for(auto b : boundary)
-            parts[b].insert(part);
+
         }
         for(auto e : ents2) {
+          // surfaces
           std::cout << "Entity part 2nd: (" << e.first << "," << e.second << ") \n";
-          /*std::vector<std::pair<int, int> > boundary;
-          gmsh::model::getBoundary({e}, boundary, false, false, false);
+          parts[e].insert(part);
+          std::vector<std::pair<int, int> > boundary;
+          // curves
+          /*gmsh::model::getBoundary({e}, boundary, false, false, false);
+          for(auto b : boundary)
+            parts[b].insert(part);
+          // points
+          gmsh::model::getBoundary({e}, boundary, false, false, true);
           for(auto b : boundary)
             parts[b].insert(part);*/
         }
@@ -541,7 +534,7 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   for(auto p : parts)
     partitions[p.first] = std::vector<int>(p.second.begin(), p.second.end());
 
-  /*for(auto p: parents) {
+  for(auto p: parents) {
     std::cout << "Entity: (" << p.first.first << "," << p.first.second << "), Parent: (" << p.second.first << "," << p.second.second << ") \n";
   }
   for(auto p: partitions) {
@@ -551,11 +544,12 @@ void partitionChess3D(int Nx, int Ny, int Nz,
       std::cout << "partitions: " << part[pp] << " , ";
     }
     std::cout << "\n";
-  }*/
+  }
   gmsh::model::occ::synchronize();
   gmsh::model::mesh::generate(3);
-  gmsh::model::mesh::setOrder(2);
+  gmsh::model::mesh::setOrder(1);
   gmsh::write("part_chess3D.msh");
+  //exit(1);
 }
 
 void GetTopology(std::vector< std::vector< unsigned int > > &topology, std::vector<gmshddm::domain::Subdomain> &omega,

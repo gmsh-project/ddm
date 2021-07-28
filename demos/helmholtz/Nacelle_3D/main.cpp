@@ -40,7 +40,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(h_near, "h_near");
 
   // Build geometry and mesh using gmsh API
-  int ElemOrder = 2;
+  int ElemOrder = 1;
   double D = 3.;
   double R = 2.5;
   bool PML = 1;
@@ -53,14 +53,13 @@ int main(int argc, char **argv)
   }
   Nacelle(h_near, h_far, D, R, ElemOrder, Lpml);
   //gmsh::open("nacelle.msh");
-
   // initialize parents and partitions if necessary
   std::map<std::pair<int, int>, std::pair<int, int>> parents;
   std::map<std::pair<int, int>, std::vector<int>> partitions;
 
   std::string ddm = "Chess";
   unsigned int nDom;
-  int Nx=2, Ny=2, Nz=2;
+  int Nx=1, Ny=2, Nz=2;
 
   // build mesh partition
   if (ddm == "Metis") {
@@ -69,7 +68,6 @@ int main(int argc, char **argv)
   }
   else if (ddm == "Chess") {
     partitionChess3D(Nx, Ny, Nz, parents, partitions);
-    // does not correctly identify the PML sigma_ij
     // not available for boundary curves and points
     nDom = Nx*Ny*Nz;
   }
@@ -77,8 +75,8 @@ int main(int argc, char **argv)
   // Specify the CAD boundaries where a BC is imposed
   std::vector< std::pair< int, std::string > > tag_name;
   if (PML) {
-    tag_name.push_back({15,"fanFace"});
-    tag_name.push_back({12,"liner"});
+    tag_name.push_back({14,"fanFace"});
+    tag_name.push_back({11,"liner"});
   }
   else {
     tag_name.push_back({10,"fanFace"});
@@ -149,7 +147,7 @@ int main(int argc, char **argv)
   std::complex<double> kx;
   double krmn;
   ScalarFunction< std::complex<double> > psi;
-  double z_duct = -0.4; // duct length at fan face
+  double z_duct = 0.; // duct length at fan face
   getInputMode(z_duct, 6, 0, w, 0, kx, krmn, psi, 3);
   if (MPI_Rank == 0) {
     msg::info << " - Axial wavenumber kx = " << kx << ", radial wavenumber krmn = " << krmn << msg::endl;

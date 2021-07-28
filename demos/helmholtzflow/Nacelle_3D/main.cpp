@@ -55,7 +55,7 @@ int main(int argc, char **argv)
   std::string ddm = "Chess";
   gmshDdm.userDefinedParameter(ddm, "ddm");
   unsigned int nDom;
-  int Nx=1, Ny=1, Nz=2;
+  int Nx=4, Ny=1, Nz=1;
   // initialize parents and partitions
   std::map<std::pair<int, int>, std::pair<int, int>> parents;
   std::map<std::pair<int, int>, std::vector<int>> partitions;
@@ -81,8 +81,8 @@ int main(int argc, char **argv)
   // Specify the CAD boundaries where a BC is imposed
   std::vector< std::pair<int,std::string> > tag_name;
   if (PML) {
-    tag_name.push_back({15,"fanFace"});
-    tag_name.push_back({12,"liner"});
+    tag_name.push_back({14,"fanFace"});
+    tag_name.push_back({11,"liner"});
   }
   else {
     tag_name.push_back({10,"fanFace"});
@@ -231,15 +231,15 @@ int main(int argc, char **argv)
   TensorFunction<double> Linv = tensor<double> (Alphax, Kxy, Kxz, Kxy, Alphay, Kyz, Kxz, Kyz, Alphaz);
 
   // PML (Bermudez) - Cylindrical coordinates
-  double Sigma0 = 1;
+  ScalarFunction< double > Sigma0 = betad;
   // r, theta = (y,z)
-  ScalarFunction<std::complex< double >> ryz = sqrt( y<std::complex< double >>()*y<std::complex< double >>() + z<std::complex< double >>()*z<std::complex< double >>() );
-  ScalarFunction<std::complex< double >> cosT = y<std::complex< double >>() / ryz;
-  ScalarFunction<std::complex< double >> sinT = z<std::complex< double >>() / ryz;
-  ScalarFunction<std::complex< double >> dampingProfileR = heaviside(ryz - R) * Sigma0 / ( (Lpml+R) - ryz );
-  ScalarFunction<std::complex< double >> dampingProfileInt = - heaviside(ryz - R) * Sigma0 *ln( ( (Lpml+R) - ryz) / Lpml);
-  ScalarFunction< std::complex< double > > cR = 1. - im * dampingProfileR / k0;
-  ScalarFunction< std::complex< double > > cStretch = 1. - im * (1/ryz) * dampingProfileInt / k0;
+  ScalarFunction<double> ryz = sqrt( y<double>()*y<double>() + z<double>()*z<double>() );
+  ScalarFunction<double> cosT = y<double>() / ryz;
+  ScalarFunction<double> sinT = z<double>() / ryz;
+  ScalarFunction<double> dampingProfileR = heaviside(ryz - R) * Sigma0 / ( (Lpml+R) - ryz );
+  ScalarFunction<double> dampingProfileInt = - heaviside(ryz - R) * Sigma0 *ln( ( (Lpml+R) - ryz) / Lpml);
+  ScalarFunction< std::complex< double > > cR = 1. - im * complex(dampingProfileR) / k0;
+  ScalarFunction< std::complex< double > > cStretch = 1. - im * (1/complex(ryz)) * complex(dampingProfileInt) / k0;
   // X
   double L_ductpml = L_duct - Lpml;
   ScalarFunction<double> SigmaX = heaviside(x<double>() - D) * Sigma0 / ( (Lpml+D) - abs(x<double>()) );
@@ -247,8 +247,8 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex< double > > gammaX = 1-(im/k0)*complex(SigmaX);
   ScalarFunction< std::complex< double > > detJpml = cStretch * cR * gammaX;
   TensorFunction< std::complex< double > > J_PML_inv_T = tensor< std::complex <double > >(1./gammaX,0.,0.,
-                                                        0., cosT/cR, sinT/cR,
-                                                        0., -sinT/cStretch, cosT/cStretch );
+                                                        0., complex(cosT)/cR, complex(sinT)/cR,
+                                                        0., -complex(sinT)/cStretch, complex(cosT)/cStretch );
   // define Lorentz-PML coupling parameters for the weak form
   VectorFunction< std::complex< double > > J_PML_inv_T_M = J_PML_inv_T * MM;
   TensorFunction< std::complex< double > > J_PML_Linv  = J_PML_inv_T * complex(Linv);
@@ -431,13 +431,6 @@ int main(int argc, char **argv)
   monodomain.solve();
 
   // Post-pro
-  save(uMono, omegaMono, "uMono");
-  Plane planeXYMono("planeXYmono", -0.4-Lpml, -R-Lpml, 0., D+0.4+Lpml, 0., 0., 0., 2*R+Lpml, 0., 200, 200);
-  Plane planeXZMono("planeXZmono", -0.4-Lpml, 0., -R-Lpml, D+0.4+Lpml, 0., 0., 0., 0., 2*R+Lpml, 200, 200);
-  Disk planeYZ("planeYZmono", -0.4-Lpml, 0., 0., 1.5, 1., 0., 0., 400);
-  save(uMono, planeYZ, "FanFace", "pos");
-  save(uMono, planeXYMono, "uMonoXY", "pos");
-  save(uMono, planeXZMono, "uMonoXZ", "pos");
   // Monodomain L2 error
   double num = 0., den = 0.;
   double local_err;
@@ -449,6 +442,14 @@ int main(int argc, char **argv)
     local_err = sqrt(num / den);
   }
   gmshfem::msg::info << "ddm-monodomain L2 error = " << local_err << msg::endl;
+
+  save(uMono, omegaMono, "uMono");
+  Plane planeXYMono("planeXYmono", -0.4-Lpml, -R-Lpml, 0., D+0.4+2*Lpml, 0., 0., 0., 2*R+2*Lpml, 0., 200, 200);
+  Plane planeXZMono("planeXZmono", -0.4-Lpml, 0., -R-Lpml, D+0.4+2*Lpml, 0., 0., 0., 0., 2*R+2*Lpml, 200, 200);
+  Disk planeYZ("planeYZmono", -0.4, 0., 0., 1.5, 1., 0., 0., 200);
+  save(uMono, planeYZ, "FanFace", "pos");
+  save(uMono, planeXYMono, "uMonoXY", "pos");
+  save(uMono, planeXZMono, "uMonoXZ", "pos");
 
   return 0;
 }

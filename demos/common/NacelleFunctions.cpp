@@ -383,6 +383,7 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
 
   std::vector<std::pair<int,int> >ov_phy;
   gmsh::model::occ::revolve({{2,surf_phy}}, 0, 0, 0, 1, 0, 0, 2*M_PI, ov_phy);
+  gmsh::model::occ::remove({{2,surf_phy}},true);
 
   if (L_pml != 0) {
     // revolve extruded pmls
@@ -399,10 +400,9 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
     //gmsh::model::occ::fuse( { {3,3},{3,4},{3,5},{3,6} }, {{3, 7}}, ov10, ovv, 8, 1); // apml
     gmsh::model::occ::fuse( { {3,2},{3,3},{3,4},{3,5} }, {{3, 6}}, ov10, ovv, 8, 1);
     gmsh::model::occ::removeAllDuplicates();
+    gmsh::model::occ::remove({{2,1},{2,2},{2,3},{2,4},{2,5}},true);
   }
 
-  gmsh::model::occ::remove({{2,surf_phy}},true);
-  gmsh::model::occ::remove({{1,curv_phy}}, true);
   gmsh::model::occ::synchronize();
   int ff, liner, om_phy, gam_pml1, gam_pml2, gam_pml3, om_pml;
   int gam_phy1, gam_phy2, gam_phy3;
@@ -410,15 +410,15 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   // physical surfaces
   if (L_pml != 0) {
     //ff = gmsh::model::addPhysicalGroup(2, {21});
-    ff = gmsh::model::addPhysicalGroup(2, {15});
+    ff = gmsh::model::addPhysicalGroup(2, {14});
     gmsh::model::setPhysicalName(2, ff, "fanFace");
     //ffpml = gmsh::model::addPhysicalGroup(2, {22});
     //gmsh::model::setPhysicalName(2, ffpml, "fanFace_apml");
 
-    liner = gmsh::model::addPhysicalGroup(2, {12});
+    liner = gmsh::model::addPhysicalGroup(2, {11});
     gmsh::model::setPhysicalName(2, liner, "liner");
 
-    gam_phy1 = gmsh::model::addPhysicalGroup(2, {7,8,9});
+    gam_phy1 = gmsh::model::addPhysicalGroup(2, {6,7,8});
     gmsh::model::setPhysicalName(2, gam_phy1, "ExtGamma_phy");
 
     // volume
@@ -426,11 +426,11 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
     gmsh::model::setPhysicalName(3, om_phy, "omega");
 
     // pml
-    gam_pml1 = gmsh::model::addPhysicalGroup(2, {19});
+    gam_pml1 = gmsh::model::addPhysicalGroup(2, {18});
     gmsh::model::setPhysicalName(2, gam_pml1, "ExtGamma_pml1");
-    gam_pml2 = gmsh::model::addPhysicalGroup(2, {20});
+    gam_pml2 = gmsh::model::addPhysicalGroup(2, {19});
     gmsh::model::setPhysicalName(2, gam_pml2, "ExtGamma_pml2");
-    gam_pml3 = gmsh::model::addPhysicalGroup(2, {21});
+    gam_pml3 = gmsh::model::addPhysicalGroup(2, {20});
     gmsh::model::setPhysicalName(2, gam_pml3, "ExtGamma_pml3");
     //om_apml = gmsh::model::addPhysicalGroup(3, {2});
     //gmsh::model::setPhysicalName(3, om_apml, "omega_apml");
@@ -453,12 +453,20 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   }
 
   gmsh::model::occ::synchronize();
+
+  gmsh::option::setNumber("Mesh.Algorithm", 6);
+  gmsh::option::setNumber("Mesh.Algorithm3D", 10);
+  gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 0);
+  gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 15);
+  gmsh::option::setNumber("Mesh.MeshSizeMax", 0.2);
+  gmsh::option::setNumber("Mesh.MeshSizeMin", 0.01);
   gmsh::model::mesh::generate(3);
   gmsh::model::mesh::setOrder(ElementOrder);
   gmsh::option::setNumber("Mesh.ElementOrder", ElementOrder);
   gmsh::model::mesh::createEdges();
   gmsh::model::mesh::createFaces();
   gmsh::write("nacelle.msh");
+
 }
 
 void Nacelle2D(const double h_near, const double h_far, const double Lx, const double Ly, const double L_duct, int ElementOrder, int Npml)
