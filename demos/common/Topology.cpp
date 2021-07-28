@@ -19,7 +19,7 @@ void partitionMetis(unsigned int nDom)
 
 void partitionChess(int Nx, int Ny,
                     std::map<std::pair<int, int>, std::pair<int, int>> &parents,
-                    std::map<std::pair<int, int>, std::vector<int>> &partitions)
+                    std::map<std::pair<int, int>, std::vector<int>> &partitions, bool source)
 {
   // create cutting subdomains
   double xmin, xmax, ymin, ymax;
@@ -57,9 +57,11 @@ void partitionChess(int Nx, int Ny,
   // get all points
   std::vector<std::pair<int, int>> allpoints;
   gmsh::model::getEntities(allpoints, 0);
-  unsigned int npoints = allpoints.size();
-  std::pair<int, int> pointSource = allpoints[0];
-
+  //unsigned int npoints = allpoints.size();
+  std::pair<int, int> pointSource;
+  if (source) {
+    pointSource = allpoints[0];
+  }
   // record existing link between entities and physical groups
   std::map<std::pair<int, int>, std::vector<int>> groups;
   for(auto e: allcurv) {
@@ -119,11 +121,12 @@ void partitionChess(int Nx, int Ny,
       for(auto e : corr[i]) parents[e] = in[i];
     }
   }
-  // add manually point source group and parent
-  std::vector<int> ptags = groups[pointSource];
-  newphys[std::make_pair(pointSource.first, ptags[0])].insert(std::make_pair(0,99));
-  parents[pointSource] = std::make_pair(2,1);
 
+  if (source) { // add manually point source group and parent
+    std::vector<int> ptags = groups[pointSource];
+    newphys[std::make_pair(pointSource.first, ptags[0])].insert(std::make_pair(0,99));
+    parents[pointSource] = std::make_pair(2,1);
+  }
 
   for(auto g : newphys) {
     std::vector<int> ents;
@@ -217,7 +220,7 @@ void partitionChess(int Nx, int Ny,
 
       std::vector<std::pair<int, int> > ents0;
       gmsh::model::getEntitiesInBoundingBox(xm - tol, ym - tol, -tol, xM + tol, yM + tol, tol, ents0, 0);
-      if (std::find(ents0.begin(), ents0.end(), std::make_pair(0,99)) != ents0.end()) {
+      if ( (source) && (std::find(ents0.begin(), ents0.end(), std::make_pair(0,99)) != ents0.end()) ) {
         parts[ents0[0]].insert(part);
         std::cout << "Found point source in partition " << part << "\n";
         gmsh::model::mesh::embed(0,{99},2,part);
@@ -238,6 +241,7 @@ void partitionChess3D(int Nx, int Ny, int Nz,
                     std::map<std::pair<int, int>, std::pair<int, int>> &parents,
                     std::map<std::pair<int, int>, std::vector<int>> &partitions)
 {
+  // double h = 0.1;
   // create cutting subdomains
   double xmin, xmax, ymin, ymax, zmin, zmax;
   gmsh::option::getNumber("General.MinX", xmin);
@@ -320,25 +324,26 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   }
 
   unsigned int ncuts = cuts.size();
-  unsigned int ncuts_L = cuts_L.size();
+  //unsigned int ncuts_L = cuts_L.size();
 
   // get all curves, and add them to the cutting lines
-  /*std::vector<std::pair<int, int>> allcurv;
-  gmsh::model::getEntities(allcurv, 1);
-  cuts_L.insert(cuts_L.end(), allcurv.begin(), allcurv.end());
-  cuts.insert(cuts.end(), cuts_L.begin(), cuts_L.end());*/
+  //std::vector<std::pair<int, int>> allcurv;
+  //gmsh::model::getEntities(allcurv, 1);
+  //cuts_L.insert(cuts_L.end(), allcurv.begin(), allcurv.end());
+  //cuts.insert(cuts.end(), cuts_L.begin(), cuts_L.end());
 
   // get all surfaces, and add them to the cutting planes
   std::vector<std::pair<int, int>> allsurf;
   gmsh::model::getEntities(allsurf, 2);
   cuts.insert(cuts.end(), allsurf.begin(), allsurf.end());
 
+  //cuts.insert(cuts.end(), allcurv.begin(), allcurv.end());
   // get all volumes
   std::vector<std::pair<int, int>> allvol;
   gmsh::model::getEntities(allvol, 3);
-  /*for(auto a: allcurv) {
-    std::cout << "Curv: (" << a.first << "," << a.second << ") \n";
-  }*/
+  //for(auto a: allcurv) {
+  //  std::cout << "Curv: (" << a.first << "," << a.second << ") \n";
+  //}
   for(auto a: allsurf) {
     std::cout << "Surf: (" << a.first << "," << a.second << ") \n";
   }
@@ -426,8 +431,6 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   gmsh::model::getEntities(ent, 0);
   gmsh::model::removeEntities(ent);
 
-  // fill parents for the remaining orphans
-  gmsh::model::getEntities(ent, 2);
   std::vector<int> orph;
   for(auto e : ent) {
     if(!parents.count(e)) {
@@ -483,9 +486,6 @@ void partitionChess3D(int Nx, int Ny, int Nz,
     }
   }*/
 
-  /*for(auto p: parents) {
-    std::cout << "Entity: (" << p.first.first << "," << p.first.second << "), Parent: (" << p.second.first << "," << p.second.second << ") \n";
-  }*/
   // create "partitions"
   std::map<std::pair<int, int>, std::set<int>> parts;
   gmsh::option::setNumber("Geometry.OCCBoundsUseStl", 1);
@@ -525,6 +525,10 @@ void partitionChess3D(int Nx, int Ny, int Nz,
         }
         for(auto e : ents2) {
           std::cout << "Entity part 2nd: (" << e.first << "," << e.second << ") \n";
+          /*std::vector<std::pair<int, int> > boundary;
+          gmsh::model::getBoundary({e}, boundary, false, false, false);
+          for(auto b : boundary)
+            parts[b].insert(part);*/
         }
         //for(auto e : ents3) {
         //  parts[e].insert(part);
@@ -553,9 +557,6 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   gmsh::model::mesh::setOrder(2);
   gmsh::write("part_chess3D.msh");
 }
-
-
-
 
 void GetTopology(std::vector< std::vector< unsigned int > > &topology, std::vector<gmshddm::domain::Subdomain> &omega,
   gmshddm::domain::Interface &sigma,
