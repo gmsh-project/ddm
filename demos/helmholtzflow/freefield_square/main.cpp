@@ -109,13 +109,13 @@ int main(int argc, char **argv)
   std::map<std::pair<int, int>, std::vector<int>> partitions;
   std::vector< std::pair<int,std::string> > tag_name;
 
-  std::string ddm = "Chess";
+  std::string ddm = "Metis";
   gmshDdm.userDefinedParameter(ddm, "ddm");
   unsigned int nDom;
-  int Nx=4, Ny=3;
+  int Nx=3, Ny=3;
   // build mesh partition
   if (ddm == "Metis") {
-    nDom = 9;
+    nDom = 4;
     gmshDdm.userDefinedParameter(nDom, "nDom");
     partitionMetis(nDom);
     if (PML) {
@@ -145,9 +145,9 @@ int main(int argc, char **argv)
   Interface sigma(nDom);
   std::vector< Subdomain > gammaBC(tag_name.size(), nDom);
   std::vector< std::vector< unsigned int > > topology(nDom);
-  std::pair< gmshddm::domain::Interface, gmshddm::domain::Interface > cornerInterface(nDom,nDom);
-  GetTopology(topology, omegaT, sigma, gammaBC, tag_name, cornerInterface, parents, partitions, 2); //, cornerInterface
+  std::pair< Interface, Interface > cornerInterface(nDom,nDom);
 
+  GetTopology(topology, omegaT, sigma, gammaBC, tag_name, cornerInterface, parents, partitions, 2);
   source = gammaBC[0];
   gammaExt = gammaBC[1] | gammaBC[2] | gammaBC[3] | gammaBC[4];
 
@@ -223,7 +223,7 @@ int main(int argc, char **argv)
   std::string Transmission = "Pade";
   gmshDdm.userDefinedParameter(Transmission, "Transmission");
   double alpha = -pi/2.;
-  int padeOrder = 4;
+  unsigned int padeOrder = 4;
   gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
 
   if ( Transmission == "Taylor0" ) {
@@ -253,6 +253,16 @@ int main(int argc, char **argv)
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega_pml | omega_phy | source | gammaExt | sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   formulation.addInterfaceField(g);
+
+  std::vector< std::pair< InterfaceField< std::complex< double >, Form::Form0 > *, InterfaceField< std::complex< double >, Form::Form0 > * > > gCornerHABC(padeOrder);
+  for(unsigned int l = 0; l < padeOrder; ++l) {
+    gCornerHABC[l] = std::make_pair(
+      new InterfaceField< std::complex< double >, Form::Form0 >("gCornerHABC_" + std::to_string(l) + "_first", cornerInterface.first, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder),
+      new InterfaceField< std::complex< double >, Form::Form0 >("gCornerHABC_" + std::to_string(l) + "_second", cornerInterface.second, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder)
+    );
+    formulation.addInterfaceField(*gCornerHABC[l].first);
+    formulation.addInterfaceField(*gCornerHABC[l].second);
+  }
 
   // Define analytical solution
   Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
@@ -330,20 +340,20 @@ int main(int argc, char **argv)
 
         // define Pade coefficients
         std::vector< std::complex< double > > c(padeOrder, 0.);
-        for(int l = 0; l < padeOrder; ++l) {
+        for(unsigned int l = 0; l < padeOrder; ++l) {
           c[l] = std::tan((l + 1) * pi / Np);
           c[l] *= c[l];
         }
 
         // define the auxiliary fields
         std::vector< Field< std::complex< double >, Form::Form0 >* > phi;
-        for(int l = 0; l < padeOrder; ++l) {
+        for(unsigned int l = 0; l < padeOrder; ++l) {
           phi.push_back(new Field< std::complex< double >, Form::Form0 >("phi_" + std::to_string(l), sigma(i,j), FunctionSpaceTypeForm0::HierarchicalH1, FEMorder));
           fieldBucket.push_back(phi.back());
         }
 
         // write the augmented weak form
-        for(int l = 0; l < padeOrder; ++l) {
+        for(unsigned int l = 0; l < padeOrder; ++l) {
           // boundary integral terms relating the auxiliary fields
           formulation(i).galerkin(im * k * exp2 * coef * c[l] * dof(*phi[l]), tf(u(i)), sigma(i,j), gauss);
           formulation(i).galerkin(im * k * exp2 * coef * c[l] * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
@@ -354,29 +364,40 @@ int main(int argc, char **argv)
           formulation(i).galerkin( (k*k) * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
         }
         // interfaces unknowns
-        for(int l = 0; l < padeOrder; ++l) {
+        for(unsigned int l = 0; l < padeOrder; ++l) {
           formulation(i,j).galerkin(- 2. * (im * k * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
           formulation(i,j).galerkin(- 2. * (im * k * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
         }
-        // il faut imposer les conditions aux limites aux coins de sigma(i,j)
-        int Corner = 1;
+        int Corner = 0;
         gmshDdm.userDefinedParameter(Corner, "Corner");
         if (Corner) {
           msg::info << "cross-point treatment" << msg::endl;
-          if(!cornerInterface.first(i, j).isEmpty()) { // si le point existe
-            msg::info << "1st corner" << ", ij: "<< i << j << msg::endl;
-            for(int l = 0; l < padeOrder; ++l) {
-              formulation(i).galerkin( -im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.first(i, j), gauss); // TC
+          if(!cornerInterface.first(i, j).isEmpty()) {
+            for(unsigned int l = 0; l < padeOrder; ++l) {
+              /*formulation(i,j).galerkin( dof( (*gCornerHABC[l].first)(i,j) ), tf( (*gCornerHABC[l].first) (i,j) ), cornerInterface.first(i, j), gauss);
+              formulation(i,j).galerkin( formulation.artificialSource( (*gCornerHABC[l].second)(j,i) ), tf( (*gCornerHABC[l].first)(i,j) ), cornerInterface.first(i, j), gauss);
+              // Corner TC
+              formulation(i,j).galerkin(- 2.*im * k * (*phi[l]) , tf( (*gCornerHABC[l].first)(i,j) ), cornerInterface.first(i, j), gauss);
+
+              formulation(i).galerkin( formulation.artificialSource( -(*gCornerHABC[l].second)(j,i) ), tf(*phi[l]), cornerInterface.first(i, j), gauss);*/
+              // Boundary TC
+              formulation(i).galerkin(- im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.first(i, j), gauss);
             }
           }
-          if(!cornerInterface.second(i, j).isEmpty()) { // si le point existe
-            msg::info << "2nd corner" << ", ij: "<< i << j << msg::endl;
-            for(int l = 0; l < padeOrder; ++l) {
-              formulation(i).galerkin( -im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.second(i, j), gauss); // TC
+          if(!cornerInterface.second(i, j).isEmpty()) {
+            for(unsigned int l = 0; l < padeOrder; ++l) {
+              /*formulation(i,j).galerkin( dof( (*gCornerHABC[l].second)(i,j) ), tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
+              formulation(i,j).galerkin( formulation.artificialSource( (*gCornerHABC[l].first)(j,i) ), tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
+              // Corner TC
+              formulation(i,j).galerkin(- 2.*im * k * (*phi[l]) , tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
+
+              formulation(i).galerkin( formulation.artificialSource( -(*gCornerHABC[l].first)(j,i) ), tf(*phi[l]), cornerInterface.second(i, j), gauss);*/
+              // Boundary TC
+              formulation(i).galerkin(- im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.second(i, j), gauss);
             }
           }
         } // end corner treatment
-      }  // end loop topology j
+      } // end loop topology j
     } // end formulation
   } // end loop subdomains
 

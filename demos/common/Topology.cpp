@@ -61,7 +61,9 @@ void partitionChess(int Nx, int Ny,
   std::pair<int, int> pointSource;
   if (source) {
     pointSource = allpoints[0];
+    cuts.push_back(pointSource);
   }
+
   // record existing link between entities and physical groups
   std::map<std::pair<int, int>, std::vector<int>> groups;
   for(auto e: allcurv) {
@@ -122,12 +124,6 @@ void partitionChess(int Nx, int Ny,
     }
   }
 
-  if (source) { // add manually point source group and parent
-    std::vector<int> ptags = groups[pointSource];
-    newphys[std::make_pair(pointSource.first, ptags[0])].insert(std::make_pair(0,99));
-    parents[pointSource] = std::make_pair(2,1);
-  }
-
   for(auto g : newphys) {
     std::vector<int> ents;
     for(auto e : g.second) ents.push_back(e.second);
@@ -178,7 +174,7 @@ void partitionChess(int Nx, int Ny,
       orph0.push_back(e.second);
       std::vector<int> up, down;
       gmsh::model::getAdjacencies(e.first, e.second, up, down);
-      std::cout << "Entity: (" << e.first << "," << e.second << ") up size" << up.size() << "\n";
+      std::cout << "Entity tmp: (" << e.first << "," << e.second << ") up size" << up.size() << "\n";
       for(int i=0; i < up.size(); i++) {
         std::cout << up[i] << ", ";
       }
@@ -216,15 +212,14 @@ void partitionChess(int Nx, int Ny,
         gmsh::model::getBoundary({e}, boundary, false, false, true);
         for(auto b : boundary)
           parts[b].insert(part);
+        // embedded point source
+        gmsh::model::mesh::getEmbedded(e.first,e.second, boundary);
+        for(auto b : boundary)
+          parts[b].insert(part);
       }
 
       std::vector<std::pair<int, int> > ents0;
       gmsh::model::getEntitiesInBoundingBox(xm - tol, ym - tol, -tol, xM + tol, yM + tol, tol, ents0, 0);
-      if ( (source) && (std::find(ents0.begin(), ents0.end(), std::make_pair(0,99)) != ents0.end()) ) {
-        parts[ents0[0]].insert(part);
-        std::cout << "Found point source in partition " << part << "\n";
-        gmsh::model::mesh::embed(0,{99},2,part);
-      }
       part++;
     }
   }
@@ -455,16 +450,28 @@ void partitionChess3D(int Nx, int Ny, int Nz,
         std::cout << up[i] << ", ";
       }
       std::cout << "\n";
-      if(up.size() == 3) {
+      if(up.size() > 2) {
+        std::pair<int, int> e0(3, up[0]);
+        std::pair<int, int> e1(3, up[1]);
+        if(parents.count(e0) && parents.count(e1) && parents[e0] == parents[e1]) {
+          parents[e] = parents[e0];
+          std::cout << "parent 3: (" << e0.first << "," << e0.second << ") \n";
+        }
+        else {
+          printf("Curve %d has two different parents - should not happen", e.second);
+        }
+      }
+      else if (up.size() == 2) {
         std::pair<int, int> e0(2, up[0]);
         std::pair<int, int> e1(2, up[1]);
-        //if(parents.count(e0) && parents.count(e1) && parents[e0] == parents[e1]) {
-          parents[e] = parents[e0];
-        //}
-        //else {
-        //  printf("Curve %d has two different parents - should not happen",
-          //       e.second);
-        //}
+        parents[e] = parents[e0];
+        std::cout << "parent 2: (" << e0.first << "," << e0.second << ") \n";
+      }
+      else {
+        std::pair<int, int> e0(1, up[0]);
+        std::pair<int, int> e1(1, up[1]);
+        parents[e] = parents[e0];
+        std::cout << "parent 1: (" << e0.first << "," << e0.second << ") \n";
       }
       //else {
       //  printf("Curve %d connected to %ld surface(s) - should not happen",
@@ -472,7 +479,6 @@ void partitionChess3D(int Nx, int Ny, int Nz,
       //}
     }
   }*/
-
   // create "partitions"
   std::map<std::pair<int, int>, std::set<int>> parts;
   gmsh::option::setNumber("Geometry.OCCBoundsUseStl", 1);
@@ -523,10 +529,6 @@ void partitionChess3D(int Nx, int Ny, int Nz,
           for(auto b : boundary)
             parts[b].insert(part);*/
         }
-        //for(auto e : ents3) {
-        //  parts[e].insert(part);
-        //}
-
         part++;
       }
     }
@@ -549,7 +551,6 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   gmsh::model::mesh::generate(3);
   gmsh::model::mesh::setOrder(1);
   gmsh::write("part_chess3D.msh");
-  //exit(1);
 }
 
 void GetTopology(std::vector< std::vector< unsigned int > > &topology, std::vector<gmshddm::domain::Subdomain> &omega,

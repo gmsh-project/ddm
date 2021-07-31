@@ -422,7 +422,7 @@ int main(int argc, char **argv)
           formulation(i,j).galerkin(- 2. * rho0S * (im * k0 * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
         }
         // Corner treatment
-        int Corner = 0;
+        int Corner = 1;
         gmshDdm.userDefinedParameter(Corner, "Corner");
         if (Corner) {
           msg::info << "cross-point treatment" << msg::endl;
@@ -444,7 +444,7 @@ int main(int argc, char **argv)
   }
 
   // Solve the DDM formulation
-  double tolerence = 1e-10;
+  double tolerence = 1e-9;
   int maxIter = 1000;
   formulation.pre();
   formulation.solve("gmres", tolerence, maxIter);

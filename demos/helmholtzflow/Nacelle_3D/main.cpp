@@ -55,13 +55,13 @@ int main(int argc, char **argv)
   std::string ddm = "Chess";
   gmshDdm.userDefinedParameter(ddm, "ddm");
   unsigned int nDom;
-  int Nx=4, Ny=1, Nz=1;
+  int Nx=1, Ny=2, Nz=2;
   // initialize parents and partitions
   std::map<std::pair<int, int>, std::pair<int, int>> parents;
   std::map<std::pair<int, int>, std::vector<int>> partitions;
   // build mesh partition
   if (ddm == "Metis") {
-    nDom = 5;
+    nDom = 4;
     gmshDdm.userDefinedParameter(nDom, "nDom");
     partitionMetis(nDom);
   }
@@ -198,7 +198,7 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex<double> > Mn = complex(Mnd);
   ScalarFunction< std::complex<double> > Mt = complex(Mtd);
 
-  save(norm(MM,2), omegaFlow, "Mach");
+  save(norm(MM,2), omegaFlow, "Mach", "pos");
   // ***************************************************************************************
 
   // Physical parameters

@@ -16,7 +16,7 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   double L_duct = -0.4; // duct length at fan face
   double RefCoef = 2.; // refinement coefficient
 
-  gmsh::option::setNumber("Mesh.CharacteristicLengthMax", 0.2);
+  //gmsh::option::setNumber("Mesh.CharacteristicLengthMax", 0.2);
 
   // Nacelle (points)
   gmsh::model::occ::addPoint(-0.3000000000000000, 1.5000000000000000, 0, h_near,   1);
@@ -458,8 +458,22 @@ void Nacelle(const double h_near=0.4, const double h_far=0.4, const double D=4.,
   gmsh::option::setNumber("Mesh.Algorithm3D", 10);
   gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 0);
   gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 15);
-  gmsh::option::setNumber("Mesh.MeshSizeMax", 0.2);
+  gmsh::option::setNumber("Mesh.MeshSizeMax", 0.15);
   gmsh::option::setNumber("Mesh.MeshSizeMin", 0.01);
+
+
+  gmsh::model::mesh::field::add("Cylinder", 1);
+  gmsh::model::mesh::field::setNumber(1, "VIn", 0.05);
+  gmsh::model::mesh::field::setNumber(1, "VOut", 0.2);
+  gmsh::model::mesh::field::setNumber(1, "XCenter", 0.);
+  gmsh::model::mesh::field::setNumber(1, "YCenter", 0.);
+  gmsh::model::mesh::field::setNumber(1, "ZCenter", 0.);
+  gmsh::model::mesh::field::setNumber(1, "XAxis", 1.5);
+  gmsh::model::mesh::field::setNumber(1, "YAxis", 0.);
+  gmsh::model::mesh::field::setNumber(1, "ZAxis", 0.);
+  gmsh::model::mesh::field::setNumber(1, "Radius", 1.2);
+  gmsh::model::mesh::field::setAsBackgroundMesh(1);
+
   gmsh::model::mesh::generate(3);
   gmsh::model::mesh::setOrder(ElementOrder);
   gmsh::option::setNumber("Mesh.ElementOrder", ElementOrder);
