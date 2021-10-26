@@ -146,8 +146,6 @@ namespace gmshddm
 
                   MPI_Isend(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
                   MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
-                  MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
-                  MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
                   pos += size;
                   currentField += 1;
@@ -155,6 +153,26 @@ namespace gmshddm
                 currentField = 0;
                 currentInterface += 1;
               }
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
             }
             currentInterface = 0;
             currentSubdomain += 1;
@@ -371,6 +389,22 @@ namespace gmshddm
                 // send and recv
                 MPI_Isend(&myDofKeys[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
                 MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
                 MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
@@ -482,6 +516,24 @@ namespace gmshddm
                 // send and recv
                 MPI_Isend(&edgeTags[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
                 MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
                 MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
@@ -510,6 +562,24 @@ namespace gmshddm
                 // send and recv
                 MPI_Isend(&faceTags[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
                 MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
                 MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
@@ -522,7 +592,6 @@ namespace gmshddm
             currentSubdomain += 1;
           }
         }
-
 
         // Generate the interface mapping
         currentSubdomain = 0;
