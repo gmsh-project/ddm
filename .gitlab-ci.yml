@@ -5,16 +5,35 @@ variables:
 # Continuous integration builds for all branches
 # ----------------------------------------------
 stages:
+  - pre
   - build
   - test
 
+linux64_pre:
+  stage: pre
+  image: onelab/ubuntu20.04
+  script:
+    - mkdir localGsmhFem
+    - git clone https://gitlab.onelab.info/gmsh/fem.git
+    - cd fem & mkdir build & cd build
+    - cmake -DENABLE_MPI=ON -DENABLE_BESSEL=ON -DCMAKE_INSTALL_PREFIX=../../localGsmhFem ..
+    - make -j 8
+    - make install
+  artifacts:
+    expire_in: 1 hrs
+    paths:
+      - localGsmhFem
+  tags:
+    - linux64
+    - docker
+    
 linux64_build:
   stage: build
   image: onelab/ubuntu20.04
   script:
     - mkdir local
     - mkdir build && cd build
-    - cmake -DENABLE_MPI=1 -DCMAKE_INSTALL_PREFIX=../local ${EXTRA_OPTION} ..
+    - cmake -DCMAKE_INSTALL_PREFIX="../local;../localGsmhFem" ${EXTRA_OPTION} ..
     - make -j 8
     - make install
   artifacts:
@@ -30,7 +49,7 @@ linux64_tutos:
   image: onelab/ubuntu20.04
   script:
     - mkdir build && cd build
-    - cmake -DENABLE_MPI=1 -DCMAKE_INSTALL_PREFIX=../local ${EXTRA_OPTION} ..
+    - cmake -DCMAKE_INSTALL_PREFIX="../local;../localGsmhFem" ${EXTRA_OPTION} ..
     - ctest -j 1 -R 'tuto:' --output-on-failure
   tags:
     - linux64
@@ -43,7 +62,7 @@ linux64_examples:
   image: onelab/ubuntu20.04
   script:
     - mkdir build && cd build
-    - cmake -DENABLE_MPI=1 -DCMAKE_INSTALL_PREFIX=../local ${EXTRA_OPTION} ..
+    - cmake -DCMAKE_INSTALL_PREFIX="../local;../localGsmhFem" ${EXTRA_OPTION} ..
     - ctest -j 1 -R 'example:' --output-on-failure
   tags:
     - linux64
