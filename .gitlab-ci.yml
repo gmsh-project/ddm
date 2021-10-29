@@ -31,7 +31,6 @@ linux64_build:
   stage: build
   image: onelab/ubuntu20.04
   script:
-    - mkdir local
     - mkdir build && cd build
     - cmake -DCMAKE_INSTALL_PREFIX=../local ${EXTRA_OPTION} ..
     - make -j 8
