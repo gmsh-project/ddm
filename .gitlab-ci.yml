@@ -10,7 +10,7 @@ stages:
   - test
 
 linux64_gmshfem:
-  stage: pre
+  stage: gmshfem
   image: onelab/ubuntu20.04
   script:
     - mkdir localGsmhFem
