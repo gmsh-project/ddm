@@ -40,6 +40,7 @@ linux64_build:
     expire_in: 1 hrs
     paths:
       - local
+      - localGsmhFem
   tags:
     - linux64
     - docker
