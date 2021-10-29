@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.0 FATAL_ERROR)
 
 project(gmshddm CXX)
 
+include(CTest)
+enable_testing()
+
 set(GMSHDDM_MAJOR_VERSION 1)
 set(GMSHDDM_MINOR_VERSION 0)
 set(GMSHDDM_PATCH_VERSION 0)
@@ -141,6 +144,9 @@ add_subdirectory(src/field)
 add_subdirectory(src/problem)
 include_directories(src/common src/domain src/field src/problem)
 include_directories(contrib/eigen)
+
+add_subdirectory(examples)
+add_subdirectory(tutorials)
 
 #----------------------------------
 #
