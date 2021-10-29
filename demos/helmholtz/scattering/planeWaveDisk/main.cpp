@@ -203,28 +203,28 @@ int main(int argc, char **argv)
   for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
     if ( i == (nDom -1) ) { // pre-processing is slower with the PML formulation
-      formulation(i).galerkin(D * grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
-      formulation(i).galerkin(- w * w * S_PML * dof(u(i)), tf(u(i)), omega(i), gauss);
+      formulation(i).integral(D * grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
+      formulation(i).integral(- w * w * S_PML * dof(u(i)), tf(u(i)), omega(i), gauss);
     }
     else {
-      formulation(i).galerkin(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
-      formulation(i).galerkin(-w * w * dof(u(i)), tf(u(i)), omega(i), gauss);
+      formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
+      formulation(i).integral(-w * w * dof(u(i)), tf(u(i)), omega(i), gauss);
     }
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i).galerkin(S * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-      formulation(i).galerkin(- dS * grad( dof(u(i)) ), grad( tf(u(i)) ) , sigma(i,j), gauss);
-      formulation(i).galerkin(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
+      formulation(i).integral(S * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+      formulation(i).integral(- dS * grad( dof(u(i)) ), grad( tf(u(i)) ) , sigma(i,j), gauss);
+      formulation(i).integral(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
     }
 
     // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i,j).galerkin(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(-2.0 * S * u(i), tf(g(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(2.0 * dS * grad( u(i) ), grad ( tf(g(i,j)) ), sigma(i,j), gauss);
+      formulation(i,j).integral(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(-2.0 * S * u(i), tf(g(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(2.0 * dS * grad( u(i) ), grad ( tf(g(i,j)) ), sigma(i,j), gauss);
     }
   }
 

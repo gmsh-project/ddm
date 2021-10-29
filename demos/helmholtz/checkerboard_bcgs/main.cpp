@@ -223,21 +223,21 @@ int main(int argc, char **argv)
   }
 
   for(unsigned int i = 0; i < nDomX * nDomY; ++i) {
-    formulation(i).galerkin(-grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
-    formulation(i).galerkin(k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
+    formulation(i).integral(-grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
 
     if(i == sourcePosX * nDomY + sourcePosY) {
-      formulation(i).galerkin(dof(lambda), tf(u(i)), gamma, gauss);
-      formulation(i).galerkin(dof(u(i)), tf(lambda), gamma, gauss);
-      formulation(i).galerkin(formulation.physicalSource(- 1.), tf(lambda), gamma, gauss);
+      formulation(i).integral(dof(lambda), tf(u(i)), gamma, gauss);
+      formulation(i).integral(dof(u(i)), tf(lambda), gamma, gauss);
+      formulation(i).integral(formulation.physicalSource(- 1.), tf(lambda), gamma, gauss);
     }
 
     // boundary
     if(interface == "sommerfeld") {
       for(unsigned int f = 0; f < 4; ++f) {
-        formulation(i).galerkin(-dof(v[f](i)), tf(u(i)), sigma[f](i), gauss);
-        formulation(i).galerkin(dof(v[f](i)), tf(v[f](i)), sigma[f](i), gauss);
-        formulation(i).galerkin(im * k * dof(u(i)), tf(v[f](i)), sigma[f](i), gauss);
+        formulation(i).integral(-dof(v[f](i)), tf(u(i)), sigma[f](i), gauss);
+        formulation(i).integral(dof(v[f](i)), tf(v[f](i)), sigma[f](i), gauss);
+        formulation(i).integral(im * k * dof(u(i)), tf(v[f](i)), sigma[f](i), gauss);
       }
     }
 
@@ -246,7 +246,7 @@ int main(int argc, char **argv)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         if(!sigmaInterface[f](i,j).isEmpty()) {
-          formulation(i).galerkin(formulation.artificialSource( - g[(f+2)%4](j,i) ), tf(u(i)), sigmaInterface[f](i,j), gauss);
+          formulation(i).integral(formulation.artificialSource( - g[(f+2)%4](j,i) ), tf(u(i)), sigmaInterface[f](i,j), gauss);
         }
       }
     }
@@ -256,9 +256,9 @@ int main(int argc, char **argv)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         if(!sigmaInterface[f](i,j).isEmpty()) {
-          formulation(i,j).galerkin(dof(g[f](i,j)), tf(g[f](i,j)), sigmaInterface[f](i,j), gauss);
-          formulation(i,j).galerkin(formulation.artificialSource( g[(f+2)%4](j,i) ), tf(g[f](i,j)), sigmaInterface[f](i,j), gauss);
-          formulation(i,j).galerkin(2. * v[f](i), tf(g[f](i,j)), sigmaInterface[f](i,j), gauss);
+          formulation(i,j).integral(dof(g[f](i,j)), tf(g[f](i,j)), sigmaInterface[f](i,j), gauss);
+          formulation(i,j).integral(formulation.artificialSource( g[(f+2)%4](j,i) ), tf(g[f](i,j)), sigmaInterface[f](i,j), gauss);
+          formulation(i,j).integral(2. * v[f](i), tf(g[f](i,j)), sigmaInterface[f](i,j), gauss);
 
         }
       }

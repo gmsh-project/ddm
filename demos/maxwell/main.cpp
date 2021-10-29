@@ -210,16 +210,16 @@ int main(int argc, char **argv) {
     E.addConstraint(border, vector<std::complex<double>>(0.,0.,0.));
     lambda.addConstraint(border, vector<std::complex<double>>(0.,0.,0.));
 
-    formulation.galerkin(curl(dof(E)), curl(tf(E)), omega, gauss);
-    formulation.galerkin(-k * k * dof(E), tf(E), omega, gauss);
+    formulation.integral(curl(dof(E)), curl(tf(E)), omega, gauss);
+    formulation.integral(-k * k * dof(E), tf(E), omega, gauss);
     // Silver Muller
-    // formulation.galerkin(- im * k * n % (dof(E) % n), tf(E), gammaInf,
+    // formulation.integral(- im * k * n % (dof(E) % n), tf(E), gammaInf,
     // gauss);
-    formulation.galerkin(-im * k * dof(E), tf(E), gammaInf, gauss);
+    formulation.integral(-im * k * dof(E), tf(E), gammaInf, gauss);
     // Physical source using Lagrange mutiplier
-    formulation.galerkin(dof(lambda), tf(E), gammaDir , gauss);
-    formulation.galerkin(dof(E), tf(lambda), gammaDir, gauss);
-    formulation.galerkin(Einc, tf(lambda), gammaDir, gauss);
+    formulation.integral(dof(lambda), tf(E), gammaDir , gauss);
+    formulation.integral(dof(E), tf(lambda), gammaDir, gauss);
+    formulation.integral(Einc, tf(lambda), gammaDir, gauss);
     formulation.pre();
     formulation.assemble();
     formulation.solve();
@@ -306,41 +306,41 @@ int main(int argc, char **argv) {
     // Add terms to the formulation
     for (unsigned int i = 0; i < unsigned(nDom); ++i) {
       // VOLUME TERMS
-      formulation(i).galerkin(curl(dof(E(i))), curl(tf(E(i))), omega(i), gauss);
-      formulation(i).galerkin(-k * k * dof(E(i)), tf(E(i)), omega(i), gauss);
+      formulation(i).integral(curl(dof(E(i))), curl(tf(E(i))), omega(i), gauss);
+      formulation(i).integral(-k * k * dof(E(i)), tf(E(i)), omega(i), gauss);
       // Silver Muller
-      /*  formulation(i).galerkin(-im * k * n % (dof(E(i)) % n), tf(E(i)),
+      /*  formulation(i).integral(-im * k * n % (dof(E(i)) % n), tf(E(i)),
                                 gammaInf(i), gauss);*/
-      formulation(i).galerkin(-im * k * dof(E(i)), tf(E(i)), gammaInf(i),
+      formulation(i).integral(-im * k * dof(E(i)), tf(E(i)), gammaInf(i),
                               gauss);
       // Physical source using Lagrange mutiplier
-      formulation(i).galerkin(dof(lambda(i)), tf(E(i)), gammaDir(i),
+      formulation(i).integral(dof(lambda(i)), tf(E(i)), gammaDir(i),
                               gauss);
-      formulation(i).galerkin(dof(E(i)), tf(lambda(i)), gammaDir(i) ,
+      formulation(i).integral(dof(E(i)), tf(lambda(i)), gammaDir(i) ,
                               gauss);
-      formulation(i).galerkin(formulation.physicalSource(Einc), tf(lambda(i)),
+      formulation(i).integral(formulation.physicalSource(Einc), tf(lambda(i)),
                               gammaDir(i), gauss);
 
       // Artificial source on transmission boundaries
       for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        /*  formulation(i).galerkin(-im * k * n % (dof(E(i)) % n), tf(E(i)),
+        /*  formulation(i).integral(-im * k * n % (dof(E(i)) % n), tf(E(i)),
                                   sigma(i, j), gauss);*/
-        formulation(i).galerkin(-im * k * dof(E(i)), tf(E(i)), sigma(i, j),
+        formulation(i).integral(-im * k * dof(E(i)), tf(E(i)), sigma(i, j),
                                 gauss);
-        formulation(i).galerkin(formulation.artificialSource(g(j, i)), tf(E(i)),
+        formulation(i).integral(formulation.artificialSource(g(j, i)), tf(E(i)),
                                 sigma(i, j), gauss);
       }
       // INTERFACE TERMS
       for (unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        formulation(i, j).galerkin(dof(g(i, j)), tf(g(i, j)), sigma(i, j),
+        formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j),
                                    gauss);
-        formulation(i, j).galerkin(formulation.artificialSource(g(j, i)),
+        formulation(i, j).integral(formulation.artificialSource(g(j, i)),
                                    tf(g(i, j)), sigma(i, j), gauss);
-        formulation(i, j).galerkin(-2. * im * k * E(i), tf(g(i, j)),
+        formulation(i, j).integral(-2. * im * k * E(i), tf(g(i, j)),
                                    sigma(i, j), gauss);
-        /*formulation(i, j).galerkin(-2. * im * k * n % (E(i) % n), tf(g(i, j)),
+        /*formulation(i, j).integral(-2. * im * k * n % (E(i) % n), tf(g(i, j)),
                                    sigma(i, j), gauss);*/
       }
     }

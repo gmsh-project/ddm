@@ -234,40 +234,40 @@ int main(int argc, char **argv)
 
   for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) { 
     // VOLUME TERMS
-    formulation(i).galerkin(vector< std::complex< double > >(beta2, 0., 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
-    formulation(i).galerkin(vector< std::complex< double > >(0., 1., 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega(i), gauss);
-    formulation(i).galerkin(vector< std::complex< double > >(im*k*M, 0., 0.) * grad(dof(u(i))), tf(u(i)), omega(i), gauss);
-    formulation(i).galerkin(dof(u(i)), vector< std::complex< double > >(-im*k*M, 0., 0.) * grad(tf(u(i))), omega(i), gauss);
-    formulation(i).galerkin(- k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
+    formulation(i).integral(vector< std::complex< double > >(beta2, 0., 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(vector< std::complex< double > >(0., 1., 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(vector< std::complex< double > >(im*k*M, 0., 0.) * grad(dof(u(i))), tf(u(i)), omega(i), gauss);
+    formulation(i).integral(dof(u(i)), vector< std::complex< double > >(-im*k*M, 0., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(- k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
     // SURFACE TERMS
     // artificial boundary condition, use analytical DtN
-    formulation(i).galerkin(beta2 * ABC * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
+    formulation(i).integral(beta2 * ABC * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
     // Contribution from the mass boundary matrix
-    formulation(i).galerkin( (im*k*M) * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
+    formulation(i).integral( (im*k*M) * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
 
     // Physical source
     if ( wallType == "soft" ) {
-      formulation(i).galerkin(formulation.physicalSource( -im*kx*beta2*sin< std::complex< double > >(ky * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
+      formulation(i).integral(formulation.physicalSource( -im*kx*beta2*sin< std::complex< double > >(ky * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
     }
     else if ( wallType == "hard" ) {
-      formulation(i).galerkin(formulation.physicalSource( -im*kx*beta2*cos< std::complex< double > >(ky * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
+      formulation(i).integral(formulation.physicalSource( -im*kx*beta2*cos< std::complex< double > >(ky * y< std::complex< double > >() ) ), tf(u(i)), gammaDir(i), gauss);
     }
     // Contribution from the mass boundary matrix
-    formulation(i).galerkin( (-im*k*M) * dof(u(i)), tf(u(i)), gammaDir(i), gauss);
+    formulation(i).integral( (-im*k*M) * dof(u(i)), tf(u(i)), gammaDir(i), gauss);
 
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i).galerkin(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
+      formulation(i).integral(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
       // Contribution from the mass boundary matrix
-      formulation(i).galerkin( (im*k*M) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+      formulation(i).integral( (im*k*M) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
     }
 
     // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i,j).galerkin(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
     }
 
     // Transmission condition
@@ -276,8 +276,8 @@ int main(int argc, char **argv)
       Sj = im*k*(exp(im*alpha/2.)+M)/beta2;
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        formulation(i).galerkin(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
+        formulation(i).integral(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i,j).integral(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
       }
     }
     else if ( Transmission == "Taylor2" ) {
@@ -286,10 +286,10 @@ int main(int argc, char **argv)
       dS = im*exp(-im*alpha/2.0)/(2.0*k);
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        formulation(i).galerkin(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).galerkin(- beta2 * dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
-        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
-        formulation(i,j).galerkin(+ beta2 * (2.*dS) * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
+        formulation(i).integral(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral(- beta2 * dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
+        formulation(i,j).integral(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
+        formulation(i,j).integral(+ beta2 * (2.*dS) * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
       }
     }
     else if ( Transmission == "DtN" ) { // analytic DtN relative the normal of the artificial boundary, for a given mode
@@ -297,8 +297,8 @@ int main(int argc, char **argv)
       Sj = im*( kx + 2*M*k/(beta2) ); // or Sj = im*( (M*k + sqrt(Argsqrt)) / beta2 );
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        formulation(i).galerkin(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i,j).galerkin(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
+        formulation(i).integral(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i,j).integral(- beta2 * (Si+Sj) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
       }
     }
     else if ( Transmission == "Pade" ) {
@@ -315,10 +315,10 @@ int main(int argc, char **argv)
     
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        formulation(i).galerkin( im * k * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).galerkin(- (im*M*k) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral( im * k * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral(- (im*M*k) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
         // interface unknowns
-        formulation(i,j).galerkin(- 2. * (im * k * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
+        formulation(i,j).integral(- 2. * (im * k * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);  
         
         // define Pade coefficients
         std::vector< std::complex< double > > c(padeOrder, 0.);
@@ -337,18 +337,18 @@ int main(int argc, char **argv)
         // write the augmented weak form
         for(int l = 0; l < padeOrder; ++l) {
           // boundary integral terms relating the auxiliary fields
-          formulation(i).galerkin(im * k * exp2 * coef * c[l] * dof(*phi[l]), tf(u(i)), sigma(i,j), gauss);
-          formulation(i).galerkin(im * k * exp2 * coef * c[l] * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+          formulation(i).integral(im * k * exp2 * coef * c[l] * dof(*phi[l]), tf(u(i)), sigma(i,j), gauss);
+          formulation(i).integral(im * k * exp2 * coef * c[l] * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
           // coupling of the auxiliary equations
-          formulation(i).galerkin(grad(dof(*phi[l])), grad(tf(*phi[l])), sigma(i,j), gauss);
-          formulation(i).galerkin(- (k*k)/ beta2 * (exp1 * c[l] + 1.) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
-          formulation(i).galerkin(- (k*k)/ beta2 * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).integral(grad(dof(*phi[l])), grad(tf(*phi[l])), sigma(i,j), gauss);
+          formulation(i).integral(- (k*k)/ beta2 * (exp1 * c[l] + 1.) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).integral(- (k*k)/ beta2 * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
         }
         
         // interfaces unknowns
         for(int l = 0; l < padeOrder; ++l) {
-          formulation(i,j).galerkin(- 2. * (im * k * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
-          formulation(i,j).galerkin(- 2. * (im * k * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral(- 2. * (im * k * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral(- 2. * (im * k * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
         }
       }
     }

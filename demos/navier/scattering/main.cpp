@@ -161,69 +161,69 @@ int main(int argc, char **argv)
   for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
 
-    formulation(i).galerkin(C_xx * grad(dof(ux(i))), grad(tf(ux(i))), omega(i), gauss);
-    formulation(i).galerkin(C_xy * grad(dof(uy(i))), grad(tf(ux(i))), omega(i), gauss);
-    formulation(i).galerkin(C_yx * grad(dof(ux(i))), grad(tf(uy(i))), omega(i), gauss);
-    formulation(i).galerkin(C_yy * grad(dof(uy(i))), grad(tf(uy(i))), omega(i), gauss);
+    formulation(i).integral(C_xx * grad(dof(ux(i))), grad(tf(ux(i))), omega(i), gauss);
+    formulation(i).integral(C_xy * grad(dof(uy(i))), grad(tf(ux(i))), omega(i), gauss);
+    formulation(i).integral(C_yx * grad(dof(ux(i))), grad(tf(uy(i))), omega(i), gauss);
+    formulation(i).integral(C_yy * grad(dof(uy(i))), grad(tf(uy(i))), omega(i), gauss);
 
-    formulation(i).galerkin(-w * w * rho * dof(ux(i)), tf(ux(i)), omega(i), gauss);
-    formulation(i).galerkin(-w * w * rho * dof(uy(i)), tf(uy(i)), omega(i), gauss);
+    formulation(i).integral(-w * w * rho * dof(ux(i)), tf(ux(i)), omega(i), gauss);
+    formulation(i).integral(-w * w * rho * dof(uy(i)), tf(uy(i)), omega(i), gauss);
 
     // Physical source
-    formulation(i).galerkin(dof(lambdax(i)), tf(ux(i)), gammaScat(i), gauss);
-    formulation(i).galerkin(dof(ux(i)), tf(lambdax(i)), gammaScat(i), gauss);
-    formulation(i).galerkin(formulation.physicalSource(- (cos(kP * x< std::complex< double > >()) + im * sin(kP * x< std::complex< double > >()))), tf(lambdax(i)), gammaScat(i), gauss);
+    formulation(i).integral(dof(lambdax(i)), tf(ux(i)), gammaScat(i), gauss);
+    formulation(i).integral(dof(ux(i)), tf(lambdax(i)), gammaScat(i), gauss);
+    formulation(i).integral(formulation.physicalSource(- (cos(kP * x< std::complex< double > >()) + im * sin(kP * x< std::complex< double > >()))), tf(lambdax(i)), gammaScat(i), gauss);
 
-    formulation(i).galerkin(dof(lambday(i)), tf(uy(i)), gammaScat(i), gauss);
-    formulation(i).galerkin(dof(uy(i)), tf(lambday(i)), gammaScat(i), gauss);
-    formulation(i).galerkin(formulation.physicalSource(0.), tf(lambday(i)), gammaScat(i), gauss);
+    formulation(i).integral(dof(lambday(i)), tf(uy(i)), gammaScat(i), gauss);
+    formulation(i).integral(dof(uy(i)), tf(lambday(i)), gammaScat(i), gauss);
+    formulation(i).integral(formulation.physicalSource(0.), tf(lambday(i)), gammaScat(i), gauss);
 
     // Abc
-    formulation(i).galerkin(-im * w * cP * rho * nX * nX * dof(ux(i)), tf(ux(i)), gammaInf(i), gauss);
-    formulation(i).galerkin(-im * w * cP * rho * nX * nY * dof(uy(i)), tf(ux(i)), gammaInf(i), gauss);
-    formulation(i).galerkin(-im * w * cP * rho * nX * nY * dof(ux(i)), tf(uy(i)), gammaInf(i), gauss);
-    formulation(i).galerkin(-im * w * cP * rho * nY * nY * dof(uy(i)), tf(uy(i)), gammaInf(i), gauss);
+    formulation(i).integral(-im * w * cP * rho * nX * nX * dof(ux(i)), tf(ux(i)), gammaInf(i), gauss);
+    formulation(i).integral(-im * w * cP * rho * nX * nY * dof(uy(i)), tf(ux(i)), gammaInf(i), gauss);
+    formulation(i).integral(-im * w * cP * rho * nX * nY * dof(ux(i)), tf(uy(i)), gammaInf(i), gauss);
+    formulation(i).integral(-im * w * cP * rho * nY * nY * dof(uy(i)), tf(uy(i)), gammaInf(i), gauss);
 
-    formulation(i).galerkin(-im * w * cS * rho * nY * nY * dof(ux(i)), tf(ux(i)), gammaInf(i), gauss);
-    formulation(i).galerkin( im * w * cS * rho * nX * nY * dof(uy(i)), tf(ux(i)), gammaInf(i), gauss);
-    formulation(i).galerkin(-im * w * cS * rho * nX * nX * dof(uy(i)), tf(uy(i)), gammaInf(i), gauss);
-    formulation(i).galerkin( im * w * cS * rho * nX * nY * dof(ux(i)), tf(uy(i)), gammaInf(i), gauss);
+    formulation(i).integral(-im * w * cS * rho * nY * nY * dof(ux(i)), tf(ux(i)), gammaInf(i), gauss);
+    formulation(i).integral( im * w * cS * rho * nX * nY * dof(uy(i)), tf(ux(i)), gammaInf(i), gauss);
+    formulation(i).integral(-im * w * cS * rho * nX * nX * dof(uy(i)), tf(uy(i)), gammaInf(i), gauss);
+    formulation(i).integral( im * w * cS * rho * nX * nY * dof(ux(i)), tf(uy(i)), gammaInf(i), gauss);
 
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i).galerkin(-im * w * cP * rho * nX * nX * dof(ux(i)), tf(ux(i)), sigma(i,j), gauss);
-      formulation(i).galerkin(-im * w * cP * rho * nX * nY * dof(uy(i)), tf(ux(i)), sigma(i,j), gauss);
-      formulation(i).galerkin(-im * w * cP * rho * nX * nY * dof(ux(i)), tf(uy(i)), sigma(i,j), gauss);
-      formulation(i).galerkin(-im * w * cP * rho * nY * nY * dof(uy(i)), tf(uy(i)), sigma(i,j), gauss);
+      formulation(i).integral(-im * w * cP * rho * nX * nX * dof(ux(i)), tf(ux(i)), sigma(i,j), gauss);
+      formulation(i).integral(-im * w * cP * rho * nX * nY * dof(uy(i)), tf(ux(i)), sigma(i,j), gauss);
+      formulation(i).integral(-im * w * cP * rho * nX * nY * dof(ux(i)), tf(uy(i)), sigma(i,j), gauss);
+      formulation(i).integral(-im * w * cP * rho * nY * nY * dof(uy(i)), tf(uy(i)), sigma(i,j), gauss);
 
-      formulation(i).galerkin(-im * w * cS * rho * nY * nY * dof(ux(i)), tf(ux(i)), sigma(i,j), gauss);
-      formulation(i).galerkin( im * w * cS * rho * nX * nY * dof(uy(i)), tf(ux(i)), sigma(i,j), gauss);
-      formulation(i).galerkin(-im * w * cS * rho * nX * nX * dof(uy(i)), tf(uy(i)), sigma(i,j), gauss);
-      formulation(i).galerkin( im * w * cS * rho * nX * nY * dof(ux(i)), tf(uy(i)), sigma(i,j), gauss);
+      formulation(i).integral(-im * w * cS * rho * nY * nY * dof(ux(i)), tf(ux(i)), sigma(i,j), gauss);
+      formulation(i).integral( im * w * cS * rho * nX * nY * dof(uy(i)), tf(ux(i)), sigma(i,j), gauss);
+      formulation(i).integral(-im * w * cS * rho * nX * nX * dof(uy(i)), tf(uy(i)), sigma(i,j), gauss);
+      formulation(i).integral( im * w * cS * rho * nX * nY * dof(ux(i)), tf(uy(i)), sigma(i,j), gauss);
 
-      formulation(i).galerkin(formulation.artificialSource( -gx(j,i) ), tf(ux(i)), sigma(i,j), gauss);
-      formulation(i).galerkin(formulation.artificialSource( -gy(j,i) ), tf(uy(i)), sigma(i,j), gauss);
+      formulation(i).integral(formulation.artificialSource( -gx(j,i) ), tf(ux(i)), sigma(i,j), gauss);
+      formulation(i).integral(formulation.artificialSource( -gy(j,i) ), tf(uy(i)), sigma(i,j), gauss);
     }
 
     // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i,j).galerkin(dof(gx(i,j)), tf(gx(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(formulation.artificialSource( gx(j,i) ), tf(gx(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(dof(gx(i,j)), tf(gx(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(formulation.artificialSource( gx(j,i) ), tf(gx(i,j)), sigma(i,j), gauss);
 
-      formulation(i,j).galerkin(dof(gy(i,j)), tf(gy(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(formulation.artificialSource( gy(j,i) ), tf(gy(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(dof(gy(i,j)), tf(gy(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(formulation.artificialSource( gy(j,i) ), tf(gy(i,j)), sigma(i,j), gauss);
 
-      formulation(i,j).galerkin(2. * im * w * cP * rho * nX * nX * ux(i), tf(gx(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(2. * im * w * cP * rho * nX * nY * uy(i), tf(gx(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(2. * im * w * cP * rho * nX * nY * ux(i), tf(gy(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(2. * im * w * cP * rho * nY * nY * uy(i), tf(gy(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(2. * im * w * cP * rho * nX * nX * ux(i), tf(gx(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(2. * im * w * cP * rho * nX * nY * uy(i), tf(gx(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(2. * im * w * cP * rho * nX * nY * ux(i), tf(gy(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(2. * im * w * cP * rho * nY * nY * uy(i), tf(gy(i,j)), sigma(i,j), gauss);
 
-      formulation(i,j).galerkin(2. * im * w * cS * rho * nY * nY * ux(i), tf(gx(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(-2. *  im * w * cS * rho * nX * nY * uy(i), tf(gx(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(2. * im * w * cS * rho * nX * nX * uy(i), tf(gy(i,j)), sigma(i,j), gauss);
-      formulation(i,j).galerkin(-2. *  im * w * cS * rho * nX * nY * ux(i), tf(gy(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(2. * im * w * cS * rho * nY * nY * ux(i), tf(gx(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(-2. *  im * w * cS * rho * nX * nY * uy(i), tf(gx(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(2. * im * w * cS * rho * nX * nX * uy(i), tf(gy(i,j)), sigma(i,j), gauss);
+      formulation(i,j).integral(-2. *  im * w * cS * rho * nX * nY * ux(i), tf(gy(i,j)), sigma(i,j), gauss);
     }
   }
 

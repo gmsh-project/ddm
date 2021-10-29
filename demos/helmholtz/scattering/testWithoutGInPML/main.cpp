@@ -481,53 +481,53 @@ int main(int argc, char **argv)
 
     // VOLUME TERMS
 
-    formulation(i).galerkin(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
-    formulation(i).galerkin(- k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
+    formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(- k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
 
     // Physical source
-    formulation(i).galerkin(dof(lambda(i)), tf(u(i)), gammaDir(i), gauss);
-    formulation(i).galerkin(dof(u(i)), tf(lambda(i)), gammaDir(i), gauss);
-    formulation(i).galerkin(formulation.physicalSource(-solution), tf(lambda(i)), gammaDir(i), gauss);
+    formulation(i).integral(dof(lambda(i)), tf(u(i)), gammaDir(i), gauss);
+    formulation(i).integral(dof(u(i)), tf(lambda(i)), gammaDir(i), gauss);
+    formulation(i).integral(formulation.physicalSource(-solution), tf(lambda(i)), gammaDir(i), gauss);
 
     // S
-    formulation(i).galerkin(DS * grad(dof(u(i))), grad(tf(u(i))), pmlS(i), gauss);
-    formulation(i).galerkin(- ES * k * k * dof(u(i)), tf(u(i)), pmlS(i), gauss);
+    formulation(i).integral(DS * grad(dof(u(i))), grad(tf(u(i))), pmlS(i), gauss);
+    formulation(i).integral(- ES * k * k * dof(u(i)), tf(u(i)), pmlS(i), gauss);
 
     // E
-    formulation(i).galerkin(DE * grad(dof(u(i))), grad(tf(u(i))), pmlE(i), gauss);
-    formulation(i).galerkin(- EE * k * k * dof(u(i)), tf(u(i)), pmlE(i), gauss);
+    formulation(i).integral(DE * grad(dof(u(i))), grad(tf(u(i))), pmlE(i), gauss);
+    formulation(i).integral(- EE * k * k * dof(u(i)), tf(u(i)), pmlE(i), gauss);
 
     // N
-    formulation(i).galerkin(DN * grad(dof(u(i))), grad(tf(u(i))), pmlN(i), gauss);
-    formulation(i).galerkin(- EN * k * k * dof(u(i)), tf(u(i)), pmlN(i), gauss);
+    formulation(i).integral(DN * grad(dof(u(i))), grad(tf(u(i))), pmlN(i), gauss);
+    formulation(i).integral(- EN * k * k * dof(u(i)), tf(u(i)), pmlN(i), gauss);
 
     // W
-    formulation(i).galerkin(DW * grad(dof(u(i))), grad(tf(u(i))), pmlW(i), gauss);
-    formulation(i).galerkin(- EW * k * k * dof(u(i)), tf(u(i)), pmlW(i), gauss);
+    formulation(i).integral(DW * grad(dof(u(i))), grad(tf(u(i))), pmlW(i), gauss);
+    formulation(i).integral(- EW * k * k * dof(u(i)), tf(u(i)), pmlW(i), gauss);
 
     // SE
-    formulation(i).galerkin(DS * DE * grad(dof(u(i))), grad(tf(u(i))), pmlSE(i), gauss);
-    formulation(i).galerkin(- ES * EE * k * k * dof(u(i)), tf(u(i)), pmlSE(i), gauss);
+    formulation(i).integral(DS * DE * grad(dof(u(i))), grad(tf(u(i))), pmlSE(i), gauss);
+    formulation(i).integral(- ES * EE * k * k * dof(u(i)), tf(u(i)), pmlSE(i), gauss);
 
     // NE
-    formulation(i).galerkin(DN * DE * grad(dof(u(i))), grad(tf(u(i))), pmlNE(i), gauss);
-    formulation(i).galerkin(- EN * EE * k * k * dof(u(i)), tf(u(i)), pmlNE(i), gauss);
+    formulation(i).integral(DN * DE * grad(dof(u(i))), grad(tf(u(i))), pmlNE(i), gauss);
+    formulation(i).integral(- EN * EE * k * k * dof(u(i)), tf(u(i)), pmlNE(i), gauss);
 
     // NW
-    formulation(i).galerkin(DN * DW * grad(dof(u(i))), grad(tf(u(i))), pmlNW(i), gauss);
-    formulation(i).galerkin(- EN * EW * k * k * dof(u(i)), tf(u(i)), pmlNW(i), gauss);
+    formulation(i).integral(DN * DW * grad(dof(u(i))), grad(tf(u(i))), pmlNW(i), gauss);
+    formulation(i).integral(- EN * EW * k * k * dof(u(i)), tf(u(i)), pmlNW(i), gauss);
 
     // SW
-    formulation(i).galerkin(DS * DW * grad(dof(u(i))), grad(tf(u(i))), pmlSW(i), gauss);
-    formulation(i).galerkin(- ES * EW * k * k * dof(u(i)), tf(u(i)), pmlSW(i), gauss);
+    formulation(i).integral(DS * DW * grad(dof(u(i))), grad(tf(u(i))), pmlSW(i), gauss);
+    formulation(i).integral(- ES * EW * k * k * dof(u(i)), tf(u(i)), pmlSW(i), gauss);
 
     // Artificial sources
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      if(!sigmaS(i,j).isEmpty()) formulation(i).galerkin(formulation.artificialSource( -gN(j,i) ), tf(u(i)), sigmaS(i,j) | sigmaS_W(i,j) | sigmaS_E(i,j), gauss);
-      if(!sigmaE(i,j).isEmpty()) formulation(i).galerkin(formulation.artificialSource( -gW(j,i) ), tf(u(i)), sigmaE(i,j) | sigmaE_S(i,j) | sigmaE_N(i,j), gauss);
-      if(!sigmaN(i,j).isEmpty()) formulation(i).galerkin(formulation.artificialSource( -gS(j,i) ), tf(u(i)), sigmaN(i,j) | sigmaN_E(i,j) | sigmaN_W(i,j), gauss);
-      if(!sigmaW(i,j).isEmpty()) formulation(i).galerkin(formulation.artificialSource( -gE(j,i) ), tf(u(i)), sigmaW(i,j) | sigmaW_N(i,j) | sigmaW_S(i,j), gauss);
+      if(!sigmaS(i,j).isEmpty()) formulation(i).integral(formulation.artificialSource( -gN(j,i) ), tf(u(i)), sigmaS(i,j) | sigmaS_W(i,j) | sigmaS_E(i,j), gauss);
+      if(!sigmaE(i,j).isEmpty()) formulation(i).integral(formulation.artificialSource( -gW(j,i) ), tf(u(i)), sigmaE(i,j) | sigmaE_S(i,j) | sigmaE_N(i,j), gauss);
+      if(!sigmaN(i,j).isEmpty()) formulation(i).integral(formulation.artificialSource( -gS(j,i) ), tf(u(i)), sigmaN(i,j) | sigmaN_E(i,j) | sigmaN_W(i,j), gauss);
+      if(!sigmaW(i,j).isEmpty()) formulation(i).integral(formulation.artificialSource( -gE(j,i) ), tf(u(i)), sigmaW(i,j) | sigmaW_N(i,j) | sigmaW_S(i,j), gauss);
     }
 
     // INTERFACE TERMS
@@ -535,86 +535,86 @@ int main(int argc, char **argv)
       const unsigned int j = topology[i][jj];
       // S
       if(!sigmaS(i,j).isEmpty()) {
-        formulation(i,j).galerkin(dof(gS(i,j)), tf(gS(i,j)), sigmaS(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gN(j,i) ), tf(gS(i,j)), sigmaS(i,j), gauss);
+        formulation(i,j).integral(dof(gS(i,j)), tf(gS(i,j)), sigmaS(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gN(j,i) ), tf(gS(i,j)), sigmaS(i,j), gauss);
 
-        formulation(i,j).galerkin(dof(gS(i,j)), tf(gS(i,j)), sigmaS_W(i,j) | sigmaS_E(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gN(j,i) ), tf(gS(i,j)), sigmaS_W(i,j) | sigmaS_E(i,j), gauss);
+        formulation(i,j).integral(dof(gS(i,j)), tf(gS(i,j)), sigmaS_W(i,j) | sigmaS_E(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gN(j,i) ), tf(gS(i,j)), sigmaS_W(i,j) | sigmaS_E(i,j), gauss);
 
-        if(!pmlS_W(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gE(i - nDomY,i) ), tf(gS(i,j)), pmlS_W(i,j), gauss);
-        if(!pmlS_E(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gW(i + nDomY,i) ), tf(gS(i,j)), pmlS_E(i,j), gauss);
+        if(!pmlS_W(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gE(i - nDomY,i) ), tf(gS(i,j)), pmlS_W(i,j), gauss);
+        if(!pmlS_E(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gW(i + nDomY,i) ), tf(gS(i,j)), pmlS_E(i,j), gauss);
 
-        formulation(i,j).galerkin(- 2. * DS * grad(u(i)), grad(tf(gS(i,j))), pmlS(i), gauss);
-        formulation(i,j).galerkin(2. * ES * k * k * u(i), tf(gS(i,j)), pmlS(i), gauss);
+        formulation(i,j).integral(- 2. * DS * grad(u(i)), grad(tf(gS(i,j))), pmlS(i), gauss);
+        formulation(i,j).integral(2. * ES * k * k * u(i), tf(gS(i,j)), pmlS(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DS * DW * grad(u(i)), grad(tf(gS(i,j))), pmlSW(i), gauss);
-        formulation(i,j).galerkin(2. * ES * EW * k * k * u(i), tf(gS(i,j)), pmlSW(i), gauss);
+        formulation(i,j).integral(- 2. * DS * DW * grad(u(i)), grad(tf(gS(i,j))), pmlSW(i), gauss);
+        formulation(i,j).integral(2. * ES * EW * k * k * u(i), tf(gS(i,j)), pmlSW(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DS * DE * grad(u(i)), grad(tf(gS(i,j))), pmlSE(i), gauss);
-        formulation(i,j).galerkin(2. * ES * EE * k * k * u(i), tf(gS(i,j)), pmlSE(i), gauss);
+        formulation(i,j).integral(- 2. * DS * DE * grad(u(i)), grad(tf(gS(i,j))), pmlSE(i), gauss);
+        formulation(i,j).integral(2. * ES * EE * k * k * u(i), tf(gS(i,j)), pmlSE(i), gauss);
       }
 
       // E
       if(!sigmaE(i,j).isEmpty()) {
-        formulation(i,j).galerkin(dof(gE(i,j)), tf(gE(i,j)), sigmaE(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gW(j,i) ), tf(gE(i,j)), sigmaE(i,j), gauss);
+        formulation(i,j).integral(dof(gE(i,j)), tf(gE(i,j)), sigmaE(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gW(j,i) ), tf(gE(i,j)), sigmaE(i,j), gauss);
 
-        formulation(i,j).galerkin(dof(gE(i,j)), tf(gE(i,j)), sigmaE_S(i,j) | sigmaE_N(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gW(j,i) ), tf(gE(i,j)), sigmaE_S(i,j) | sigmaE_N(i,j), gauss);
+        formulation(i,j).integral(dof(gE(i,j)), tf(gE(i,j)), sigmaE_S(i,j) | sigmaE_N(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gW(j,i) ), tf(gE(i,j)), sigmaE_S(i,j) | sigmaE_N(i,j), gauss);
 
-        if(!pmlE_S(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gN(i - 1,i) ), tf(gE(i,j)), pmlE_S(i,j), gauss);
-        if(!pmlE_N(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gS(i + 1,i) ), tf(gE(i,j)), pmlE_N(i,j), gauss);
+        if(!pmlE_S(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gN(i - 1,i) ), tf(gE(i,j)), pmlE_S(i,j), gauss);
+        if(!pmlE_N(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gS(i + 1,i) ), tf(gE(i,j)), pmlE_N(i,j), gauss);
 
-        formulation(i,j).galerkin(- 2. * DE * grad(u(i)), grad(tf(gE(i,j))), pmlE(i), gauss);
-        formulation(i,j).galerkin(2. * EE * k * k * u(i), tf(gE(i,j)), pmlE(i), gauss);
+        formulation(i,j).integral(- 2. * DE * grad(u(i)), grad(tf(gE(i,j))), pmlE(i), gauss);
+        formulation(i,j).integral(2. * EE * k * k * u(i), tf(gE(i,j)), pmlE(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DS * DE * grad(u(i)), grad(tf(gE(i,j))), pmlSE(i), gauss);
-        formulation(i,j).galerkin(2. * ES * EE * k * k * u(i), tf(gE(i,j)), pmlSE(i), gauss);
+        formulation(i,j).integral(- 2. * DS * DE * grad(u(i)), grad(tf(gE(i,j))), pmlSE(i), gauss);
+        formulation(i,j).integral(2. * ES * EE * k * k * u(i), tf(gE(i,j)), pmlSE(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DN * DE * grad(u(i)), grad(tf(gE(i,j))), pmlNE(i), gauss);
-        formulation(i,j).galerkin(2. * EN * EE * k * k * u(i), tf(gE(i,j)), pmlNE(i), gauss);
+        formulation(i,j).integral(- 2. * DN * DE * grad(u(i)), grad(tf(gE(i,j))), pmlNE(i), gauss);
+        formulation(i,j).integral(2. * EN * EE * k * k * u(i), tf(gE(i,j)), pmlNE(i), gauss);
       }
 
       // N
       if(!sigmaN(i,j).isEmpty()) {
-        formulation(i,j).galerkin(dof(gN(i,j)), tf(gN(i,j)), sigmaN(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gS(j,i) ), tf(gN(i,j)), sigmaN(i,j), gauss);
+        formulation(i,j).integral(dof(gN(i,j)), tf(gN(i,j)), sigmaN(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gS(j,i) ), tf(gN(i,j)), sigmaN(i,j), gauss);
 
-        formulation(i,j).galerkin(dof(gN(i,j)), tf(gN(i,j)), sigmaN_E(i,j) | sigmaN_W(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gS(j,i) ), tf(gN(i,j)), sigmaN_E(i,j) | sigmaN_W(i,j), gauss);
+        formulation(i,j).integral(dof(gN(i,j)), tf(gN(i,j)), sigmaN_E(i,j) | sigmaN_W(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gS(j,i) ), tf(gN(i,j)), sigmaN_E(i,j) | sigmaN_W(i,j), gauss);
 
-        if(!pmlN_E(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gW(i + nDomY,i) ), tf(gN(i,j)), pmlN_E(i,j), gauss);
-        if(!pmlN_W(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gE(i - nDomY,i) ), tf(gN(i,j)), pmlN_W(i,j), gauss);
+        if(!pmlN_E(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gW(i + nDomY,i) ), tf(gN(i,j)), pmlN_E(i,j), gauss);
+        if(!pmlN_W(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gE(i - nDomY,i) ), tf(gN(i,j)), pmlN_W(i,j), gauss);
 
-        formulation(i,j).galerkin(- 2. * DN * grad(u(i)), grad(tf(gN(i,j))), pmlN(i), gauss);
-        formulation(i,j).galerkin(2. * EN * k * k * u(i), tf(gN(i,j)), pmlN(i), gauss);
+        formulation(i,j).integral(- 2. * DN * grad(u(i)), grad(tf(gN(i,j))), pmlN(i), gauss);
+        formulation(i,j).integral(2. * EN * k * k * u(i), tf(gN(i,j)), pmlN(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DN * DE * grad(u(i)), grad(tf(gN(i,j))), pmlNE(i), gauss);
-        formulation(i,j).galerkin(2. * EN * EE * k * k * u(i), tf(gN(i,j)), pmlNE(i), gauss);
+        formulation(i,j).integral(- 2. * DN * DE * grad(u(i)), grad(tf(gN(i,j))), pmlNE(i), gauss);
+        formulation(i,j).integral(2. * EN * EE * k * k * u(i), tf(gN(i,j)), pmlNE(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DN * DW * grad(u(i)), grad(tf(gN(i,j))), pmlNW(i), gauss);
-        formulation(i,j).galerkin(2. * EN * EW * k * k * u(i), tf(gN(i,j)), pmlNW(i), gauss);
+        formulation(i,j).integral(- 2. * DN * DW * grad(u(i)), grad(tf(gN(i,j))), pmlNW(i), gauss);
+        formulation(i,j).integral(2. * EN * EW * k * k * u(i), tf(gN(i,j)), pmlNW(i), gauss);
       }
 
       // W
       if(!sigmaW(i,j).isEmpty()) {
-        formulation(i,j).galerkin(dof(gW(i,j)), tf(gW(i,j)), sigmaW(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gE(j,i) ), tf(gW(i,j)), sigmaW(i,j), gauss);
+        formulation(i,j).integral(dof(gW(i,j)), tf(gW(i,j)), sigmaW(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gE(j,i) ), tf(gW(i,j)), sigmaW(i,j), gauss);
 
-        formulation(i,j).galerkin(dof(gW(i,j)), tf(gW(i,j)), sigmaW_N(i,j) | sigmaW_S(i,j), gauss);
-        formulation(i,j).galerkin(formulation.artificialSource( gE(j,i) ), tf(gW(i,j)), sigmaW_N(i,j) | sigmaW_S(i,j), gauss);
+        formulation(i,j).integral(dof(gW(i,j)), tf(gW(i,j)), sigmaW_N(i,j) | sigmaW_S(i,j), gauss);
+        formulation(i,j).integral(formulation.artificialSource( gE(j,i) ), tf(gW(i,j)), sigmaW_N(i,j) | sigmaW_S(i,j), gauss);
 
-        if(!pmlW_N(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gS(i + 1,i) ), tf(gW(i,j)), pmlW_N(i,j), gauss);
-        if(!pmlW_S(i,j).isEmpty()) formulation(i,j).galerkin(formulation.artificialSource( 2. * gN(i - 1,i) ), tf(gW(i,j)), pmlW_S(i,j), gauss);
+        if(!pmlW_N(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gS(i + 1,i) ), tf(gW(i,j)), pmlW_N(i,j), gauss);
+        if(!pmlW_S(i,j).isEmpty()) formulation(i,j).integral(formulation.artificialSource( 2. * gN(i - 1,i) ), tf(gW(i,j)), pmlW_S(i,j), gauss);
 
-        formulation(i,j).galerkin(- 2. * DW * grad(u(i)), grad(tf(gW(i,j))), pmlW(i), gauss);
-        formulation(i,j).galerkin(2. * EW * k * k * u(i), tf(gW(i,j)), pmlW(i), gauss);
+        formulation(i,j).integral(- 2. * DW * grad(u(i)), grad(tf(gW(i,j))), pmlW(i), gauss);
+        formulation(i,j).integral(2. * EW * k * k * u(i), tf(gW(i,j)), pmlW(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DN * DW * grad(u(i)), grad(tf(gW(i,j))), pmlNW(i), gauss);
-        formulation(i,j).galerkin(2. * EN * EW * k * k * u(i), tf(gW(i,j)), pmlNW(i), gauss);
+        formulation(i,j).integral(- 2. * DN * DW * grad(u(i)), grad(tf(gW(i,j))), pmlNW(i), gauss);
+        formulation(i,j).integral(2. * EN * EW * k * k * u(i), tf(gW(i,j)), pmlNW(i), gauss);
 
-        formulation(i,j).galerkin(- 2. * DS * DW * grad(u(i)), grad(tf(gW(i,j))), pmlSW(i), gauss);
-        formulation(i,j).galerkin(2. * ES * EW * k * k * u(i), tf(gW(i,j)), pmlSW(i), gauss);
+        formulation(i,j).integral(- 2. * DS * DW * grad(u(i)), grad(tf(gW(i,j))), pmlSW(i), gauss);
+        formulation(i,j).integral(2. * ES * EW * k * k * u(i), tf(gW(i,j)), pmlSW(i), gauss);
       }
     }
   }
@@ -657,36 +657,36 @@ int main(int argc, char **argv)
 
     Formulation< std::complex< double > > monodomain("HelmholtzMono", resolution);
 
-    monodomain.galerkin(grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
-    monodomain.galerkin(- k * k * dof(uMono), tf(uMono), omegaMono, gauss);
+    monodomain.integral(grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
+    monodomain.integral(- k * k * dof(uMono), tf(uMono), omegaMono, gauss);
 
-    monodomain.galerkin(dof(lambdaMono), tf(uMono), gammaDir(circlePosX * nDomY + circlePosY), gauss);
-    monodomain.galerkin(dof(uMono), tf(lambdaMono), gammaDir(circlePosX * nDomY + circlePosY), gauss);
-    monodomain.galerkin(- solution, tf(lambdaMono), gammaDir(circlePosX * nDomY + circlePosY), gauss);
+    monodomain.integral(dof(lambdaMono), tf(uMono), gammaDir(circlePosX * nDomY + circlePosY), gauss);
+    monodomain.integral(dof(uMono), tf(lambdaMono), gammaDir(circlePosX * nDomY + circlePosY), gauss);
+    monodomain.integral(- solution, tf(lambdaMono), gammaDir(circlePosX * nDomY + circlePosY), gauss);
 
-    monodomain.galerkin(DSmono * grad(dof(uMono)), grad(tf(uMono)), pmlSMono, gauss);
-    monodomain.galerkin(- k * k * ESmono * dof(uMono), tf(uMono), pmlSMono, gauss);
+    monodomain.integral(DSmono * grad(dof(uMono)), grad(tf(uMono)), pmlSMono, gauss);
+    monodomain.integral(- k * k * ESmono * dof(uMono), tf(uMono), pmlSMono, gauss);
 
-    monodomain.galerkin(DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlEMono, gauss);
-    monodomain.galerkin(- k * k * EEmono * dof(uMono), tf(uMono), pmlEMono, gauss);
+    monodomain.integral(DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlEMono, gauss);
+    monodomain.integral(- k * k * EEmono * dof(uMono), tf(uMono), pmlEMono, gauss);
 
-    monodomain.galerkin(DNmono * grad(dof(uMono)), grad(tf(uMono)), pmlNMono, gauss);
-    monodomain.galerkin(- k * k * ENmono * dof(uMono), tf(uMono), pmlNMono, gauss);
+    monodomain.integral(DNmono * grad(dof(uMono)), grad(tf(uMono)), pmlNMono, gauss);
+    monodomain.integral(- k * k * ENmono * dof(uMono), tf(uMono), pmlNMono, gauss);
 
-    monodomain.galerkin(DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlWMono, gauss);
-    monodomain.galerkin(- k * k * EWmono * dof(uMono), tf(uMono), pmlWMono, gauss);
+    monodomain.integral(DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlWMono, gauss);
+    monodomain.integral(- k * k * EWmono * dof(uMono), tf(uMono), pmlWMono, gauss);
 
-    monodomain.galerkin(DSmono * DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlSEMono, gauss);
-    monodomain.galerkin(- k * k * ESmono * EEmono * dof(uMono), tf(uMono), pmlSEMono, gauss);
+    monodomain.integral(DSmono * DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlSEMono, gauss);
+    monodomain.integral(- k * k * ESmono * EEmono * dof(uMono), tf(uMono), pmlSEMono, gauss);
 
-    monodomain.galerkin(DNmono * DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlNEMono, gauss);
-    monodomain.galerkin(- k * k * ENmono * EEmono * dof(uMono), tf(uMono), pmlNEMono, gauss);
+    monodomain.integral(DNmono * DEmono * grad(dof(uMono)), grad(tf(uMono)), pmlNEMono, gauss);
+    monodomain.integral(- k * k * ENmono * EEmono * dof(uMono), tf(uMono), pmlNEMono, gauss);
 
-    monodomain.galerkin(DNmono * DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlNWMono, gauss);
-    monodomain.galerkin(- k * k * ENmono * EWmono * dof(uMono), tf(uMono), pmlNWMono, gauss);
+    monodomain.integral(DNmono * DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlNWMono, gauss);
+    monodomain.integral(- k * k * ENmono * EWmono * dof(uMono), tf(uMono), pmlNWMono, gauss);
 
-    monodomain.galerkin(DSmono * DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlSWMono, gauss);
-    monodomain.galerkin(- k * k * ESmono * EWmono * dof(uMono), tf(uMono), pmlSWMono, gauss);
+    monodomain.integral(DSmono * DWmono * grad(dof(uMono)), grad(tf(uMono)), pmlSWMono, gauss);
+    monodomain.integral(- k * k * ESmono * EWmono * dof(uMono), tf(uMono), pmlSWMono, gauss);
 
     monodomain.pre();
     monodomain.assemble();
