@@ -5,17 +5,17 @@ variables:
 # Continuous integration builds for all branches
 # ----------------------------------------------
 stages:
-  - pre
+  - gmshfem
   - build
   - test
 
-linux64_pre:
+linux64_gmshfem:
   stage: pre
   image: onelab/ubuntu20.04
   script:
     - mkdir localGsmhFem
     - git clone https://gitlab.onelab.info/gmsh/fem.git
-    - cd fem & mkdir build & cd build
+    - cd fem && mkdir build && cd build
     - cmake -DENABLE_MPI=ON -DENABLE_BESSEL=ON -DCMAKE_INSTALL_PREFIX=../../localGsmhFem ..
     - make -j 8
     - make install
