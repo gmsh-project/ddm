@@ -241,7 +241,7 @@ namespace gmshddm
     {
       return *_surface[i].at(j);
     }
-    
+
     static gmshfem::common::Memory s_printMemory(const std::string &str)
     {
       gmshfem::common::Memory memory;
@@ -620,6 +620,7 @@ namespace gmshddm
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->assemble();
+          gmshfem::msg::info << "Pre: estimated MUMPS Memory usage " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << " on rank " << MPIRank << gmshfem::msg::endl;
           _volume[idom]->solve();
         }
       }
@@ -743,6 +744,7 @@ namespace gmshddm
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->pre();
           _volume[idom]->assemble();
+          gmshfem::msg::info << "Solve: estimated MUMPS Memory usage " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << " on rank " << MPIRank << gmshfem::msg::endl;
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
             if((*it)->isBilinear()) {
               (*it)->desactivate();
