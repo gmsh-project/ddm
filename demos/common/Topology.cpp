@@ -236,7 +236,6 @@ void partitionChess3D(int Nx, int Ny, int Nz,
                     std::map<std::pair<int, int>, std::pair<int, int>> &parents,
                     std::map<std::pair<int, int>, std::vector<int>> &partitions)
 {
-  // double h = 0.1;
   // create cutting subdomains
   double xmin, xmax, ymin, ymax, zmin, zmax;
   gmsh::option::getNumber("General.MinX", xmin);
@@ -482,7 +481,7 @@ void partitionChess3D(int Nx, int Ny, int Nz,
   // create "partitions"
   std::map<std::pair<int, int>, std::set<int>> parts;
   gmsh::option::setNumber("Geometry.OCCBoundsUseStl", 1);
-  double tol = 1e-3;
+  double tol = 1e-2;
   int part = 1;
   for(int i = 0; i < Nx; i++) {
     for(int j = 0; j < Ny; j++) {
@@ -632,7 +631,7 @@ void GetTopology(std::vector< std::vector< unsigned int > > &topology, std::vect
           gmsh::model::addPhysicalGroup(dim-2, {down[0]}, 1000+token);
           std::vector<int> VectPartitionsCorner0 = partitions.at(std::make_pair(0,down[0]));
           std::cout << "Nb of shared partitions first: " << VectPartitionsCorner0.size() << "\n";
-          gmsh::model::setPhysicalName(dim-2, 1000+token, "Corner_" + std::to_string(part[0]-1) + std::to_string(part[1]-1) + "_" + std::to_string(down[0]) );
+          gmsh::model::setPhysicalName(dim-2, 1000+token, "CornerF_" + std::to_string(part[0]-1) + std::to_string(part[1]-1) + "_" + std::to_string(down[0]) );
           cornerInterface.first(part[0]-1, part[1]-1) = Domain(dim-2, 1000+token);
           cornerInterface.first(part[1]-1, part[0]-1) = Domain(dim-2, 1000+token);
           token++;
@@ -640,9 +639,9 @@ void GetTopology(std::vector< std::vector< unsigned int > > &topology, std::vect
           gmsh::model::addPhysicalGroup(dim-2, {down[1]}, 1000+token);
           std::vector<int> VectPartitionsCorner1 = partitions.at(std::make_pair(0,down[1]));
           std::cout << "Nb of shared partitions second: " << VectPartitionsCorner1.size() << "\n";
-          gmsh::model::setPhysicalName(dim-2, 1000+token, "Corner_" + std::to_string(part[0]-1) + std::to_string(part[1]-1) + "_" + std::to_string(down[1]) );
-          cornerInterface.second(part[0]-1, part[1]-1) = Domain(0, 1000+token);
-          cornerInterface.second(part[1]-1, part[0]-1) = Domain(0, 1000+token);
+          gmsh::model::setPhysicalName(dim-2, 1000+token, "CornerS_" + std::to_string(part[0]-1) + std::to_string(part[1]-1) + "_" + std::to_string(down[1]) );
+          cornerInterface.second(part[0]-1, part[1]-1) = Domain(dim-2, 1000+token);
+          cornerInterface.second(part[1]-1, part[0]-1) = Domain(dim-2, 1000+token);
           token++;
         }
 
