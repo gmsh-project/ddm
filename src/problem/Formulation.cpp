@@ -664,9 +664,10 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources)
     {
-      // TODO: sameMatrixWithArtificialAndPhysicalSources could be automatically
-      // detected by examining if bilinear terms of volume formulations use the
-      // physical/artifical communicator
+      // sameMatrixWithArtificialAndPhysicalSources could be automatically set
+      // to true if bilinear terms of volume formulations do not use the
+      // physical/artifical communicator and if there are no non-homogeneous
+      // Dirichlet BCs
 
       gmshfem::common::Timer time;
       time.tick();
