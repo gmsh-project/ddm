@@ -1,5 +1,6 @@
 set(EXAMPLES
   helmholtz/checkerboard_bcgs
+  helmholtz/crossPoints
   helmholtz/scattering/planeWaveDisk
   helmholtzflow/freefield
   helmholtzflow/waveguide
