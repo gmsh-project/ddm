@@ -348,7 +348,7 @@ int main(int argc, char **argv)
     }
     formulation.pre();
     // Solve the DDM formulation
-    formulation.solve("gmres");
+    formulation.solve("gmres", 1e-4, 100, false); // FIXME: last argument should be autodetected!
     //save field E
     for(int i = 0; i < nDom; ++i) {
       save(E(i), omega(i), "E" + std::to_string(i));
