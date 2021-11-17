@@ -106,13 +106,15 @@ namespace gmshddm
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
         std::vector< std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > > > g_ji;
-        std::vector< std::vector< std::vector< MPI_Request * > > > request;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestS;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestR;
 
         // Send and recv g_ij
         for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             g_ji.push_back(std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > >());
-            request.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestS.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestR.push_back(std::vector< std::vector< MPI_Request * > >());
             for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
               if(mpi::isItMySubdomain(it->first)) {
                 for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -126,7 +128,8 @@ namespace gmshddm
               }
               else {
                 g_ji[currentSubdomain].push_back(std::vector< gmshfem::algebra::Vector< T_Scalar > * >());
-                request[currentSubdomain].push_back(std::vector< MPI_Request * >());
+                requestS[currentSubdomain].push_back(std::vector< MPI_Request * >());
+                requestR[currentSubdomain].push_back(std::vector< MPI_Request * >());
                 for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                   if(!(*itField->first).isDefined(idom, it->first)) continue;
                   const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
@@ -136,12 +139,13 @@ namespace gmshddm
                   gmshfem::algebra::Vector< T_Scalar > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
 
                   g_ji[currentSubdomain][currentInterface].push_back(new gmshfem::algebra::Vector< T_Scalar >(g_ij));
-                  request[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                  requestS[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                  requestR[currentSubdomain][currentInterface].push_back(new MPI_Request);
 
                   (*itField->first)(idom, it->first).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
 
-                  MPI_Send(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                  MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                  MPI_Isend(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                  MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
 
                   pos += size;
                   currentField += 1;
@@ -149,6 +153,26 @@ namespace gmshddm
                 currentField = 0;
                 currentInterface += 1;
               }
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
             }
             currentInterface = 0;
             currentSubdomain += 1;
@@ -167,10 +191,8 @@ namespace gmshddm
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
 
-                // wait until we receive the data
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
-                delete request[currentSubdomain][currentInterface][currentField];
+                delete requestS[currentSubdomain][currentInterface][currentField];
+                delete requestR[currentSubdomain][currentInterface][currentField];
 
                 (*itField->second)(it->first, idom).setUnknownVector(_sortDofValues(*g_ji[currentSubdomain][currentInterface][currentField], tagIJ), gmshfem::dofs::RawOrder::Hash);
                 delete g_ji[currentSubdomain][currentInterface][currentField];
@@ -327,21 +349,25 @@ namespace gmshddm
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
         std::vector< std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > > > dofKeys;
-        std::vector< std::vector< std::vector< MPI_Request * > > > request;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestS;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestR;
 
         for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             dofKeys.push_back(std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > >());
-            request.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestS.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestR.push_back(std::vector< std::vector< MPI_Request * > >());
             for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
               it->second->pre();
               if(mpi::isItMySubdomain(it->first)) continue;
               dofKeys[currentSubdomain].push_back(std::vector< std::vector< gmshfem::dofs::RawDofKey > * >());
-              request[currentSubdomain].push_back(std::vector< MPI_Request * >());
+              requestS[currentSubdomain].push_back(std::vector< MPI_Request * >());
+              requestR[currentSubdomain].push_back(std::vector< MPI_Request * >());
               for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 dofKeys[currentSubdomain][currentInterface].push_back(new std::vector< gmshfem::dofs::RawDofKey >());
-                request[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                requestS[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                requestR[currentSubdomain][currentInterface].push_back(new MPI_Request);
 
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                 const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
@@ -361,8 +387,26 @@ namespace gmshddm
                 // set dofs to the associated field
                 (*itField->second)(it->first, idom).setUnknownDofVector(dofs);
                 // send and recv
-                MPI_Send(&myDofKeys[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                MPI_Isend(&myDofKeys[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
                 currentField += 1;
               }
@@ -469,12 +513,29 @@ namespace gmshddm
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                 const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
-                // wait until the previous send/recv is done
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
                 // send and recv
-                MPI_Send(&edgeTags[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                MPI_Isend(&edgeTags[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
                 currentField += 1;
               }
@@ -498,12 +559,9 @@ namespace gmshddm
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                 const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
-                // wait until the previous send/recv is done
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
                 // send and recv
-                MPI_Send(&faceTags[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                MPI_Isend(&faceTags[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
 
                 currentField += 1;
               }
@@ -514,7 +572,26 @@ namespace gmshddm
             currentSubdomain += 1;
           }
         }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
 
         // Generate the interface mapping
         currentSubdomain = 0;
@@ -532,10 +609,8 @@ namespace gmshddm
                 const unsigned long long numberOfEdges = edgeTags[currentSubdomain][currentInterface][currentField].size();
                 const unsigned long long numberOfFaces = faceTags[currentSubdomain][currentInterface][currentField].size();
 
-                // wait until the previous send/recv is done
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
-                delete request[currentSubdomain][currentInterface][currentField];
+                delete requestS[currentSubdomain][currentInterface][currentField];
+                delete requestR[currentSubdomain][currentInterface][currentField];
 
                 // build maps
                 std::unordered_map< unsigned long long, unsigned long long > edgeToEdge(numberOfEdges);
@@ -562,7 +637,7 @@ namespace gmshddm
                   if(numberOfNodeKey == 0) { // 1-Form as the firstKey for edges always starts with value '1', even if there is no node keys.
                     firstKey--;
                   }
-                  
+
                   if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
                     // nothing to do
                   }
@@ -650,7 +725,7 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
       }
-      
+
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
@@ -666,7 +741,7 @@ namespace gmshddm
         }
         MPI_Barrier(PETSC_COMM_WORLD);
       }
-      
+
       return time;
     }
 
