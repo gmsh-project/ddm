@@ -29,7 +29,7 @@ int main(int argc, char **argv)
   const unsigned int MPI_Size = getMPISize();
   const unsigned int MPI_Rank = getMPIRank();
 
-  int FEMorder = 1;
+  int FEMorder = 2;
   std::string gauss = "Gauss"+std::to_string(2*FEMorder+2);
   double pi = 3.14159265358979323846264338327950288;
   std::complex< double > im(0., 1.);
@@ -40,7 +40,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(h_near, "h_near");
 
   // Build geometry and mesh using gmsh API
-  int ElemOrder = 1;
+  int ElemOrder = 2;
   double D = 3.0;
   double R = 2.5;
   bool PML = true;
@@ -57,7 +57,7 @@ int main(int argc, char **argv)
   // geometry and mesh
   double L_duct = -0.4; // duct length at fan face
   Nacelle(h_near, h_far, D, R, L_duct, ElemOrder, Lpml, Lpml_a);
-  //gmsh::open("nacelle.msh");
+  //gmsh::open("nacelle.msh"); // read a pre-generated mesh
 
   // initialize ddm - parents and partitions
   std::map<std::pair<int, int>, std::pair<int, int>> parents;
@@ -169,13 +169,12 @@ int main(int argc, char **argv)
   gmsh::write("nacelle_post.msh");
 
   // Physical parameters
-  double frequency = 500;
+  double frequency = 1100;
   double w = 2*pi*frequency/340.; // Normalized frequency
   int SetLiner = 1;
   gmshDdm.userDefinedParameter(SetLiner, "SetLiner");
   double Res = 2, Mf = 0.020, hh = 0.02286; // resistance,inertance and liner depth
-  std::complex< double > Z(0.4, -0.2); // normalized impedance (by rho0*c0)
-  //std::complex< double > Z(Res, - (1./std::tan(w*hh)) + w*Mf ); // normalized impedance (by rho0*c0)
+  std::complex< double > Z(Res, - (1./std::tan(w*hh)) + w*Mf ); // normalized impedance (by rho0*c0)
   if (MPI_Rank == 0) {
     msg::info << " - Use Myer's boundary condition on Liner with impedance Re(Z)=" << std::real(Z) <<", Im(Z)=" << std::imag(Z) << msg::endl;
   }
@@ -183,8 +182,8 @@ int main(int argc, char **argv)
   float pointsByWlFar = 2*pi*FEMorder / w / h_far;
   float pointsByWlNear = 2*pi*FEMorder / w / h_near;
   if (MPI_Rank == 0) {
-    msg::info << " - Approximate number of points by wavelength (far) = " << pointsByWlFar << "" << msg::endl;
-    msg::info << " - Approximate number of points by wavelength (near) = " << pointsByWlNear << "" << msg::endl;
+    msg::info << " - dofs density by wavelength (far) = " << pointsByWlFar << "" << msg::endl;
+    msg::info << " - dofs density by wavelength (near) = " << pointsByWlNear << "" << msg::endl;
   }
   // get Annular duct mode inputs
   std::complex<double> kx;
@@ -366,7 +365,7 @@ int main(int argc, char **argv)
   for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
     if ( i % MPI_Size == MPI_Rank) {
       save(u(i), omega(i) ,"u_"+std::to_string(i), "pos");
-      save(u(i), gammaBC[1](i),"uLined_"+std::to_string(i), "msh");
+      //save(u(i), gammaBC[1](i),"uLined_"+std::to_string(i), "msh"); // save solution on liner
     }
   }
 
@@ -420,7 +419,7 @@ int main(int argc, char **argv)
 
 
   // Post-pro - small issue petsc seg fault
-  save(uMono, omegaMono, "uMono", "pos");
+  save(uMono, omegaMono, "uMono", "msh");
   Disk planeYZ("planeYZmono", -0.4-Lpml_a, 0., 0., 1.2, 1., 0., 0., 200);
   save(uMono, planeYZ, "FanFace", "pos");
   Plane planeXYMono("planeXYmono", -0.4, -R-Lpml, 0., D+0.4+2*Lpml, 0., 0., 0., 2*R+2*Lpml, 0., 200, 200);
