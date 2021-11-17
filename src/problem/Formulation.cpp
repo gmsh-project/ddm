@@ -60,7 +60,7 @@ namespace gmshddm
       _absoluteResidual.push_back(rnorm);
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
 
-      unsigned int MPI_Rank = mpi::getMPIRank();
+      const unsigned int MPI_Rank = mpi::getMPIRank();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
@@ -244,8 +244,8 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
-      int outerVerbosity = gmshfem::common::Options::instance()->verbose;
-      int innerVerbosity = outerVerbosity - 1;
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
       gmshfem::common::Timer time;
       time.tick();
@@ -672,10 +672,10 @@ namespace gmshddm
       gmshfem::common::Timer time;
       time.tick();
 
-      int outerVerbosity = gmshfem::common::Options::instance()->verbose;
-      int innerVerbosity = outerVerbosity - 1;
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      unsigned int MPI_Rank = mpi::getMPIRank();
+      const unsigned int MPI_Rank = mpi::getMPIRank();
 
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Solve " << _name << " using " << solver << "..." << gmshfem::msg::endl;
@@ -709,7 +709,7 @@ namespace gmshddm
 
       gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
-      auto desactivateBilinear = [=](std::size_t idom)
+      auto desactivateBilinear = [=](const unsigned long long idom)
       {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
           if((*it)->isBilinear()) {
@@ -725,7 +725,7 @@ namespace gmshddm
         }
       };
 
-      auto activateBilinear = [=](std::size_t idom)
+      auto activateBilinear = [=](const unsigned long long idom)
       {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
           if((*it)->isBilinear()) {
@@ -956,8 +956,8 @@ namespace gmshddm
     template< class T_Scalar >
     static int MatVectProduct(Mat A, Vec X, Vec Y)
     {
-      int outerVerbosity = gmshfem::common::Options::instance()->verbose;
-      int innerVerbosity = outerVerbosity - 1;
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
