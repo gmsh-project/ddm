@@ -60,7 +60,7 @@ namespace gmshddm
       _absoluteResidual.push_back(rnorm);
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
 
-      unsigned int MPI_Rank = mpi::getMPIRank();
+      const unsigned int MPI_Rank = mpi::getMPIRank();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
@@ -266,6 +266,9 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
       gmshfem::common::Timer time;
       time.tick();
 
@@ -315,8 +318,7 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = false;
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       // Pre-process the problem for all subdomains to get the dofs from the neighbours
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -687,24 +689,13 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             it->second->assemble();
-            for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-              if((*itTerm)->isBilinear()) {
-                (*itTerm)->desactivate();
-              }
-            }
-          }
-        }
-      }
-
-      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             it->second->solve();
           }
         }
       }
 
-      gmshfem::common::Options::instance()->verbose = verbose;
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
+
       // get the local interface unknowns for each processor
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -746,12 +737,20 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
+    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources)
     {
+      // sameMatrixWithArtificialAndPhysicalSources could be automatically set
+      // to true if bilinear terms of volume formulations do not use the
+      // physical/artifical communicator and if there are no non-homogeneous
+      // Dirichlet BCs
+
       gmshfem::common::Timer time;
       time.tick();
 
-      unsigned int MPI_Rank = mpi::getMPIRank();
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      const unsigned int MPI_Rank = mpi::getMPIRank();
 
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Solve " << _name << " using " << solver << "..." << gmshfem::msg::endl;
@@ -780,33 +779,64 @@ namespace gmshddm
       MatCreateShell(PETSC_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProduct< T_Scalar >);
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->removeSystem();
-          _volume[idom]->initSystem();
-        }
-      }
-
       _physicalCommutator = false;
       _artificialCommutator = true;
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
+
+      auto desactivateBilinear = [=](const unsigned long long idom)
+      {
+        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+          if((*it)->isBilinear()) {
+            (*it)->desactivate();
+          }
+        }
+        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+            if((*itTerm)->isBilinear()) {
+              (*itTerm)->desactivate();
+            }
+          }
+        }
+      };
+
+      auto activateBilinear = [=](const unsigned long long idom)
+      {
+        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+          if((*it)->isBilinear()) {
+            (*it)->activate();
+          }
+        }
+        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+            if((*itTerm)->isBilinear()) {
+              (*itTerm)->activate();
+            }
+          }
+        }
+      };
+
       // Assemble the volumic systems for each subdomain
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          _volume[idom]->pre();
-          _volume[idom]->assemble();
-          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-            if((*it)->isBilinear()) {
-              (*it)->desactivate();
-            }
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            desactivateBilinear(idom);
+            _volume[idom]->setRHSToZero();
+            _volume[idom]->assemble();
+          }
+          else{
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
+            _volume[idom]->assemble();
+            desactivateBilinear(idom);
           }
         }
       }
-      gmshfem::common::Options::instance()->verbose = verbose;
+
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       if(solver == "jacobi") {
         if(MPI_Rank == 0) {
@@ -854,58 +884,51 @@ namespace gmshddm
       // ******************************************************
       // Final solution
       // ******************************************************
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->removeSystem();
-          _volume[idom]->initSystem();
-          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-            if((*it)->isBilinear()) {
-              (*it)->activate();
-            }
-          }
-        }
-      }
+
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       _physicalCommutator = true;
       _artificialCommutator = true;
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _volume[idom]->setRHSToZero();
+          }
+          else {
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
+          }
+        }
+      }
 
       const PetscScalar *petscArray;
       PetscInt petscArraySize;
       VecGetArrayRead(Y, &petscArray);
       VecGetSize(Y, &petscArraySize);
-
-      verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
-      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          _volume[idom]->pre();
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-              if((*itTerm)->isBilinear()) {
-                (*itTerm)->activate();
-              }
-            }
-          }
-        }
-      }
-      gmshfem::common::Options::instance()->verbose = verbose;
       const T_Scalar *array = PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
       _fillG(array);
-
       PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(Y, &petscArray);
-      verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+
       // SolveVolumePDE:
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          if(!sameMatrixWithArtificialAndPhysicalSources) {
+            activateBilinear(idom);
+          }
           _volume[idom]->assemble();
-          _volume[idom]->solve();
+          _volume[idom]->solve(true);
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            activateBilinear(idom);
+          }
         }
       }
-      gmshfem::common::Options::instance()->verbose = verbose;
+
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       MatDestroy(&A);
       VecDestroy(&X);
@@ -944,14 +967,11 @@ namespace gmshddm
       _physicalCommutator = false;
       _artificialCommutator = true;
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->pre();
       }
-      gmshfem::common::Options::instance()->verbose = verbose;
 
       _IA = true;
 
@@ -1011,6 +1031,9 @@ namespace gmshddm
     template< class T_Scalar >
     static int MatVectProduct(Mat A, Vec X, Vec Y)
     {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
@@ -1023,8 +1046,8 @@ namespace gmshddm
       Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(X, &petscArray);
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
+
       // SolveVolumePDE
       for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -1057,7 +1080,8 @@ namespace gmshddm
         }
       }
 
-      gmshfem::common::Options::instance()->verbose = verbose;
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
+
       gmshfem::algebra::Vector< T_Scalar > g_local;
       for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {

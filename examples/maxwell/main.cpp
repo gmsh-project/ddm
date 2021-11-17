@@ -140,6 +140,10 @@ int main(int argc, char **argv)
     im * beta * kz / (kc * kc) *
       cos< std::complex< double > >(kz * z< std::complex< double > >()) *
       sin< std::complex< double > >(ky * y< std::complex< double > >()));
+
+  VectorFunction< std::complex< double > > functionZero =
+    vector< std::complex< double > >(0., 0., 0.);
+
   /****
      * FEM
      ****/
@@ -209,8 +213,8 @@ int main(int argc, char **argv)
     // VectorFunction<std::complex<double>> n = normal<std::complex<double>>();
     // VOLUME TERMS
 
-    E.addConstraint(border, vector< std::complex< double > >(0., 0., 0.));
-    lambda.addConstraint(border, vector< std::complex< double > >(0., 0., 0.));
+    E.addConstraint(border, functionZero);
+    lambda.addConstraint(border, functionZero);
 
     formulation.integral(curl(dof(E)), curl(tf(E)), omega, gauss);
     formulation.integral(-k * k * dof(E), tf(E), omega, gauss);
@@ -294,8 +298,7 @@ int main(int argc, char **argv)
     // subdomains
     formulation.addInterfaceField(g);
     VectorFunction< std::complex< double > > n = normal< std::complex< double > >();
-    VectorFunction< std::complex< double > > functionZero =
-      vector< std::complex< double > >(0., 0., 0.);
+
     for(unsigned int i = 0; i < unsigned(nDom); ++i) {
       E(i).addConstraint(border(i), functionZero);
       lambda(i).addConstraint(border(i), functionZero);
@@ -346,9 +349,14 @@ int main(int argc, char **argv)
                                    sigma(i, j), gauss);*/
       }
     }
+
     formulation.pre();
-    // Solve the DDM formulation
-    formulation.solve("gmres");
+    // Solve the DDM formulation; the last argument tells the solver that the
+    // subdomain matrices will be identical with physical and artificial sources
+    // (no bilinear terms involving the sources and no non-homogeneous Dirichlet
+    // BCs) - this saves 2 factorizations per subdomain
+    formulation.solve("gmres", 1e-4, 100, true);
+
     //save field E
     for(int i = 0; i < nDom; ++i) {
       save(E(i), omega(i), "E" + std::to_string(i));
