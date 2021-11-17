@@ -109,7 +109,7 @@ int main(int argc, char **argv)
   std::map<std::pair<int, int>, std::vector<int>> partitions;
   std::vector< std::pair<int,std::string> > tag_name;
 
-  std::string ddm = "Metis";
+  std::string ddm = "Chess";
   gmshDdm.userDefinedParameter(ddm, "ddm");
   unsigned int nDom;
   int Nx=3, Ny=3;
@@ -272,39 +272,39 @@ int main(int argc, char **argv)
   for(unsigned int i = 0; i < nDom; ++i) {
     // stable pml formulation
     if (PML) {
-      formulation(i).galerkin(det_J * J_PML_Linv*grad(dof(u(i))) , J_PML_Linv*grad(tf(u(i))) , omega_pml(i), gauss);
-      formulation(i).galerkin(+ k*k/(beta*beta) * det_J * J_PML_inv_T_M * dof(u(i)) , J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss);
-      formulation(i).galerkin(+ im*k/beta * det_J * J_PML_Linv * grad(dof(u(i))), J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss);
-      formulation(i).galerkin(- im*k/beta * det_J * J_PML_inv_T_M * dof(u(i)), J_PML_Linv * grad(tf(u(i))), omega_pml(i), gauss);
-      formulation(i).galerkin(- k*k/(beta*beta) * det_J * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
+      formulation(i).integral(det_J * J_PML_Linv*grad(dof(u(i))) , J_PML_Linv*grad(tf(u(i))) , omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+ k*k/(beta*beta) * det_J * J_PML_inv_T_M * dof(u(i)) , J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+ im*k/beta * det_J * J_PML_Linv * grad(dof(u(i))), J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(- im*k/beta * det_J * J_PML_inv_T_M * dof(u(i)), J_PML_Linv * grad(tf(u(i))), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(- k*k/(beta*beta) * det_J * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
     }
     // convected Helmholtz <-> pml formulation with gammaX=gammaY=1
-    formulation(i).galerkin(vector< std::complex< double > >(1-Mx*Mx, -Mx*My, 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega_phy(i), gauss);
-    formulation(i).galerkin(vector< std::complex< double > >(-Mx*My, 1-My*My, 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega_phy(i), gauss);
-    formulation(i).galerkin(dof(u(i)), vector< std::complex< double > >(-im*k*Mx,-im*k*My, 0.) * grad(tf(u(i))), omega_phy(i), gauss);
-    formulation(i).galerkin(vector< std::complex< double > >(im*k*Mx, im*k*My, 0.) * grad(dof(u(i))), tf(u(i)), omega_phy(i), gauss);
-    formulation(i).galerkin(- k * k * dof(u(i)), tf(u(i)), omega_phy(i), gauss);
+    formulation(i).integral(vector< std::complex< double > >(1-Mx*Mx, -Mx*My, 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega_phy(i), gauss);
+    formulation(i).integral(vector< std::complex< double > >(-Mx*My, 1-My*My, 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega_phy(i), gauss);
+    formulation(i).integral(dof(u(i)), vector< std::complex< double > >(-im*k*Mx,-im*k*My, 0.) * grad(tf(u(i))), omega_phy(i), gauss, term::ProductType::Scalar);
+    formulation(i).integral(vector< std::complex< double > >(im*k*Mx, im*k*My, 0.) * grad(dof(u(i))), tf(u(i)), omega_phy(i), gauss);
+    formulation(i).integral(- k * k * dof(u(i)), tf(u(i)), omega_phy(i), gauss);
 
     // point source
-    formulation(i).galerkin(formulation.physicalSource(-1.), tf(u(i)), source(i), gauss);
+    formulation(i).integral(formulation.physicalSource(-1.), tf(u(i)), source(i), gauss);
 
     if(!PML) {
       // Sommerfeld BC
       msg::info << " - Use Sommerfeld condition as exterior ABC" << msg::endl;
-      formulation(i).galerkin(im * k * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
+      formulation(i).integral(im * k * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
     }
 
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       if(!sigma(i,j).isEmpty()) {
-        formulation(i).galerkin( formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral( formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
         // Contribution from the boundary terms
-        formulation(i).galerkin( (im*k*Mn) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).galerkin( Mn * Mt * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
+        formulation(i).integral( (im*k*Mn) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral( Mn * Mt * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
         // Transmission conditions terms
-        formulation(i).galerkin( Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).galerkin( Sti * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
-        formulation(i).galerkin(- dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
+        formulation(i).integral( Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral( Sti * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
+        formulation(i).integral(- dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
       }
     }
 
@@ -312,12 +312,12 @@ int main(int argc, char **argv)
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       if(!sigma(i,j).isEmpty()) {
-        formulation(i,j).galerkin( dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
-        formulation(i,j).galerkin( formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
+        formulation(i,j).integral( dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
+        formulation(i,j).integral( formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
         // Transmission conditions terms
-        formulation(i,j).galerkin(- (Si+Sj) * u(i) , tf(g(i,j)), sigma(i,j), gauss);
-        formulation(i,j).galerkin(- (Sti+Stj) * tangent< std::complex< double > >() * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
-        formulation(i,j).galerkin( 2. * dS * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
+        formulation(i,j).integral(- (Si+Sj) * u(i) , tf(g(i,j)), sigma(i,j), gauss);
+        formulation(i,j).integral(- (Sti+Stj) * tangent< std::complex< double > >() * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
+        formulation(i,j).integral( 2. * dS * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
       }
     }
 
@@ -332,11 +332,11 @@ int main(int argc, char **argv)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
 
-        formulation(i).galerkin( im * k * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).galerkin(- (im*Mn*k) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).galerkin(- Mn*Mt * tangent< std::complex< double > >() * grad( dof(u(i)) ), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral( im * k * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral(- (im*Mn*k) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral(- Mn*Mt * tangent< std::complex< double > >() * grad( dof(u(i)) ), tf(u(i)), sigma(i,j), gauss);
         // interface unknowns
-        formulation(i,j).galerkin(-2.*(im * k * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);
+        formulation(i,j).integral(-2.*(im * k * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);
 
         // define Pade coefficients
         std::vector< std::complex< double > > c(padeOrder, 0.);
@@ -355,18 +355,22 @@ int main(int argc, char **argv)
         // write the augmented weak form
         for(unsigned int l = 0; l < padeOrder; ++l) {
           // boundary integral terms relating the auxiliary fields
-          formulation(i).galerkin(im * k * exp2 * coef * c[l] * dof(*phi[l]), tf(u(i)), sigma(i,j), gauss);
-          formulation(i).galerkin(im * k * exp2 * coef * c[l] * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+          formulation(i).integral(im * k * exp2 * coef * c[l] * dof(*phi[l]), tf(u(i)), sigma(i,j), gauss);
+          formulation(i).integral(im * k * exp2 * coef * c[l] * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
           // coupling of the auxiliary equations
-          formulation(i).galerkin(- (beta*beta) * grad(dof(*phi[l])), grad(tf(*phi[l])), sigma(i,j), gauss);
-          formulation(i).galerkin(- 2. * im * k * Mt * tangent< std::complex< double > >() * grad(dof(*phi[l])), tf(*phi[l]), sigma(i,j), gauss);
-          formulation(i).galerkin( (k*k) * (exp1 * c[l] + 1.) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
-          formulation(i).galerkin( (k*k) * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
+          double epsi = 0.4*pow(k/beta,(1/3.))*pow((beta/L),2/3.);
+          gmshDdm.userDefinedParameter(epsi, "epsi");
+          std::complex<double> k_eps = k-im*epsi;
+          //msg::info << "eps = " << std::imag(k_eps) << msg::endl;
+          formulation(i).integral(- (beta*beta) * grad(dof(*phi[l])), grad(tf(*phi[l])), sigma(i,j), gauss);
+          formulation(i).integral(- 2. * im * k_eps * Mt * tangent< std::complex< double > >() * grad(dof(*phi[l])), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).integral( (k_eps*k_eps) * (exp1 * c[l] + 1.) * dof(*phi[l]), tf(*phi[l]), sigma(i,j), gauss);
+          formulation(i).integral( (k_eps*k_eps) * exp1 * (c[l] + 1.) * dof(u(i)), tf(*phi[l]), sigma(i,j), gauss);
         }
         // interfaces unknowns
         for(unsigned int l = 0; l < padeOrder; ++l) {
-          formulation(i,j).galerkin(- 2. * (im * k * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
-          formulation(i,j).galerkin(- 2. * (im * k * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral(- 2. * (im * k * exp2) * coef * c[l] * (*phi[l]), tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral(- 2. * (im * k * exp2) * coef * c[l] * u(i), tf(g(i,j)), sigma(i,j), gauss);
         }
         int Corner = 0;
         gmshDdm.userDefinedParameter(Corner, "Corner");
@@ -374,26 +378,26 @@ int main(int argc, char **argv)
           msg::info << "cross-point treatment" << msg::endl;
           if(!cornerInterface.first(i, j).isEmpty()) {
             for(unsigned int l = 0; l < padeOrder; ++l) {
-              /*formulation(i,j).galerkin( dof( (*gCornerHABC[l].first)(i,j) ), tf( (*gCornerHABC[l].first) (i,j) ), cornerInterface.first(i, j), gauss);
-              formulation(i,j).galerkin( formulation.artificialSource( (*gCornerHABC[l].second)(j,i) ), tf( (*gCornerHABC[l].first)(i,j) ), cornerInterface.first(i, j), gauss);
+              /*formulation(i,j).integral( dof( (*gCornerHABC[l].first)(i,j) ), tf( (*gCornerHABC[l].first) (i,j) ), cornerInterface.first(i, j), gauss);
+              formulation(i,j).integral( formulation.artificialSource( (*gCornerHABC[l].second)(j,i) ), tf( (*gCornerHABC[l].first)(i,j) ), cornerInterface.first(i, j), gauss);
               // Corner TC
-              formulation(i,j).galerkin(- 2.*im * k * (*phi[l]) , tf( (*gCornerHABC[l].first)(i,j) ), cornerInterface.first(i, j), gauss);
+              formulation(i,j).integral(- 2.*im * k * (*phi[l]) , tf( (*gCornerHABC[l].first)(i,j) ), cornerInterface.first(i, j), gauss);
 
-              formulation(i).galerkin( formulation.artificialSource( -(*gCornerHABC[l].second)(j,i) ), tf(*phi[l]), cornerInterface.first(i, j), gauss);*/
+              formulation(i).integral( formulation.artificialSource( -(*gCornerHABC[l].second)(j,i) ), tf(*phi[l]), cornerInterface.first(i, j), gauss);*/
               // Boundary TC
-              formulation(i).galerkin(- im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.first(i, j), gauss);
+              formulation(i).integral(- im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.first(i, j), gauss);
             }
           }
           if(!cornerInterface.second(i, j).isEmpty()) {
             for(unsigned int l = 0; l < padeOrder; ++l) {
-              /*formulation(i,j).galerkin( dof( (*gCornerHABC[l].second)(i,j) ), tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
-              formulation(i,j).galerkin( formulation.artificialSource( (*gCornerHABC[l].first)(j,i) ), tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
+              /*formulation(i,j).integral( dof( (*gCornerHABC[l].second)(i,j) ), tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
+              formulation(i,j).integral( formulation.artificialSource( (*gCornerHABC[l].first)(j,i) ), tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
               // Corner TC
-              formulation(i,j).galerkin(- 2.*im * k * (*phi[l]) , tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
+              formulation(i,j).integral(- 2.*im * k * (*phi[l]) , tf( (*gCornerHABC[l].second)(i,j) ), cornerInterface.second(i, j), gauss);
 
-              formulation(i).galerkin( formulation.artificialSource( -(*gCornerHABC[l].first)(j,i) ), tf(*phi[l]), cornerInterface.second(i, j), gauss);*/
+              formulation(i).integral( formulation.artificialSource( -(*gCornerHABC[l].first)(j,i) ), tf(*phi[l]), cornerInterface.second(i, j), gauss);*/
               // Boundary TC
-              formulation(i).galerkin(- im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.second(i, j), gauss);
+              formulation(i).integral(- im * k * dof(*phi[l]), tf(*phi[l]), cornerInterface.second(i, j), gauss);
             }
           }
         } // end corner treatment
@@ -421,17 +425,17 @@ int main(int argc, char **argv)
   gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaMono | sourceMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   gmshfem::problem::Formulation< std::complex< double > > monodomain("HelmholtzFlow");
 
-  monodomain.galerkin(det_J * J_PML_Linv*grad(dof(uMono)) , J_PML_Linv*grad(tf(uMono)) , omegaMono, gauss);
-  monodomain.galerkin(+ k*k/(beta*beta) * det_J * J_PML_inv_T_M * dof(uMono) , J_PML_inv_T_M * tf(uMono), omegaMono, gauss);
-  monodomain.galerkin(+ im*k/beta * det_J * J_PML_Linv * grad(dof(uMono)), J_PML_inv_T_M * tf(uMono), omegaMono, gauss);
-  monodomain.galerkin(- im*k/beta * det_J * J_PML_inv_T_M * dof(uMono), J_PML_Linv * grad(tf(uMono)), omegaMono, gauss);
-  monodomain.galerkin(- k*k/(beta*beta) * det_J * dof(uMono), tf(uMono), omegaMono, gauss);
+  monodomain.integral(det_J * J_PML_Linv*grad(dof(uMono)) , J_PML_Linv*grad(tf(uMono)) , omegaMono, gauss, term::ProductType::Scalar);
+  monodomain.integral(+ k*k/(beta*beta) * det_J * J_PML_inv_T_M * dof(uMono) , J_PML_inv_T_M * tf(uMono), omegaMono, gauss, term::ProductType::Scalar);
+  monodomain.integral(+ im*k/beta * det_J * J_PML_Linv * grad(dof(uMono)), J_PML_inv_T_M * tf(uMono), omegaMono, gauss, term::ProductType::Scalar);
+  monodomain.integral(- im*k/beta * det_J * J_PML_inv_T_M * dof(uMono), J_PML_Linv * grad(tf(uMono)), omegaMono, gauss, term::ProductType::Scalar);
+  monodomain.integral(- k*k/(beta*beta) * det_J * dof(uMono), tf(uMono), omegaMono, gauss);
   // point source
-  monodomain.galerkin(-1., tf(uMono), sourceMono, gauss);
+  monodomain.integral(-1., tf(uMono), sourceMono, gauss);
   if (!PML) {
     // Sommerfeld BC
     msg::info << " - Use Sommerfeld condition as exterior ABC" << msg::endl;
-    monodomain.galerkin(im * k * dof(uMono), tf(uMono), gammaExtMono, gauss);
+    monodomain.integral(im * k * dof(uMono), tf(uMono), gammaExtMono, gauss);
   }
 
   monodomain.pre();
@@ -464,6 +468,7 @@ int main(int argc, char **argv)
   std::complex< double > denmono = integrate(pow(abs(*solution), 2), omegaPhy, gauss);
   std::complex< double > nummono = integrate(pow(abs(*solution - uMono), 2), omegaPhy, gauss);
   gmshfem::msg::info << "monodomain-analytic L2 error = " << std::sqrt(nummono / denmono) << gmshfem::msg::endl;
+  msg::warning << "TODO: the computation of the error should remove the one-ring neighbourhood to the source ! " << msg::endl;
 
   return 0;
 }
