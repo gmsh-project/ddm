@@ -687,8 +687,6 @@ namespace gmshddm
         // Free the MPI_DOF datatype
         MPI_Type_free(&MPI_DOF);
       }
-
-      gmshfem::common::Options::instance()->verbose = verbose;
       s_printMemory("Memory usage before initialization: ");
 
       // Assemble and solve locally on each processor
@@ -701,8 +699,6 @@ namespace gmshddm
           _volume[idom]->solve();
         }
       }
-
-      gmshfem::common::Options::instance()->verbose = 2;
 
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -731,7 +727,6 @@ namespace gmshddm
         }
       }
 
-      gmshfem::common::Options::instance()->verbose = verbose;
       time.tock();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;

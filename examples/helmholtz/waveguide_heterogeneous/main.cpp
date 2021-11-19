@@ -3,7 +3,7 @@
 #include <gmshfem/Message.h>
 #include <gmshddm/MPIInterface.h>
 #include "gmsh.h"
-#include "AnalyticalFunction.h"
+#include <gmshfem/AnalyticalFunction.h>
 
 using namespace gmshddm;
 using namespace gmshddm::common;
@@ -424,9 +424,10 @@ int main(int argc, char **argv)
   formulation.pre();
   std::string solver = "gmres";
   double tol = 1e-6;
+  int maxIt = 100;
   gmshDdm.userDefinedParameter(solver,"solver");
   gmshDdm.userDefinedParameter(tol,"tol");
-  formulation.solve(solver,tol);
+  formulation.solve(solver,tol,maxIt,true);
 
   // Compute FEM monodomain solution
   Domain omegaMono, borderMono;
