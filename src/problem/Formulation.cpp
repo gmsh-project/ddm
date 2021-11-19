@@ -61,7 +61,7 @@ namespace gmshddm
       _absoluteResidual.push_back(rnorm);
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
 
-      unsigned int MPI_Rank = mpi::getMPIRank();
+      const unsigned int MPI_Rank = mpi::getMPIRank();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
@@ -107,13 +107,15 @@ namespace gmshddm
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
         std::vector< std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > > > g_ji;
-        std::vector< std::vector< std::vector< MPI_Request * > > > request;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestS;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestR;
 
         // Send and recv g_ij
         for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             g_ji.push_back(std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > >());
-            request.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestS.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestR.push_back(std::vector< std::vector< MPI_Request * > >());
             for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
               if(mpi::isItMySubdomain(it->first)) {
                 for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -127,7 +129,8 @@ namespace gmshddm
               }
               else {
                 g_ji[currentSubdomain].push_back(std::vector< gmshfem::algebra::Vector< T_Scalar > * >());
-                request[currentSubdomain].push_back(std::vector< MPI_Request * >());
+                requestS[currentSubdomain].push_back(std::vector< MPI_Request * >());
+                requestR[currentSubdomain].push_back(std::vector< MPI_Request * >());
                 for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                   if(!(*itField->first).isDefined(idom, it->first)) continue;
                   const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
@@ -137,12 +140,13 @@ namespace gmshddm
                   gmshfem::algebra::Vector< T_Scalar > g_ij(std::vector< T_Scalar >(&array[pos], &array[pos + size]));
 
                   g_ji[currentSubdomain][currentInterface].push_back(new gmshfem::algebra::Vector< T_Scalar >(g_ij));
-                  request[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                  requestS[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                  requestR[currentSubdomain][currentInterface].push_back(new MPI_Request);
 
                   (*itField->first)(idom, it->first).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
 
-                  MPI_Send(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                  MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                  MPI_Isend(&g_ij[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                  MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], g_ij.size(), MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
 
                   pos += size;
                   currentField += 1;
@@ -150,6 +154,26 @@ namespace gmshddm
                 currentField = 0;
                 currentInterface += 1;
               }
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
             }
             currentInterface = 0;
             currentSubdomain += 1;
@@ -168,10 +192,8 @@ namespace gmshddm
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
 
-                // wait until we receive the data
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
-                delete request[currentSubdomain][currentInterface][currentField];
+                delete requestS[currentSubdomain][currentInterface][currentField];
+                delete requestR[currentSubdomain][currentInterface][currentField];
 
                 (*itField->second)(it->first, idom).setUnknownVector(_sortDofValues(*g_ji[currentSubdomain][currentInterface][currentField], tagIJ), gmshfem::dofs::RawOrder::Hash);
                 delete g_ji[currentSubdomain][currentInterface][currentField];
@@ -257,6 +279,9 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
       gmshfem::common::Timer time;
       time.tick();
 
@@ -306,8 +331,7 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = false;
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       // Pre-process the problem for all subdomains to get the dofs from the neighbours
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -340,21 +364,25 @@ namespace gmshddm
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
         std::vector< std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > > > dofKeys;
-        std::vector< std::vector< std::vector< MPI_Request * > > > request;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestS;
+        std::vector< std::vector< std::vector< MPI_Request * > > > requestR;
 
         for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             dofKeys.push_back(std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > >());
-            request.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestS.push_back(std::vector< std::vector< MPI_Request * > >());
+            requestR.push_back(std::vector< std::vector< MPI_Request * > >());
             for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
               it->second->pre();
               if(mpi::isItMySubdomain(it->first)) continue;
               dofKeys[currentSubdomain].push_back(std::vector< std::vector< gmshfem::dofs::RawDofKey > * >());
-              request[currentSubdomain].push_back(std::vector< MPI_Request * >());
+              requestS[currentSubdomain].push_back(std::vector< MPI_Request * >());
+              requestR[currentSubdomain].push_back(std::vector< MPI_Request * >());
               for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 dofKeys[currentSubdomain][currentInterface].push_back(new std::vector< gmshfem::dofs::RawDofKey >());
-                request[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                requestS[currentSubdomain][currentInterface].push_back(new MPI_Request);
+                requestR[currentSubdomain][currentInterface].push_back(new MPI_Request);
 
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                 const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
@@ -374,8 +402,26 @@ namespace gmshddm
                 // set dofs to the associated field
                 (*itField->second)(it->first, idom).setUnknownDofVector(dofs);
                 // send and recv
-                MPI_Send(&myDofKeys[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                MPI_Isend(&myDofKeys[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], myDofKeys.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
                 currentField += 1;
               }
@@ -482,12 +528,29 @@ namespace gmshddm
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                 const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
-                // wait until the previous send/recv is done
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
                 // send and recv
-                MPI_Send(&edgeTags[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                MPI_Isend(&edgeTags[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], edgeTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
                 currentField += 1;
               }
@@ -511,12 +574,9 @@ namespace gmshddm
                 if(!(*itField->first).isDefined(idom, it->first)) continue;
                 const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                 const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
-                // wait until the previous send/recv is done
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
                 // send and recv
-                MPI_Send(&faceTags[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD);
-                MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, request[currentSubdomain][currentInterface][currentField]);
+                MPI_Isend(&faceTags[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagIJ, MPI_COMM_WORLD, requestS[currentSubdomain][currentInterface][currentField]);
+                MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], faceTags[currentSubdomain][currentInterface][currentField].size(), MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requestR[currentSubdomain][currentInterface][currentField]);
 
                 currentField += 1;
               }
@@ -527,7 +587,26 @@ namespace gmshddm
             currentSubdomain += 1;
           }
         }
+        // Wait
+        currentSubdomain = 0;
+        currentInterface = 0;
+        currentField = 0;
+        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                MPI_Wait(requestS[currentSubdomain][currentInterface][currentField], NULL);
+                MPI_Wait(requestR[currentSubdomain][currentInterface][currentField], NULL);
 
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
 
         // Generate the interface mapping
         currentSubdomain = 0;
@@ -545,10 +624,8 @@ namespace gmshddm
                 const unsigned long long numberOfEdges = edgeTags[currentSubdomain][currentInterface][currentField].size();
                 const unsigned long long numberOfFaces = faceTags[currentSubdomain][currentInterface][currentField].size();
 
-                // wait until the previous send/recv is done
-                MPI_Status status;
-                MPI_Wait(request[currentSubdomain][currentInterface][currentField], &status);
-                delete request[currentSubdomain][currentInterface][currentField];
+                delete requestS[currentSubdomain][currentInterface][currentField];
+                delete requestR[currentSubdomain][currentInterface][currentField];
 
                 // build maps
                 std::unordered_map< unsigned long long, unsigned long long > edgeToEdge(numberOfEdges);
@@ -631,22 +708,12 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             it->second->assemble();
-            for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-              if((*itTerm)->isBilinear()) {
-                (*itTerm)->desactivate();
-              }
-            }
-          }
-        }
-      }
-
-      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             it->second->solve();
           }
         }
       }
+
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       // get the local interface unknowns for each processor
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
@@ -670,18 +737,17 @@ namespace gmshddm
         gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
       }
 
-
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
-          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getTotalNumberOfDof() << " dofs" << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           unsigned long long totalInterfaceSize = 0;
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            totalInterfaceSize += it->second->getTotalNumberOfDof();
+            totalInterfaceSize += it->second->getNumberOfUnknownDof();
           }
           gmshfem::msg::info << " - Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getTotalNumberOfDof() << " dofs" << gmshfem::msg::endl;
+            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           }
         }
         MPI_Barrier(PETSC_COMM_WORLD);
@@ -691,12 +757,20 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax)
+    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources)
     {
+      // sameMatrixWithArtificialAndPhysicalSources could be automatically set
+      // to true if bilinear terms of volume formulations do not use the
+      // physical/artifical communicator and if there are no non-homogeneous
+      // Dirichlet BCs
+
       gmshfem::common::Timer time;
       time.tick();
 
-      unsigned int MPI_Rank = mpi::getMPIRank();
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      const unsigned int MPI_Rank = mpi::getMPIRank();
 
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Solve " << _name << " using " << solver << "..." << gmshfem::msg::endl;
@@ -725,34 +799,64 @@ namespace gmshddm
       MatCreateShell(PETSC_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProduct< T_Scalar >);
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->removeSystem();
-          _volume[idom]->initSystem();
-        }
-      }
-
       _physicalCommutator = false;
       _artificialCommutator = true;
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
+
+      auto desactivateBilinear = [=](const unsigned long long idom)
+      {
+        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+          if((*it)->isBilinear()) {
+            (*it)->desactivate();
+          }
+        }
+        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+            if((*itTerm)->isBilinear()) {
+              (*itTerm)->desactivate();
+            }
+          }
+        }
+      };
+
+      auto activateBilinear = [=](const unsigned long long idom)
+      {
+        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+          if((*it)->isBilinear()) {
+            (*it)->activate();
+          }
+        }
+        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+            if((*itTerm)->isBilinear()) {
+              (*itTerm)->activate();
+            }
+          }
+        }
+      };
+
       // Assemble the volumic systems for each subdomain
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          _volume[idom]->pre();
-          _volume[idom]->assemble();
-          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-            if((*it)->isBilinear()) {
-              (*it)->desactivate();
-            }
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            desactivateBilinear(idom);
+            _volume[idom]->setRHSToZero();
+            _volume[idom]->assemble();
+          }
+          else{
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
+            _volume[idom]->assemble();
+            desactivateBilinear(idom);
           }
         }
       }
-      gmshfem::common::Options::instance()->verbose = verbose;
-      s_printMemory("Memory usage before entering iterative solver: ");
+
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       if(solver == "jacobi") {
         if(MPI_Rank == 0) {
@@ -801,58 +905,51 @@ namespace gmshddm
       // ******************************************************
       // Final solution
       // ******************************************************
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->removeSystem();
-          _volume[idom]->initSystem();
-          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-            if((*it)->isBilinear()) {
-              (*it)->activate();
-            }
-          }
-        }
-      }
+
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       _physicalCommutator = true;
       _artificialCommutator = true;
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _volume[idom]->setRHSToZero();
+          }
+          else {
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
+          }
+        }
+      }
 
       const PetscScalar *petscArray;
       PetscInt petscArraySize;
       VecGetArrayRead(Y, &petscArray);
       VecGetSize(Y, &petscArraySize);
-
-      verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
-      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          _volume[idom]->pre();
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-              if((*itTerm)->isBilinear()) {
-                (*itTerm)->activate();
-              }
-            }
-          }
-        }
-      }
-      gmshfem::common::Options::instance()->verbose = verbose;
       const T_Scalar *array = PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
       _fillG(array);
-
       PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(Y, &petscArray);
-      verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+
       // SolveVolumePDE:
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          if(!sameMatrixWithArtificialAndPhysicalSources) {
+            activateBilinear(idom);
+          }
           _volume[idom]->assemble();
-          _volume[idom]->solve();
+          _volume[idom]->solve(true);
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            activateBilinear(idom);
+          }
         }
       }
-      gmshfem::common::Options::instance()->verbose = verbose;
+
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       MatDestroy(&A);
       VecDestroy(&X);
@@ -891,14 +988,11 @@ namespace gmshddm
       _physicalCommutator = false;
       _artificialCommutator = true;
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         _volume[idom]->pre();
       }
-      gmshfem::common::Options::instance()->verbose = verbose;
 
       _IA = true;
 
@@ -958,6 +1052,9 @@ namespace gmshddm
     template< class T_Scalar >
     static int MatVectProduct(Mat A, Vec X, Vec Y)
     {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
@@ -970,8 +1067,8 @@ namespace gmshddm
       Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(X, &petscArray);
 
-      int verbose = gmshfem::common::Options::instance()->verbose;
-      gmshfem::common::Options::instance()->verbose = 2;
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
+
       // SolveVolumePDE
       for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -1004,7 +1101,8 @@ namespace gmshddm
         }
       }
 
-      gmshfem::common::Options::instance()->verbose = verbose;
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
+
       gmshfem::algebra::Vector< T_Scalar > g_local;
       for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {

@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.0 FATAL_ERROR)
 
 project(gmshddm CXX)
 
+include(CTest)
+enable_testing()
+
 set(GMSHDDM_MAJOR_VERSION 1)
 set(GMSHDDM_MINOR_VERSION 0)
 set(GMSHDDM_PATCH_VERSION 0)
@@ -128,6 +131,7 @@ if(HAVE_O3)
 endif()
 
 opt(MPI "Enable MPI" OFF)
+opt(SYSTEM_CONTRIB "Use system versions of contrib libraries, when possible" OFF)
 
 #----------------------------------
 #
@@ -140,13 +144,26 @@ add_subdirectory(src/domain)
 add_subdirectory(src/field)
 add_subdirectory(src/problem)
 include_directories(src/common src/domain src/field src/problem)
-include_directories(contrib/eigen)
+
+add_subdirectory(examples)
+add_subdirectory(tutorials)
 
 #----------------------------------
 #
 # O T H E R   L I B S
 #
 #----------------------------------
+
+if(ENABLE_SYSTEM_CONTRIB)
+  find_path(EIGEN_INC "Eigen/Dense" HINTS eigen3)
+  if(EIGEN_INC)
+    include_directories(${EIGEN_INC})
+  else()
+    message(FATAL_ERROR "Could not find system Eigen - set ENABLE_SYSTEM_CONTRIB to false to use bundled version")
+  endif()
+else()
+  include_directories(contrib/eigen)
+endif()
 
 # Gmsh (Mandatory)
 
@@ -180,6 +197,7 @@ endif()
 set_config_option("GmshFEM" HAVE_GMSHFEM)
 
 list(APPEND EXTRA_INCS ${GMSHFEM_INC})
+list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/contrib)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
 
 # PETSc (Mandatory)

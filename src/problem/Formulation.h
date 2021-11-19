@@ -60,7 +60,7 @@ namespace gmshddm
 
       gmshfem::common::Timer pre();
 
-      gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000);
+      gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false);
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrix();
 
       const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
@@ -69,7 +69,7 @@ namespace gmshddm
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
-      
+
       // T_Scalar, PetscScalar, T_Interger
       template< class T_Scalar1, class T_Scalar2, class T_Integer >
       struct PetscInterface {
@@ -79,7 +79,7 @@ namespace gmshddm
           formulation->_runIterationOperations(it, rnorm);
           return 0;
         }
-        
+
         static const T_Scalar1 *arrayInterface(const T_Scalar2 *array, const T_Integer size)
         {
           T_Scalar1 *ret = new T_Scalar1[size];
@@ -89,13 +89,13 @@ namespace gmshddm
           }
           return ret;
         }
-        
+
         static void freeArray(const T_Scalar1 *array)
         {
           delete[] array;
         }
       };
-      
+
       template< class T_Scalar1, class T_Integer >
       struct PetscInterface< T_Scalar1, T_Scalar1, T_Integer > {
         static int kspPrint(KSP ksp, T_Integer it, gmshfem::scalar::Precision< T_Scalar1 > rnorm, void *mctx)
@@ -104,12 +104,12 @@ namespace gmshddm
           formulation->_runIterationOperations(it, rnorm);
           return 0;
         }
-        
+
         static const T_Scalar1 *arrayInterface(const T_Scalar1 *array, const T_Integer size)
         {
           return array;
         }
-        
+
         static void freeArray(const T_Scalar1 *array)
         {
         }
