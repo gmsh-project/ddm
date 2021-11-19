@@ -1377,7 +1377,7 @@ void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, 
     psi = exp(-im*kzmn*x<std::complex<double>>())*Umn;
     dr_psi = exp(-im*kzmn*x<std::complex<double>>())*dUmndr;
     dt_psi = 0;
-    dy_psi = 0;
+    dy_psi = dr_psi;
     dz_psi = 0;
   }
 }

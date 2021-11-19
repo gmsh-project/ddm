@@ -101,16 +101,16 @@ int main(int argc, char **argv)
   // ***************************************************************************************
   // map an external cgns mean flow on the nodes of the acoustic mesh
   double bpf, v_face;
-  std::string Flowcase = "Sideline";
+  std::string Flowcase = "Approach";
   bool saveFlow = false;
   if (Flowcase == "Sideline") {
     gmsh::open("../Sideline_3D.cgns");
-    v_face = 182.71;
+    v_face = -182.71;
     bpf = 500;//1300;
   }
   else if (Flowcase == "Approach") {
     gmsh::open("../Approach_3D.cgns");
-    v_face = 74.8;
+    v_face = -74.8;
     bpf = 700;
   }
   else {
@@ -163,11 +163,11 @@ int main(int argc, char **argv)
 
   // additional flow parameters
   const double gamma0 = 1.4, c_inf = 340, v_inf = -85;
-  const double M_inf = -v_inf/c_inf;
+  const double M_inf = v_inf/c_inf;
   const double c0f = sqrt( c_inf*c_inf* ( 1 + (gamma0-1)/2. * (v_inf*v_inf - v_face*v_face) / (c_inf*c_inf) ) );
-  const double Mf = -v_face/c0f;
-  msg::info << "Fan face Mach number = " << abs(Mf) << msg::endl;
-  msg::info << "Exterior Mach number = " << abs(M_inf) << msg::endl;
+  const double Mf = v_face/c0f;
+  msg::info << "Fan face Mach vector (x) = " << Mf << " , speed of sound " << c0f << msg::endl;
+  msg::info << "Exterior Mach vector (x) = " << M_inf << " , speed of sound "<< c_inf << msg::endl;
   // Physical parameters
   const double k0_inf = 2*pi*bpf/c_inf;
   const double k0f = 2*pi*bpf/c0f;
@@ -201,8 +201,8 @@ int main(int argc, char **argv)
   std::complex<double> kx;
   double krmn;
   ScalarFunction< std::complex<double> > psi, dy_psi, dz_psi;
-  getInputMode(4, 0, k0f, Mf, kx, krmn, psi, dy_psi, dz_psi, 3);
-  VectorFunction< std::complex<double> > gradT_psi = vector< std::complex<double> > (0., dy_psi, dz_psi);
+  getInputMode(6, 0, k0f, Mf, kx, krmn, psi, dy_psi, dz_psi, 3);
+  VectorFunction< std::complex<double> > gradT_psi = vector< std::complex<double> > (-im*kx*psi, dy_psi, dz_psi);
   if (MPI_Rank == 0) {
     msg::info << " - Axial wavenumber kx = " << kx << ", radial wavenumber krmn = " << krmn << " , k0inf = " << k0_inf << msg::endl;
   }
@@ -296,7 +296,7 @@ int main(int argc, char **argv)
   }
 
   // Solve DDM
-  double tolerence = 1e-6;
+  double tolerence = 1e-7;
   int maxIter = 1000;
   formulation.pre();
   formulation.solve("gmres", tolerence, maxIter);
@@ -358,6 +358,7 @@ int main(int argc, char **argv)
       num += numLocal.real();
       den += denLocal.real();
       local_err = sqrt(num / den);
+      msg::info << "Mono L2 err i = " << i << ", L2 = " << sqrt(numLocal.real()/denLocal.real()) << msg::endl;
     }
   }
 
@@ -368,7 +369,7 @@ int main(int argc, char **argv)
     msg::info << "Global ddm-monodomain L2 error = " << L2_err << msg::endl;
   }
 
-  save(uMono, omegaMono, "uMono", "msh");
+  save(uMono, omegaMono, "uMono", "pos");
   Plane planeXYMono("planeXYmono", -0.4-Lpml, -R-Lpml, 0., D+0.4+2*Lpml, 0., 0., 0., 2*R+2*Lpml, 0., 200, 200);
   Plane planeXZMono("planeXZmono", -0.4-Lpml, 0., -R-Lpml, D+0.4+2*Lpml, 0., 0., 0., 0., 2*R+2*Lpml, 200, 200);
   Disk planeYZ("planeYZmono", -0.4, 0., 0., 1.5, 1., 0., 0., 200);
