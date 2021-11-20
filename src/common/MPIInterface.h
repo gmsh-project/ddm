@@ -1,12 +1,6 @@
 #ifndef H_GMSHDDM_MPIINTERFACE
 #define H_GMSHDDM_MPIINTERFACE
 
-#include "gmshddmDefines.h"
-
-#ifdef HAVE_MPI
-#include <mpi.h>
-#endif
-
 namespace gmshddm
 {
 

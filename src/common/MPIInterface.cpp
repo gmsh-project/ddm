@@ -1,9 +1,12 @@
-#include "MPIInterface.h"
-
-#include "Options.h"
 #include "gmshddmDefines.h"
+#include "MPIInterface.h"
+#include "Options.h"
 
 #include <gmshfem/Message.h>
+
+#ifdef HAVE_MPI
+#include <mpi.h>
+#endif
 
 namespace gmshddm
 {

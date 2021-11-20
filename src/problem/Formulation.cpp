@@ -1,6 +1,7 @@
 #include "Formulation.h"
 
 #include "GmshDdm.h"
+#include "gmshddmDefines.h"
 #include "MPIInterface.h"
 
 #include <gmshfem/CSVio.h>
@@ -8,9 +9,13 @@
 #include <gmshfem/Message.h>
 #include <gmshfem/Vector.h>
 
+#ifdef HAVE_MPI
+#include <mpi.h>
+#endif
+
 #ifdef HAVE_PETSC
-#include "petsc.h"
-#endif // HAVE_PETSC
+#include <petsc.h>
+#endif
 
 namespace gmshddm
 {
@@ -277,7 +282,7 @@ namespace gmshddm
       const unsigned int MPI_Size = mpi::getMPISize();
 
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Pre-process " << _name << "..." << gmshfem::msg::endl;
+        gmshfem::msg::info << "Pre-processing " << _name << "..." << gmshfem::msg::endl;
       }
 
       if(_interfaceFields.size() == 0) {
@@ -714,7 +719,7 @@ namespace gmshddm
 
       time.tock();
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Pre-process in " << time << "s" << gmshfem::msg::endl;
+        gmshfem::msg::info << "Done pre-processing in " << time << "s" << gmshfem::msg::endl;
       }
 
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
@@ -753,7 +758,7 @@ namespace gmshddm
       const unsigned int MPI_Rank = mpi::getMPIRank();
 
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Solve " << _name << " using " << solver << "..." << gmshfem::msg::endl;
+        gmshfem::msg::info << "Solving " << _name << " using " << solver << "..." << gmshfem::msg::endl;
       }
 
       // ******************************************************
@@ -839,9 +844,6 @@ namespace gmshddm
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       if(solver == "jacobi") {
-        if(MPI_Rank == 0) {
-          gmshfem::msg::info << "enter jacobi solver" << gmshfem::msg::endl;
-        }
         _IA = false;
         Vec W; // residual
         VecDuplicate(RHS, &W);
@@ -937,7 +939,7 @@ namespace gmshddm
 
       time.tock();
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Solved in " << time << "s" << gmshfem::msg::endl;
+        gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
       return time;
