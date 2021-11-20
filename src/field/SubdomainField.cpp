@@ -60,7 +60,7 @@ namespace gmshddm
     const gmshfem::field::Field< T_Scalar, T_Form > &SubdomainField< T_Scalar, T_Form >::operator()(const unsigned int i) const
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field '" + _name + "'");
       }
 
       return _fields[i];
@@ -70,7 +70,7 @@ namespace gmshddm
     gmshfem::field::Field< T_Scalar, T_Form > &SubdomainField< T_Scalar, T_Form >::operator()(const unsigned int i)
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field '" + _name + "'");
       }
 
       return _fields[i];

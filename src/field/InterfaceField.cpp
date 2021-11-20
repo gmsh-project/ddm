@@ -118,11 +118,11 @@ namespace gmshddm
     const gmshfem::field::Field< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator()(const unsigned int i, const unsigned int j) const
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
+        throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
       auto it = _fields[i].find(j);
       if(it == _fields[i].end()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
+        throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
 
       return it->second;
@@ -132,11 +132,11 @@ namespace gmshddm
     gmshfem::field::Field< T_Scalar, T_Form > &InterfaceField< T_Scalar, T_Form >::operator()(const unsigned int i, const unsigned int j)
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
+        throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
       auto it = _fields[i].find(j);
       if(it == _fields[i].end()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
+        throw gmshfem::common::Exception("Try to access field(" + std::to_string(i) + ", " + std::to_string(j) + ") of field '" + this->_name + "'");
       }
 
       return it->second;

@@ -312,7 +312,7 @@ namespace gmshddm
           }
 
           if(it->second == nullptr){
-            throw gmshfem::common::Exception("Unpossible to match the interface field '" + it->first->name() + "' with another interface field");
+            throw gmshfem::common::Exception("Impossible to match the interface field '" + it->first->name() + "' with another interface field");
           }
         }
       }
@@ -950,7 +950,7 @@ namespace gmshddm
     gmshfem::algebra::MatrixCCS< T_Scalar > Formulation< T_Scalar >::computeMatrix()
     {
       if(mpi::getMPISize() != 1) {
-        throw gmshfem::common::Exception("Formulation< T_Scalar >::computeMatrix() do not work on multiple processes.");
+        throw gmshfem::common::Exception("Formulation< T_Scalar >::computeMatrix() does not work on multiple processes");
       }
       Mat A;
       Vec X, Y;

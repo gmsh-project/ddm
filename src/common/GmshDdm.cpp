@@ -66,7 +66,7 @@ namespace gmshddm
     {
       if(s_gmshddm == nullptr) {
         s_gmshddm = this;
-      
+
         _gmshFem = new gmshfem::common::GmshFem("GmshDDM");
         gmshfem::common::ArgsManager *argsManager = _gmshFem->getArgsManager();
 
@@ -85,7 +85,7 @@ namespace gmshddm
         _gmshFem->finalizeInit(argc, argv);
       }
       else {
-        throw gmshfem::common::Exception("Only one object of class GmshDdm can be instantiated.");
+        throw gmshfem::common::Exception("Only one object of class GmshDdm can be instantiated");
       }
     }
 
