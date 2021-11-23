@@ -672,11 +672,6 @@ namespace gmshddm
         }
       }
 
-      time.tock();
-      if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Done pre-processing in " << time << "s" << gmshfem::msg::endl;
-      }
-
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
@@ -690,7 +685,13 @@ namespace gmshddm
             gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           }
         }
-        MPI_Barrier(PETSC_COMM_WORLD);
+      }
+
+      MPI_Barrier(PETSC_COMM_WORLD);
+
+      time.tock();
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << "Done pre-processing in " << time << "s" << gmshfem::msg::endl;
       }
 
       return time;
@@ -831,7 +832,7 @@ namespace gmshddm
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
         if(solver == "gmres")
-          KSPGMRESSetRestart(ksp, 10000);
+          KSPGMRESSetRestart(ksp, iterMax);
         else if(solver == "bcgsl")
           KSPBCGSLSetEll(ksp, 6);
         KSPSolve(ksp, RHS, Y);
@@ -893,6 +894,9 @@ namespace gmshddm
       VecDestroy(&RHS);
 
       time.tock();
+
+      MPI_Barrier(PETSC_COMM_WORLD);
+
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
