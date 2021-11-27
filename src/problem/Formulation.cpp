@@ -817,17 +817,17 @@ namespace gmshddm
 
       gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
-      auto desactivateBilinear = [=](const unsigned long long idom)
+      auto deactivateBilinear = [=](const unsigned long long idom)
       {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
           if((*it)->isBilinear()) {
-            (*it)->desactivate();
+            (*it)->deactivate();
           }
         }
         for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
           for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
             if((*itTerm)->isBilinear()) {
-              (*itTerm)->desactivate();
+              (*itTerm)->deactivate();
             }
           }
         }
@@ -855,7 +855,7 @@ namespace gmshddm
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           if(sameMatrixWithArtificialAndPhysicalSources) {
-            desactivateBilinear(idom);
+            deactivateBilinear(idom);
             _volume[idom]->setRHSToZero();
             _volume[idom]->assemble();
           }
@@ -864,7 +864,7 @@ namespace gmshddm
             _volume[idom]->initSystem();
             _volume[idom]->pre();
             _volume[idom]->assemble();
-            desactivateBilinear(idom);
+            deactivateBilinear(idom);
           }
         }
       }
