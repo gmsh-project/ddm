@@ -273,11 +273,12 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
-      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
-      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
-
+      MPI_Barrier(PETSC_COMM_WORLD);
       gmshfem::common::Timer time;
       time.tick();
+
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
@@ -766,7 +767,6 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-
       time.tock();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done pre-processing in " << time << "s" << gmshfem::msg::endl;
@@ -783,6 +783,7 @@ namespace gmshddm
       // physical/artifical communicator and if there are no non-homogeneous
       // Dirichlet BCs
 
+      MPI_Barrier(PETSC_COMM_WORLD);
       gmshfem::common::Timer time;
       time.tick();
 
@@ -971,10 +972,8 @@ namespace gmshddm
       VecDestroy(&Y);
       VecDestroy(&RHS);
 
-      time.tock();
-
       MPI_Barrier(PETSC_COMM_WORLD);
-
+      time.tock();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
