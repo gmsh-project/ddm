@@ -710,6 +710,9 @@ namespace gmshddm
       // Assemble and solve locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          gmshfem::msg::info << " - assembling and solving " << _volume[idom]->name() << gmshfem::msg::endl;
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->assemble();
@@ -720,6 +723,9 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+            gmshfem::msg::info << " - assembling and solving " << it->second->name() << gmshfem::msg::endl;
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
             it->second->assemble();
             it->second->solve();
           }
