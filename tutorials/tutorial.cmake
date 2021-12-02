@@ -50,8 +50,7 @@ if(NOT GMSHFEM_INC)
   message(FATAL_ERROR "Could not find GmshFEM header 'gmshfem/GmshFem.h'")
 endif(NOT GMSHFEM_INC)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
-list(APPEND EXTRA_INCS ${GMSHFEM_INC})
-list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/contrib)
+list(APPEND EXTRA_INCS ${GMSHFEM_INC} ${GMSHFEM_INC}/gmshfem)
 
 # Find GmshDDM
 find_library(GMSHDDM_LIB gmshddm)
@@ -91,8 +90,5 @@ if(MPI_FOUND)
   set(CMAKE_CXX_COMPILER ${MPI_CXX_COMPILER})
   set(CMAKE_Fortran_COMPILER ${MPI_Fortran_COMPILER})
 endif()
-
-# Eigen
-list(APPEND EXTRA_INCS ${CMAKE_CURRENT_LIST_DIR}/../contrib/eigen)
 
 include_directories(${EXTRA_INCS})
