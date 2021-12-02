@@ -134,17 +134,6 @@ add_subdirectory(tutorials)
 #
 #----------------------------------
 
-if(ENABLE_SYSTEM_CONTRIB)
-  find_path(EIGEN_INC "Eigen/Dense" HINTS eigen3)
-  if(EIGEN_INC)
-    include_directories(${EIGEN_INC})
-  else()
-    message(FATAL_ERROR "Could not find system Eigen - set ENABLE_SYSTEM_CONTRIB to false to use bundled version")
-  endif()
-else()
-  include_directories(contrib/eigen)
-endif()
-
 # Gmsh (Mandatory)
 
 find_library(GMSH_LIB gmsh)
@@ -176,8 +165,7 @@ endif()
 
 set_config_option("GmshFEM" HAVE_GMSHFEM)
 
-list(APPEND EXTRA_INCS ${GMSHFEM_INC})
-list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/contrib)
+list(APPEND EXTRA_INCS ${GMSHFEM_INC} ${GMSHFEM_INC}/gmshfem)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
 
 # PETSc (Mandatory)
