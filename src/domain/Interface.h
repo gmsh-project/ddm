@@ -55,6 +55,8 @@ namespace gmshddm
       Interface operator&(const Interface &other) const;
       
       static Interface buildInterface(std::vector< std::vector< unsigned int > > &topology);
+      // Should be done: Create a function that return the interfaces for cross-points and cross-edges
+      // static Interface buildCrossInterface(std::vector< std::vector< unsigned int > > &topology, int dim);
 
       friend class Subdomain;
     };

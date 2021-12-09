@@ -9,6 +9,8 @@
 
 #include <gmshfem/Message.h>
 
+#include <gmsh.h>
+
 namespace gmshddm
 {
 
@@ -178,8 +180,28 @@ namespace gmshddm
     
     Subdomain Subdomain::buildSubdomainOf(const gmshfem::domain::Domain &parent)
     {
-      gmshfem::msg::info << "To be coded" << gmshfem::msg::endl;
-      return Subdomain(1);
+      const int numPart = gmsh::model::getNumberOfPartitions();
+      Subdomain subdomains(numPart);
+      std::vector< std::pair< int, int > > entities;
+      gmsh::model::getEntities(entities);
+      for(auto i = 0ULL; i < entities.size(); ++i) {
+        int parentDim, parentTag;
+        gmsh::model::getParent(entities[i].first, entities[i].second, parentDim, parentTag);
+        if(entities[i].first != parentDim || entities[i].second != parentTag) {
+          if(parent.have(std::make_pair(parentDim, parentTag))) {
+            std::vector< int > part;
+            gmsh::model::getPartitions(entities[i].first, entities[i].second, part);
+            for(auto j = 0; j < part.size(); ++j) {
+              if(part[j] < 1 || part[j] > numPart) {
+                throw gmshfem::common::Exception("Invalid Gmsh partition " + std::to_string(part[j]));
+              }
+              subdomains(part[j]-1) |= gmshfem::domain::Domain(entities[i].first, entities[i].second);
+            }
+          }
+        }
+      }
+      
+      return subdomains;
     }
 
 
