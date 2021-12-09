@@ -187,7 +187,7 @@ namespace gmshddm
       for(auto i = 0ULL; i < entities.size(); ++i) {
         int parentDim, parentTag;
         gmsh::model::getParent(entities[i].first, entities[i].second, parentDim, parentTag);
-        if(entities[i].first != parentDim || entities[i].second != parentTag) {
+        if((entities[i].first != parentDim || entities[i].second != parentTag) && entities[i].first == parentDim) {
           if(parent.have(std::make_pair(parentDim, parentTag))) {
             std::vector< int > part;
             gmsh::model::getPartitions(entities[i].first, entities[i].second, part);
