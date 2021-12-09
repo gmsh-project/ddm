@@ -7,6 +7,8 @@
 
 #include "Subdomain.h"
 
+#include <gmshfem/Message.h>
+
 namespace gmshddm
 {
 
@@ -125,6 +127,13 @@ namespace gmshddm
       domain &= other;
 
       return domain;
+    }
+    
+    Interface Interface::builtSubdomainOf(std::vector< std::vector< unsigned int > > &topology)
+    {
+      topology.clear();
+      gmshfem::msg::info << "To be coded" << gmshfem::msg::endl;
+      return Interface(1);
     }
 
 

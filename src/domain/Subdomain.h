@@ -57,6 +57,8 @@ namespace gmshddm
 
       Subdomain &operator|=(const Interface &other);
       Subdomain operator|(const Interface &other) const;
+      
+      static Subdomain builtSubdomainOf(const gmshfem::domain::Domain &parent);
 
       friend class Interface;
     };

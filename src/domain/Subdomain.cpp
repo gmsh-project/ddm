@@ -7,6 +7,8 @@
 
 #include "Interface.h"
 
+#include <gmshfem/Message.h>
+
 namespace gmshddm
 {
 
@@ -172,6 +174,12 @@ namespace gmshddm
       domain |= other;
 
       return domain;
+    }
+    
+    Subdomain Subdomain::builtSubdomainOf(const gmshfem::domain::Domain &parent)
+    {
+      gmshfem::msg::info << "To be coded" << gmshfem::msg::endl;
+      return Subdomain(1);
     }
 
 
