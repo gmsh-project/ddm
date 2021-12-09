@@ -152,8 +152,8 @@ namespace gmshddm
             if(part[1] < 1 || part[1] > numPart) {
               throw gmshfem::common::Exception("Invalid Gmsh partition " + std::to_string(part[1]));
             }
-            interfaces(part[0]-1, part[1]-1) |= gmshfem::domain::Domain(entities[i].first, entities[i].second);
-            interfaces(part[1]-1, part[0]-1) |= gmshfem::domain::Domain(entities[i].first, entities[i].second);
+            interfaces(part[0]-1, part[1]-1).addEntity(entities[i].first, entities[i].second);
+            interfaces(part[1]-1, part[0]-1).addEntity(entities[i].first, entities[i].second);
             auto it = std::find(topology[part[0]-1].begin(), topology[part[0]-1].end(), part[1]-1);
             if(it == topology[part[0]-1].end()) {
               topology[part[0]-1].push_back(part[1]-1);
