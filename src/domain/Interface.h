@@ -54,7 +54,7 @@ namespace gmshddm
       Interface &operator&=(const Interface &other);
       Interface operator&(const Interface &other) const;
       
-      static Interface builtSubdomainOf(std::vector< std::vector< unsigned int > > &topology);
+      static Interface buildInterface(std::vector< std::vector< unsigned int > > &topology);
 
       friend class Subdomain;
     };

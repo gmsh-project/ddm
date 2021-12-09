@@ -129,7 +129,7 @@ namespace gmshddm
       return domain;
     }
     
-    Interface Interface::builtSubdomainOf(std::vector< std::vector< unsigned int > > &topology)
+    Interface Interface::buildInterface(std::vector< std::vector< unsigned int > > &topology)
     {
       topology.clear();
       gmshfem::msg::info << "To be coded" << gmshfem::msg::endl;

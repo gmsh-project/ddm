@@ -176,7 +176,7 @@ namespace gmshddm
       return domain;
     }
     
-    Subdomain Subdomain::builtSubdomainOf(const gmshfem::domain::Domain &parent)
+    Subdomain Subdomain::buildSubdomainOf(const gmshfem::domain::Domain &parent)
     {
       gmshfem::msg::info << "To be coded" << gmshfem::msg::endl;
       return Subdomain(1);
