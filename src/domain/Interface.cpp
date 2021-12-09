@@ -7,6 +7,10 @@
 
 #include "Subdomain.h"
 
+#include <gmshfem/Message.h>
+
+#include <gmsh.h>
+
 namespace gmshddm
 {
 
@@ -125,6 +129,44 @@ namespace gmshddm
       domain &= other;
 
       return domain;
+    }
+    
+    Interface Interface::buildInterface(std::vector< std::vector< unsigned int > > &topology)
+    {
+      topology.clear();
+      
+      const int modelDim = gmsh::model::getDimension();
+      const int numPart = gmsh::model::getNumberOfPartitions();
+      Interface interfaces(numPart);
+      topology.resize(numPart);
+      std::vector< std::pair< int, int > > entities;
+      gmsh::model::getEntities(entities);
+      for(auto i = 0ULL; i < entities.size(); ++i) {
+        if(entities[i].first == modelDim-1) {
+          std::vector< int > part;
+          gmsh::model::getPartitions(entities[i].first, entities[i].second, part);
+          if(part.size() == 2) {
+            if(part[0] < 1 || part[0] > numPart) {
+              throw gmshfem::common::Exception("Invalid Gmsh partition " + std::to_string(part[0]));
+            }
+            if(part[1] < 1 || part[1] > numPart) {
+              throw gmshfem::common::Exception("Invalid Gmsh partition " + std::to_string(part[1]));
+            }
+            interfaces(part[0]-1, part[1]-1).addEntity(entities[i].first, entities[i].second);
+            interfaces(part[1]-1, part[0]-1).addEntity(entities[i].first, entities[i].second);
+            auto it = std::find(topology[part[0]-1].begin(), topology[part[0]-1].end(), part[1]-1);
+            if(it == topology[part[0]-1].end()) {
+              topology[part[0]-1].push_back(part[1]-1);
+            }
+            auto it2 = std::find(topology[part[1]-1].begin(), topology[part[1]-1].end(), part[0]-1);
+            if(it2 == topology[part[1]-1].end()) {
+              topology[part[1]-1].push_back(part[0]-1);
+            }
+          }
+        }
+      }
+      
+      return interfaces;
     }
 
 
