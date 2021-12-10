@@ -39,6 +39,7 @@ void sphere(const double Rin, const double Rext, const double lc)
   gmsh::model::addPhysicalGroup(3, {5}, 1);
   gmsh::model::setPhysicalName(3, 1, "omega");
 
+  gmsh::option::setNumber("Mesh.MeshSizeMax", lc);
   gmsh::model::occ::synchronize();
   gmsh::model::mesh::generate(3);
 }
@@ -132,6 +133,8 @@ int main(int argc, char **argv)
     dS = im * exp(-im * alpha / 2.) / (2.0 * k);
   }
 
+  ScalarFunction< std::complex< double > > uinc = exp< std::complex< double > >(im * k * x< std::complex< double > >());
+
   for(unsigned int i = 0; i < nDom; ++i) {
     // Volume weak form
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
@@ -141,7 +144,7 @@ int main(int argc, char **argv)
     formulation(i).integral(im * k * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
 
     // Incident field
-    formulation(i).integral(formulation.physicalSource(cos< std::complex< double > >(k * x< std::complex< double > >()) + im * sin< std::complex< double > >(k * x< std::complex< double > >())), tf(u(i)), gammaScat(i), gauss);
+    formulation(i).integral(formulation.physicalSource(uinc), tf(u(i)), gammaScat(i), gauss);
 
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {

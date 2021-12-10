@@ -1,10 +1,16 @@
 import gmsh
 import sys
 
-# > python tintin.py
+# > python tintin.py 8
 # > mpirun -np 8 build/tuto -mesh tintin -nDom 8
 
 gmsh.initialize(sys.argv)
+
+if len(sys.argv) < 2:
+    print('Usage: {} nDom ...'.format(sys.argv[0]))
+    exit(0)
+
+nDom = int(sys.argv[1])
 
 gmsh.option.setNumber('General.NumThreads', 8)
 gmsh.option.setNumber('Geometry.OCCBoundsUseStl', 1)
@@ -34,7 +40,7 @@ gmsh.model.setPhysicalName(2, 2, 'gamma_ext')
 gmsh.model.setPhysicalName(3, 3, 'omega')
 
 gmsh.model.mesh.generate(3)
-gmsh.model.mesh.partition(8)
+gmsh.model.mesh.partition(nDom)
 gmsh.write('tintin.msh')
 
 gmsh.finalize()
