@@ -3,6 +3,7 @@
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
+#include <gmshfem/AnalyticalFunction.h>
 
 using namespace gmshddm;
 using namespace gmshddm::common;
@@ -17,6 +18,7 @@ using namespace gmshfem::equation;
 using namespace gmshfem::problem;
 using namespace gmshfem::field;
 using namespace gmshfem::function;
+using namespace gmshfem::analytics;
 using namespace gmshfem::post;
 
 void sphere(const double Rin, const double Rext, const double lc)
@@ -69,8 +71,16 @@ int main(int argc, char **argv)
   double Rext = 1.5;
   gmshDdm.userDefinedParameter(Rin, "Rext");
 
-  double k = 1;
+  double k = 5;
   gmshDdm.userDefinedParameter(k, "k");
+
+  double theta = pi/3.; // orientation of the incident wave
+  gmshDdm.userDefinedParameter(theta, "theta");
+
+  bool ABC2 = true; // false: Sommerfeld ABC, true: 2nd order ABC
+  gmshDdm.userDefinedParameter(ABC2, "ABC2");
+  if(ABC2 && !MPI_Rank)
+    msg::info << " - use 2nd order exterior absorbing boundary condition" << msg::endl;
 
   int FEMorder = 2;
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
@@ -86,6 +96,8 @@ int main(int argc, char **argv)
     float pointsByWl = 2 * pi * FEMorder / k / lc;
     if(!MPI_Rank)
       msg::info << " - dofs density by wavelength = " << pointsByWl << "" << msg::endl;
+    if(!MPI_Rank && pointsByWl < 6)
+      msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
     // build geometry and mesh
     sphere(Rin, Rext, lc);
     // partition
@@ -96,7 +108,7 @@ int main(int argc, char **argv)
   }
   else {
     // read a pre-generated partitioned and distributed mesh
-    for(unsigned int i = 0; i < nDom; ++i) {
+    for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
       if (mpi::isItMySubdomain(i)) {
         gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
       }
@@ -119,6 +131,13 @@ int main(int argc, char **argv)
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   formulation.addInterfaceField(g);
 
+  // Define Analytical solution
+  Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
+  solution = new AnalyticalFunction< helmholtz3D::ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta); // -k because we use e^iwt convention
+  solution->activateMemorization();
+  // Define incident field
+  Function< std::complex< double >, Degree::Degree0 > uinc = AnalyticalFunction< helmholtz3D::dr_ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta);
+
   ScalarFunction< std::complex< double > > Si = 0., dS = 0.;
   if(Transmission == "Taylor0") {
     if(!MPI_Rank)
@@ -133,18 +152,20 @@ int main(int argc, char **argv)
     dS = im * exp(-im * alpha / 2.) / (2.0 * k);
   }
 
-  ScalarFunction< std::complex< double > > uinc = exp< std::complex< double > >(im * k * x< std::complex< double > >());
-
-  for(unsigned int i = 0; i < nDom; ++i) {
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
     // Volume weak form
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
 
     // Sommerfeld BC
     formulation(i).integral(im * k * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
+    if (ABC2) {
+      formulation(i).integral( ( 1. / Rext ) * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
+      formulation(i).integral( ( -im / (2. * k) + 1. / (2. * k * k *Rext) ) * grad(dof(u(i))), grad(tf(u(i))), gammaExt(i), gauss);
+    }
 
     // Incident field
-    formulation(i).integral(formulation.physicalSource(uinc), tf(u(i)), gammaScat(i), gauss);
+    formulation(i).integral( formulation.physicalSource(uinc) , tf(u(i)), gammaScat(i), gauss);
 
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
@@ -176,6 +197,20 @@ int main(int argc, char **argv)
   formulation.pre();
   formulation.solve("gmres", tolerence, maxIter, true);
 
+  // Compute analytic L2-error
+  double num = 0., den = 0.;
+  double local_err; // L2 local error
+  for(auto i = 0; i < nDom; ++i) {
+    if(gmshddm::mpi::isItMySubdomain(i)) {
+      std::complex< double > denLocal = integrate(pow(abs(*solution), 2), omega(i), gauss);
+      std::complex< double > numLocal = integrate(pow(abs(*solution - u(i)), 2), omega(i), gauss);
+      num += numLocal.real();
+      den += denLocal.real();
+      local_err = sqrt(num / den);
+      msg::info << "Analytic-ddm L2 error (%) = " << 100.*local_err << " on subdomain " << i << msg::endl;
+    }
+  }
+
   // save solutions
   gmsh::option::setNumber("Mesh.Binary", 1);
   gmsh::option::setNumber("PostProcessing.Binary", 1);
@@ -203,6 +238,53 @@ int main(int argc, char **argv)
       }
     }
   }
+
+  bool ComputeMono = false; // monodomain solution
+  gmshDdm.userDefinedParameter(ComputeMono, "ComputeMono");
+  if (ComputeMono) {
+    Domain omegaMono, gammaExtMono, gammaScatMono;
+    for(auto i = 0; i < nDom; ++i) {
+      omegaMono |= omega(i);
+      gammaScatMono |= gammaScat(i);
+      gammaExtMono |= gammaExt(i);
+    }
+
+    // monodomain solution
+    gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaMono | gammaScatMono | gammaExtMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+    gmshfem::problem::Formulation< std::complex< double > > monodomain("Helmholtz");
+
+    monodomain.integral(grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
+    monodomain.integral(-k * k * dof(uMono), tf(uMono), omegaMono, gauss);
+
+    // Sommerfeld BC
+    monodomain.integral(im * k * dof(uMono), tf(uMono), gammaExtMono, gauss);
+    if (ABC2) { // 2nd order ABC
+      monodomain.integral( ( 1. / Rext ) * dof(uMono), tf(uMono), gammaExtMono, gauss);
+      monodomain.integral( ( -im / (2. * k) + 1. / (2. * k * k *Rext) ) * grad(dof(uMono)), grad(tf(uMono)), gammaExtMono, gauss);
+    }
+
+    // Incident field
+    monodomain.integral(uinc, tf(uMono), gammaScatMono, gauss);
+    // solve
+    monodomain.pre();
+    monodomain.assemble();
+    monodomain.solve();
+
+    // Compute analytic L2-error
+    double numM = 0., denM = 0.;
+    double mono_err; // L2 local error
+    for (unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+      if(gmshddm::mpi::isItMySubdomain(i)) {
+        std::complex< double > denMono = integrate(pow(abs(uMono), 2), omega(i), gauss);
+        std::complex< double > numMono = integrate(pow(abs(uMono - u(i)), 2), omega(i), gauss);
+        numM += numMono.real();
+        denM += denMono.real();
+        mono_err = sqrt(numM / denM);
+        msg::info << "Monodomain-ddm L2 error (%) = " << 100.*mono_err << " on subdomain " << i << msg::endl;
+      }
+    }
+
+  } // end Monodomain
 
   return 0;
 }
