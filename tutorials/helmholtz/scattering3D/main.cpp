@@ -60,7 +60,7 @@ int main(int argc, char **argv)
   int nDom = 2;
   gmshDdm.userDefinedParameter(nDom, "nDom");
 
-  double lc = 0.02;
+  double lc = 0.1;
   gmshDdm.userDefinedParameter(lc, "lc");
 
   double Rin = 0.5;
@@ -69,7 +69,7 @@ int main(int argc, char **argv)
   double Rext = 1.5;
   gmshDdm.userDefinedParameter(Rin, "Rext");
 
-  double k = 1;
+  double k = 2 * pi;
   gmshDdm.userDefinedParameter(k, "k");
 
   int FEMorder = 2;
@@ -133,7 +133,9 @@ int main(int argc, char **argv)
     dS = im * exp(-im * alpha / 2.) / (2.0 * k);
   }
 
-  ScalarFunction< std::complex< double > > uinc = exp< std::complex< double > >(im * k * x< std::complex< double > >());
+  ScalarFunction< std::complex< double > > uinc, dn_uinc;
+  uinc = exp< std::complex< double > >(im * k * x< std::complex< double > >());
+  dn_uinc = normal< std::complex< double > >() * vector< std::complex< double > > (im * k * uinc, 0, 0);
 
   for(unsigned int i = 0; i < nDom; ++i) {
     // Volume weak form
@@ -144,7 +146,7 @@ int main(int argc, char **argv)
     formulation(i).integral(im * k * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
 
     // Incident field
-    formulation(i).integral(formulation.physicalSource(uinc), tf(u(i)), gammaScat(i), gauss);
+    formulation(i).integral(formulation.physicalSource(dn_uinc), tf(u(i)), gammaScat(i), gauss);
 
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
@@ -182,7 +184,7 @@ int main(int argc, char **argv)
   gmsh::option::setNumber("PostProcessing.SaveMesh", 0);
   for(auto i = 0; i < nDom; ++i) {
     if(gmshddm::mpi::isItMySubdomain(i)) {
-      int tag = save(u(i), omega(i), "u", "", "", true, 0, 0., i + 1);
+      int tag = save(u(i) - uinc, omega(i), "u", "", "", true, 0, 0., i + 1);
       gmsh::view::write(tag, "u_" + std::to_string(i + 1) + ".msh");
 
       // also save a cut
@@ -194,12 +196,12 @@ int main(int argc, char **argv)
         gmsh::plugin::setNumber("CutPlane", "B", 0);
         gmsh::plugin::setNumber("CutPlane", "C", 1);
         gmsh::plugin::setNumber("CutPlane", "D", 0);
-        gmsh::plugin::setNumber("CutPlane", "RecurLevel", 3);
-        gmsh::plugin::setNumber("CutPlane", "TargetError", -1);
+        gmsh::plugin::setNumber("CutPlane", "RecurLevel", FEMorder);
+        gmsh::plugin::setNumber("CutPlane", "TargetError", -1); // 1e-4 to get decent AMR
         int tag2 = gmsh::plugin::run("CutPlane");
-        gmsh::view::option::setString(tag2, "Name", "u_cut_" + std::to_string(i + 1));
-        gmsh::view::write(tag2, "u_cut_step" + std::to_string(step) +
-                          "_" + std::to_string(i + 1) + ".pos");
+        std::string name2 = std::string("u_cut_step") + std::to_string(step) + "_" + std::to_string(i + 1);
+        gmsh::view::option::setString(tag2, "Name", name2);
+        gmsh::view::write(tag2, name2 + ".pos");
       }
     }
   }
