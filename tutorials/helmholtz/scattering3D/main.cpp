@@ -116,12 +116,12 @@ int main(int argc, char **argv)
   }
 
   Domain omegaMono = gmshfem::domain::Domain("omega");
-  Domain gammaExtMono = gmshfem::domain::Domain("gamma_scat");
-  Domain gammaScatMono = gmshfem::domain::Domain("gamma_ext");
+  Domain gammaScatMono = gmshfem::domain::Domain("gamma_scat");
+  Domain gammaExtMono = gmshfem::domain::Domain("gamma_ext");
 
   Subdomain omega = Subdomain::buildSubdomainOf(omegaMono);
-  Subdomain gammaScat = Subdomain::buildSubdomainOf(gammaExtMono);
-  Subdomain gammaExt = Subdomain::buildSubdomainOf(gammaScatMono);
+  Subdomain gammaScat = Subdomain::buildSubdomainOf(gammaScatMono);
+  Subdomain gammaExt = Subdomain::buildSubdomainOf(gammaExtMono);
 
   std::vector< std::vector< unsigned int > > topology;
   Interface sigma = Interface::buildInterface(topology);
