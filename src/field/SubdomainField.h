@@ -3,8 +3,8 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
-#ifndef H_GMSHDDM_VOLUMEFIELD
-#define H_GMSHDDM_VOLUMEFIELD
+#ifndef H_GMSHDDM_SUBDOMAINFIELD
+#define H_GMSHDDM_SUBDOMAINFIELD
 
 #include "Subdomain.h"
 
@@ -50,4 +50,4 @@ namespace gmshddm
 } // namespace gmshddm
 
 
-#endif // H_GMSHDDM_VOLUMEFIELD
+#endif // H_GMSHDDM_SUBDOMAINFIELD

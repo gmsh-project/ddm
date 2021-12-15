@@ -7,6 +7,7 @@
 #define H_GMSHDDM_INTERFACEFIELD
 
 #include "Interface.h"
+#include "InterfaceFieldInterface.h"
 
 #include <gmshfem/FieldInterface.h>
 #include <string>
@@ -21,22 +22,6 @@ namespace gmshddm
   namespace field
   {
 
-    template< class T_Scalar >
-    class InterfaceFieldInterface
-    {
-     protected:
-      std::string _name;
-
-     public:
-      InterfaceFieldInterface(const std::string &name = "");
-      virtual ~InterfaceFieldInterface();
-
-      virtual bool isDefined(const unsigned int i, const unsigned int j) const = 0;
-      virtual const gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) const = 0;
-      virtual gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) = 0;
-
-      std::string name() const;
-    };
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     class InterfaceField : public InterfaceFieldInterface< T_Scalar >

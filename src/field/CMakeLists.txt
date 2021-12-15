@@ -4,8 +4,11 @@
 ## issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
 set(SRC
-  SubdomainField.cpp
+  InterfaceCompoundField.cpp
   InterfaceField.cpp
+  InterfaceFieldInterface.cpp
+  SubdomainCompoundField.cpp
+  SubdomainField.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
