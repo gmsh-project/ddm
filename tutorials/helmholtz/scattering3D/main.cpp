@@ -74,8 +74,10 @@ int main(int argc, char **argv)
   double k = 2 * pi;
   gmshDdm.userDefinedParameter(k, "k");
 
-  double theta = pi/3.; // orientation of the incident wave
+  double theta = pi/3.; // orientation of the incident wave - azimuthal angle [0, 2*pi]
   gmshDdm.userDefinedParameter(theta, "theta");
+  double phi = pi/2.; // orientation of the incident wave - polar angle [0, pi]
+  gmshDdm.userDefinedParameter(phi, "phi");
 
   bool ABC2 = true; // false: Sommerfeld ABC, true: 2nd order ABC
   gmshDdm.userDefinedParameter(ABC2, "ABC2");
@@ -135,17 +137,16 @@ int main(int argc, char **argv)
   // Define Analytical solution
   Function< std::complex< double >, Degree::Degree0 > *u_exact = nullptr;
   if(mesh.empty()) {
-    u_exact = new AnalyticalFunction< helmholtz3D::ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta); // -k because we use e^iwt convention
+    u_exact = new AnalyticalFunction< helmholtz3D::ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta, phi); // -k because we use e^iwt convention
     u_exact->activateMemorization();
   }
 
   // Define incident field
   Function< std::complex< double >, Degree::Degree0 > uinc, dn_uinc;
 
-  // TODO actually define uinc in whole omega, so that we can e.g. compute the total field
   if(mesh.empty()) {
-    uinc = *u_exact;
-    dn_uinc = AnalyticalFunction< helmholtz3D::dr_ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta);
+    uinc = exp< std::complex< double > >(im * k * ( sin(phi)*cos(theta)*x< std::complex< double > >() + sin(phi)*sin(theta)*y< std::complex< double > >() + cos(phi)*z< std::complex< double > >() ) );
+    dn_uinc = AnalyticalFunction< helmholtz3D::dr_ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta, phi);
   }
   else {
     uinc = exp< std::complex< double > >(im * k * z< std::complex< double > >());
