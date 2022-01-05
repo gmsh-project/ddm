@@ -3,9 +3,10 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
-#include "gmshddmDefines.h"
 #include "MPIInterface.h"
+
 #include "Options.h"
+#include "gmshddmDefines.h"
 
 #include <gmshfem/Message.h>
 

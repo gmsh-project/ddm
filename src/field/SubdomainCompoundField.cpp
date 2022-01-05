@@ -102,9 +102,8 @@ namespace gmshddm
     template class SubdomainCompoundField< float, gmshfem::field::Form::Form1, 2 >;
     template class SubdomainCompoundField< float, gmshfem::field::Form::Form2, 2 >;
     template class SubdomainCompoundField< float, gmshfem::field::Form::Form3, 2 >;
-    
-    
-    
+
+
     template class SubdomainCompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >;
     template class SubdomainCompoundField< std::complex< double >, gmshfem::field::Form::Form1, 3 >;
     template class SubdomainCompoundField< std::complex< double >, gmshfem::field::Form::Form2, 3 >;

@@ -13,7 +13,7 @@ namespace gmshddm
 
   namespace field
   {
-  
+
 
     template< class T_Scalar, gmshfem::field::Form T_Form, unsigned int T_NumFields >
     InterfaceCompoundField< T_Scalar, T_Form, T_NumFields >::InterfaceCompoundField() :
@@ -33,7 +33,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form, unsigned int T_NumFields >
-    InterfaceCompoundField< T_Scalar, T_Form, T_NumFields >::InterfaceCompoundField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type,const std::vector<unsigned int> & degree) :
+    InterfaceCompoundField< T_Scalar, T_Form, T_NumFields >::InterfaceCompoundField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const std::vector< unsigned int > &degree) :
       InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
     {
       if(domains.numberOfSubdomains() > degree.size()) {
@@ -136,9 +136,8 @@ namespace gmshddm
     template class InterfaceCompoundField< float, gmshfem::field::Form::Form1, 2 >;
     template class InterfaceCompoundField< float, gmshfem::field::Form::Form2, 2 >;
     template class InterfaceCompoundField< float, gmshfem::field::Form::Form3, 2 >;
-    
-    
-    
+
+
     template class InterfaceCompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >;
     template class InterfaceCompoundField< std::complex< double >, gmshfem::field::Form::Form1, 3 >;
     template class InterfaceCompoundField< std::complex< double >, gmshfem::field::Form::Form2, 3 >;

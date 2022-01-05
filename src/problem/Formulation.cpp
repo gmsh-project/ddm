@@ -6,8 +6,8 @@
 #include "Formulation.h"
 
 #include "GmshDdm.h"
-#include "gmshddmDefines.h"
 #include "MPIInterface.h"
+#include "gmshddmDefines.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -302,7 +302,7 @@ namespace gmshddm
               for(auto it2 = _interfaceFields.begin(); it2 != _interfaceFields.end(); ++it2) {
                 if(!it2->first->isDefined(j, i)) continue;
 
-                if((*it2->first)(j,i).domain() == (*it->first)(i,j).domain()) {
+                if((*it2->first)(j, i).domain() == (*it->first)(i, j).domain()) {
                   it->second = it2->first;
                   gmshfem::msg::debug << "Interface field '" << it->first->name() << "' is mapped with interface field '" << it2->first->name() << "'" << gmshfem::msg::endl;
                   break;
@@ -313,7 +313,7 @@ namespace gmshddm
             if(it->second != nullptr) break;
           }
 
-          if(it->second == nullptr){
+          if(it->second == nullptr) {
             throw gmshfem::common::Exception("Impossible to match the interface field '" + it->first->name() + "' with another interface field");
           }
         }
@@ -824,8 +824,7 @@ namespace gmshddm
 
       gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
-      auto deactivateBilinear = [=](const unsigned long long idom)
-      {
+      auto deactivateBilinear = [=](const unsigned long long idom) {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
           if((*it)->isBilinear()) {
             (*it)->deactivate();
@@ -840,8 +839,7 @@ namespace gmshddm
         }
       };
 
-      auto activateBilinear = [=](const unsigned long long idom)
-      {
+      auto activateBilinear = [=](const unsigned long long idom) {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
           if((*it)->isBilinear()) {
             (*it)->activate();
@@ -866,7 +864,7 @@ namespace gmshddm
             _volume[idom]->setRHSToZero();
             _volume[idom]->assemble();
           }
-          else{
+          else {
             _volume[idom]->removeSystem();
             _volume[idom]->initSystem();
             _volume[idom]->pre();

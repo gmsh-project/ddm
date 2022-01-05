@@ -33,7 +33,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type,const std::vector<unsigned int> & degree) :
+    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const std::vector< unsigned int > &degree) :
       InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
     {
       if(domains.numberOfSubdomains() > degree.size()) {

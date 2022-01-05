@@ -13,7 +13,7 @@ namespace gmshddm
 
   namespace field
   {
-  
+
 
     template< class T_Scalar >
     InterfaceFieldInterface< T_Scalar >::InterfaceFieldInterface(const std::string &name) :
