@@ -1,4 +1,4 @@
-// GmshDDM - Copyright (C) 2019-2021, A. Royer, C. Geuzaine, Université de Liège
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
@@ -8,6 +8,7 @@
 
 #include "InterfaceField.h"
 #include "SubdomainField.h"
+
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
 #include <vector>

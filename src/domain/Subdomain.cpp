@@ -1,4 +1,4 @@
-// GmshDDM - Copyright (C) 2019-2021, A. Royer, C. Geuzaine, Université de Liège
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
@@ -7,9 +7,8 @@
 
 #include "Interface.h"
 
-#include <gmshfem/Message.h>
-
 #include <gmsh.h>
+#include <gmshfem/Message.h>
 
 namespace gmshddm
 {
@@ -177,7 +176,7 @@ namespace gmshddm
 
       return domain;
     }
-    
+
     Subdomain Subdomain::buildSubdomainOf(const gmshfem::domain::Domain &parent)
     {
       const int numPart = gmsh::model::getNumberOfPartitions();
@@ -195,12 +194,12 @@ namespace gmshddm
               if(part[j] < 1 || part[j] > numPart) {
                 throw gmshfem::common::Exception("Invalid Gmsh partition " + std::to_string(part[j]));
               }
-              subdomains(part[j]-1).addEntity(entities[i].first, entities[i].second);
+              subdomains(part[j] - 1).addEntity(entities[i].first, entities[i].second);
             }
           }
         }
       }
-      
+
       return subdomains;
     }
 

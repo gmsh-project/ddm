@@ -1,4 +1,4 @@
-// GmshDDM - Copyright (C) 2019-2021, A. Royer, C. Geuzaine, Université de Liège
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
@@ -53,7 +53,7 @@ namespace gmshddm
 
       Interface &operator&=(const Interface &other);
       Interface operator&(const Interface &other) const;
-      
+
       static Interface buildInterface(std::vector< std::vector< unsigned int > > &topology);
       // Should be done: Create a function that return the interfaces for cross-points and cross-edges
       // static Interface buildCrossInterface(std::vector< std::vector< unsigned int > > &topology, int dim);

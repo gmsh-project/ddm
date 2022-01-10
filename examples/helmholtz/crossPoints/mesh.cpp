@@ -146,14 +146,12 @@ namespace D2 {
     squarePoints[2] = newPoint(posX[2], posY[2], 0., lc);
     squarePoints[3] = newPoint(posX[3], posY[3], 0., lc);
     gmsh::model::geo::synchronize();
-//    gmshfem::msg::error << "Points : " << squarePoints[0] << " " << squarePoints[1] << " " << squarePoints[2] << " " << squarePoints[3] << gmshfem::msg::endl;
     
     std::vector< int > squareLines(4);
     for(unsigned int i = 0; i < 4; ++i) {
       squareLines[i] = newLine(squarePoints[i], squarePoints[(i+1)%4]);
     }
     gmsh::model::geo::synchronize();
-//    gmshfem::msg::error << "Lines : " << squareLines[0] << " " << squareLines[1] << " " << squareLines[2] << " " << squareLines[3] << gmshfem::msg::endl;
     
     int squareCurveLoop = gmsh::model::geo::addCurveLoop(squareLines);
     int omega = 0;

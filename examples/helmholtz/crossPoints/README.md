@@ -9,7 +9,7 @@ Dependency(ies):
 ## Project description
 
 In this work, we present a non-overlapping substructured DDM with PML transmission conditions or HABC 
-transmission conditionz forvcheckerboard (Cartesian) decompositions that takes cross-points into account. 
+transmission conditions for checkerboard (Cartesian) decompositions that takes cross-points into account. 
 In such decompositions, each subdomain is surrounded by PMLs associated to edges and corners. 
 
 ## Installation
