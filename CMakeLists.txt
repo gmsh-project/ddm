@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.0 FATAL_ERROR)
 
+# if CMAKE_BUILD_TYPE is specified use it; otherwise set the default
+# build type to "RelWithDebInfo" ("-O2 -g" with gcc) prior to calling
+# project()
+if(DEFINED CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE ${CMAKE_BUILD_TYPE} CACHE STRING "Choose build type")
+else()
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Choose build type")
+endif()
+
 project(gmshddm CXX)
 
 include(CTest)
@@ -103,11 +112,6 @@ include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag("-Wall" HAVE_WALL)
 if(HAVE_WALL)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
-endif()
-
-check_cxx_compiler_flag("-O3" HAVE_O3)
-if(HAVE_O3)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
 endif()
 
 opt(MPI "Enable MPI" OFF)
