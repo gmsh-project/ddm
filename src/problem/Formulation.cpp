@@ -186,6 +186,7 @@ namespace gmshddm
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait g done on rank=" << MPI_Rank << gmshfem::msg::endl;
+        MPI_Barrier(PETSC_COMM_WORLD);
 
         {
           // assign g_ji
@@ -447,6 +448,7 @@ namespace gmshddm
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait dofs done on rank=" << MPI_Rank << gmshfem::msg::endl;
+        MPI_Barrier(PETSC_COMM_WORLD);
 
         // Generate the EdgeTags and FaceTags vectors
         std::vector< std::vector< std::vector< std::vector< unsigned long long > > > > edgeTags, edgeTagsNeighbor, faceTags, faceTagsNeighbor;
@@ -582,6 +584,7 @@ namespace gmshddm
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
+        MPI_Barrier(PETSC_COMM_WORLD);
 
         // Send the FaceTags vectors
         requests.clear();
@@ -628,6 +631,7 @@ namespace gmshddm
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
+        MPI_Barrier(PETSC_COMM_WORLD);
 
         // Generate the interface mapping
         {
@@ -1115,6 +1119,8 @@ namespace gmshddm
           }
         }
       }
+
+      MPI_Barrier(PETSC_COMM_WORLD);
 
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
