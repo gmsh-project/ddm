@@ -91,7 +91,7 @@ int main(int argc, char **argv)
     bpf = bpf_ratio*700.;
   }
   else {
-    msg::error << " did not found mean flow data ! " << msg::endl;
+    msg::error << "Did not find mean flow data" << msg::endl;
     exit(0);
   }
 
@@ -137,6 +137,7 @@ int main(int argc, char **argv)
     }
   }
 
+ 
   // interpolate mean flow
   Field< double, Form::Form0 > rho0d("rho0d", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
   Field< double, Form::Form0 > c0("c0", omegaFlow, FunctionSpaceTypeForm0::Lagrange);

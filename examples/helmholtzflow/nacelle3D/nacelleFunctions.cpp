@@ -24,8 +24,6 @@ using namespace gmshfem::equation;
 
 void Nacelle(const double h_near, const double h_far, const double D, const double R, const double L_duct, const double L_pml, const double L_pml_a, const int nDom)
 {
-  gmsh::option::setNumber("General.Terminal", 1);
-  gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
   gmsh::model::add("Nacelle");
 
   double RefCoef = 2.; // refinement coefficient
@@ -477,16 +475,6 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
 
   gmsh::model::occ::synchronize();
 
-  gmsh::option::setNumber("General.NumThreads", 8);
-  gmsh::option::setNumber("Mesh.Algorithm", 6);
-  gmsh::option::setNumber("Mesh.Algorithm3D", 10);
-  gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 0);
-  gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 20);
-  gmsh::option::setNumber("Mesh.MeshSizeMax", h_far);
-  gmsh::option::setNumber("Mesh.MeshSizeMin", h_near);
-  gmsh::option::setNumber("Mesh.Binary", 1);
-
-
   gmsh::model::mesh::field::add("Cylinder", 1);
   gmsh::model::mesh::field::setNumber(1, "VIn", 0.05);
   gmsh::model::mesh::field::setNumber(1, "VOut", 0.2);
@@ -499,9 +487,18 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   gmsh::model::mesh::field::setNumber(1, "Radius", 1.3);
   gmsh::model::mesh::field::setAsBackgroundMesh(1);
 
+  gmsh::option::setNumber("General.Terminal", 1);
+  //gmsh::option::setNumber("General.NumThreads", 8);
+  gmsh::option::setNumber("Mesh.Algorithm", 6);
+  gmsh::option::setNumber("Mesh.Algorithm3D", 10);
+  gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 0);
+  gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 20);
+  gmsh::option::setNumber("Mesh.MeshSizeMax", h_far);
+  gmsh::option::setNumber("Mesh.MeshSizeMin", h_near);
+  gmsh::option::setNumber("Mesh.Binary", 1);
+  gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+  
   gmsh::model::mesh::generate(3);
-  gmsh::model::mesh::createEdges();
-  gmsh::model::mesh::createFaces();
   gmsh::model::mesh::partition(nDom);
   gmsh::write("Nacelle.msh");
 }
