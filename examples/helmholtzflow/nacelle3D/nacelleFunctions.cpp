@@ -476,8 +476,8 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   gmsh::model::occ::synchronize();
 
   gmsh::model::mesh::field::add("Cylinder", 1);
-  gmsh::model::mesh::field::setNumber(1, "VIn", 0.05);
-  gmsh::model::mesh::field::setNumber(1, "VOut", 0.2);
+  gmsh::model::mesh::field::setNumber(1, "VIn", h_near);
+  gmsh::model::mesh::field::setNumber(1, "VOut", h_far);
   gmsh::model::mesh::field::setNumber(1, "XCenter", 0.);
   gmsh::model::mesh::field::setNumber(1, "YCenter", 0.);
   gmsh::model::mesh::field::setNumber(1, "ZCenter", 0.);
@@ -492,12 +492,12 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   gmsh::option::setNumber("Mesh.Algorithm", 6);
   gmsh::option::setNumber("Mesh.Algorithm3D", 10);
   gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 0);
-  gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 20);
+  gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 30);
   gmsh::option::setNumber("Mesh.MeshSizeMax", h_far);
   gmsh::option::setNumber("Mesh.MeshSizeMin", h_near);
   gmsh::option::setNumber("Mesh.Binary", 1);
   gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
-  
+
   gmsh::model::mesh::generate(3);
   gmsh::model::mesh::partition(nDom);
   gmsh::write("Nacelle.msh");

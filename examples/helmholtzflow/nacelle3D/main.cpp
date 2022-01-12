@@ -38,7 +38,7 @@ int main(int argc, char **argv)
   int nDom = 6;
   gmshDdm.userDefinedParameter(nDom, "nDom");
 
-  double h_near = 0.08; // mesh size near field
+  double h_near = 0.06; // mesh size near field
   gmshDdm.userDefinedParameter(h_near, "h_near");
 
   double h_far = 0.08; // mesh size far field
@@ -103,7 +103,7 @@ int main(int argc, char **argv)
     // build geometry and partitioned mesh
     Nacelle(h_near, h_far, D, R, L_duct, 2.*h_far, 2.*h_near, nDom);
   }
-  else if(mesh == "Nacelle") {
+  else {
     gmsh::model::add(mesh);
     // read a pre-generated partitioned and distributed mesh
     for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
@@ -113,9 +113,6 @@ int main(int argc, char **argv)
     }
     if(gmsh::model::getNumberOfPartitions() != nDom)
       msg::error << "Wrong number of partitions in mesh file " << gmsh::model::getNumberOfPartitions() << " vs. " << nDom << msg::endl;
-    }
-  else {
-    msg::error << "Non-valid mesh file for this problem" << msg::endl;;
   }
 
   Domain omegaPhy = gmshfem::domain::Domain("omega");
