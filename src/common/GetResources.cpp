@@ -54,8 +54,8 @@ namespace gmshddm
       peakRSS = r.ru_maxrss / 1024.;
 #if defined(__linux__) || defined(__linux) || defined(linux) || defined(__gnu_linux__)
       FILE *fp = fopen("/proc/self/statm", "r");
+      long rss = 0L;
       if(fp) {
-        long rss = 0L;
         if(fscanf(fp, "%*s%ld", &rss) != 1) rss = 0L;
         fclose(fp);
       }
