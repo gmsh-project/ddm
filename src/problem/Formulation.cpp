@@ -98,6 +98,7 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
+      printResources();
     }
 
     template< class T_Scalar >
