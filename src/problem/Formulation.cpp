@@ -8,6 +8,7 @@
 #include "GmshDdm.h"
 #include "MPIInterface.h"
 #include "gmshddmDefines.h"
+#include "GetResources.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -29,6 +30,29 @@ namespace gmshddm
   namespace problem
   {
 
+    void printResources()
+    {
+      double cpuTime, peakRSS, currentRSS;
+      common::GetResources(cpuTime, peakRSS, currentRSS);
+      if(mpi::getMPISize() > 1) {
+        double val[3] = {cpuTime, peakRSS, currentRSS};
+        double min[3] = {val[0], val[1], val[2]};
+        double max[3] = {val[0], val[1], val[2]};
+        MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
+        MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+        if(mpi::getMPIRank() == 0)
+          gmshfem::msg::info << "CPU = [" << min[0] << "s, " << max[0] << "s], "
+                             << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
+                             << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
+                             << gmshfem::msg::endl;
+      }
+      else {
+        gmshfem::msg::info << "CPU = " << cpuTime << "s, "
+                           << "PeakRSS = " << peakRSS << "Mb, "
+                           << "CurrentRSS = " << currentRSS << "Mb"
+                           << gmshfem::msg::endl;
+      }
+    }
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
@@ -275,6 +299,8 @@ namespace gmshddm
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
       MPI_Barrier(PETSC_COMM_WORLD);
+      printResources();
+
       gmshfem::common::Timer time;
       time.tick();
 
@@ -737,6 +763,9 @@ namespace gmshddm
         }
       }
 
+      MPI_Barrier(PETSC_COMM_WORLD);
+      printResources();
+
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       // get the local interface unknowns for each processor
@@ -771,6 +800,8 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
+      printResources();
+
       time.tock();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done pre-processing in " << time << "s" << gmshfem::msg::endl;
@@ -788,6 +819,8 @@ namespace gmshddm
       // Dirichlet BCs
 
       MPI_Barrier(PETSC_COMM_WORLD);
+      printResources();
+
       gmshfem::common::Timer time;
       time.tick();
 
@@ -975,6 +1008,8 @@ namespace gmshddm
       VecDestroy(&RHS);
 
       MPI_Barrier(PETSC_COMM_WORLD);
+      printResources();
+
       time.tock();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
@@ -1121,6 +1156,7 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
+      printResources();
 
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
