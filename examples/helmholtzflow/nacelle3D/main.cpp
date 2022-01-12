@@ -44,6 +44,10 @@ int main(int argc, char **argv)
   double h_far = 0.08; // mesh size far field
   gmshDdm.userDefinedParameter(h_far, "h_far");
 
+  double meshSizeFactor = 1.; // mesh size factor
+  gmshDdm.userDefinedParameter(meshSizeFactor, "meshSizeFactor");
+  gmsh::option::setNumber("Mesh.MeshSizeFactor", meshSizeFactor);
+
   double R = 2.5; // cylinder radius
   gmshDdm.userDefinedParameter(R, "R");
 
@@ -137,7 +141,7 @@ int main(int argc, char **argv)
     }
   }
 
- 
+
   // interpolate mean flow
   Field< double, Form::Form0 > rho0d("rho0d", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
   Field< double, Form::Form0 > c0("c0", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
