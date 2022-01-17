@@ -18,6 +18,7 @@ namespace gmshddm
     unsigned int getMPIRank();
     bool isItMySubdomain(const unsigned int iDom);
     unsigned int rankOfSubdomain(const unsigned int iDom);
+    void barrier();
 
 
   } // namespace mpi

@@ -70,6 +70,13 @@ namespace gmshddm
       return 0;
     }
 
+    void barrier()
+    {
+#ifdef HAVE_MPI
+      MPI_Barrier(MPI_COMM_WORLD);
+#endif
+    }
+
 
   } // namespace mpi
 
