@@ -42,6 +42,7 @@ void sphere(const double Rin, const double Rext, const double lc)
   gmsh::model::setPhysicalName(3, 1, "omega");
 
   gmsh::option::setNumber("Mesh.MeshSizeMax", lc);
+
   gmsh::model::occ::synchronize();
   gmsh::model::mesh::generate(3);
 }
@@ -71,7 +72,7 @@ int main(int argc, char **argv)
   double Rext = 1.5;
   gmshDdm.userDefinedParameter(Rin, "Rext");
 
-  double k = 2 * pi;
+  double k = 1;
   gmshDdm.userDefinedParameter(k, "k");
 
   double theta = pi/3.; // orientation of the incident wave - azimuthal angle [0, 2*pi]
@@ -88,6 +89,9 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
   std::string gauss = "Gauss" + std::to_string(2 * FEMorder + 1);
 
+  gmsh::option::setNumber("Mesh.ElementOrder", FEMorder);
+  gmsh::option::setNumber("Mesh.SecondOrderLinear", 1); // straight-sided elements
+
   std::string Transmission = "Taylor2";
   gmshDdm.userDefinedParameter(Transmission, "TC");
 
@@ -95,27 +99,31 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(alpha, "alpha");
 
   if(mesh.empty()) {
-    float pointsByWl = 2 * pi * FEMorder / k / lc;
-    if(!MPI_Rank)
+    if(!MPI_Rank) { // if no mesh is given, create the mesh of a sphere on rank 0
+      float pointsByWl = 2 * pi * FEMorder / k / lc;
       msg::info << " - dofs density by wavelength = " << pointsByWl << "" << msg::endl;
-    if(!MPI_Rank && pointsByWl < 6)
-      msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
-    // build geometry and mesh
-    sphere(Rin, Rext, lc);
-    // partition
-    gmsh::model::mesh::partition(nDom);
-    gmsh::write("sphere.msh");
-  }
-  else {
-    // read a pre-generated partitioned and distributed mesh
-    for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
-      if (mpi::isItMySubdomain(i)) {
-        gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
-      }
+      if(!MPI_Rank && pointsByWl < 6)
+        msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
+      // build geometry and mesh
+      sphere(Rin, Rext, lc);
+      // partition
+      gmsh::model::mesh::partition(nDom);
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+      gmsh::write("sphere.msh");
+      gmsh::clear();
     }
-    if(gmsh::model::getNumberOfPartitions() != nDom)
-      msg::error << "Wrong number of partitions in mesh file " << gmsh::model::getNumberOfPartitions() << " vs. " << nDom << msg::endl;
+    mesh = "sphere";
   }
+  barrier();
+
+  // read a pre-generated partitioned and distributed mesh
+  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+    if (mpi::isItMySubdomain(i)) {
+      gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
+    }
+  }
+  if(gmsh::model::getNumberOfPartitions() != nDom)
+    msg::error << "Wrong number of partitions in mesh file " << gmsh::model::getNumberOfPartitions() << " vs. " << nDom << msg::endl;
 
   Domain omegaMono = gmshfem::domain::Domain("omega");
   Domain gammaScatMono = gmshfem::domain::Domain("gamma_scat");
@@ -130,13 +138,13 @@ int main(int argc, char **argv)
 
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
 
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaScat | gammaExt | sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaScat | gammaExt | sigma, FunctionSpaceTypeForm0::Lagrange);
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange);
   formulation.addInterfaceField(g);
 
   // Define Analytical solution
   Function< std::complex< double >, Degree::Degree0 > *u_exact = nullptr;
-  if(mesh.empty()) {
+  if(mesh.empty() || mesh == "sphere") {
     u_exact = new AnalyticalFunction< helmholtz3D::ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta, phi); // -k because we use e^iwt convention
     u_exact->activateMemorization();
   }
@@ -144,7 +152,7 @@ int main(int argc, char **argv)
   // Define incident field
   Function< std::complex< double >, Degree::Degree0 > uinc, dn_uinc;
 
-  if(mesh.empty()) {
+  if(mesh.empty() || mesh == "sphere") {
     uinc = exp< std::complex< double > >(im * k * ( sin(phi)*cos(theta)*x< std::complex< double > >() + sin(phi)*sin(theta)*y< std::complex< double > >() + cos(phi)*z< std::complex< double > >() ) );
     dn_uinc = AnalyticalFunction< helmholtz3D::dr_ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta, phi);
   }
@@ -232,6 +240,7 @@ int main(int argc, char **argv)
   gmsh::option::setNumber("Mesh.Binary", 1);
   gmsh::option::setNumber("PostProcessing.Binary", 1);
   gmsh::option::setNumber("PostProcessing.SaveMesh", 0);
+
   for(auto i = 0; i < nDom; ++i) {
     if(gmshddm::mpi::isItMySubdomain(i)) {
       int tag = save(u(i), omega(i), "u", "", "", true, 0, 0., i + 1);
@@ -260,7 +269,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(ComputeMono, "ComputeMono");
   if (ComputeMono) {
     // monodomain solution
-    gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaMono | gammaScatMono | gammaExtMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+    gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaMono | gammaScatMono | gammaExtMono, FunctionSpaceTypeForm0::Lagrange);
     gmshfem::problem::Formulation< std::complex< double > > monodomain("Helmholtz");
 
     monodomain.integral(grad(dof(uMono)), grad(tf(uMono)), omegaMono, gauss);
