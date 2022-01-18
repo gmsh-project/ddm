@@ -30,8 +30,13 @@ namespace gmshddm
   namespace problem
   {
 
-    void printResources()
+    void printResources(const std::string &step, bool first = false)
     {
+      static gmshfem::common::Timer timeRef;
+      if(first) timeRef.tick();
+      gmshfem::common::Timer time = timeRef;
+      time.tock();
+
       double cpuTime, peakRSS, currentRSS;
       common::GetResources(cpuTime, peakRSS, currentRSS);
       if(mpi::getMPISize() > 1) {
@@ -41,13 +46,16 @@ namespace gmshddm
         MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
         MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
         if(mpi::getMPIRank() == 0)
-          gmshfem::msg::info << "CPU = [" << min[0] << "s, " << max[0] << "s], "
+          gmshfem::msg::info << "Resources " << step << " Wall = " << time << "s "
+                             << "CPU = [" << min[0] << "s, " << max[0] << "s], "
                              << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
                              << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
                              << gmshfem::msg::endl;
+        MPI_Barrier(PETSC_COMM_WORLD);
       }
       else {
-        gmshfem::msg::info << "CPU = " << cpuTime << "s, "
+        gmshfem::msg::info << "Resources " << step << " Wall = " << time << "s "
+                           << "CPU = " << cpuTime << "s, "
                            << "PeakRSS = " << peakRSS << "Mb, "
                            << "CurrentRSS = " << currentRSS << "Mb"
                            << gmshfem::msg::endl;
@@ -98,7 +106,7 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
-      printResources();
+      printResources("Solve Iteration");
     }
 
     template< class T_Scalar >
@@ -300,7 +308,7 @@ namespace gmshddm
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources();
+      printResources("Before Pre", true);
 
       gmshfem::common::Timer time;
       time.tick();
@@ -739,18 +747,41 @@ namespace gmshddm
         MPI_Type_free(&MPI_DOF);
       }
 
-      // Assemble and solve locally on each processor
+
+      MPI_Barrier(PETSC_COMM_WORLD);
+      printResources("Pre Before Volume Assembly");
+
+      // Assemble locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          gmshfem::msg::info << " - assembling and solving " << _volume[idom]->name() << gmshfem::msg::endl;
+          gmshfem::msg::info << " - assembling " << _volume[idom]->name() << gmshfem::msg::endl;
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->assemble();
+        }
+      }
+
+      MPI_Barrier(PETSC_COMM_WORLD);
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      printResources("Pre Before Volume Solve");
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
+
+      // solve locally on each processor
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          gmshfem::msg::info << " - solving " << _volume[idom]->name() << gmshfem::msg::endl;
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->solve();
         }
       }
+
+      MPI_Barrier(PETSC_COMM_WORLD);
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      printResources("Pre Before Surface Assembly and Solve");
+      gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -764,10 +795,9 @@ namespace gmshddm
         }
       }
 
-      MPI_Barrier(PETSC_COMM_WORLD);
-      printResources();
-
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
+
+      MPI_Barrier(PETSC_COMM_WORLD);
 
       // get the local interface unknowns for each processor
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
@@ -801,7 +831,6 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources();
 
       time.tock();
       if(MPI_Rank == 0) {
@@ -820,7 +849,7 @@ namespace gmshddm
       // Dirichlet BCs
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources();
+      printResources("Before Iteratvive Solver");
 
       gmshfem::common::Timer time;
       time.tick();
@@ -1009,7 +1038,7 @@ namespace gmshddm
       VecDestroy(&RHS);
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources();
+      printResources("Done Iterative Solver");
 
       time.tock();
       if(MPI_Rank == 0) {
@@ -1157,7 +1186,7 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources();
+      printResources("Iteration");
 
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
