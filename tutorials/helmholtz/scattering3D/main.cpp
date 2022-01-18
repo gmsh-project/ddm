@@ -98,8 +98,9 @@ int main(int argc, char **argv)
   double alpha = -pi / 2.;
   gmshDdm.userDefinedParameter(alpha, "alpha");
 
+  // if no mesh is given, create a partitioned mesh of a sphere on rank 0
   if(mesh.empty()) {
-    if(!MPI_Rank) { // if no mesh is given, create the mesh of a sphere on rank 0
+    if(!MPI_Rank) {
       float pointsByWl = 2 * pi * FEMorder / k / lc;
       msg::info << " - dofs density by wavelength = " << pointsByWl << "" << msg::endl;
       if(!MPI_Rank && pointsByWl < 6)
@@ -116,7 +117,7 @@ int main(int argc, char **argv)
   }
   barrier();
 
-  // read a pre-generated partitioned and distributed mesh
+  // read partitioned mesh
   for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
     if (mpi::isItMySubdomain(i)) {
       gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
@@ -144,7 +145,7 @@ int main(int argc, char **argv)
 
   // Define Analytical solution
   Function< std::complex< double >, Degree::Degree0 > *u_exact = nullptr;
-  if(mesh.empty() || mesh == "sphere") {
+  if(mesh == "sphere") {
     u_exact = new AnalyticalFunction< helmholtz3D::ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta, phi); // -k because we use e^iwt convention
     u_exact->activateMemorization();
   }
@@ -152,7 +153,7 @@ int main(int argc, char **argv)
   // Define incident field
   Function< std::complex< double >, Degree::Degree0 > uinc, dn_uinc;
 
-  if(mesh.empty() || mesh == "sphere") {
+  if(mesh == "sphere") {
     uinc = exp< std::complex< double > >(im * k * ( sin(phi)*cos(theta)*x< std::complex< double > >() + sin(phi)*sin(theta)*y< std::complex< double > >() + cos(phi)*z< std::complex< double > >() ) );
     dn_uinc = AnalyticalFunction< helmholtz3D::dr_ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta, phi);
   }
