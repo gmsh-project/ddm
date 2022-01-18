@@ -485,16 +485,44 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   gmsh::model::mesh::field::setNumber(1, "YAxis", 0.);
   gmsh::model::mesh::field::setNumber(1, "ZAxis", 0.);
   gmsh::model::mesh::field::setNumber(1, "Radius", 1.3);
-  gmsh::model::mesh::field::setAsBackgroundMesh(1);
+
+  gmsh::model::mesh::field::add("Cylinder", 2);
+  gmsh::model::mesh::field::setNumber(2, "VIn", (h_near+h_far)/2.);
+  gmsh::model::mesh::field::setNumber(2, "VOut", h_far);
+  gmsh::model::mesh::field::setNumber(2, "XCenter", 0.);
+  gmsh::model::mesh::field::setNumber(2, "YCenter", 0.);
+  gmsh::model::mesh::field::setNumber(2, "ZCenter", 0.);
+  gmsh::model::mesh::field::setNumber(2, "XAxis", 1.9);
+  gmsh::model::mesh::field::setNumber(2, "YAxis", 0.);
+  gmsh::model::mesh::field::setNumber(2, "ZAxis", 0.);
+  gmsh::model::mesh::field::setNumber(2, "Radius", 1.5);
+
+  gmsh::model::mesh::field::add("Extend", 3);
+  std::vector<std::pair<int, int> > entities;
+  gmsh::model::getEntities(entities, 2);
+  std::vector<double> surf;
+  for(auto e : entities) surf.push_back(e.second);
+  gmsh::model::mesh::field::setNumbers(3, "SurfacesList", surf);
+  gmsh::model::mesh::field::setNumber(3, "DistMax", 0.3);
+  gmsh::model::mesh::field::setNumber(3, "SizeMax", h_far);
+  gmsh::model::mesh::field::setNumber(3, "Power", 0.3);
+
+  gmsh::model::mesh::field::add("Min", 4);
+  gmsh::model::mesh::field::setNumbers(4, "FieldsList", {1, 2, 3});
+
+  gmsh::model::mesh::field::setAsBackgroundMesh(4);
 
   gmsh::option::setNumber("General.Terminal", 1);
-  //gmsh::option::setNumber("General.NumThreads", 8);
+  gmsh::option::setNumber("General.NumThreads", 8);
   gmsh::option::setNumber("Mesh.Algorithm", 6);
   gmsh::option::setNumber("Mesh.Algorithm3D", 10);
-  gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 0);
+  gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 1);
+
   gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 30);
+  gmsh::option::setNumber("Mesh.MeshSizeExtendFromBoundary", -2);
   gmsh::option::setNumber("Mesh.MeshSizeMax", h_far);
-  gmsh::option::setNumber("Mesh.MeshSizeMin", h_near);
+  gmsh::option::setNumber("Mesh.MeshSizeMin", h_near / RefCoef / 5); // spinner tip
+
   gmsh::option::setNumber("Mesh.Binary", 1);
   gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
 
