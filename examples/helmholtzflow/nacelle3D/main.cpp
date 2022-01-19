@@ -101,8 +101,10 @@ int main(int argc, char **argv)
     if(!getMPIRank()) {
       // build geometry
       Nacelle(h_near, h_far, D, R, L_duct, 2.*h_far, 2.*h_near, nDom);
-      gmsh::option::setNumber("Mesh.ElementOrder", FEMorder); // FIXME
+      gmsh::option::setNumber("Mesh.ElementOrder", FEMorder);
       gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
+      // save all, as partitioning will create some entities without physical groups
+      gmsh::option::setNumber("Mesh.SaveAll", 1);
       gmsh::model::mesh::generate(3);
       gmsh::model::mesh::partition(nDom);
       // save partitioned mesh in single file for mono-process runs

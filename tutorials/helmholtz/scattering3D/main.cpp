@@ -106,6 +106,8 @@ int main(int argc, char **argv)
       sphere(Rin, Rext, lc);
       // partition
       gmsh::model::mesh::partition(nDom);
+      // save all, as partitioning will create some entities without physical groups
+      gmsh::option::setNumber("Mesh.SaveAll", 1);
       // save partitioned mesh in single file for sequential runs
       gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
       gmsh::write("sphere.msh");
