@@ -46,7 +46,7 @@ namespace gmshddm
         MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
         MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
         if(mpi::getMPIRank() == 0)
-          gmshfem::msg::info << "  * Resources @ " << step << ": Wall = " << time << "s, "
+          gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
                              << "CPU = [" << min[0] << "s, " << max[0] << "s], "
                              << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
                              << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
@@ -54,7 +54,7 @@ namespace gmshddm
         MPI_Barrier(PETSC_COMM_WORLD);
       }
       else {
-        gmshfem::msg::info << "  * Resources @ " << step << " Wall = " << time << "s, "
+        gmshfem::msg::info << "* Resources @ " << step << " Wall = " << time << "s, "
                            << "CPU = " << cpuTime << "s, "
                            << "PeakRSS = " << peakRSS << "Mb, "
                            << "CurrentRSS = " << currentRSS << "Mb"
