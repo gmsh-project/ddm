@@ -347,16 +347,41 @@ int main(int argc, char **argv)
         gmsh::view::option::setNumber(tag, "TimeStep", step);
         gmsh::view::option::setNumber(tag, "AdaptVisualizationGrid", 1);
         gmsh::plugin::setNumber("CutPlane", "View", gmsh::view::getIndex(tag));
-        gmsh::plugin::setNumber("CutPlane", "A", 0);
-        gmsh::plugin::setNumber("CutPlane", "B", 0);
-        gmsh::plugin::setNumber("CutPlane", "C", 1);
-        gmsh::plugin::setNumber("CutPlane", "D", 0);
         gmsh::plugin::setNumber("CutPlane", "RecurLevel", FEMorder);
         gmsh::plugin::setNumber("CutPlane", "TargetError", -1); // 1e-4 to get decent AMR
-        int tag2 = gmsh::plugin::run("CutPlane");
-        std::string name2 = std::string("u_cut_step") + std::to_string(step) + "_" + std::to_string(i + 1);
-        gmsh::view::option::setString(tag2, "Name", name2);
-        gmsh::view::write(tag2, name2 + ".pos");
+        { // z = 0
+          gmsh::plugin::setNumber("CutPlane", "A", 0);
+          gmsh::plugin::setNumber("CutPlane", "B", 0);
+          gmsh::plugin::setNumber("CutPlane", "C", 1);
+          gmsh::plugin::setNumber("CutPlane", "D", 0);
+          int tag2 = gmsh::plugin::run("CutPlane");
+          std::string name2 = std::string("u_cut_z0_step") + std::to_string(step) + "_" + std::to_string(i + 1);
+          gmsh::view::option::setString(tag2, "Name", name2);
+          gmsh::view::write(tag2, name2 + ".pos");
+        }
+        { // y = 0
+          gmsh::plugin::setNumber("CutPlane", "A", 0);
+          gmsh::plugin::setNumber("CutPlane", "B", 1);
+          gmsh::plugin::setNumber("CutPlane", "C", 0);
+          gmsh::plugin::setNumber("CutPlane", "D", 0);
+          int tag2 = gmsh::plugin::run("CutPlane");
+          std::string name2 = std::string("u_cut_y0_step") + std::to_string(step) + "_" + std::to_string(i + 1);
+          gmsh::view::option::setString(tag2, "Name", name2);
+          gmsh::view::write(tag2, name2 + ".pos");
+        }
+        { // x = -0.39, 1.176, 2
+          std::vector<double> x = {-0.39, 1.176, 2};
+          for(auto d : x) {
+            gmsh::plugin::setNumber("CutPlane", "A", 1);
+            gmsh::plugin::setNumber("CutPlane", "B", 0);
+            gmsh::plugin::setNumber("CutPlane", "C", 0);
+            gmsh::plugin::setNumber("CutPlane", "D", -d);
+            int tag2 = gmsh::plugin::run("CutPlane");
+            std::string name2 = std::string("u_cut_x") + std::to_string(d) + "_step" + std::to_string(step) + "_" + std::to_string(i + 1);
+            gmsh::view::option::setString(tag2, "Name", name2);
+            gmsh::view::write(tag2, name2 + ".pos");
+          }
+        }
       }
     }
   }
