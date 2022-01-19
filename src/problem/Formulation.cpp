@@ -215,7 +215,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait g starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait g done on rank=" << MPI_Rank << gmshfem::msg::endl;
@@ -479,7 +479,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait dofs starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait dofs done on rank=" << MPI_Rank << gmshfem::msg::endl;
@@ -615,7 +615,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
@@ -662,7 +662,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
