@@ -53,6 +53,7 @@ int main(int argc, char **argv)
 
   // rank and size
   const unsigned int MPI_Rank = getMPIRank();
+  const unsigned int MPI_Size = getMPISize();
 
   const double pi = 3.14159265358979323846264338327950288;
   const std::complex< double > im(0., 1.);
@@ -109,6 +110,10 @@ int main(int argc, char **argv)
       sphere(Rin, Rext, lc);
       // partition
       gmsh::model::mesh::partition(nDom);
+      // save partitioned mesh in single file for sequential runs
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+      gmsh::write("sphere.msh");
+      // save partitioned mesh in separate file for distributed runs
       gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
       gmsh::write("sphere.msh");
       gmsh::clear();
@@ -118,9 +123,14 @@ int main(int argc, char **argv)
   barrier();
 
   // read partitioned mesh
-  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
-    if (mpi::isItMySubdomain(i)) {
-      gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
+  if(MPI_Size == 1) {
+    gmsh::merge(mesh + ".msh");
+  }
+  else {
+    for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+      if (mpi::isItMySubdomain(i)) {
+        gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
+      }
     }
   }
   if(gmsh::model::getNumberOfPartitions() != nDom)
@@ -223,15 +233,13 @@ int main(int argc, char **argv)
 
   if(u_exact) {
     // Compute analytic L2-error
-    double num = 0., den = 0.;
-    double local_err; // L2 local error
     for(auto i = 0; i < nDom; ++i) {
       if(gmshddm::mpi::isItMySubdomain(i)) {
         std::complex< double > denLocal = integrate(pow(abs(*u_exact), 2), omega(i), gauss);
         std::complex< double > numLocal = integrate(pow(abs(*u_exact - u(i)), 2), omega(i), gauss);
-        num += numLocal.real();
-        den += denLocal.real();
-        local_err = sqrt(num / den);
+        double num = numLocal.real();
+        double den = denLocal.real();
+        double local_err = sqrt(num / den);
         msg::info << "Analytic-ddm L2 error (%) = " << 100.*local_err << " on subdomain " << i << msg::endl;
       }
     }
