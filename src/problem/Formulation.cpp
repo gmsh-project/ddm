@@ -46,7 +46,7 @@ namespace gmshddm
         MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
         MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
         if(mpi::getMPIRank() == 0)
-          gmshfem::msg::info << "Resources " << step << " Wall = " << time << "s "
+          gmshfem::msg::info << "  * Resources @ " << step << ": Wall = " << time << "s, "
                              << "CPU = [" << min[0] << "s, " << max[0] << "s], "
                              << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
                              << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
@@ -54,7 +54,7 @@ namespace gmshddm
         MPI_Barrier(PETSC_COMM_WORLD);
       }
       else {
-        gmshfem::msg::info << "Resources " << step << " Wall = " << time << "s "
+        gmshfem::msg::info << "  * Resources @ " << step << " Wall = " << time << "s, "
                            << "CPU = " << cpuTime << "s, "
                            << "PeakRSS = " << peakRSS << "Mb, "
                            << "CurrentRSS = " << currentRSS << "Mb"
@@ -106,7 +106,7 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
-      printResources("Solve Iteration");
+      printResources("DDM Iteration");
     }
 
     template< class T_Scalar >
@@ -308,7 +308,7 @@ namespace gmshddm
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Before Pre", true);
+      printResources("DDM Pre-Processing Begin", true);
 
       gmshfem::common::Timer time;
       time.tick();
@@ -749,7 +749,7 @@ namespace gmshddm
 
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Pre Before Volume Assembly");
+      printResources("DDM Pre-Processing Before Volume Assembly");
 
       // Assemble locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -765,7 +765,7 @@ namespace gmshddm
 
       MPI_Barrier(PETSC_COMM_WORLD);
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
-      printResources("Pre Before Volume Solve");
+      printResources("DDM Pre-Processing Before Volume Solve");
       gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       // solve locally on each processor
@@ -780,7 +780,7 @@ namespace gmshddm
 
       MPI_Barrier(PETSC_COMM_WORLD);
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
-      printResources("Pre Before Surface Assembly and Solve");
+      printResources("DDM Pre-Processing Before Surface Assembly and Solve");
       gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
@@ -831,6 +831,7 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
+      printResources("DDM Pre-Processing End");
 
       time.tock();
       if(MPI_Rank == 0) {
@@ -849,7 +850,7 @@ namespace gmshddm
       // Dirichlet BCs
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Before Iteratvive Solver");
+      printResources("DDM Iterative Solver Begin");
 
       gmshfem::common::Timer time;
       time.tick();
@@ -1038,7 +1039,7 @@ namespace gmshddm
       VecDestroy(&RHS);
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Done Iterative Solver");
+      printResources("DDM Iterative Solver End");
 
       time.tock();
       if(MPI_Rank == 0) {
@@ -1186,7 +1187,7 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Iteration");
+      printResources("DDM Iteration");
 
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
