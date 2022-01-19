@@ -342,7 +342,7 @@ int main(int argc, char **argv)
       int tag = save(u(i), omega_phy(i) | omega_pml(i) | omega_apml(i), "u", "", "", true, 0, 0., i + 1);
       gmsh::view::write(tag, "u_" + std::to_string(i + 1) + ".msh");
 
-      // also save a cut
+      // also save some cuts
       for(int step = 0; step < 2; step++) {
         gmsh::view::option::setNumber(tag, "TimeStep", step);
         gmsh::view::option::setNumber(tag, "AdaptVisualizationGrid", 1);
@@ -360,9 +360,11 @@ int main(int argc, char **argv)
       }
     }
   }
+
   // Post-pro compute pressure
   // ScalarFunction< std::complex<double> > pressure = -rho0*( im*2.*pi*frequency + complex(VV)*grad(u(i)) );
 
+  barrier();
 
   return 0;
 }
