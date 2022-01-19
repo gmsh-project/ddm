@@ -513,7 +513,7 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   gmsh::model::mesh::field::setAsBackgroundMesh(4);
 
   gmsh::option::setNumber("General.Terminal", 1);
-  gmsh::option::setNumber("General.NumThreads", 8);
+  //gmsh::option::setNumber("General.NumThreads", 8);
   gmsh::option::setNumber("Mesh.Algorithm", 6);
   gmsh::option::setNumber("Mesh.Algorithm3D", 10);
   gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 1);
@@ -522,13 +522,6 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   gmsh::option::setNumber("Mesh.MeshSizeExtendFromBoundary", -2);
   gmsh::option::setNumber("Mesh.MeshSizeMax", h_far);
   gmsh::option::setNumber("Mesh.MeshSizeMin", h_near / RefCoef / 5); // spinner tip
-
-  gmsh::option::setNumber("Mesh.Binary", 1);
-  gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
-
-  gmsh::model::mesh::generate(3);
-  gmsh::model::mesh::partition(nDom);
-  gmsh::write("Nacelle.msh");
 }
 
 void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, double &krmn, ScalarFunction< std::complex<double> > &psi, ScalarFunction< std::complex<double> > &dy_psi, ScalarFunction< std::complex<double> > &dz_psi, int dim, double Rout, double Rin) {
@@ -557,15 +550,18 @@ void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, 
   double Argsqrt = w*w-beta*beta*krmn*krmn;
   if (Argsqrt >= 0) {
     kzmn = (1/(beta*beta))*(-M*w + sqrt(Argsqrt));
-    msg::info << " Input propagative mode " << msg::endl;
+    if(!getMPIRank())
+      msg::info << " Input propagative mode " << msg::endl;
   }
   else {
     kzmn = (1/(beta*beta))*(-M*w - im*sqrt(abs(Argsqrt)));
-    msg::info << " Input evanescent mode " << msg::endl;
+    if(!getMPIRank())
+      msg::info << " Input evanescent mode " << msg::endl;
   }
 
   if ( w>(beta*krmn) && w<krmn ) {
-    msg::info << " Input inverse upstream mode ! " << msg::endl;
+    if(!getMPIRank())
+      msg::info << " Input inverse upstream mode ! " << msg::endl;
   }
   // compute Bmn
   ScalarFunction<std::complex<double> > dJmdr, dYmdr, dUmndr;
@@ -660,7 +656,8 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   J_PML_inv_T_M = J_PML_inv_T * complex(MM);
   J_PML_Linv  = J_PML_inv_T * complex(Linv);
   detJpml = gammaR_hat * gammaR * gammaX;
-  msg::info << " - L_ductpml (-x) = " << L_ductpml << " , Rpml (r) = " << (Lpml+R) << " , Dpml (x) = " << (Lpml+D) << msg::endl;
+  if(!getMPIRank())
+    msg::info << " - L_ductpml (-x) = " << L_ductpml << " , Rpml (r) = " << (Lpml+R) << " , Dpml (x) = " << (Lpml+D) << msg::endl;
 
   // Active PML x
   double L_ductpmlA = L_duct - Lpml_a;
@@ -673,7 +670,8 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   J_PML_inv_T_MA = J_PML_inv_TA * complex(MM);
   J_PML_LinvA  = J_PML_inv_TA * complex(Linv);
   detJpmlA = gammaXA;
-  msg::info << " - L_ductpml active (-x) = " << L_ductpmlA << msg::endl;
+  if(!getMPIRank())
+    msg::info << " - L_ductpml active (-x) = " << L_ductpmlA << msg::endl;
 }
 
 void InterpolateMeanFlow(int nDom, Domain omegaFlow, Field< double, Form::Form0 > &rho0, Field< double, Form::Form0 > &c0, Field< double, Form::Form0 > &Vx, Field< double, Form::Form0 > &Vy, Field< double, Form::Form0 > &Vz)

@@ -26,9 +26,6 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
-  // rank and size
-  const unsigned int MPI_Rank = getMPIRank();
-
   const double pi = 3.14159265358979323846264338327950288;
   const std::complex< double > im(0., 1.);
 
@@ -78,7 +75,7 @@ int main(int argc, char **argv)
   double alpha = -pi / 2.;
   gmshDdm.userDefinedParameter(alpha, "alpha");
 
-  bool saveFlow = true; // save mean flow Mach number
+  bool saveFlow = false; // save mean flow Mach number
   gmshDdm.userDefinedParameter(saveFlow, "saveFlow");
   std::string Flowcase = "Sideline"; // map external cgns mean flow on the nodes of the acoustic mesh
   gmshDdm.userDefinedParameter(Flowcase, "Flowcase");
@@ -99,10 +96,21 @@ int main(int argc, char **argv)
     exit(0);
   }
 
+  gmsh::option::setNumber("Mesh.Binary", 1);
   if(mesh.empty()) {
-    if(!MPI_Rank) {
-      // build geometry, mesh, partition and save
+    if(!getMPIRank()) {
+      // build geometry
       Nacelle(h_near, h_far, D, R, L_duct, 2.*h_far, 2.*h_near, nDom);
+      gmsh::option::setNumber("Mesh.ElementOrder", FEMorder); // FIXME
+      gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
+      gmsh::model::mesh::generate(3);
+      gmsh::model::mesh::partition(nDom);
+      // save partitioned mesh in single file for mono-process runs
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+      gmsh::write("Nacelle.msh");
+      // save partitioned mesh in separate files for distributed runs
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+      gmsh::write("Nacelle.msh");
     }
     mesh = "Nacelle";
   }
@@ -111,9 +119,14 @@ int main(int argc, char **argv)
 
   gmsh::model::add(mesh);
   // read partitioned mesh
-  for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
-    if (mpi::isItMySubdomain(i)) {
-      gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
+  if(getMPISize() == 1) {
+    gmsh::merge(mesh + ".msh");
+  }
+  else {
+    for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
+      if (mpi::isItMySubdomain(i)) {
+        gmsh::merge(mesh + "_" + std::to_string(i + 1) + ".msh");
+      }
     }
   }
   if(gmsh::model::getNumberOfPartitions() != nDom)
@@ -142,13 +155,20 @@ int main(int argc, char **argv)
     }
   }
 
-
   // interpolate mean flow
+#if 0 // isoparametric
   Field< double, Form::Form0 > rho0d("rho0d", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
   Field< double, Form::Form0 > c0("c0", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
   Field< double, Form::Form0 > Vx("Vx", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
   Field< double, Form::Form0 > Vy("Vy", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
   Field< double, Form::Form0 > Vz("Vz", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
+#else // linear
+  Field< double, Form::Form0 > rho0d("rho0d", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+  Field< double, Form::Form0 > c0("c0", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+  Field< double, Form::Form0 > Vx("Vx", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+  Field< double, Form::Form0 > Vy("Vy", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+  Field< double, Form::Form0 > Vz("Vz", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+#endif
   InterpolateMeanFlow(nDom, omegaFlow, rho0d, c0, Vx, Vy, Vz);
 
   ScalarFunction<double> Mx = Vx/c0;
@@ -170,7 +190,7 @@ int main(int argc, char **argv)
   double M_inf = -v_inf/c_inf;
   double c0_fanFace = sqrt( c_inf*c_inf* ( 1 + 0.2 * (v_inf*v_inf - v_face*v_face) / (c_inf*c_inf) ) );
   double M_fanFace = -v_face/c0_fanFace;
-  if (!MPI_Rank) {
+  if (!getMPIRank()) {
     msg::info << "Fan face Mach number = " << abs(M_fanFace) << msg::endl;
     msg::info << "Exterior Mach number = " << abs(M_inf) << msg::endl;
   }
@@ -192,7 +212,7 @@ int main(int argc, char **argv)
 
   float pointsByWlFar = c_inf*(1-abs(M_inf))*FEMorder / bpf / h_far;
   float pointsByWlNear = c0_fanFace*(1-abs(M_fanFace))*FEMorder / bpf / h_near;
-  if (!MPI_Rank) {
+  if (!getMPIRank()) {
     msg::info << " - dof density by wavelength (far) = " << pointsByWlFar << "" << msg::endl;
     msg::info << " - dof density by wavelength (near) = " << pointsByWlNear << "" << msg::endl;
     if(pointsByWlFar < 6 || pointsByWlNear < 6) {
@@ -206,7 +226,8 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex<double> > psi, dy_psi, dz_psi;
   getInputMode(m, n, k0_fanFace, M_fanFace, kx, krmn, psi, dy_psi, dz_psi, 3);
   VectorFunction< std::complex<double> > grad_psi = vector< std::complex<double> > (-im*kx*psi, dy_psi, dz_psi);
-  msg::info << " - Axial wavenumber kx = " << kx << ", radial wavenumber krmn = " << krmn << " , k0inf = " << k0_inf << msg::endl;
+  if (!getMPIRank())
+    msg::info << " - Axial wavenumber kx = " << kx << ", radial wavenumber krmn = " << krmn << " , k0inf = " << k0_inf << msg::endl;
 
   TensorFunction< std::complex< double > > J_PML_Linv, J_PML_LinvA;
   VectorFunction< std::complex< double > > J_PML_inv_T_M, J_PML_inv_T_MA;
@@ -221,7 +242,8 @@ int main(int argc, char **argv)
 
   ScalarFunction< std::complex< double > > Si=0., Sj=0., Sti=0., Stj=0., dS=0.;
   if ( Transmission == "Taylor0" ) {
-    msg::info << " - Use Sommerfeld transmission condition with rotation angle = " << alpha << "" << msg::endl;
+    if (!getMPIRank())
+      msg::info << " - Use Sommerfeld transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im*k0*(exp(im*alpha/2.)-Mn); // if alpha=0, we get beta*beta*Si = i*k*(1-Mn)
     Sj = im*k0*(exp(im*alpha/2.)+Mn);
     Sti = -Mn*Mt;
@@ -229,7 +251,8 @@ int main(int argc, char **argv)
     dS = 0.;
   }
   else if ( Transmission == "Taylor2" ) {
-    msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
+    if (!getMPIRank())
+      msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im*k0*(cos(alpha/2.)-Mn) ;
     Sj = im*k0*(cos(alpha/2.)+Mn) ;
     Sti = ( exp(-im*alpha/2.) - Mn ) * Mt ;
