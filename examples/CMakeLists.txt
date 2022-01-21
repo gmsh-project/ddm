@@ -4,7 +4,8 @@ set(EXAMPLES
   helmholtz/scattering/planeWaveDisk
   helmholtzflow/freefield
   helmholtzflow/waveguide
-  maxwell
+  maxwell/waveguide
+  maxwell/weak_FEM_BEM_coupling
   navier/scattering
 )
 
