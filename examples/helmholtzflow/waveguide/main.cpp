@@ -225,7 +225,7 @@ int main(int argc, char **argv)
     formulation(i).integral(vector< std::complex< double > >(beta2, 0., 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(vector< std::complex< double > >(0., 1., 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(vector< std::complex< double > >(im * k * M, 0., 0.) * grad(dof(u(i))), tf(u(i)), omega(i), gauss);
-    formulation(i).integral(dof(u(i)), vector< std::complex< double > >(-im * k * M, 0., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(- im * k * dof(u(i)), vector< std::complex< double > >(M, 0., 0.) * grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
     // SURFACE TERMS
     // artificial boundary condition, use analytical DtN

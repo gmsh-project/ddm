@@ -1,3 +1,8 @@
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
+//
+// See the LICENSE.txt file for license information. Please report all
+// issues on https://gitlab.onelab.info/gmsh/ddm/issues
+
 #ifndef H_GMSHDDM_GMSHDDMDEFINES
 #define H_GMSHDDM_GMSHDDMDEFINES
 
@@ -7,14 +12,15 @@
 #cmakedefine HAVE_PETSC
 #cmakedefine HAVE_MPI
 
-#define GMSHDDM_MAJOR_VERSION  ${GMSHDDM_MAJOR_VERSION}
-#define GMSHDDM_MINOR_VERSION  ${GMSHDDM_MINOR_VERSION}
-#define GMSHDDM_PATCH_VERSION  ${GMSHDDM_PATCH_VERSION}
-#define GMSHDDM_DATE           "${GMSHDDM_DATE}"
-#define GMSHDDM_HOST           "${GMSHDDM_HOST}"
-#define GMSHDDM_PACKAGER       "${GMSHDDM_PACKAGER}"
-#define GMSHDDM_OS             "${GMSHDDM_OS}"
-#define GMSHDDM_CONFIG_OPTIONS "${GMSHDDM_CONFIG_OPTIONS}"
-#define GMSHDDM_CXX_FLAGS      "${CMAKE_CXX_FLAGS}"
+#define GMSHDDM_MAJOR_VERSION     ${GMSHDDM_MAJOR_VERSION}
+#define GMSHDDM_MINOR_VERSION     ${GMSHDDM_MINOR_VERSION}
+#define GMSHDDM_PATCH_VERSION     ${GMSHDDM_PATCH_VERSION}
+#define GMSHDDM_DATE              "${GMSHDDM_DATE}"
+#define GMSHDDM_HOST              "${GMSHDDM_HOST}"
+#define GMSHDDM_PACKAGER          "${GMSHDDM_PACKAGER}"
+#define GMSHDDM_OS                "${GMSHDDM_OS}"
+#define GMSHDDM_CONFIG_OPTIONS    "${GMSHDDM_CONFIG_OPTIONS}"
+#define GMSHDDM_CXX_FLAGS         "${CMAKE_CXX_FLAGS}"
+#define GMSHDDM_CMAKE_BUILD_TYPE  "${CMAKE_BUILD_TYPE}"
 
 #endif // H_GMSHDDM_GMSHDDMDEFINES

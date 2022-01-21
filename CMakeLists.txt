@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.0 FATAL_ERROR)
 
+# if CMAKE_BUILD_TYPE is specified use it; otherwise set the default
+# build type to "RelWithDebInfo" ("-O2 -g" with gcc) prior to calling
+# project()
+if(DEFINED CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE ${CMAKE_BUILD_TYPE} CACHE STRING "Choose build type")
+else()
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Choose build type")
+endif()
+
 project(gmshddm CXX)
 
 include(CTest)
@@ -90,26 +99,6 @@ macro(set_config_options STRING VARNAMES)
   message(STATUS "Found " ${STRING})
 endmacro()
 
-macro(find_all_libraries VARNAME LISTNAME PATH SUFFIX)
-  set(${VARNAME})
-  list(LENGTH ${LISTNAME} NUM_LIST)
-  foreach(LIB ${${LISTNAME}})
-    if("${PATH}" STREQUAL "")
-      find_library(FOUND_LIB ${LIB} PATH_SUFFIXES ${SUFFIX})
-    else()
-      find_library(FOUND_LIB ${LIB} PATHS ${PATH} NO_DEFAULT_PATH)
-    endif()
-    if(FOUND_LIB)
-      list(APPEND ${VARNAME} ${FOUND_LIB})
-    endif()
-    unset(FOUND_LIB CACHE)
-  endforeach()
-  list(LENGTH ${VARNAME} NUM_FOUND_LIBRARIES)
-  if(NUM_FOUND_LIBRARIES LESS NUM_LIST)
-    set(${VARNAME})
-  endif()
-endmacro()
-
 #----------------------------------
 #
 # O P T I O N S
@@ -123,11 +112,6 @@ include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag("-Wall" HAVE_WALL)
 if(HAVE_WALL)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
-endif()
-
-check_cxx_compiler_flag("-O3" HAVE_O3)
-if(HAVE_O3)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
 endif()
 
 opt(MPI "Enable MPI" OFF)
@@ -153,17 +137,6 @@ add_subdirectory(tutorials)
 # O T H E R   L I B S
 #
 #----------------------------------
-
-if(ENABLE_SYSTEM_CONTRIB)
-  find_path(EIGEN_INC "Eigen/Dense" HINTS eigen3)
-  if(EIGEN_INC)
-    include_directories(${EIGEN_INC})
-  else()
-    message(FATAL_ERROR "Could not find system Eigen - set ENABLE_SYSTEM_CONTRIB to false to use bundled version")
-  endif()
-else()
-  include_directories(contrib/eigen)
-endif()
 
 # Gmsh (Mandatory)
 
@@ -196,8 +169,7 @@ endif()
 
 set_config_option("GmshFEM" HAVE_GMSHFEM)
 
-list(APPEND EXTRA_INCS ${GMSHFEM_INC})
-list(APPEND EXTRA_INCS ${GMSHFEM_INC}/gmshfem/contrib)
+list(APPEND EXTRA_INCS ${GMSHFEM_INC} ${GMSHFEM_INC}/gmshfem)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
 
 # PETSc (Mandatory)
@@ -252,13 +224,7 @@ if(PETSC_DIR)
       endif()
     endif()
 
-    # find libraries (<= 3.0)
-    set(PETSC_LIBS_REQUIRED petscksp petscdm petscmat petscvec petsc)
-    find_all_libraries(PETSC_LIBS PETSC_LIBS_REQUIRED ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib "")
-    # petsc 3.1 creates only one library (libpetsc)
-    if(NOT PETSC_LIBS)
-      find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib NO_DEFAULT_PATH)
-    endif()
+    find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib NO_DEFAULT_PATH)
 
     if(ENABLE_SLEPC)
       if(SLEPC_DIR)
@@ -364,6 +330,7 @@ endforeach()
 message(STATUS "")
 message(STATUS "GmshDDM ${GMSHDDM_MAJOR_VERSION}.${GMSHDDM_MINOR_VERSION}.${GMSHDDM_PATCH_VERSION} has been configured with")
 message(STATUS "")
+message(STATUS " * Build type: " ${CMAKE_BUILD_TYPE})
 message(STATUS " * Build options:" ${GMSHDDM_CONFIG_OPTIONS})
 message(STATUS " * C++ compiler: " ${CMAKE_CXX_COMPILER})
 message(STATUS " * C++ flags: " ${CMAKE_CXX_FLAGS})

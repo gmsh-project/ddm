@@ -1,11 +1,10 @@
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
+//
+// See the LICENSE.txt file for license information. Please report all
+// issues on https://gitlab.onelab.info/gmsh/ddm/issues
+
 #ifndef H_GMSHDDM_MPIINTERFACE
 #define H_GMSHDDM_MPIINTERFACE
-
-#include "gmshddmDefines.h"
-
-#ifdef HAVE_MPI
-#include <mpi.h>
-#endif
 
 namespace gmshddm
 {
@@ -19,6 +18,7 @@ namespace gmshddm
     unsigned int getMPIRank();
     bool isItMySubdomain(const unsigned int iDom);
     unsigned int rankOfSubdomain(const unsigned int iDom);
+    void barrier();
 
 
   } // namespace mpi

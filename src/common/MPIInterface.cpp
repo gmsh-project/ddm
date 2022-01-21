@@ -1,9 +1,18 @@
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
+//
+// See the LICENSE.txt file for license information. Please report all
+// issues on https://gitlab.onelab.info/gmsh/ddm/issues
+
 #include "MPIInterface.h"
 
 #include "Options.h"
 #include "gmshddmDefines.h"
 
 #include <gmshfem/Message.h>
+
+#ifdef HAVE_MPI
+#include <mpi.h>
+#endif
 
 namespace gmshddm
 {
@@ -59,6 +68,13 @@ namespace gmshddm
         return iDom / 2 % getMPISize();
       }
       return 0;
+    }
+
+    void barrier()
+    {
+#ifdef HAVE_MPI
+      MPI_Barrier(MPI_COMM_WORLD);
+#endif
     }
 
 

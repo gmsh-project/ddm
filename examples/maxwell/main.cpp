@@ -2,6 +2,7 @@
 
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
+#include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
 
 using namespace gmshddm;
@@ -90,6 +91,7 @@ void waveguide(const unsigned int nDom, const double a, const double b,
   }
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
+  gmsh::model::mesh::createEdges();
 }
 
 int main(int argc, char **argv)
@@ -359,7 +361,9 @@ int main(int argc, char **argv)
 
     //save field E
     for(int i = 0; i < nDom; ++i) {
-      save(E(i), omega(i), "E" + std::to_string(i));
+      if(mpi::isItMySubdomain(i)) {
+        save(E(i), omega(i), "E" + std::to_string(i));
+      }
     }
   }
 

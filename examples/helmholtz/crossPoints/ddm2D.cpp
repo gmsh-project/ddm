@@ -50,7 +50,7 @@ namespace D2 {
     // ************************
     // M E S H
     // ************************
-    double lc = 0.03333333333333; // Marmousi = 10; other = 0.03333333333333
+    double lc = 10; // Marmousi = 10; other = 0.03333333333333
     gmshDdm->userDefinedParameter(lc, "lc");
     int meshOrder = 1;
     gmshDdm->userDefinedParameter(meshOrder, "meshOrder");
@@ -333,11 +333,11 @@ namespace D2 {
       file.close();
 
       kappa = 2. * pi * 30. / gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data));
-//      for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
-//        if(gmshddm::mpi::isItMySubdomain(k)) {
-//          gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
-//        }
-//      }
+      for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
+        if(gmshddm::mpi::isItMySubdomain(k)) {
+          gmshfem::post::save(gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data)), omega(k), "k_" + std::to_string(k), "msh");
+        }
+      }
       gmshfem::post::save(kappa, omega(37), "k_" + std::to_string(37), "msh");
       gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(sigma[0](37)), gmshfem::function::y< double >(), gmshfem::function::z< double >()), pml[0](37), "kE_" + std::to_string(37), "msh");
       gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(), gmshfem::function::y< double >(sigma[1](37)), gmshfem::function::z< double >()), pml[1](37), "kN_" + std::to_string(37), "msh");

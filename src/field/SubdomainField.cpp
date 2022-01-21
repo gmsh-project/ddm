@@ -1,3 +1,8 @@
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
+//
+// See the LICENSE.txt file for license information. Please report all
+// issues on https://gitlab.onelab.info/gmsh/ddm/issues
+
 #include "SubdomainField.h"
 
 #include <gmshfem/Exception.h>
@@ -60,7 +65,7 @@ namespace gmshddm
     const gmshfem::field::Field< T_Scalar, T_Form > &SubdomainField< T_Scalar, T_Form >::operator()(const unsigned int i) const
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field '" + _name + "'");
       }
 
       return _fields[i];
@@ -70,7 +75,7 @@ namespace gmshddm
     gmshfem::field::Field< T_Scalar, T_Form > &SubdomainField< T_Scalar, T_Form >::operator()(const unsigned int i)
     {
       if(i >= _fields.size()) {
-        throw gmshfem::common::Exception("Try to acces to field(" + std::to_string(i) + ") of field '" + _name + "'");
+        throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field '" + _name + "'");
       }
 
       return _fields[i];

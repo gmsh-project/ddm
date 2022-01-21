@@ -1,3 +1,8 @@
+// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, Université de Liège
+//
+// See the LICENSE.txt file for license information. Please report all
+// issues on https://gitlab.onelab.info/gmsh/ddm/issues
+
 #include "GmshDdm.h"
 
 #include "Options.h"
@@ -33,6 +38,7 @@ namespace gmshddm
       gmshfem::msg::print << "# Build host: " << GMSHDDM_HOST << gmshfem::msg::endl;
       gmshfem::msg::print << "# Packager: " << GMSHDDM_PACKAGER << gmshfem::msg::endl;
       gmshfem::msg::print << "# Build OS: " << GMSHDDM_OS << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Build type: " << GMSHDDM_CMAKE_BUILD_TYPE << gmshfem::msg::endl;
       gmshfem::msg::print << "# Build options: " << GMSHDDM_CONFIG_OPTIONS << gmshfem::msg::endl;
       gmshfem::msg::print << "# CXX flags: " << GMSHDDM_CXX_FLAGS << gmshfem::msg::endl;
 #ifdef HAVE_PETSC
@@ -66,7 +72,7 @@ namespace gmshddm
     {
       if(s_gmshddm == nullptr) {
         s_gmshddm = this;
-      
+
         _gmshFem = new gmshfem::common::GmshFem("GmshDDM");
         gmshfem::common::ArgsManager *argsManager = _gmshFem->getArgsManager();
 
@@ -85,7 +91,7 @@ namespace gmshddm
         _gmshFem->finalizeInit(argc, argv);
       }
       else {
-        throw gmshfem::common::Exception("Only one object of class GmshDdm can be instantiated.");
+        throw gmshfem::common::Exception("Only one object of class GmshDdm can be instantiated");
       }
     }
 
