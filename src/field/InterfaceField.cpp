@@ -46,21 +46,19 @@ namespace gmshddm
       }
     }
 
- template< class T_Scalar, gmshfem::field::Form T_Form >
- InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type,const std::vector<std::vector<unsigned int>> & degree) :
- InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
- {
-
- if(domains.numberOfSubdomains() > degree.size()) {
-  throw gmshfem::common::Exception("Wrong size of degree");
- }
- for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
-  for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-    _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first])));
-
-  }
- }
- }
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const std::vector< std::vector< unsigned int > > &degree) :
+      InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
+    {
+      if(domains.numberOfSubdomains() > degree.size()) {
+        throw gmshfem::common::Exception("Wrong size of degree");
+      }
+      for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
+        for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
+          _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first])));
+        }
+      }
+    }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const InterfaceField< T_Scalar, T_Form > &other) :

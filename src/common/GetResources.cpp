@@ -6,14 +6,14 @@
 #include <cstdio>
 
 #if defined(_WIN32) && !defined(__CYGWIN__)
-#include <windows.h>
 #include <psapi.h>
+#include <windows.h>
 #endif
 
 #if !defined(WIN32) || defined(__CYGWIN__)
-#include <unistd.h>
-#include <sys/time.h>
 #include <sys/resource.h>
+#include <sys/time.h>
+#include <unistd.h>
 #endif
 
 #if defined(__APPLE__) && defined(__MACH__)
@@ -34,7 +34,7 @@ namespace gmshddm
       FILETIME creation, exit, kernel, user;
       if(GetProcessTimes(GetCurrentProcess(), &creation, &exit, &kernel, &user)) {
         cpuTime = 1.e-7 * 4294967296. * (double)user.dwHighDateTime +
-          1.e-7 * (double)user.dwLowDateTime;
+                  1.e-7 * (double)user.dwLowDateTime;
       }
       PROCESS_MEMORY_COUNTERS info;
       GetProcessMemoryInfo(GetCurrentProcess(), &info, sizeof(info));

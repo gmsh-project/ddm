@@ -5,10 +5,10 @@
 
 #include "Formulation.h"
 
+#include "GetResources.h"
 #include "GmshDdm.h"
 #include "MPIInterface.h"
 #include "gmshddmDefines.h"
-#include "GetResources.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
