@@ -51,10 +51,6 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
-  // rank and size
-  const unsigned int MPI_Rank = getMPIRank();
-  const unsigned int MPI_Size = getMPISize();
-
   const double pi = 3.14159265358979323846264338327950288;
   const std::complex< double > im(0., 1.);
 
@@ -83,7 +79,7 @@ int main(int argc, char **argv)
 
   bool ABC2 = true; // false: Sommerfeld ABC, true: 2nd order ABC
   gmshDdm.userDefinedParameter(ABC2, "ABC2");
-  if(ABC2 && !MPI_Rank)
+  if(ABC2 && !getMPIRank())
     msg::info << " - use 2nd order exterior absorbing boundary condition" << msg::endl;
 
   int FEMorder = 2;
@@ -101,15 +97,17 @@ int main(int argc, char **argv)
 
   // if no mesh is given, create a partitioned mesh of a sphere on rank 0
   if(mesh.empty()) {
-    if(!MPI_Rank) {
+    if(!getMPIRank()) {
       float pointsByWl = 2 * pi * FEMorder / k / lc;
       msg::info << " - dofs density by wavelength = " << pointsByWl << "" << msg::endl;
-      if(!MPI_Rank && pointsByWl < 6)
+      if(pointsByWl < 6)
         msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
       // build geometry and mesh
       sphere(Rin, Rext, lc);
       // partition
       gmsh::model::mesh::partition(nDom);
+      // save all, as partitioning will create some entities without physical groups
+      gmsh::option::setNumber("Mesh.SaveAll", 1);
       // save partitioned mesh in single file for sequential runs
       gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
       gmsh::write("sphere.msh");
@@ -123,7 +121,7 @@ int main(int argc, char **argv)
   barrier();
 
   // read partitioned mesh
-  if(MPI_Size == 1) {
+  if(getMPISize() == 1) {
     gmsh::merge(mesh + ".msh");
   }
   else {
@@ -174,13 +172,13 @@ int main(int argc, char **argv)
 
   ScalarFunction< std::complex< double > > Si = 0., dS = 0.;
   if(Transmission == "Taylor0") {
-    if(!MPI_Rank)
+    if(!getMPIRank())
       msg::info << " - Use Sommerfeld transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im * k * exp(im * alpha / 2.);
     dS = 0.;
   }
   else if(Transmission == "Taylor2") {
-    if(!MPI_Rank)
+    if(!getMPIRank())
       msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im * k * cos(alpha / 2.);
     dS = im * exp(-im * alpha / 2.) / (2.0 * k);

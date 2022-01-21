@@ -38,6 +38,7 @@ namespace gmshddm
       gmshfem::msg::print << "# Build host: " << GMSHDDM_HOST << gmshfem::msg::endl;
       gmshfem::msg::print << "# Packager: " << GMSHDDM_PACKAGER << gmshfem::msg::endl;
       gmshfem::msg::print << "# Build OS: " << GMSHDDM_OS << gmshfem::msg::endl;
+      gmshfem::msg::print << "# Build type: " << GMSHDDM_CMAKE_BUILD_TYPE << gmshfem::msg::endl;
       gmshfem::msg::print << "# Build options: " << GMSHDDM_CONFIG_OPTIONS << gmshfem::msg::endl;
       gmshfem::msg::print << "# CXX flags: " << GMSHDDM_CXX_FLAGS << gmshfem::msg::endl;
 #ifdef HAVE_PETSC

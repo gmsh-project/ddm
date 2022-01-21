@@ -17,6 +17,6 @@ namespace gmshddm
 
   }
 
-}
+} // namespace gmshddm
 
 #endif

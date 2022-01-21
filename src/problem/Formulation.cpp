@@ -5,10 +5,10 @@
 
 #include "Formulation.h"
 
+#include "GetResources.h"
 #include "GmshDdm.h"
 #include "MPIInterface.h"
 #include "gmshddmDefines.h"
-#include "GetResources.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -46,7 +46,7 @@ namespace gmshddm
         MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
         MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
         if(mpi::getMPIRank() == 0)
-          gmshfem::msg::info << "Resources " << step << " Wall = " << time << "s "
+          gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
                              << "CPU = [" << min[0] << "s, " << max[0] << "s], "
                              << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
                              << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
@@ -54,7 +54,7 @@ namespace gmshddm
         MPI_Barrier(PETSC_COMM_WORLD);
       }
       else {
-        gmshfem::msg::info << "Resources " << step << " Wall = " << time << "s "
+        gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
                            << "CPU = " << cpuTime << "s, "
                            << "PeakRSS = " << peakRSS << "Mb, "
                            << "CurrentRSS = " << currentRSS << "Mb"
@@ -106,7 +106,7 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
-      printResources("Solve Iteration");
+      printResources("DDM Iteration");
     }
 
     template< class T_Scalar >
@@ -215,7 +215,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait g starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait g done on rank=" << MPI_Rank << gmshfem::msg::endl;
@@ -307,25 +307,24 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre()
     {
-      MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Before Pre", true);
-
-      gmshfem::common::Timer time;
-      time.tick();
-
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
 
+      MPI_Barrier(PETSC_COMM_WORLD);
+
+      gmshfem::common::Timer time;
+      time.tick();
+
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Pre-processing " << _name << "..." << gmshfem::msg::endl;
       }
-
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
+      printResources("DDM Pre-Processing Begin", true);
 
       // Build interface field mapping
       if(MPI_Size != 1) {
@@ -361,19 +360,21 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = false;
 
-      gmshfem::common::Options::instance()->verbose = innerVerbosity;
-
       // Pre-process the problem for all subdomains to get the dofs from the neighbours
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->pre();
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
       if(MPI_Size == 1) {
         for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
             it->second->pre();
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
         }
       }
@@ -425,7 +426,9 @@ namespace gmshddm
               }
               for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
                 if(recv) {
+                  gmshfem::common::Options::instance()->verbose = innerVerbosity;
                   it->second->pre();
+                  gmshfem::common::Options::instance()->verbose = outerVerbosity;
                 }
                 if(mpi::isItMySubdomain(it->first)) continue;
                 if(recv) {
@@ -479,7 +482,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait dofs starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait dofs done on rank=" << MPI_Rank << gmshfem::msg::endl;
@@ -615,7 +618,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
@@ -662,7 +665,7 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         for(auto r : requests) {
-          MPI_Wait(r, nullptr);
+          MPI_Wait(r, MPI_STATUS_IGNORE);
           delete r;
         }
         gmshfem::msg::debug << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
@@ -749,53 +752,62 @@ namespace gmshddm
 
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Pre Before Volume Assembly");
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
+          unsigned long long totalInterfaceSize = 0;
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            totalInterfaceSize += it->second->getNumberOfUnknownDof();
+          }
+          gmshfem::msg::info << " - Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
+          }
+        }
+      }
+      printResources("DDM Pre-Processing Before Volume Assembly");
 
       // Assemble locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
           gmshfem::msg::info << " - assembling " << _volume[idom]->name() << gmshfem::msg::endl;
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->assemble();
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      gmshfem::common::Options::instance()->verbose = outerVerbosity;
-      printResources("Pre Before Volume Solve");
-      gmshfem::common::Options::instance()->verbose = innerVerbosity;
+      printResources("DDM Pre-Processing Before Volume Solve");
 
       // solve locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
           gmshfem::msg::info << " - solving " << _volume[idom]->name() << gmshfem::msg::endl;
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->solve();
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      gmshfem::common::Options::instance()->verbose = outerVerbosity;
-      printResources("Pre Before Surface Assembly and Solve");
-      gmshfem::common::Options::instance()->verbose = innerVerbosity;
+      printResources("DDM Pre-Processing Before Surface Assembly and Solve");
 
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
             gmshfem::msg::info << " - assembling and solving " << it->second->name() << gmshfem::msg::endl;
             gmshfem::common::Options::instance()->verbose = innerVerbosity;
             it->second->assemble();
             it->second->solve();
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
         }
       }
-
-      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       MPI_Barrier(PETSC_COMM_WORLD);
 
@@ -815,22 +827,9 @@ namespace gmshddm
         }
       }
 
-      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
-          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
-          unsigned long long totalInterfaceSize = 0;
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            totalInterfaceSize += it->second->getNumberOfUnknownDof();
-          }
-          gmshfem::msg::info << " - Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
-          }
-        }
-      }
-
       MPI_Barrier(PETSC_COMM_WORLD);
+
+      printResources("DDM Pre-Processing End");
 
       time.tock();
       if(MPI_Rank == 0) {
@@ -848,20 +847,20 @@ namespace gmshddm
       // physical/artifical communicator and if there are no non-homogeneous
       // Dirichlet BCs
 
-      MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Before Iteratvive Solver");
-
-      gmshfem::common::Timer time;
-      time.tick();
-
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
 
+      MPI_Barrier(PETSC_COMM_WORLD);
+
+      gmshfem::common::Timer time;
+      time.tick();
+
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Solving " << _name << " using " << solver << "..." << gmshfem::msg::endl;
       }
+      printResources("DDM Iterative Solver Begin");
 
       // ******************************************************
       // Iterative solver
@@ -888,8 +887,6 @@ namespace gmshddm
 
       _physicalCommutator = false;
       _artificialCommutator = true;
-
-      gmshfem::common::Options::instance()->verbose = innerVerbosity;
 
       auto deactivateBilinear = [=](const unsigned long long idom) {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -926,6 +923,7 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(sameMatrixWithArtificialAndPhysicalSources) {
             deactivateBilinear(idom);
             _volume[idom]->setRHSToZero();
@@ -938,10 +936,9 @@ namespace gmshddm
             _volume[idom]->assemble();
             deactivateBilinear(idom);
           }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-
-      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       if(solver == "jacobi") {
         _IA = false;
@@ -987,8 +984,6 @@ namespace gmshddm
       // Final solution
       // ******************************************************
 
-      gmshfem::common::Options::instance()->verbose = innerVerbosity;
-
       _physicalCommutator = true;
       _artificialCommutator = true;
 
@@ -996,6 +991,7 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(sameMatrixWithArtificialAndPhysicalSources) {
             _volume[idom]->setRHSToZero();
           }
@@ -1004,6 +1000,7 @@ namespace gmshddm
             _volume[idom]->initSystem();
             _volume[idom]->pre();
           }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
@@ -1019,6 +1016,7 @@ namespace gmshddm
       // SolveVolumePDE:
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(!sameMatrixWithArtificialAndPhysicalSources) {
             activateBilinear(idom);
           }
@@ -1027,10 +1025,9 @@ namespace gmshddm
           if(sameMatrixWithArtificialAndPhysicalSources) {
             activateBilinear(idom);
           }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-
-      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       MatDestroy(&A);
       VecDestroy(&X);
@@ -1038,7 +1035,7 @@ namespace gmshddm
       VecDestroy(&RHS);
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Done Iterative Solver");
+      printResources("DDM Iterative Solver End");
 
       time.tock();
       if(MPI_Rank == 0) {
@@ -1052,6 +1049,9 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::algebra::MatrixCCS< T_Scalar > Formulation< T_Scalar >::computeMatrix()
     {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
       if(mpi::getMPISize() != 1) {
         throw gmshfem::common::Exception("Formulation< T_Scalar >::computeMatrix() does not work on multiple processes");
       }
@@ -1075,7 +1075,9 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+        gmshfem::common::Options::instance()->verbose = innerVerbosity;
         _volume[idom]->pre();
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
       _IA = true;
@@ -1151,19 +1153,21 @@ namespace gmshddm
       Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(X, &petscArray);
 
-      gmshfem::common::Options::instance()->verbose = innerVerbosity;
-
       // SolveVolumePDE
       for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           formulation->_volume[idom]->setRHSToZero();
           formulation->_volume[idom]->assemble();
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
       for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           formulation->_volume[idom]->solve(true);
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
@@ -1171,8 +1175,10 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
             it->second->setRHSToZero();
             it->second->assemble();
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
         }
       }
@@ -1180,15 +1186,14 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
             it->second->solve(true);
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
         }
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("Iteration");
-
-      gmshfem::common::Options::instance()->verbose = outerVerbosity;
 
       gmshfem::algebra::Vector< T_Scalar > g_local;
       for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
