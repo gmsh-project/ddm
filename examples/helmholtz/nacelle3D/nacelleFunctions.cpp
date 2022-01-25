@@ -485,8 +485,8 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   for(auto e : entities) surf.push_back(e.second);
   gmsh::model::mesh::field::setNumbers(3, "SurfacesList", surf);
   gmsh::model::mesh::field::setNumber(3, "DistMax", 0.3);
-  gmsh::model::mesh::field::setNumber(3, "SizeMax", h_far);
-  gmsh::model::mesh::field::setNumber(3, "Power", 0.3);
+  //gmsh::model::mesh::field::setNumber(3, "SizeMax", h_far);
+  //gmsh::model::mesh::field::setNumber(3, "Power", 0.3);
 
   gmsh::model::mesh::field::add("Min", 4);
   gmsh::model::mesh::field::setNumbers(4, "FieldsList", {1, 2, 3});
@@ -502,7 +502,7 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
   gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 30);
   gmsh::option::setNumber("Mesh.MeshSizeExtendFromBoundary", -2);
   gmsh::option::setNumber("Mesh.MeshSizeMax", h_far);
-  gmsh::option::setNumber("Mesh.MeshSizeMin", h_near / RefCoef / 5); // spinner tip
+  gmsh::option::setNumber("Mesh.MeshSizeMin", h_near / RefCoef / 3); // spinner tip
 }
 
 void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, double &krmn, ScalarFunction< std::complex<double> > &psi, ScalarFunction< std::complex<double> > &dy_psi, ScalarFunction< std::complex<double> > &dz_psi, int dim, double Rout, double Rin) {

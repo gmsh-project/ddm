@@ -56,8 +56,10 @@ int main(int argc, char **argv)
 
   double L_duct = -0.4; // fan face position
 
-  double k = 2*pi*1100./340.; // running frequency - 1800Hz is approx. 100 kR
-  gmshDdm.userDefinedParameter(k, "k");
+  double k = 2*pi*1800./(340.*meshSizeFactor); // running frequency
+  if (!getMPIRank()) {
+    msg::info << " - running wavenumber k = " << k << "" << msg::endl;
+  }
   // Input BC
   int m = 6; // azimuthal mode number
   gmshDdm.userDefinedParameter(m, "m");
