@@ -32,16 +32,16 @@ int main(int argc, char **argv)
   std::string mesh = "";
   gmshDdm.userDefinedParameter(mesh, "mesh");
 
-  int nDom = 6;
+  int nDom = 8;
   gmshDdm.userDefinedParameter(nDom, "nDom");
 
   double h_near = 0.04; // mesh size near field
   gmshDdm.userDefinedParameter(h_near, "h_near");
 
-  double h_far = 0.08; // mesh size far field
+  double h_far = 0.07; // mesh size far field
   gmshDdm.userDefinedParameter(h_far, "h_far");
 
-  double meshSizeFactor = 1.; // mesh size factor
+  double meshSizeFactor = 1.5; // mesh size factor
   gmshDdm.userDefinedParameter(meshSizeFactor, "meshSizeFactor");
   gmsh::option::setNumber("Mesh.MeshSizeFactor", meshSizeFactor);
 
@@ -53,19 +53,21 @@ int main(int argc, char **argv)
 
   double L_duct = -0.4; // fan face position
 
-  double bpf_ratio = 0.5; // running frequency with respect to the bpf (blade passing frequency)
+  double bpf_ratio = 1.0; // running frequency with respect to the bpf (blade passing frequency)
   gmshDdm.userDefinedParameter(bpf_ratio, "bpf_ratio");
 
   // Input BC
-  int m = 6; // azimuthal mode number
+  int m = 24; // azimuthal mode number
   gmshDdm.userDefinedParameter(m, "m");
   int n = 0; // radial mode number
   gmshDdm.userDefinedParameter(n, "n");
+
+  bool Active_PML = false;
   // set acoustic treatment - single dof perforated plate liner
-  bool SetLiner = true;
+  bool SetLiner = false;
   gmshDdm.userDefinedParameter(SetLiner, "SetLiner");
 
-  int FEMorder = 2;
+  int FEMorder = 4;
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
   std::string gauss = "Gauss" + std::to_string(2 * FEMorder + 2);
 
@@ -100,7 +102,12 @@ int main(int argc, char **argv)
   if(mesh.empty()) {
     if(!getMPIRank()) {
       // build geometry
-      Nacelle(h_near, h_far, D, R, L_duct, 2.*h_far, 2.*h_near, nDom);
+      if (Active_PML) {
+        Nacelle(h_near, h_far, D, R, L_duct, 3*h_far, 2.*h_near, nDom);
+      }
+      else {
+        Nacelle(h_near, h_far, D, R, L_duct, 3*h_far, 0, nDom);
+      }
       gmsh::option::setNumber("Mesh.ElementOrder", FEMorder);
       gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
       // save all, as partitioning will create some entities without physical groups
@@ -136,13 +143,19 @@ int main(int argc, char **argv)
 
   Domain omegaPhy = gmshfem::domain::Domain("omega");
   Domain omegaPml = gmshfem::domain::Domain("omega_pml");
-  Domain omegaAPml = gmshfem::domain::Domain("omega_apml");
+  Domain omegaAPml;
+  if (Active_PML) {
+    omegaAPml = gmshfem::domain::Domain("omega_apml");
+  }
   Domain fanFaceMono = gmshfem::domain::Domain("fanFace");
   Domain linerMono = gmshfem::domain::Domain("liner");
 
   Subdomain omega_phy = Subdomain::buildSubdomainOf(omegaPhy);
   Subdomain omega_pml = Subdomain::buildSubdomainOf(omegaPml);
-  Subdomain omega_apml = Subdomain::buildSubdomainOf(omegaAPml);
+  Subdomain omega_apml(nDom);
+  if (Active_PML) {
+    omega_apml = Subdomain::buildSubdomainOf(omegaAPml);
+  }
   Subdomain fanFace = Subdomain::buildSubdomainOf(fanFaceMono);
   Subdomain liner = Subdomain::buildSubdomainOf(linerMono);
 
@@ -188,13 +201,20 @@ int main(int argc, char **argv)
 
   // reference mean flow values at farfield (inf) and fanFace
   double c_inf = 340;
+  double rho_inf = 1.2;
   double v_inf = -85;
   double M_inf = -v_inf/c_inf;
   double c0_fanFace = sqrt( c_inf*c_inf* ( 1 + 0.2 * (v_inf*v_inf - v_face*v_face) / (c_inf*c_inf) ) );
-  double M_fanFace = -v_face/c0_fanFace;
+  double rho0_fanFace = rho_inf * pow((1 + 0.2 * (v_inf * v_inf - v_face * v_face) / (c_inf * c_inf)), 1./0.4);
+  double M_fanFace = v_face/c0_fanFace;
+  double beta_fanFace = sqrt(1-M_fanFace*M_fanFace);
   if (!getMPIRank()) {
     msg::info << "Fan face Mach number = " << abs(M_fanFace) << msg::endl;
     msg::info << "Exterior Mach number = " << abs(M_inf) << msg::endl;
+    msg::info << "Fan face speed of sound = " << c0_fanFace << msg::endl;
+    msg::info << "Exterior speed of sound = " << c_inf << msg::endl;
+    msg::info << "Fan face density = " << rho0_fanFace << msg::endl;
+    msg::info << "Exterior denisty = " << rho_inf << msg::endl;
   }
   // Mach field complex valued functions for acoustic formulation
   VectorFunction< std::complex<double> > MM = complex( vector< double > (Mx,My,Mz) );
@@ -212,14 +232,15 @@ int main(int argc, char **argv)
   double Res = 2, If = 0.020, hh = 0.02286; // resistance,inertance and liner depth
   ScalarFunction< std::complex<double> > Z = Res - im*( k0*If + 1./tan(k0*hh) ); // normalized impedance (by rho0*c0)
 
-  float pointsByWlFar = c_inf*(1-abs(M_inf))*FEMorder / bpf / h_far;
-  float pointsByWlNear = c0_fanFace*(1-abs(M_fanFace))*FEMorder / bpf / h_near;
+  float pointsByWlFar = c_inf*(1-abs(M_inf))*FEMorder / (bpf*h_far*meshSizeFactor);
+  float pointsByWlNear = c0_fanFace*(1-abs(M_fanFace))*FEMorder / (bpf*h_near*meshSizeFactor);
   if (!getMPIRank()) {
     msg::info << " - dof density by wavelength (far) = " << pointsByWlFar << "" << msg::endl;
     msg::info << " - dof density by wavelength (near) = " << pointsByWlNear << "" << msg::endl;
     if(pointsByWlFar < 6 || pointsByWlNear < 6) {
       msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
     }
+    // msg::info << " - dof density nacelle tip (Sideline) = " << 331.0*0.2*FEMorder / (bpf*0.5*h_near*meshSizeFactor) << "" << msg::endl;
   }
 
   // Annular duct mode
@@ -234,7 +255,7 @@ int main(int argc, char **argv)
   TensorFunction< std::complex< double > > J_PML_Linv, J_PML_LinvA;
   VectorFunction< std::complex< double > > J_PML_inv_T_M, J_PML_inv_T_MA;
   ScalarFunction< std::complex< double > > detJpml, detJpmlA;
-  GetCylindricalPMLFlow(L_duct, 2.*h_far, 2.*h_near, k0_inf, k0_fanFace, M_inf, M_fanFace, R, D, vector< double > (Mx,My,Mz), J_PML_Linv, J_PML_LinvA, J_PML_inv_T_M, J_PML_inv_T_MA, detJpml, detJpmlA);
+  GetCylindricalPMLFlow(L_duct, 3*h_far, 2.*h_near, k0_inf, k0_fanFace, M_inf, M_fanFace, R, D, vector< double > (Mx,My,Mz), J_PML_Linv, J_PML_LinvA, J_PML_inv_T_M, J_PML_inv_T_MA, detJpml, detJpmlA);
 
   gmshddm::problem::Formulation< std::complex< double > > formulation("HelmholtzFlow", topology);
   // Create fields
@@ -277,28 +298,35 @@ int main(int argc, char **argv)
     formulation(i).integral(+rho0 * im * k0 * MM * grad(dof(u(i))), tf(u(i)), omega_phy(i), gauss);
     formulation(i).integral(-rho0 * k0 * k0 * dof(u(i)), tf(u(i)), omega_phy(i), gauss);
 
-    // Active PML - Lorentz formulation
-    formulation(i).integral(rho0 * detJpmlA * J_PML_LinvA*grad(dof(u(i))) , J_PML_LinvA*grad(tf(u(i))) , omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(+rho0 * k0*k0/(beta*beta) * detJpmlA * J_PML_inv_T_MA * dof(u(i)) , J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(+rho0 * im*k0/beta* detJpmlA * J_PML_LinvA * grad(dof(u(i))), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-rho0 * im*k0/beta* detJpmlA * J_PML_inv_T_MA * dof(u(i)), J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-rho0 * k0*k0/(beta*beta) * detJpmlA * dof(u(i)), tf(u(i)), omega_apml(i), gauss);
-    // Active PML - incident field
-    formulation(i).integral(formulation.physicalSource( -rho0 * detJpmlA * J_PML_LinvA * grad_psi ), J_PML_LinvA*grad(tf(u(i))) , omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(formulation.physicalSource( -rho0 * k0*k0/(beta*beta) * detJpmlA * J_PML_inv_T_MA * psi ), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(formulation.physicalSource( -rho0 * im*k0/beta* detJpmlA * J_PML_LinvA * grad_psi ), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(formulation.physicalSource( +rho0 * im*k0/beta* detJpmlA * J_PML_inv_T_MA * psi ), J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(formulation.physicalSource( +rho0 * k0*k0/(beta*beta) * detJpmlA * psi ), tf(u(i)), omega_apml(i), gauss);
-    // Flux term
-    formulation(i).integral(formulation.physicalSource(-rho0 * im * kx * (beta*beta) * psi ), tf(u(i)), fanFace(i), gauss);
-    formulation(i).integral(formulation.physicalSource(-rho0 * im * k0 * Mn * psi ), tf(u(i)), fanFace(i), gauss);
+    if (Active_PML) {
+      // Active PML - Lorentz formulation - use constant mean flow values at the fan Face
+      formulation(i).integral(+rho0_fanFace * detJpmlA * J_PML_LinvA*grad(dof(u(i))) , J_PML_LinvA*grad(tf(u(i))) , omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * J_PML_inv_T_MA * dof(u(i)) , J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_LinvA * grad(dof(u(i))), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_inv_T_MA * dof(u(i)), J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * dof(u(i)), tf(u(i)), omega_apml(i), gauss);
+      // Active PML - incident field (issue with these terms - cost per iteration increases)
+      formulation(i).integral(formulation.physicalSource( -rho0_fanFace * detJpmlA * J_PML_LinvA * grad_psi ), J_PML_LinvA*grad(tf(u(i))) , omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(formulation.physicalSource( -rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * J_PML_inv_T_MA * psi ), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(formulation.physicalSource( -rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_LinvA * grad_psi ), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(formulation.physicalSource( +rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_inv_T_MA * psi ), J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(formulation.physicalSource( +rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * psi ), tf(u(i)), omega_apml(i), gauss);
+      // Flux term
+      formulation(i).integral(formulation.physicalSource(-rho0_fanFace * im * kx * (beta_fanFace*beta_fanFace) * psi ), tf(u(i)), fanFace(i), gauss);
+      formulation(i).integral(formulation.physicalSource(-rho0_fanFace * im * k0_fanFace * M_fanFace * psi ), tf(u(i)), fanFace(i), gauss);
+    }
+    else {
+      formulation(i).integral(formulation.physicalSource(-rho0_fanFace * im * kx * (beta_fanFace*beta_fanFace) * psi ), tf(u(i)), fanFace(i), gauss);
+      formulation(i).integral(-rho0_fanFace * im * k0_fanFace * M_fanFace * dof(u(i)), tf(u(i)), fanFace(i), gauss);
+      //formulation(i).integral(rho0 * Mn * Mt * tangent< std::complex< double > >() * grad(dof(u(i))), tf(u(i)), fanFace(i), gauss);
+    }
 
     if (SetLiner) {
       // Myer's BC on Liner
       formulation(i).integral( im*rho0*k0 / Z * dof(u(i)), tf(u(i)), liner(i), gauss);
-      formulation(i).integral( -rho0 / Z * dof(u(i)), Mt * tangent< std::complex< double > >() * grad(tf(u(i))), liner(i), gauss);
-      formulation(i).integral( +rho0 / Z * Mt * tangent< std::complex< double > >() * grad(dof(u(i))), tf(u(i)), liner(i), gauss);
-      formulation(i).integral( im*rho0 / (Z*k0) * Mt * tangent< std::complex< double > >() * grad(dof(u(i))),  Mt * tangent< std::complex< double > >() * grad(tf(u(i))),liner(i), gauss);
+      formulation(i).integral( -rho0 / Z * dof(u(i)), MM * grad(tf(u(i))), liner(i), gauss);
+      formulation(i).integral( +rho0 / Z * MM * grad(dof(u(i))), tf(u(i)), liner(i), gauss);
+      formulation(i).integral( im*rho0 / (Z*k0) * MM * grad(dof(u(i))),  MM * grad(tf(u(i))),liner(i), gauss);
     }
 
     // Artificial source
