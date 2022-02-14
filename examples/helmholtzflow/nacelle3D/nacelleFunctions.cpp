@@ -559,7 +559,7 @@ void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, 
       msg::info << " Input evanescent mode " << msg::endl;
   }
 
-  if ( w>(beta*krmn) && w<krmn ) {
+  if ( w>(beta*krmn) && w<krmn && M>0 ) {
     if(!getMPIRank())
       msg::info << " Input inverse upstream mode ! " << msg::endl;
   }
@@ -667,7 +667,7 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   TensorFunction< std::complex< double > > J_PML_inv_TA = tensor< std::complex <double > >(1./gammaXA,0.,0.,
                                                         0., 1., 0.,
                                                         0., 0., 1.);
-  J_PML_inv_T_MA = J_PML_inv_TA * complex(MM);
+  J_PML_inv_T_MA = J_PML_inv_TA * vector< std::complex< double > >(Mf, 0., 0.);
   J_PML_LinvA  = J_PML_inv_TA * complex(Linv);
   detJpmlA = gammaXA;
   if(!getMPIRank())
