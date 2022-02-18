@@ -45,12 +45,13 @@ namespace gmshddm
         double max[3] = {val[0], val[1], val[2]};
         MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
         MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-        if(mpi::getMPIRank() == 0)
+        if(mpi::getMPIRank() == 0) {
           gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
                              << "CPU = [" << min[0] << "s, " << max[0] << "s], "
                              << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
                              << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
                              << gmshfem::msg::endl;
+        }
         MPI_Barrier(PETSC_COMM_WORLD);
       }
       else {
@@ -64,7 +65,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(auto i = 0ULL; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
@@ -79,7 +80,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
 
@@ -101,6 +102,7 @@ namespace gmshddm
     {
       _absoluteResidual.push_back(rnorm);
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
+      _numberOfIterations = iteration;
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
       if(MPI_Rank == 0) {
@@ -1133,6 +1135,12 @@ namespace gmshddm
     std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::relativeResidual() const
     {
       return _relativeResidual;
+    }
+    
+    template< class T_Scalar >
+    unsigned int Formulation< T_Scalar >::numberOfIterations() const
+    {
+      return _numberOfIterations;
     }
 
     template< class T_Scalar >

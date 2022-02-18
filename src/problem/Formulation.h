@@ -39,6 +39,7 @@ namespace gmshddm
       gmshfem::algebra::Vector< T_Scalar > _rhs;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
+      unsigned int _numberOfIterations;
       bool _physicalCommutator;
       bool _artificialCommutator;
       bool _IA;
@@ -73,6 +74,7 @@ namespace gmshddm
 
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
+      unsigned int numberOfIterations() const;
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
 
