@@ -277,6 +277,45 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
+    {
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+            if(_physicalSourceTerms.count((*it)->tag())) {
+              if(_physicalCommutator)
+                (*it)->activate();
+              else
+                (*it)->deactivate();
+            }
+            else if(_artificialSourceTerms.count((*it)->tag())) {
+              if(_artificialCommutator)
+                (*it)->activate();
+              else
+                (*it)->deactivate();
+            }
+          }
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+              if(_physicalSourceTerms.count((*itTerm)->tag())) {
+                if(_physicalCommutator)
+                  (*itTerm)->activate();
+                else
+                  (*itTerm)->deactivate();
+              }
+              else if(_artificialSourceTerms.count((*itTerm)->tag())) {
+                if(_artificialCommutator)
+                  (*itTerm)->activate();
+                else
+                  (*itTerm)->deactivate();
+              }
+            }
+          }
+        }
+      }
+    };
+
+    template< class T_Scalar >
     void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)
     {
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
@@ -361,6 +400,7 @@ namespace gmshddm
       // ******************************************************
       _physicalCommutator = true;
       _artificialCommutator = false;
+      togglePhysicalAndArtificialSourceTerms();
 
       // Pre-process the problem for all subdomains to get the dofs from the neighbours
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -889,6 +929,7 @@ namespace gmshddm
 
       _physicalCommutator = false;
       _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
 
       auto deactivateBilinear = [=](const unsigned long long idom) {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -925,7 +966,6 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(sameMatrixWithArtificialAndPhysicalSources) {
             deactivateBilinear(idom);
             _volume[idom]->setRHSToZero();
@@ -988,6 +1028,7 @@ namespace gmshddm
 
       _physicalCommutator = true;
       _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
 
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -1073,6 +1114,7 @@ namespace gmshddm
 
       _physicalCommutator = false;
       _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
 
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
@@ -1136,7 +1178,7 @@ namespace gmshddm
     {
       return _relativeResidual;
     }
-    
+
     template< class T_Scalar >
     unsigned int Formulation< T_Scalar >::numberOfIterations() const
     {

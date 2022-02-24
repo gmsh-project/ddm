@@ -306,17 +306,18 @@ int main(int argc, char **argv)
       formulation(i).integral(-rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_inv_T_MA * dof(u(i)), J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar);
       formulation(i).integral(-rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * dof(u(i)), tf(u(i)), omega_apml(i), gauss);
       // Active PML - incident field (issue with these terms - cost per iteration increases)
-      formulation(i).integral(formulation.physicalSource( -rho0_fanFace * detJpmlA * J_PML_LinvA * grad_psi ), J_PML_LinvA*grad(tf(u(i))) , omega_apml(i), gauss, term::ProductType::Scalar);
-      formulation(i).integral(formulation.physicalSource( -rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * J_PML_inv_T_MA * psi ), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
-      formulation(i).integral(formulation.physicalSource( -rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_LinvA * grad_psi ), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
-      formulation(i).integral(formulation.physicalSource( +rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_inv_T_MA * psi ), J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar);
-      formulation(i).integral(formulation.physicalSource( +rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * psi ), tf(u(i)), omega_apml(i), gauss);
+
+      formulation.physicalSource(formulation(i).integral(-rho0_fanFace * detJpmlA * J_PML_LinvA * grad_psi, J_PML_LinvA*grad(tf(u(i))) , omega_apml(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSource(formulation(i).integral(-rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * J_PML_inv_T_MA * psi, J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSource(formulation(i).integral(-rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_LinvA * grad_psi, J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSource(formulation(i).integral(+rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_inv_T_MA * psi, J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSource(formulation(i).integral(+rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * psi, tf(u(i)), omega_apml(i), gauss));
       // Flux term
-      formulation(i).integral(formulation.physicalSource(-rho0_fanFace * im * kx * (beta_fanFace*beta_fanFace) * psi ), tf(u(i)), fanFace(i), gauss);
-      formulation(i).integral(formulation.physicalSource(-rho0_fanFace * im * k0_fanFace * M_fanFace * psi ), tf(u(i)), fanFace(i), gauss);
+      formulation.physicalSource(formulation(i).integral(-rho0_fanFace * im * kx * (beta_fanFace*beta_fanFace) * psi, tf(u(i)), fanFace(i), gauss));
+      formulation.physicalSource(formulation(i).integral(-rho0_fanFace * im * k0_fanFace * M_fanFace * psi, tf(u(i)), fanFace(i), gauss));
     }
     else {
-      formulation(i).integral(formulation.physicalSource(-rho0_fanFace * im * kx * (beta_fanFace*beta_fanFace) * psi ), tf(u(i)), fanFace(i), gauss);
+      formulation.physicalSource(formulation(i).integral(-rho0_fanFace * im * kx * (beta_fanFace*beta_fanFace) * psi, tf(u(i)), fanFace(i), gauss));
       formulation(i).integral(-rho0_fanFace * im * k0_fanFace * M_fanFace * dof(u(i)), tf(u(i)), fanFace(i), gauss);
       //formulation(i).integral(rho0 * Mn * Mt * tangent< std::complex< double > >() * grad(dof(u(i))), tf(u(i)), fanFace(i), gauss);
     }
@@ -333,7 +334,7 @@ int main(int argc, char **argv)
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       if(!sigma(i,j).isEmpty()) {
-        formulation(i).integral(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
+        formulation.artificialSource(formulation(i).integral(-g(j,i), tf(u(i)), sigma(i,j), gauss));
         // Contribution from the boundary terms
         formulation(i).integral(rho0 * (im*k0*Mn) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
         formulation(i).integral(rho0 * Mn * Mt * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
@@ -348,7 +349,7 @@ int main(int argc, char **argv)
       const unsigned int j = topology[i][jj];
       if(!sigma(i,j).isEmpty()) {
         formulation(i,j).integral(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
-        formulation(i,j).integral(formulation.artificialSource( g(j,i) ), tf(g(i,j)), sigma(i,j), gauss);
+        formulation.artificialSource(formulation(i,j).integral(g(j,i), tf(g(i,j)), sigma(i,j), gauss));
         // Transmission conditions terms
         formulation(i,j).integral(-rho0 * (Si+Sj) * u(i) , tf(g(i,j)), sigma(i,j), gauss);
         formulation(i,j).integral(-rho0 * (Sti+Stj) * tangent< std::complex< double > >() * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
