@@ -197,13 +197,13 @@ int main(int argc, char **argv)
     }
 
     // Incident field
-    formulation.physicalSource(formulation(i).integral(dn_uinc, tf(u(i)), gammaScat(i), gauss));
+    formulation.physicalSourceTerm(formulation(i).integral(dn_uinc, tf(u(i)), gammaScat(i), gauss));
 
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       if(!sigma(i, j).isEmpty()) {
-        formulation.artificialSource(formulation(i).integral(-g(j, i), tf(u(i)), sigma(i, j), gauss));
+        formulation.artificialSourceTerm(formulation(i).integral(-g(j, i), tf(u(i)), sigma(i, j), gauss));
         // Transmission conditions terms
         formulation(i).integral(Si * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
         formulation(i).integral(-dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
@@ -215,7 +215,7 @@ int main(int argc, char **argv)
       const unsigned int j = topology[i][jj];
       if(!sigma(i, j).isEmpty()) {
         formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
-        formulation.artificialSource(formulation(i, j).integral(g(j, i), tf(g(i, j)), sigma(i, j), gauss));
+        formulation.artificialSourceTerm(formulation(i, j).integral(g(j, i), tf(g(i, j)), sigma(i, j), gauss));
         // Transmission conditions terms
         formulation(i, j).integral(-2. * Si * u(i), tf(g(i, j)), sigma(i, j), gauss);
         formulation(i, j).integral(2. * dS * grad(u(i)), grad(tf(g(i, j))), sigma(i, j), gauss);
