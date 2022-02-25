@@ -50,7 +50,7 @@ namespace D2 {
     // ************************
     // M E S H
     // ************************
-    double lc = 10; // Marmousi = 10; other = 0.03333333333333
+    double lc = 0.03333333333333; // Marmousi = 10; other = 0.03333333333333
     gmshDdm->userDefinedParameter(lc, "lc");
     int meshOrder = 1;
     gmshDdm->userDefinedParameter(meshOrder, "meshOrder");
@@ -130,6 +130,8 @@ namespace D2 {
     gmshDdm->userDefinedParameter(wavenumberPlot, "wavenumber");
     bool meshPlot = false;
     gmshDdm->userDefinedParameter(meshPlot, "mesh");
+    bool scalingPlot = false;
+    gmshDdm->userDefinedParameter(scalingPlot, "scaling");
     bool saveMesh = false;
     gmshDdm->userDefinedParameter(saveMesh, "saveMesh");
 
@@ -909,6 +911,12 @@ namespace D2 {
     if(meshPlot) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
       file << (2*pi/k)/lc << lc << 1./lc << formulation.relativeResidual().size()-1 << gmshfem::csv::endl;
+      file.close();
+    }
+    
+    if(scalingPlot) {
+      gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
+      file << nDomX << nDomY << formulation.numberOfIterations() << solve + pre << gmshfem::csv::endl;
       file.close();
     }
     

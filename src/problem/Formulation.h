@@ -39,9 +39,11 @@ namespace gmshddm
       gmshfem::algebra::Vector< T_Scalar > _rhs;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
+      unsigned int _numberOfIterations;
       bool _physicalCommutator;
       bool _artificialCommutator;
       bool _IA;
+      std::set<unsigned int> _physicalSourceTerms, _artificialSourceTerms;
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
@@ -58,6 +60,10 @@ namespace gmshddm
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
 
+      const void physicalSourceTerm(unsigned int termTag){ _physicalSourceTerms.insert(termTag); }
+      const void artificialSourceTerm(unsigned int termTag){ _artificialSourceTerms.insert(termTag); }
+      void togglePhysicalAndArtificialSourceTerms();
+
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
       field::InterfaceFieldInterface< T_Scalar > *getInterfaceField(const std::string &name) const;
 
@@ -73,6 +79,7 @@ namespace gmshddm
 
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
+      unsigned int numberOfIterations() const;
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
 

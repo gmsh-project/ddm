@@ -190,7 +190,7 @@ namespace gmshddm
           if(parent.have(std::make_pair(parentDim, parentTag))) {
             std::vector< int > part;
             gmsh::model::getPartitions(entities[i].first, entities[i].second, part);
-            for(auto j = 0; j < part.size(); ++j) {
+            for(auto j = 0ULL; j < part.size(); ++j) {
               if(part[j] < 1 || part[j] > numPart) {
                 throw gmshfem::common::Exception("Invalid Gmsh partition " + std::to_string(part[j]));
               }

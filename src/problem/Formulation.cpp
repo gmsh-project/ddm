@@ -45,12 +45,13 @@ namespace gmshddm
         double max[3] = {val[0], val[1], val[2]};
         MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
         MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-        if(mpi::getMPIRank() == 0)
+        if(mpi::getMPIRank() == 0) {
           gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
                              << "CPU = [" << min[0] << "s, " << max[0] << "s], "
                              << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
                              << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
                              << gmshfem::msg::endl;
+        }
         MPI_Barrier(PETSC_COMM_WORLD);
       }
       else {
@@ -64,7 +65,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(auto i = 0ULL; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
@@ -79,7 +80,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
 
@@ -101,6 +102,7 @@ namespace gmshddm
     {
       _absoluteResidual.push_back(rnorm);
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
+      _numberOfIterations = iteration;
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
       if(MPI_Rank == 0) {
@@ -275,6 +277,45 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
+    {
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+            if(_physicalSourceTerms.count((*it)->tag())) {
+              if(_physicalCommutator)
+                (*it)->activate();
+              else
+                (*it)->deactivate();
+            }
+            else if(_artificialSourceTerms.count((*it)->tag())) {
+              if(_artificialCommutator)
+                (*it)->activate();
+              else
+                (*it)->deactivate();
+            }
+          }
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
+              if(_physicalSourceTerms.count((*itTerm)->tag())) {
+                if(_physicalCommutator)
+                  (*itTerm)->activate();
+                else
+                  (*itTerm)->deactivate();
+              }
+              else if(_artificialSourceTerms.count((*itTerm)->tag())) {
+                if(_artificialCommutator)
+                  (*itTerm)->activate();
+                else
+                  (*itTerm)->deactivate();
+              }
+            }
+          }
+        }
+      }
+    };
+
+    template< class T_Scalar >
     void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)
     {
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
@@ -359,6 +400,7 @@ namespace gmshddm
       // ******************************************************
       _physicalCommutator = true;
       _artificialCommutator = false;
+      togglePhysicalAndArtificialSourceTerms();
 
       // Pre-process the problem for all subdomains to get the dofs from the neighbours
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -889,6 +931,7 @@ namespace gmshddm
 
       _physicalCommutator = false;
       _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
 
       auto deactivateBilinear = [=](const unsigned long long idom) {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -925,7 +968,6 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(sameMatrixWithArtificialAndPhysicalSources) {
             deactivateBilinear(idom);
             _volume[idom]->setRHSToZero();
@@ -988,6 +1030,7 @@ namespace gmshddm
 
       _physicalCommutator = true;
       _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
 
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -1073,6 +1116,7 @@ namespace gmshddm
 
       _physicalCommutator = false;
       _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
 
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
@@ -1135,6 +1179,12 @@ namespace gmshddm
     std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::relativeResidual() const
     {
       return _relativeResidual;
+    }
+
+    template< class T_Scalar >
+    unsigned int Formulation< T_Scalar >::numberOfIterations() const
+    {
+      return _numberOfIterations;
     }
 
     template< class T_Scalar >
