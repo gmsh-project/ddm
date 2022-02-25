@@ -650,7 +650,7 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   if(!getMPIRank())
     msg::info << " - L_ductpml (-x) = " << L_ductpml << " , Rpml (r) = " << (Lpml+R) << " , Dpml (x) = " << (Lpml+D) << msg::endl;
 
-  // Active PML x
+  // Active PML along the x-direction with a uniform x-oriented flow
   double L_ductpmlA = L_duct - Lpml_a;
   double Sigma0f = sqrt(1-Mf*Mf);
   ScalarFunction<double> SigmaXA = heaviside(-x<double>() + L_duct ) * Sigma0f / ( abs(L_ductpmlA) - abs(x<double>()) );
@@ -659,7 +659,7 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
                                                         0., 1., 0.,
                                                         0., 0., 1.);
   J_PML_inv_T_MA = J_PML_inv_TA * vector< std::complex< double > >(Mf, 0., 0.);
-  J_PML_LinvA  = J_PML_inv_TA * complex(Linv);
+  J_PML_LinvA  = J_PML_inv_TA * tensor< std::complex< double > > (sqrt(1-Mf*Mf), 0., 0., 0., 1., 0., 0., 0., 1.);
   detJpmlA = gammaXA;
   if(!getMPIRank())
     msg::info << " - L_ductpml active (-x) = " << L_ductpmlA << msg::endl;

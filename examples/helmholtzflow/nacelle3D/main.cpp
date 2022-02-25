@@ -187,7 +187,7 @@ int main(int argc, char **argv)
   for(int i = 0; i < nDom; ++i) {
     if (mpi::isItMySubdomain(i)) {
       if (Npml!=0) {
-        omegaFlow |= omega_phy(i) | omega_pml(i);
+        omegaFlow |= omega_phy(i) | omega_pml(i) | omega_apml(i);
       }
       else {
         omegaFlow |= omega_phy(i);
@@ -339,8 +339,7 @@ int main(int argc, char **argv)
       formulation(i).integral(+rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_LinvA * grad(dof(u(i))), J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar);
       formulation(i).integral(-rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_inv_T_MA * dof(u(i)), J_PML_LinvA * grad(tf(u(i))), omega_apml(i), gauss, term::ProductType::Scalar);
       formulation(i).integral(-rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * dof(u(i)), tf(u(i)), omega_apml(i), gauss);
-      // Active PML - incident field (issue with these terms - cost per iteration increases)
-
+      // Active PML - incident field
       formulation.physicalSourceTerm(formulation(i).integral(-rho0_fanFace * detJpmlA * J_PML_LinvA * grad_psi, J_PML_LinvA*grad(tf(u(i))) , omega_apml(i), gauss, term::ProductType::Scalar));
       formulation.physicalSourceTerm(formulation(i).integral(-rho0_fanFace * k0_fanFace*k0_fanFace/(beta_fanFace*beta_fanFace) * detJpmlA * J_PML_inv_T_MA * psi, J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar));
       formulation.physicalSourceTerm(formulation(i).integral(-rho0_fanFace * im*k0_fanFace/beta_fanFace* detJpmlA * J_PML_LinvA * grad_psi, J_PML_inv_T_MA * tf(u(i)), omega_apml(i), gauss, term::ProductType::Scalar));
