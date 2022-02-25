@@ -778,6 +778,7 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->assemble();
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
         }
       }
 
@@ -788,6 +789,7 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << " - solving " << _volume[idom]->name() << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->solve();
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
