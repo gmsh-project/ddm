@@ -32,16 +32,16 @@ int main(int argc, char **argv)
   std::string mesh = "";
   gmshDdm.userDefinedParameter(mesh, "mesh");
 
-  int nDom = 8;
+  int nDom = 6;
   gmshDdm.userDefinedParameter(nDom, "nDom");
 
-  double h_near = 0.04; // mesh size near field
+  double h_near = 0.07; // mesh size near field
   gmshDdm.userDefinedParameter(h_near, "h_near");
 
-  double h_far = 0.07; // mesh size far field
+  double h_far = 0.1; // mesh size far field
   gmshDdm.userDefinedParameter(h_far, "h_far");
 
-  double meshSizeFactor = 1.5; // mesh size factor
+  double meshSizeFactor = 1.0; // mesh size factor
   gmshDdm.userDefinedParameter(meshSizeFactor, "meshSizeFactor");
   gmsh::option::setNumber("Mesh.MeshSizeFactor", meshSizeFactor);
 
@@ -53,21 +53,22 @@ int main(int argc, char **argv)
 
   double L_duct = -0.4; // fan face position
 
-  double bpf_ratio = 1.0; // running frequency with respect to the bpf (blade passing frequency)
+  double bpf_ratio = 0.5; // running frequency with respect to the bpf (blade passing frequency)
   gmshDdm.userDefinedParameter(bpf_ratio, "bpf_ratio");
 
   // Input BC
-  int m = 24; // azimuthal mode number
+  int m = 12; // azimuthal mode number
   gmshDdm.userDefinedParameter(m, "m");
   int n = 0; // radial mode number
   gmshDdm.userDefinedParameter(n, "n");
 
   bool Active_PML = false;
+  int Npml = 2; // number of PML layers (classic and active) - no PML if set to 0
   // set acoustic treatment - single dof perforated plate liner
   bool SetLiner = false;
   gmshDdm.userDefinedParameter(SetLiner, "SetLiner");
 
-  int FEMorder = 4;
+  int FEMorder = 2;
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
   std::string gauss = "Gauss" + std::to_string(2 * FEMorder + 2);
 
@@ -79,18 +80,24 @@ int main(int argc, char **argv)
 
   bool saveFlow = false; // save mean flow Mach number
   gmshDdm.userDefinedParameter(saveFlow, "saveFlow");
-  std::string Flowcase = "Sideline"; // map external cgns mean flow on the nodes of the acoustic mesh
+  std::string Flowcase = "Sideline"; // map external mean flow on the nodes of the acoustic mesh
   gmshDdm.userDefinedParameter(Flowcase, "Flowcase");
-  // load cgns file
-  double v_face, bpf;
+  // load mean flow data
+  double M_fanFace, bpf;
   if (Flowcase == "Sideline") {
-    gmsh::open("../Sideline_3D.cgns");
-    v_face = -182.71;
+    gmsh::open("../rho0_sideline.pos");
+    gmsh::open("../c0_sideline.pos");
+    gmsh::open("../Vx_sideline.pos");
+    gmsh::open("../Vy_sideline.pos");
+    M_fanFace = -0.55;
     bpf = bpf_ratio*1300.;
   }
   else if (Flowcase == "Approach") {
-    gmsh::open("../Approach_3D.cgns");
-    v_face = -74.8;
+    gmsh::open("../rho0_appraoch.pos");
+    gmsh::open("../c0_appraoch.pos");
+    gmsh::open("../Vx_appraoch.pos");
+    gmsh::open("../Vy_appraoch.pos");
+    M_fanFace = -0.22;
     bpf = bpf_ratio*700.;
   }
   else {
@@ -103,10 +110,10 @@ int main(int argc, char **argv)
     if(!getMPIRank()) {
       // build geometry
       if (Active_PML) {
-        Nacelle(h_near, h_far, D, R, L_duct, 3*h_far, 2.*h_near, nDom);
+        Nacelle(h_near, h_far, D, R, L_duct, Npml*h_far*meshSizeFactor,  Npml*h_near*meshSizeFactor, nDom);
       }
       else {
-        Nacelle(h_near, h_far, D, R, L_duct, 3*h_far, 0, nDom);
+        Nacelle(h_near, h_far, D, R, L_duct, Npml*h_far*meshSizeFactor, 0, nDom);
       }
       gmsh::option::setNumber("Mesh.ElementOrder", FEMorder);
       gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
@@ -125,7 +132,6 @@ int main(int argc, char **argv)
   }
 
   barrier();
-
   gmsh::model::add(mesh);
   // read partitioned mesh
   if(getMPISize() == 1) {
@@ -142,22 +148,36 @@ int main(int argc, char **argv)
     msg::error << "Wrong number of partitions in mesh file " << gmsh::model::getNumberOfPartitions() << " vs. " << nDom << msg::endl;
 
   Domain omegaPhy = gmshfem::domain::Domain("omega");
-  Domain omegaPml = gmshfem::domain::Domain("omega_pml");
-  Domain omegaAPml;
+  Domain omegaPml, omegaAPml;
   if (Active_PML) {
     omegaAPml = gmshfem::domain::Domain("omega_apml");
   }
   Domain fanFaceMono = gmshfem::domain::Domain("fanFace");
   Domain linerMono = gmshfem::domain::Domain("liner");
+  Domain gammaExtMono;
+  if (Npml!=0) {
+    omegaPml = gmshfem::domain::Domain("omega_pml");
+  }
+  else {
+    gammaExtMono = gmshfem::domain::Domain("gamma_phy");
+  }
+
 
   Subdomain omega_phy = Subdomain::buildSubdomainOf(omegaPhy);
-  Subdomain omega_pml = Subdomain::buildSubdomainOf(omegaPml);
+  Subdomain omega_pml(nDom);
   Subdomain omega_apml(nDom);
   if (Active_PML) {
     omega_apml = Subdomain::buildSubdomainOf(omegaAPml);
   }
   Subdomain fanFace = Subdomain::buildSubdomainOf(fanFaceMono);
   Subdomain liner = Subdomain::buildSubdomainOf(linerMono);
+  Subdomain gammaExt(nDom);
+  if (Npml!=0) {
+    omega_pml = Subdomain::buildSubdomainOf(omegaPml);
+  }
+  else {
+    gammaExt = Subdomain::buildSubdomainOf(gammaExtMono);
+  }
 
   std::vector< std::vector< unsigned int > > topology;
   Interface sigma = Interface::buildInterface(topology);
@@ -166,7 +186,12 @@ int main(int argc, char **argv)
   Domain omegaFlow;
   for(int i = 0; i < nDom; ++i) {
     if (mpi::isItMySubdomain(i)) {
-      omegaFlow |= omega_phy(i) | omega_pml(i) | omega_apml(i);
+      if (Npml!=0) {
+        omegaFlow |= omega_phy(i) | omega_pml(i);
+      }
+      else {
+        omegaFlow |= omega_phy(i);
+      }
     }
   }
 
@@ -190,26 +215,30 @@ int main(int argc, char **argv)
   ScalarFunction<double> My = Vy/c0;
   ScalarFunction<double> Mz = Vz/c0;
 
-  // save Mach number
+  // check mean flow data
   if (saveFlow) {
     for(int i = 0; i < nDom; ++i) {
       if (mpi::isItMySubdomain(i)) {
-        save(sqrt(Mx*Mx+My*My+Mz*Mz), omegaFlow, "Mach_"+ std::to_string(i + 1), "msh");
+        save(c0, omegaFlow, "c0_"+ std::to_string(i + 1), "pos");
+        save(Vx, omegaFlow, "Vx_"+ std::to_string(i + 1), "pos");
+        save(Vy, omegaFlow, "Vy_"+ std::to_string(i + 1), "pos");
+        save(sqrt(Mx*Mx+My*My+Mz*Mz), omegaFlow, "Mach_"+ std::to_string(i + 1), "pos");
       }
     }
   }
 
-  // reference mean flow values at farfield (inf) and fanFace
+  // reference mean flow values at infinity
   double c_inf = 340;
   double rho_inf = 1.2;
   double v_inf = -85;
   double M_inf = -v_inf/c_inf;
-  double c0_fanFace = sqrt( c_inf*c_inf* ( 1 + 0.2 * (v_inf*v_inf - v_face*v_face) / (c_inf*c_inf) ) );
-  double rho0_fanFace = rho_inf * pow((1 + 0.2 * (v_inf * v_inf - v_face * v_face) / (c_inf * c_inf)), 1./0.4);
-  double M_fanFace = v_face/c0_fanFace;
+  // mean flow values on fan face
+  double v_fanFace = (-M_fanFace)*c_inf*sqrt( (2+M_inf*M_inf*0.4 ) / (2+M_fanFace*M_fanFace*0.4 ) );
+  double c0_fanFace = sqrt( c_inf*c_inf* ( 1 + 0.2 * (v_inf*v_inf - v_fanFace*v_fanFace) / (c_inf*c_inf) ) );
+  double rho0_fanFace = rho_inf * pow((1 + 0.2 * (v_inf * v_inf - v_fanFace * v_fanFace) / (c_inf * c_inf)), 1./0.4);
   double beta_fanFace = sqrt(1-M_fanFace*M_fanFace);
   if (!getMPIRank()) {
-    msg::info << "Fan face Mach number = " << abs(M_fanFace) << msg::endl;
+    msg::info << "v face = " << v_fanFace << msg::endl;
     msg::info << "Exterior Mach number = " << abs(M_inf) << msg::endl;
     msg::info << "Fan face speed of sound = " << c0_fanFace << msg::endl;
     msg::info << "Exterior speed of sound = " << c_inf << msg::endl;
@@ -218,6 +247,7 @@ int main(int argc, char **argv)
   }
   // Mach field complex valued functions for acoustic formulation
   VectorFunction< std::complex<double> > MM = complex( vector< double > (Mx,My,Mz) );
+  VectorFunction< std::complex<double> > VV = complex( vector< double > (Vx,Vy,Vz) );
   ScalarFunction< std::complex<double> > beta = complex( sqrt(1 - pow(norm( vector< double > (Mx,My,Mz) ),2) ) );
   ScalarFunction< std::complex<double> > Mn = complex( vector< double > (Mx,My,Mz)*normal< double >() );
   ScalarFunction< std::complex<double> > Mt = complex( vector< double > (Mx,My,Mz)*tangent< double >() );
@@ -255,11 +285,11 @@ int main(int argc, char **argv)
   TensorFunction< std::complex< double > > J_PML_Linv, J_PML_LinvA;
   VectorFunction< std::complex< double > > J_PML_inv_T_M, J_PML_inv_T_MA;
   ScalarFunction< std::complex< double > > detJpml, detJpmlA;
-  GetCylindricalPMLFlow(L_duct, 3*h_far, 2.*h_near, k0_inf, k0_fanFace, M_inf, M_fanFace, R, D, vector< double > (Mx,My,Mz), J_PML_Linv, J_PML_LinvA, J_PML_inv_T_M, J_PML_inv_T_MA, detJpml, detJpmlA);
+  GetCylindricalPMLFlow(L_duct,  Npml*h_far*meshSizeFactor,  Npml*h_near*meshSizeFactor, k0_inf, k0_fanFace, M_inf, M_fanFace, R, D, vector< double > (Mx,My,Mz), J_PML_Linv, J_PML_LinvA, J_PML_inv_T_M, J_PML_inv_T_MA, detJpml, detJpmlA);
 
   gmshddm::problem::Formulation< std::complex< double > > formulation("HelmholtzFlow", topology);
   // Create fields
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega_pml | omega_phy | omega_apml | sigma | liner | fanFace, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega_pml | omega_phy | omega_apml | sigma | liner | fanFace | gammaExt, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
   formulation.addInterfaceField(g);
 
@@ -276,22 +306,26 @@ int main(int argc, char **argv)
   else if ( Transmission == "Taylor2" ) {
     if (!getMPIRank())
       msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
-    Si = im*k0*(cos(alpha/2.)-Mn) ;
+    Si = im*k0*(cos(alpha/2.)-Mn) ; // im*k0*cos(alpha/2.)
     Sj = im*k0*(cos(alpha/2.)+Mn) ;
-    Sti = ( exp(-im*alpha/2.) - Mn ) * Mt ;
+    Sti = ( exp(-im*alpha/2.) - Mn ) * Mt ; // exp(-im*alpha/2.) * Mt
     Stj = ( exp(-im*alpha/2.) + Mn ) * Mt ;
     dS = im*(beta*beta)*exp(-im*alpha/2.) / (2.0*k0);
   }
 
   TensorFunction< double > TFlow = tensor< double > (1-Mx*Mx, -Mx*My, -Mx*Mz, -Mx*My, 1-My*My, -My*Mz, -Mx*Mz, -My*Mz, 1-Mz*Mz);
   for(int i = 0; i < nDom; ++i) {
-    // convected Helmholz weak form with PML - Lorentz formulation
-    formulation(i).integral(+rho0 *  detJpml * J_PML_Linv*grad(dof(u(i))) , J_PML_Linv*grad(tf(u(i))) , omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(+rho0 * k0*k0/(beta*beta) * detJpml * J_PML_inv_T_M * dof(u(i)) , J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(+rho0 * im*k0/beta* detJpml * J_PML_Linv * grad(dof(u(i))), J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-rho0 * im*k0/beta* detJpml * J_PML_inv_T_M * dof(u(i)), J_PML_Linv * grad(tf(u(i))), omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-rho0 * k0*k0/(beta*beta) * detJpml * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
-
+    if (Npml != 0) {
+      // convected Helmholz weak form with PML - Lorentz formulation
+      formulation(i).integral(+rho0 *  detJpml * J_PML_Linv*grad(dof(u(i))) , J_PML_Linv*grad(tf(u(i))) , omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+rho0 * k0*k0/(beta*beta) * detJpml * J_PML_inv_T_M * dof(u(i)) , J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+rho0 * im*k0/beta* detJpml * J_PML_Linv * grad(dof(u(i))), J_PML_inv_T_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-rho0 * im*k0/beta* detJpml * J_PML_inv_T_M * dof(u(i)), J_PML_Linv * grad(tf(u(i))), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-rho0 * k0*k0/(beta*beta) * detJpml * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
+    }
+    else {
+      formulation(i).integral(rho0 * im * k0 * dof(u(i)), tf(u(i)), gammaExt(i), gauss);
+    }
     // convected Helmholz weak form
     formulation(i).integral( rho0 * complex(TFlow) * grad(dof(u(i))), grad(tf(u(i))), omega_phy(i), gauss);
     formulation(i).integral(-rho0 * im * k0* dof(u(i)), MM * grad(tf(u(i))), omega_phy(i), gauss);
@@ -416,8 +450,13 @@ int main(int argc, char **argv)
     }
   }
 
-  // Post-pro compute pressure
-  // ScalarFunction< std::complex<double> > pressure = -rho0*( im*2.*pi*frequency + complex(VV)*grad(u(i)) );
+  ScalarFunction< std::complex<double> > pressure;
+  for(int i = 0; i < nDom; ++i) {
+    if(gmshddm::mpi::isItMySubdomain(i)) {
+      pressure = -rho0*( im*2.*pi*bpf + complex(VV)*grad(u(i)) );
+      save(pressure, omega_phy(i) | omega_pml(i) | omega_apml(i), "p", "", "", true, 0, 0., i + 1);
+    }
+  }
 
   barrier();
 

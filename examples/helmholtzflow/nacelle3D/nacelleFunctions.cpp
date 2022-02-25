@@ -427,7 +427,7 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
 
   gmsh::model::occ::synchronize();
   int ff, liner, om_phy, om_pml, om_apml;
-  int gam_phy1, gam_phy2, gam_phy3;
+  int gam_phy;
 
   // physical surfaces
   if ( (L_pml != 0) && (L_pml_a == 0) ) {
@@ -435,8 +435,6 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
     gmsh::model::setPhysicalName(2, ff, "fanFace");
     liner = gmsh::model::addPhysicalGroup(2, {11});
     gmsh::model::setPhysicalName(2, liner, "liner");
-    gam_phy1 = gmsh::model::addPhysicalGroup(2, {6,7,8});
-    gmsh::model::setPhysicalName(2, gam_phy1, "ExtGamma_phy");
     // volume
     om_phy = gmsh::model::addPhysicalGroup(3, {1});
     gmsh::model::setPhysicalName(3, om_phy, "omega");
@@ -465,12 +463,8 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
     gmsh::model::setPhysicalName(2, ff, "fanFace");
     liner = gmsh::model::addPhysicalGroup(2, {7});
     gmsh::model::setPhysicalName(2, liner, "liner");
-    gam_phy1 = gmsh::model::addPhysicalGroup(2, {2});
-    gmsh::model::setPhysicalName(2, gam_phy1, "ExtGamma_phy1");
-    gam_phy2 = gmsh::model::addPhysicalGroup(2, {3});
-    gmsh::model::setPhysicalName(2, gam_phy2, "ExtGamma_phy2");
-    gam_phy3 = gmsh::model::addPhysicalGroup(2, {4});
-    gmsh::model::setPhysicalName(2, gam_phy3, "ExtGamma_phy3");
+    gam_phy = gmsh::model::addPhysicalGroup(2, {2,3,4});
+    gmsh::model::setPhysicalName(2, gam_phy, "gamma_phy");
   }
 
   gmsh::model::occ::synchronize();
@@ -565,8 +559,8 @@ void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, 
   }
   // compute Bmn
   ScalarFunction<std::complex<double> > dJmdr, dYmdr, dUmndr;
-  ScalarFunction<std::complex<double> > kr = krmn*Rout;
-  ScalarFunction<std::complex<double> > ryz;
+  ScalarFunction<std::complex<double> > kr = krmn*Rin;
+  ScalarFunction<std::complex<double> > ryz, theta;
   if (dim == 3) {
     ryz = sqrt( y<std::complex<double>>()*y<std::complex<double>>() + z<std::complex<double>>()*z<std::complex<double>>() );
   }
@@ -595,17 +589,15 @@ void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, 
       + krmn*Bmn*0.5*( cylNeumann(m-1, krmn*ryz) - cylNeumann(m+1, krmn*ryz) );
   }
 
-  ScalarFunction<std::complex<double> > cosT, sinT;
   ScalarFunction<std::complex<double> > dr_psi, dt_psi;
   // Small trick with De Moivre's formula to get exp(-im*m*theta)
   if (dim == 3) {
-    cosT = y<std::complex<double>>() / ryz;
-    sinT = z<std::complex<double>>() / ryz;
-    psi = exp(-im*kzmn*x<std::complex<double>>())*Umn*pow((cosT - im*sinT), m);
-    dr_psi = exp(-im*kzmn*x<std::complex<double>>())*dUmndr*pow((cosT - im*sinT), m);
-    dt_psi = im*(double)m*psi;
-    dy_psi = cosT*dr_psi - sinT*dt_psi/ryz;
-    dz_psi = sinT*dr_psi + cosT*dt_psi/ryz;
+    theta = atan2( z<double>(), y<double>() );
+    psi = exp(-im*kzmn*x<std::complex<double>>())*Umn*pow((cos(theta) - im*sin(theta)), m);
+    dr_psi = exp(-im*kzmn*x<std::complex<double>>())*dUmndr*pow((cos(theta) - im*sin(theta)), m);
+    dt_psi = -im*(double)m*psi;
+    dy_psi = cos(theta)*dr_psi - sin(theta)*dt_psi/ryz;
+    dz_psi = sin(theta)*dr_psi + cos(theta)*dt_psi/ryz;
   }
   else if (dim == 2) {
     psi = exp(-im*kzmn*x<std::complex<double>>())*Umn;
@@ -638,8 +630,7 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   double Sigma0 = sqrt(1-M_inf*M_inf);
   // (r,theta) = (y,z)
   ScalarFunction<double> ryz = sqrt( y<double>()*y<double>() + z<double>()*z<double>() );
-  ScalarFunction<double> cosT = y<double>() / ryz;
-  ScalarFunction<double> sinT = z<double>() / ryz;
+  ScalarFunction<double> theta = atan2( z<double>(), y<double>() );
   ScalarFunction<double> dampingProfileR = heaviside(ryz - R) * Sigma0 / ( (Lpml+R) - ryz );
   ScalarFunction<double> dampingProfileInt = - heaviside(ryz - R) * Sigma0 *ln( ( (Lpml+R) - ryz) / Lpml);
   ScalarFunction< std::complex< double > > gammaR = 1. - im * complex(dampingProfileR) / k0_inf;
@@ -647,11 +638,11 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   // x
   double L_ductpml = L_duct - Lpml;
   ScalarFunction<double> SigmaX = heaviside(x<double>() - D) * Sigma0 / ( (Lpml+D) - abs(x<double>()) );
-    + heaviside(-x<double>() + L_duct ) * Sigma0 / ( L_ductpml - abs(x<double>()) );
+    + heaviside(-x<double>() + L_duct ) * Sigma0 / ( abs(L_ductpml) - abs(x<double>()) );
   ScalarFunction< std::complex< double > > gammaX = 1. - im * complex(SigmaX) / k0_inf;
   TensorFunction< std::complex< double > > J_PML_inv_T = tensor< std::complex <double > >(1./gammaX,0.,0.,
-                                                        0., complex(cosT)/gammaR, complex(sinT)/gammaR,
-                                                        0., -complex(sinT)/gammaR_hat, complex(cosT)/gammaR_hat );
+                                                        0., complex(cos(theta))/gammaR, complex(sin(theta))/gammaR,
+                                                        0., -complex(sin(theta))/gammaR_hat, complex(cos(theta))/gammaR_hat );
   // define Lorentz-PML coupling parameters for the weak form
   J_PML_inv_T_M = J_PML_inv_T * complex(MM);
   J_PML_Linv  = J_PML_inv_T * complex(Linv);
@@ -662,7 +653,7 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   // Active PML x
   double L_ductpmlA = L_duct - Lpml_a;
   double Sigma0f = sqrt(1-Mf*Mf);
-  ScalarFunction<double> SigmaXA = heaviside(-x<double>() + L_duct ) * Sigma0f / ( L_ductpmlA - abs(x<double>()) );
+  ScalarFunction<double> SigmaXA = heaviside(-x<double>() + L_duct ) * Sigma0f / ( abs(L_ductpmlA) - abs(x<double>()) );
   ScalarFunction< std::complex< double > > gammaXA = 1. - im * complex(SigmaXA) / k0f;
   TensorFunction< std::complex< double > > J_PML_inv_TA = tensor< std::complex <double > >(1./gammaXA,0.,0.,
                                                         0., 1., 0.,
@@ -677,11 +668,13 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
 void InterpolateMeanFlow(int nDom, Domain omegaFlow, Field< double, Form::Form0 > &rho0, Field< double, Form::Form0 > &c0, Field< double, Form::Form0 > &Vx, Field< double, Form::Form0 > &Vy, Field< double, Form::Form0 > &Vz)
 {
   // Mean flow pre-pro
-  ScalarFunction < double > rho0P = probeScalarView< double >(1,0,3); // view, step, dim
-  ScalarFunction < double > c0P = probeScalarView< double >(3,0,3); // view, step, dim
-  ScalarFunction < double > VxP = probeScalarView< double >(4,0,3); // view, step, dim
-  ScalarFunction < double > VyP = probeScalarView< double >(5,0,3); // view, step, dim
-  ScalarFunction < double > VzP = probeScalarView< double >(6,0,3); // view, step, dim
+  ScalarFunction<double> ryz = sqrt(y<double>()*y<double>()+z<double>()*z<double>());
+  ScalarFunction<double> theta = atan2( z<double>(), y<double>() );
+  ScalarFunction < double > rho0P = changeOfCoordinates( probeScalarView< double >(1,0,2) , x< double >() , ryz, 0.);
+  ScalarFunction < double > c0P = changeOfCoordinates( probeScalarView< double >(2,0,2) , x< double >() , ryz, 0.);
+  ScalarFunction < double > VxP = changeOfCoordinates( probeScalarView< double >(3,0,2) , x< double >() , ryz, 0.);
+  ScalarFunction < double > VyP = cos(theta)*changeOfCoordinates( probeScalarView< double >(4,0,2), x< double >() , ryz, 0.);
+  ScalarFunction < double > VzP = sin(theta)*changeOfCoordinates( probeScalarView< double >(4,0,2), x< double >() , ryz, 0.);
 
   rho0.addConstraint(omegaFlow, rho0P);
   c0.addConstraint(omegaFlow, c0P);
