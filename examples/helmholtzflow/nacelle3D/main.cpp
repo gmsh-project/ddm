@@ -62,7 +62,7 @@ int main(int argc, char **argv)
   int n = 0; // radial mode number
   gmshDdm.userDefinedParameter(n, "n");
 
-  bool Active_PML = false;
+  bool Active_PML = true;
   int Npml = 2; // number of PML layers (classic and active) - no PML if set to 0
   // set acoustic treatment - single dof perforated plate liner
   bool SetLiner = false;
@@ -186,8 +186,14 @@ int main(int argc, char **argv)
   Domain omegaFlow;
   for(int i = 0; i < nDom; ++i) {
     if (mpi::isItMySubdomain(i)) {
-      if (Npml!=0) {
+      if (Active_PML && (Npml!=0) ) {
         omegaFlow |= omega_phy(i) | omega_pml(i) | omega_apml(i);
+      }
+      else if (Npml!=0) {
+        omegaFlow |= omega_phy(i) | omega_pml(i);
+      }
+      else if (Active_PML) {
+        omegaFlow |= omega_phy(i) | omega_apml(i);
       }
       else {
         omegaFlow |= omega_phy(i);
@@ -231,7 +237,7 @@ int main(int argc, char **argv)
   double c_inf = 340;
   double rho_inf = 1.2;
   double v_inf = -85;
-  double M_inf = -v_inf/c_inf;
+  double M_inf = v_inf/c_inf;
   // mean flow values on fan face
   double v_fanFace = (-M_fanFace)*c_inf*sqrt( (2+M_inf*M_inf*0.4 ) / (2+M_fanFace*M_fanFace*0.4 ) );
   double c0_fanFace = sqrt( c_inf*c_inf* ( 1 + 0.2 * (v_inf*v_inf - v_fanFace*v_fanFace) / (c_inf*c_inf) ) );
@@ -270,7 +276,7 @@ int main(int argc, char **argv)
     if(pointsByWlFar < 6 || pointsByWlNear < 6) {
       msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
     }
-    // msg::info << " - dof density nacelle tip (Sideline) = " << 331.0*0.2*FEMorder / (bpf*0.5*h_near*meshSizeFactor) << "" << msg::endl;
+    // msg::info << " - dof density nacelle tip (Sideline) = " << 321.0*0.17*FEMorder / (bpf*(0.5*h_near)*meshSizeFactor) << "" << msg::endl;
   }
 
   // Annular duct mode
@@ -453,8 +459,9 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex<double> > pressure;
   for(int i = 0; i < nDom; ++i) {
     if(gmshddm::mpi::isItMySubdomain(i)) {
-      pressure = -rho0*( im*2.*pi*bpf + complex(VV)*grad(u(i)) );
-      save(pressure, omega_phy(i) | omega_pml(i) | omega_apml(i), "p", "", "", true, 0, 0., i + 1);
+      pressure = -rho0*( im*2.*pi*bpf*u(i) + VV*grad(u(i)) );
+      int tagP = save(pressure, omega_phy(i) | omega_pml(i) | omega_apml(i), "p", "", "", true, 0, 0., i + 1);
+      gmsh::view::write(tagP, "p_" + std::to_string(i + 1) + ".msh");
     }
   }
 

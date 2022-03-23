@@ -427,7 +427,7 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
 
   gmsh::model::occ::synchronize();
   int ff, liner, om_phy, om_pml, om_apml;
-  int gam_phy;
+  int gam_phyL, gam_phyR;
 
   // physical surfaces
   if ( (L_pml != 0) && (L_pml_a == 0) ) {
@@ -463,8 +463,10 @@ void Nacelle(const double h_near, const double h_far, const double D, const doub
     gmsh::model::setPhysicalName(2, ff, "fanFace");
     liner = gmsh::model::addPhysicalGroup(2, {7});
     gmsh::model::setPhysicalName(2, liner, "liner");
-    gam_phy = gmsh::model::addPhysicalGroup(2, {2,3,4});
-    gmsh::model::setPhysicalName(2, gam_phy, "gamma_phy");
+    gam_phyR = gmsh::model::addPhysicalGroup(2, {2});
+    gmsh::model::setPhysicalName(2, gam_phyR, "gamma_phyR");
+    gam_phyL = gmsh::model::addPhysicalGroup(2, {4});
+    gmsh::model::setPhysicalName(2, gam_phyL, "gamma_phyL");
   }
 
   gmsh::model::occ::synchronize();
@@ -590,11 +592,10 @@ void getInputMode(int m, int n, double w, double M, std::complex<double> &kzmn, 
   }
 
   ScalarFunction<std::complex<double> > dr_psi, dt_psi;
-  // Small trick with De Moivre's formula to get exp(-im*m*theta)
   if (dim == 3) {
     theta = atan2( z<double>(), y<double>() );
-    psi = exp(-im*kzmn*x<std::complex<double>>())*Umn*pow((cos(theta) - im*sin(theta)), m);
-    dr_psi = exp(-im*kzmn*x<std::complex<double>>())*dUmndr*pow((cos(theta) - im*sin(theta)), m);
+    psi = exp(-im*kzmn*x<std::complex<double>>())*Umn*exp(-im*(double)m*theta);
+    dr_psi = exp(-im*kzmn*x<std::complex<double>>())*dUmndr*exp(-im*(double)m*theta);
     dt_psi = -im*(double)m*psi;
     dy_psi = cos(theta)*dr_psi - sin(theta)*dt_psi/ryz;
     dz_psi = sin(theta)*dr_psi + cos(theta)*dt_psi/ryz;
@@ -630,19 +631,20 @@ void GetCylindricalPMLFlow(double L_duct, double Lpml, double Lpml_a, double k0_
   double Sigma0 = sqrt(1-M_inf*M_inf);
   // (r,theta) = (y,z)
   ScalarFunction<double> ryz = sqrt( y<double>()*y<double>() + z<double>()*z<double>() );
-  ScalarFunction<double> theta = atan2( z<double>(), y<double>() );
+  ScalarFunction<double> cosT = y< double >() / ryz;
+  ScalarFunction<double> sinT = z< double >() / ryz;
   ScalarFunction<double> dampingProfileR = heaviside(ryz - R) * Sigma0 / ( (Lpml+R) - ryz );
   ScalarFunction<double> dampingProfileInt = - heaviside(ryz - R) * Sigma0 *ln( ( (Lpml+R) - ryz) / Lpml);
   ScalarFunction< std::complex< double > > gammaR = 1. - im * complex(dampingProfileR) / k0_inf;
   ScalarFunction< std::complex< double > > gammaR_hat = 1. - im * (1/complex(ryz)) * complex(dampingProfileInt) / k0_inf;
   // x
   double L_ductpml = L_duct - Lpml;
-  ScalarFunction<double> SigmaX = heaviside(x<double>() - D) * Sigma0 / ( (Lpml+D) - abs(x<double>()) );
+  ScalarFunction<double> SigmaX = heaviside(x<double>() - D) * Sigma0 / ( (Lpml+D) - abs(x<double>()) )
     + heaviside(-x<double>() + L_duct ) * Sigma0 / ( abs(L_ductpml) - abs(x<double>()) );
   ScalarFunction< std::complex< double > > gammaX = 1. - im * complex(SigmaX) / k0_inf;
   TensorFunction< std::complex< double > > J_PML_inv_T = tensor< std::complex <double > >(1./gammaX,0.,0.,
-                                                        0., complex(cos(theta))/gammaR, complex(sin(theta))/gammaR,
-                                                        0., -complex(sin(theta))/gammaR_hat, complex(cos(theta))/gammaR_hat );
+                                                        0., complex(cosT)/gammaR, complex(sinT)/gammaR,
+                                                        0., -complex(sinT)/gammaR_hat, complex(cosT)/gammaR_hat );
   // define Lorentz-PML coupling parameters for the weak form
   J_PML_inv_T_M = J_PML_inv_T * complex(MM);
   J_PML_Linv  = J_PML_inv_T * complex(Linv);
