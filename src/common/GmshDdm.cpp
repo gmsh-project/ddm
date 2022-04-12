@@ -80,6 +80,8 @@ namespace gmshddm
         gmshfem::common::UnaryCL *unaryCL = nullptr;
         unaryCL = new gmshfem::common::UnaryCL("infoDDM", "Get compile information about GmshDDM", true, true, info);
         argsManager->insert(unaryCL);
+        unaryCL = new gmshfem::common::UnaryCL("memoryDDM", "Print memory information of the DDM algorithm", false, true, [](gmshfem::common::ArgsManager *argsManager) { gmshddm::common::Options::instance()->memory = true; });
+        argsManager->insert(unaryCL);
         unaryCL = new gmshfem::common::UnaryCL("versionDDM", "Get GmshDDM version", true, true, version);
         argsManager->insert(unaryCL);
 

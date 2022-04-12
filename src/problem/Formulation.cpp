@@ -9,6 +9,7 @@
 #include "GmshDdm.h"
 #include "MPIInterface.h"
 #include "gmshddmDefines.h"
+#include "Options.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -30,7 +31,7 @@ namespace gmshddm
   namespace problem
   {
 
-    void printResources(const std::string &step, bool first = false)
+    static void s_printResources(const std::string &step, bool first = false)
     {
       static gmshfem::common::Timer timeRef;
       if(first) timeRef.tick();
@@ -46,20 +47,24 @@ namespace gmshddm
         MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
         MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
         if(mpi::getMPIRank() == 0) {
-          gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
-                             << "CPU = [" << min[0] << "s, " << max[0] << "s], "
-                             << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
-                             << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
-                             << gmshfem::msg::endl;
+          if(gmshddm::common::Options::instance()->memory) {
+            gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
+                               << "CPU = [" << min[0] << "s, " << max[0] << "s], "
+                               << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
+                               << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
+                               << gmshfem::msg::endl;
+          }
         }
         MPI_Barrier(PETSC_COMM_WORLD);
       }
       else {
-        gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
-                           << "CPU = " << cpuTime << "s, "
-                           << "PeakRSS = " << peakRSS << "Mb, "
-                           << "CurrentRSS = " << currentRSS << "Mb"
-                           << gmshfem::msg::endl;
+        if(gmshddm::common::Options::instance()->memory) {
+          gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
+                             << "CPU = " << cpuTime << "s, "
+                             << "PeakRSS = " << peakRSS << "Mb, "
+                             << "CurrentRSS = " << currentRSS << "Mb"
+                             << gmshfem::msg::endl;
+        }
       }
     }
 
@@ -106,9 +111,9 @@ namespace gmshddm
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
+        gmshfem::msg::info << " - Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
-      printResources("DDM Iteration");
+      s_printResources("DDM Iteration");
     }
 
     template< class T_Scalar >
@@ -365,7 +370,7 @@ namespace gmshddm
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
-      printResources("DDM Pre-Processing Begin", true);
+      s_printResources("DDM pre-processing begin", true);
 
       // Build interface field mapping
       if(MPI_Size != 1) {
@@ -797,41 +802,45 @@ namespace gmshddm
 
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << "Subdomain " << idom << ":" << gmshfem::msg::endl;
-          gmshfem::msg::info << " - Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Subdomain " << idom << ":" << gmshfem::msg::endl;
+          gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           unsigned long long totalInterfaceSize = 0;
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             totalInterfaceSize += it->second->getNumberOfUnknownDof();
           }
-          gmshfem::msg::info << " - Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
+          gmshfem::msg::info << "  * Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << "  * Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
+            gmshfem::msg::info << "   · Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           }
         }
       }
-      printResources("DDM Pre-Processing Before Volume Assembly");
+      s_printResources("DDM pre-processing before volume assembly");
 
       // Assemble locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - assembling " << _volume[idom]->name() << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Assembling " << _volume[idom]->name() << gmshfem::msg::endl;
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->assemble();
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
+          if(gmshddm::common::Options::instance()->memory) {
+            gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
+          }
         }
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("DDM Pre-Processing Before Volume Solve");
+      s_printResources("DDM pre-processing before volume solve");
 
       // solve locally on each processor
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - solving " << _volume[idom]->name() << gmshfem::msg::endl;
-          gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
+          gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
+          if(gmshddm::common::Options::instance()->memory) {
+            gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
+          }
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->solve();
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
@@ -839,12 +848,12 @@ namespace gmshddm
       }
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("DDM Pre-Processing Before Surface Assembly and Solve");
+      s_printResources("DDM pre-processing before surface assembly and solve");
 
       for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << " - assembling and solving " << it->second->name() << gmshfem::msg::endl;
+            gmshfem::msg::info << " - Assembling and solving " << it->second->name() << gmshfem::msg::endl;
             gmshfem::common::Options::instance()->verbose = innerVerbosity;
             it->second->assemble();
             it->second->solve();
@@ -873,7 +882,7 @@ namespace gmshddm
 
       MPI_Barrier(PETSC_COMM_WORLD);
 
-      printResources("DDM Pre-Processing End");
+      s_printResources("DDM pre-processing end");
 
       time.tock();
       if(MPI_Rank == 0) {
@@ -904,7 +913,7 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Solving " << _name << " using " << solver << "..." << gmshfem::msg::endl;
       }
-      printResources("DDM Iterative Solver Begin");
+      s_printResources("DDM iterative solver begin");
 
       // ******************************************************
       // Iterative solver
@@ -1081,7 +1090,7 @@ namespace gmshddm
       VecDestroy(&RHS);
 
       MPI_Barrier(PETSC_COMM_WORLD);
-      printResources("DDM Iterative Solver End");
+      s_printResources("DDM iterative solver end");
 
       time.tock();
       if(MPI_Rank == 0) {
