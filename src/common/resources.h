@@ -3,8 +3,8 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
-#ifndef H_GMSHDDM_GET_RESOURCES
-#define H_GMSHDDM_GET_RESOURCES
+#ifndef H_GMSHDDM_RESOURCES
+#define H_GMSHDDM_RESOURCES
 
 namespace gmshddm
 {
@@ -13,10 +13,10 @@ namespace gmshddm
   namespace common
   {
 
-    void GetResources(double &cpuTime, double &peakRSS, double &currentRSS);
+    void getResources(double &cpuTime, double &peakRSS, double &currentRSS);
 
   }
 
 } // namespace gmshddm
 
-#endif
+#endif // H_GMSHDDM_RESOURCES

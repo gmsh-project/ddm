@@ -5,11 +5,11 @@
 
 #include "Formulation.h"
 
-#include "GetResources.h"
 #include "GmshDdm.h"
 #include "MPIInterface.h"
-#include "gmshddmDefines.h"
 #include "Options.h"
+#include "gmshddmDefines.h"
+#include "resources.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -39,7 +39,7 @@ namespace gmshddm
       time.tock();
 
       double cpuTime, peakRSS, currentRSS;
-      common::GetResources(cpuTime, peakRSS, currentRSS);
+      common::getResources(cpuTime, peakRSS, currentRSS);
       if(mpi::getMPISize() > 1) {
         double val[3] = {cpuTime, peakRSS, currentRSS};
         double min[3] = {val[0], val[1], val[2]};

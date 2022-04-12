@@ -43,7 +43,7 @@ namespace gmshddm
       bool _physicalCommutator;
       bool _artificialCommutator;
       bool _IA;
-      std::set<unsigned int> _physicalSourceTerms, _artificialSourceTerms;
+      std::set< unsigned int > _physicalSourceTerms, _artificialSourceTerms;
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
@@ -60,8 +60,14 @@ namespace gmshddm
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
 
-      const void physicalSourceTerm(unsigned int termTag){ _physicalSourceTerms.insert(termTag); }
-      const void artificialSourceTerm(unsigned int termTag){ _artificialSourceTerms.insert(termTag); }
+      const void physicalSourceTerm(unsigned int termTag)
+      {
+        _physicalSourceTerms.insert(termTag);
+      }
+      const void artificialSourceTerm(unsigned int termTag)
+      {
+        _artificialSourceTerms.insert(termTag);
+      }
       void togglePhysicalAndArtificialSourceTerms();
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);

@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #if defined(_WIN32) && !defined(__CYGWIN__)
-#include <windows.h>
 #include <psapi.h>
+#include <windows.h>
 #endif
 
 #if !defined(WIN32) || defined(__CYGWIN__)
@@ -27,7 +27,7 @@ namespace gmshddm
   namespace common
   {
 
-    void GetResources(double &cpuTime, double &peakRSS, double &currentRSS)
+    void getResources(double &cpuTime, double &peakRSS, double &currentRSS)
     {
       cpuTime = peakRSS = currentRSS = 0.;
 #if defined(WIN32) && !defined(__CYGWIN__)
