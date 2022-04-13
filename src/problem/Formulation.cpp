@@ -268,6 +268,12 @@ namespace gmshddm
     {
       return commutator(f, &_physicalCommutator);
     }
+    
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::physicalSourceTerm(const unsigned int termTag) const
+    {
+      _physicalSourceTerms.insert(termTag);
+    }
 
     template< class T_Scalar >
     const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
@@ -280,6 +286,12 @@ namespace gmshddm
     {
       return commutator(f, &_artificialCommutator);
     }
+    
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::artificialSourceTerm(const unsigned int termTag) const
+    {
+      _artificialSourceTerms.insert(termTag);
+    }
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
@@ -287,38 +299,46 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-            if(_physicalSourceTerms.count((*it)->tag())) {
-              if(_physicalCommutator)
+            if(_physicalSourceTerms.find((*it)->tag()) != _physicalSourceTerms.end()) {
+              if(_physicalCommutator) {
                 (*it)->activate();
-              else
+              }
+              else {
                 (*it)->deactivate();
+              }
             }
-            else if(_artificialSourceTerms.count((*it)->tag())) {
-              if(_artificialCommutator)
+            else if(_artificialSourceTerms.find((*it)->tag())) != _artificialSourceTerms.end()) {
+              if(_artificialCommutator) {
                 (*it)->activate();
-              else
+              }
+              else {
                 (*it)->deactivate();
+              }
             }
           }
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-              if(_physicalSourceTerms.count((*itTerm)->tag())) {
-                if(_physicalCommutator)
+              if(_physicalSourceTerms.find((*itTerm)->tag()) != _physicalSourceTerms.end()) {
+                if(_physicalCommutator) {
                   (*itTerm)->activate();
-                else
+                }
+                else {
                   (*itTerm)->deactivate();
+                }
               }
-              else if(_artificialSourceTerms.count((*itTerm)->tag())) {
-                if(_artificialCommutator)
+              else if(_artificialSourceTerms.find((*itTerm)->tag()) != _artificialSourceTerms.end()) {
+                if(_artificialCommutator) {
                   (*itTerm)->activate();
-                else
+                }
+                else {
                   (*itTerm)->deactivate();
+                }
               }
             }
           }
         }
       }
-    };
+    }
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)

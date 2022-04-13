@@ -57,17 +57,10 @@ namespace gmshddm
 
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
+      void physicalSourceTerm(const unsigned int termTag) const;
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
-
-      const void physicalSourceTerm(unsigned int termTag)
-      {
-        _physicalSourceTerms.insert(termTag);
-      }
-      const void artificialSourceTerm(unsigned int termTag)
-      {
-        _artificialSourceTerms.insert(termTag);
-      }
+      void artificialSourceTerm(const unsigned int termTag) const;
       void togglePhysicalAndArtificialSourceTerms();
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
