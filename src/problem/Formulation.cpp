@@ -270,7 +270,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void Formulation< T_Scalar >::physicalSourceTerm(const unsigned int termTag) const
+    void Formulation< T_Scalar >::physicalSourceTerm(const unsigned int termTag)
     {
       _physicalSourceTerms.insert(termTag);
     }
@@ -288,7 +288,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void Formulation< T_Scalar >::artificialSourceTerm(const unsigned int termTag) const
+    void Formulation< T_Scalar >::artificialSourceTerm(const unsigned int termTag)
     {
       _artificialSourceTerms.insert(termTag);
     }
@@ -307,7 +307,7 @@ namespace gmshddm
                 (*it)->deactivate();
               }
             }
-            else if(_artificialSourceTerms.find((*it)->tag())) != _artificialSourceTerms.end()) {
+            else if(_artificialSourceTerms.find((*it)->tag()) != _artificialSourceTerms.end()) {
               if(_artificialCommutator) {
                 (*it)->activate();
               }
