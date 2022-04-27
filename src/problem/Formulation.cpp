@@ -268,7 +268,7 @@ namespace gmshddm
     {
       return commutator(f, &_physicalCommutator);
     }
-    
+
     template< class T_Scalar >
     void Formulation< T_Scalar >::physicalSourceTerm(const unsigned int termTag)
     {
@@ -286,7 +286,7 @@ namespace gmshddm
     {
       return commutator(f, &_artificialCommutator);
     }
-    
+
     template< class T_Scalar >
     void Formulation< T_Scalar >::artificialSourceTerm(const unsigned int termTag)
     {
