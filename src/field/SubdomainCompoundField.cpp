@@ -25,8 +25,9 @@ namespace gmshddm
     SubdomainCompoundField< T_Scalar, T_Form, T_NumFields >::SubdomainCompoundField(const std::string &name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
       _name(name), _fields()
     {
+      _fields.reserve(domains.numberOfSubdomains());
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
-        _fields.push_back(gmshfem::field::CompoundField< T_Scalar, T_Form, T_NumFields >(_name + "_" + std::to_string(i), domains(i), type, degree));
+        _fields.emplace_back(_name + "_" + std::to_string(i), domains(i), type, degree);
       }
     }
 
