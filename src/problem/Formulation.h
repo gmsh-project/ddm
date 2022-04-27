@@ -6,7 +6,9 @@
 #ifndef H_GMSHDDM_FORMULATION
 #define H_GMSHDDM_FORMULATION
 
+#include "InterfaceCompoundField.h"
 #include "InterfaceField.h"
+#include "SubdomainCompoundField.h"
 #include "SubdomainField.h"
 
 #include <gmshfem/Formulation.h>
