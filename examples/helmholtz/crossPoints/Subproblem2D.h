@@ -51,7 +51,7 @@ namespace D2 {
     void _parseParameters(std::string &method, std::vector< std::string > &parameters, const std::string &str) const;
     
    public:
-    Subproblem(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters, const std::string &E, const std::string &N, const std::string &W, const std::string &S);
+    Subproblem(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters, const std::string &E, const std::string &N, const std::string &W, const std::string &S, const std::vector< unsigned int > activatedCrossPoints);
     ~Subproblem();
     
     void writeFormulation();
