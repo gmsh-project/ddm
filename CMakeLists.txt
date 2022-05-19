@@ -312,6 +312,10 @@ elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
   list(APPEND EXTRA_LIBS "-L/opt/local/lib/libomp -lomp")
   set_config_option("OpenMP[MacPorts]" HAVE_OPENMP)
+elseif(APPLE AND EXISTS "/opt/homebrew/lib")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/homebrew/include")
+  list(APPEND EXTRA_LIBS "-L/opt/homebrew/lib -lomp")
+  set_config_option("OpenMP[Homebrew,M1]" HAVE_OPENMP)
 endif()
 
 #----------------------------------
