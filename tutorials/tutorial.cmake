@@ -82,7 +82,7 @@ elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
 elseif(APPLE AND EXISTS "/opt/homebrew/lib")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/homebrew/include")
   list(APPEND EXTRA_LIBS "-L/opt/homebrew/lib -lomp")
-  set_config_option("OpenMP[Homebrew,M1]" HAVE_OPENMP)
+  message(STATUS "Found OpenMP[Homebrew,M1]")
 endif()
 
 # MPI
