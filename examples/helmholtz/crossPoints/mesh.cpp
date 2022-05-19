@@ -124,21 +124,34 @@ static void fixOrientationOfLine(std::vector< int > &cubeLines, const std::vecto
 namespace D2 {
 
 
-  void subdomain(const int index, const int jndex, const double xSize, const double ySize, const double circleSize, const double lc, const double pmlSizeE, const double pmlSizeN, const double pmlSizeW, const double pmlSizeS, bool transfinite)
+  void subdomain(const int index, const int jndex, const double xSize, const double ySize, const double circleSize, const double lc, const double pmlSizeE, const double pmlSizeN, const double pmlSizeW, const double pmlSizeS, bool transfinite, const std::vector< std::pair< double, double > > &points)
   {
     // square
     double posX[4] = {xSize, xSize, 0., 0.};
     double posY[4] = {0., ySize, ySize, 0.};
     if(index != -1 && jndex != -1) {
-      posX[0] = (index+1) * xSize;
-      posX[1] = (index+1) * xSize;
-      posX[2] = index * xSize;
-      posX[3] = index * xSize;
-      
-      posY[0] = jndex * ySize;
-      posY[1] = (jndex+1) * ySize;
-      posY[2] = (jndex+1) * ySize;
-      posY[3] = jndex * ySize;
+      if(points.empty()) {
+        posX[0] = (index+1) * xSize;
+        posX[1] = (index+1) * xSize;
+        posX[2] = index * xSize;
+        posX[3] = index * xSize;
+        
+        posY[0] = jndex * ySize;
+        posY[1] = (jndex+1) * ySize;
+        posY[2] = (jndex+1) * ySize;
+        posY[3] = jndex * ySize;
+      }
+      else {
+        posX[0] = points[0].first;
+        posX[1] = points[1].first;
+        posX[2] = points[2].first;
+        posX[3] = points[3].first;
+        
+        posY[0] = points[0].second;
+        posY[1] = points[1].second;
+        posY[2] = points[2].second;
+        posY[3] = points[3].second;
+      }
     }
     std::vector< int > squarePoints(4);
     squarePoints[0] = newPoint(posX[0], posY[0], 0., lc);
@@ -348,6 +361,94 @@ namespace D2 {
         }
         
         subdomain(i, j, xSize, ySize, (circlePosX == i && circlePosY == j ? circleSize : 0.), lc, pmlSizeE, pmlSizeN, pmlSizeW, pmlSizeS, transfinite);
+      }
+    }
+
+    gmsh::model::mesh::generate();
+    gmsh::model::mesh::setOrder(order);
+  }
+  
+  void checkerboardTwist(const unsigned int nDomX, const unsigned int nDomY, const double xSize, const double ySize, const double circleSize, const double lc, const bool pml, const double pmlSize, const bool pmlExt, const double pmlSizeExt, const int order, const double twist, const unsigned int circlePosX, const unsigned int circlePosY, bool transfinite)
+  {
+    std::vector< std::vector< std::pair< double, double > > > grid(nDomX+1);
+    for(int i = 0; i <= nDomX; ++i) {
+      grid[i].resize(nDomY+1);
+      for(int j = 0; j <= nDomY; ++j) {
+        grid[i][j] = std::make_pair(i * xSize, j * ySize);
+      }
+    }
+    int count = 0;
+    for(int j = 1; j < nDomY; ++j) {
+      for(int i = 1; i < nDomX; ++i) {
+        switch(count % 4) {
+        case 0:
+          grid[i][j].first += twist * xSize;
+        break;
+        case 1:
+          grid[i][j].second -= twist * ySize;
+        break;
+        case 2:
+          grid[i][j].second += twist * ySize;
+        break;
+        case 3:
+          grid[i][j].first -= twist * xSize;
+        break;
+        }
+        ++count;
+      }
+    }
+    
+    for(int i = 0; i < nDomX; ++i) {
+      for(int j = 0; j < nDomY; ++j) {
+        double pmlSizeE = 0.;
+        if(i == nDomX - 1) {
+          if(pmlExt) {
+            pmlSizeE = pmlSizeExt;
+          }
+        }
+        else {
+          if(pml) {
+            pmlSizeE = pmlSize;
+          }
+        }
+        
+        double pmlSizeN = 0.;
+        if(j == nDomY - 1) {
+          if(pmlExt) {
+            pmlSizeN = pmlSizeExt;
+          }
+        }
+        else {
+          if(pml) {
+            pmlSizeN = pmlSize;
+          }
+        }
+        
+        double pmlSizeW = 0.;
+        if(i == 0) {
+          if(pmlExt) {
+            pmlSizeW = pmlSizeExt;
+          }
+        }
+        else {
+          if(pml) {
+            pmlSizeW = pmlSize;
+          }
+        }
+        
+        double pmlSizeS = 0.;
+        if(j == 0) {
+          if(pmlExt) {
+            pmlSizeS = pmlSizeExt;
+          }
+        }
+        else {
+          if(pml) {
+            pmlSizeS = pmlSize;
+          }
+        }
+        
+        subdomain(i, j, xSize, ySize, (circlePosX == i && circlePosY == j ? circleSize : 0.), lc, pmlSizeE, pmlSizeN, pmlSizeW, pmlSizeS, transfinite, {grid[i+1][j], grid[i+1][j+1], grid[i][j+1], grid[i][j]});
       }
     }
 

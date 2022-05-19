@@ -82,6 +82,8 @@ namespace D2 {
     double sizeX = 2., sizeY = 2.;
     gmshDdm->userDefinedParameter(sizeX, "sizeX");
     gmshDdm->userDefinedParameter(sizeY, "sizeY");
+    double twist = 0.;
+    gmshDdm->userDefinedParameter(twist, "twist");
 
     unsigned int N = 6;
     gmshDdm->userDefinedParameter(N, "N");
@@ -140,7 +142,12 @@ namespace D2 {
     gmshDdm->userDefinedParameter(saveIteration, "saveIteration");
 
     if(benchmark == "scattering") {
-      checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, 0, 0);
+      if(twist == 0.) {
+        checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, 0, 0);
+      }
+      else {
+        checkerboardTwist(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, twist, 0, 0);
+      }
     }
     else if (benchmark == "marmousi") {
       checkerboard(nDomX, nDomY, 9192./nDomX, 2904./nDomY, 0., lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, -1, -1, true);
@@ -167,6 +174,7 @@ namespace D2 {
     gmshfem::msg::info << "   - meshOrder: " << meshOrder << gmshfem::msg::endl;
     gmshfem::msg::info << " * modeling:" << gmshfem::msg::endl;
     gmshfem::msg::info << "   - grid: (" << nDomX << ", " << nDomY << ")" << gmshfem::msg::endl;
+    gmshfem::msg::info << "   - twist: " << twist*100. << "\%" << gmshfem::msg::endl;
     gmshfem::msg::info << "   - iterMax: " << iterMax << gmshfem::msg::endl;
     gmshfem::msg::info << "   - res: " << res << gmshfem::msg::endl;
     gmshfem::msg::info << "   - subdomain size: (" << sizeX << ", " << sizeY << ")" << gmshfem::msg::endl;
@@ -364,8 +372,6 @@ namespace D2 {
     else if (benchmark == " marmousi") {
       u(37).domain(u(37).domain() | gamma);
     }
-    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", gamma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-
     std::vector< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > * > gContinuous;
     std::vector< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form2 > * > gDiscontinuous;
     for(unsigned int f = 0; f < 4; ++f) {
@@ -409,7 +415,14 @@ namespace D2 {
         formulation.addInterfaceField(*gCornerHABC[f][n].second);
       }
     }
-
+    
+    if(benchmark == "scattering") {
+      u(0).addConstraint(gamma, fAnalytic);
+    }
+    else if (benchmark == "marmousi") {
+      u(37).addConstraint(gamma, 1.);
+    }
+    
     std::vector< std::vector< Subproblem * > > subproblem(nDomX);
     for(unsigned int i = 0; i < nDomX; ++i) {
       subproblem[i].resize(nDomY);
@@ -417,21 +430,6 @@ namespace D2 {
         unsigned int index = i * nDomY + j;
         formulation(index).integral(-grad(dof(u(index))), grad(tf(u(index))), omega(index), gauss);
         formulation(index).integral(kappa * kappa * dof(u(index)), tf(u(index)), omega(index), gauss);
-
-        if(benchmark == "scattering") {
-          if(index == 0) {
-            formulation(index).integral(dof(lambda), tf(u(index)), gamma, gauss);
-            formulation(index).integral(dof(u(index)), tf(lambda), gamma, gauss);
-            formulation(index).integral(formulation.physicalSource(- fAnalytic), tf(lambda), gamma, gauss);
-          }
-        }
-        else if (benchmark == "marmousi") {
-          if(index == 37) {
-            formulation(index).integral(dof(lambda), tf(u(index)), gamma, gauss);
-            formulation(index).integral(dof(u(index)), tf(lambda), gamma, gauss);
-            formulation(index).integral(formulation.physicalSource(- 1.), tf(lambda), gamma, gauss);
-          }
-        }
         
         SubproblemDomains domains;
         domains.setOmega(omega(index));
@@ -792,7 +790,7 @@ namespace D2 {
     
     if(saveIteration) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
-      file << N << thetaPade << formulation.numberOfIterations() << gmshfem::csv::endl;
+      file << nDomX << nDomY << formulation.numberOfIterations() << gmshfem::csv::endl;
       file.close();
     }
     
@@ -847,18 +845,15 @@ namespace D2 {
       cornerMono[3] = corner[3]((nDomX - 1) * nDomY);
 
       gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > uMono("uMono", omega.getUnion(), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-      gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambdaMono("lamdbaMono", gamma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
 
       formulationMono.integral(-grad(dof(uMono)), grad(tf(uMono)), omega.getUnion(), gauss);
       formulationMono.integral(kappa * kappa * dof(uMono), tf(uMono), omega.getUnion(), gauss);
 
-      formulationMono.integral(dof(lambda), tf(uMono), gamma, gauss);
-      formulationMono.integral(dof(uMono), tf(lambda), gamma, gauss);
       if(benchmark == "scattering") {
-        formulationMono.integral(- fAnalytic, tf(lambda), gamma, gauss);
+        uMono.addConstraint(gamma, fAnalytic);
       }
       else if (benchmark == "marmousi") {
-        formulationMono.integral(- 1., tf(lambda), gamma, gauss);
+        uMono.addConstraint(gamma, 1.);
       }
       
       SubproblemDomains domains;
