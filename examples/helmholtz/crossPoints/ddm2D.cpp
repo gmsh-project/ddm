@@ -82,6 +82,8 @@ namespace D2 {
     double sizeX = 2., sizeY = 2.;
     gmshDdm->userDefinedParameter(sizeX, "sizeX");
     gmshDdm->userDefinedParameter(sizeY, "sizeY");
+    double twist = 0.;
+    gmshDdm->userDefinedParameter(twist, "twist");
 
     unsigned int N = 6;
     gmshDdm->userDefinedParameter(N, "N");
@@ -108,6 +110,8 @@ namespace D2 {
     double thetaPade = 0.;
     gmshDdm->userDefinedParameter(thetaPade, "thetaPade");
     thetaPade *= pi;
+    bool switchOffInteriorCrossPoints = false;
+    gmshDdm->userDefinedParameter(switchOffInteriorCrossPoints, "switchOffInteriorCrossPoints");
 
     // ************************
     // P O S T
@@ -134,9 +138,16 @@ namespace D2 {
     gmshDdm->userDefinedParameter(scalingPlot, "scaling");
     bool saveMesh = false;
     gmshDdm->userDefinedParameter(saveMesh, "saveMesh");
+    bool saveIteration = false;
+    gmshDdm->userDefinedParameter(saveIteration, "saveIteration");
 
     if(benchmark == "scattering") {
-      checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, 0, 0);
+      if(twist == 0.) {
+        checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, 0, 0);
+      }
+      else {
+        checkerboardTwist(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, twist, 0, 0);
+      }
     }
     else if (benchmark == "marmousi") {
       checkerboard(nDomX, nDomY, 9192./nDomX, 2904./nDomY, 0., lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, -1, -1, true);
@@ -163,6 +174,7 @@ namespace D2 {
     gmshfem::msg::info << "   - meshOrder: " << meshOrder << gmshfem::msg::endl;
     gmshfem::msg::info << " * modeling:" << gmshfem::msg::endl;
     gmshfem::msg::info << "   - grid: (" << nDomX << ", " << nDomY << ")" << gmshfem::msg::endl;
+    gmshfem::msg::info << "   - twist: " << twist*100. << "\%" << gmshfem::msg::endl;
     gmshfem::msg::info << "   - iterMax: " << iterMax << gmshfem::msg::endl;
     gmshfem::msg::info << "   - res: " << res << gmshfem::msg::endl;
     gmshfem::msg::info << "   - subdomain size: (" << sizeX << ", " << sizeY << ")" << gmshfem::msg::endl;
@@ -190,7 +202,8 @@ namespace D2 {
     gmshfem::msg::info << "   - gauss: " << gauss << gmshfem::msg::endl;
     gmshfem::msg::info << "   - fieldOrder: " << fieldOrder << gmshfem::msg::endl;
     gmshfem::msg::info << "   - neumannOrder: " << neumannOrder << gmshfem::msg::endl;
-     gmshfem::msg::info << "   - stab: " << stab << " * lc (= " << stab * lc << ")" << gmshfem::msg::endl;
+    gmshfem::msg::info << "   - interior cross-points: " <<  (switchOffInteriorCrossPoints ? "switch off" : "switch on") << gmshfem::msg::endl;
+    gmshfem::msg::info << "   - stab: " << stab << " * lc (= " << stab * lc << ")" << gmshfem::msg::endl;
     
 
     // source
@@ -359,8 +372,6 @@ namespace D2 {
     else if (benchmark == " marmousi") {
       u(37).domain(u(37).domain() | gamma);
     }
-    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", gamma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-
     std::vector< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > * > gContinuous;
     std::vector< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form2 > * > gDiscontinuous;
     for(unsigned int f = 0; f < 4; ++f) {
@@ -378,8 +389,8 @@ namespace D2 {
       gCornerPmlDiscontinuous.push_back(std::make_pair(
         new gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form2 >("gCornerPmlDiscontinuous_" + dir[f] + dir[(f+1)%4] + "_first", pmlBndInterface[f].first, gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, neumannOrder),
         new gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form2 >("gCornerPmlDiscontinuous_" + dir[f] + dir[(f+1)%4] + "_second", pmlBndInterface[f].second, gmshfem::field::FunctionSpaceTypeForm2::P_HierarchicalHCurl, neumannOrder)));
-      gCornerHABC.push_back(std::vector< std::pair< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > *, gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > * > >(N));
-      for(unsigned int n = 0; n < N; ++n) {
+      gCornerHABC.push_back(std::vector< std::pair< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > *, gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > * > >(std::max(N, NExt)));
+      for(unsigned int n = 0; n < std::max(N, NExt); ++n) {
         gCornerHABC[f][n] = std::make_pair(
           new gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 >("gCornerHABC_" + dir[f] + dir[(f+1)%4] + "_" + std::to_string(n) + "_first", cornerInterface[f].first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder),
           new gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 >("gCornerHABC_" + dir[f] + dir[(f+1)%4] + "_" + std::to_string(n) + "_second", cornerInterface[f].second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder));
@@ -399,12 +410,19 @@ namespace D2 {
       formulation.addInterfaceField(*gCornerPmlDiscontinuous[f].second);
       
       // HABC
-      for(unsigned int n = 0; n < N; ++n) {
+      for(unsigned int n = 0; n < std::max(N, NExt); ++n) {
         formulation.addInterfaceField(*gCornerHABC[f][n].first);
         formulation.addInterfaceField(*gCornerHABC[f][n].second);
       }
     }
-
+    
+    if(benchmark == "scattering") {
+      u(0).addConstraint(gamma, fAnalytic);
+    }
+    else if (benchmark == "marmousi") {
+      u(37).addConstraint(gamma, 1.);
+    }
+    
     std::vector< std::vector< Subproblem * > > subproblem(nDomX);
     for(unsigned int i = 0; i < nDomX; ++i) {
       subproblem[i].resize(nDomY);
@@ -412,21 +430,6 @@ namespace D2 {
         unsigned int index = i * nDomY + j;
         formulation(index).integral(-grad(dof(u(index))), grad(tf(u(index))), omega(index), gauss);
         formulation(index).integral(kappa * kappa * dof(u(index)), tf(u(index)), omega(index), gauss);
-
-        if(benchmark == "scattering") {
-          if(index == 0) {
-            formulation(index).integral(dof(lambda), tf(u(index)), gamma, gauss);
-            formulation(index).integral(dof(u(index)), tf(lambda), gamma, gauss);
-            formulation(index).integral(formulation.physicalSource(- fAnalytic), tf(lambda), gamma, gauss);
-          }
-        }
-        else if (benchmark == "marmousi") {
-          if(index == 37) {
-            formulation(index).integral(dof(lambda), tf(u(index)), gamma, gauss);
-            formulation(index).integral(dof(u(index)), tf(lambda), gamma, gauss);
-            formulation(index).integral(formulation.physicalSource(- 1.), tf(lambda), gamma, gauss);
-          }
-        }
         
         SubproblemDomains domains;
         domains.setOmega(omega(index));
@@ -474,8 +477,38 @@ namespace D2 {
           }
         }
         gmshfem::msg::info << "Subdomain (" << i << ", " << j << ") has boundaries [" << (i == nDomX-1 ? bndExt : bnd) << ", " << (j == nDomY-1 ? bndExt : bnd) << ", " << (i == 0 ? bndExt : bnd) << ", " << (j == 0 ? bndExt : bnd) << "]" << gmshfem::msg::endl;
-        subproblem[i][j] = new Subproblem(formulation(index), u(index).name(), domains, parameters, (i == nDomX-1 ? bndExt : bnd), (j == nDomY-1 ? bndExt : bnd), (i == 0 ? bndExt : bnd), (j == 0 ? bndExt : bnd));
+        std::vector< unsigned int > activatedCrossPoints = {0, 1, 2, 3};
+        if(switchOffInteriorCrossPoints) {
+          activatedCrossPoints.clear();
+          if(i == nDomX-1 && j == nDomY-1) {
+            activatedCrossPoints.push_back(0);
+          }
+          if(i == 0 && j == nDomY-1) {
+            activatedCrossPoints.push_back(1);
+          }
+          if(i == 0 && j == 0) {
+            activatedCrossPoints.push_back(2);
+          }
+          if(i == nDomX-1 && j == 0) {
+            activatedCrossPoints.push_back(3);
+          }
+        }
+        subproblem[i][j] = new Subproblem(formulation(index), u(index).name(), domains, parameters, (i == nDomX-1 ? bndExt : bnd), (j == nDomY-1 ? bndExt : bnd), (i == 0 ? bndExt : bnd), (j == 0 ? bndExt : bnd), activatedCrossPoints);
         subproblem[i][j]->writeFormulation();
+        
+        unsigned int Ns[4] = {N, N, N, N};
+        if(i == nDomX-1) {
+          Ns[0] = NExt;
+        }
+        if(j == nDomY-1) {
+          Ns[1] = NExt;
+        }
+        if(i == 0) {
+          Ns[2] = NExt;
+        }
+        if(j == 0) {
+          Ns[3] = NExt;
+        }
         
         // coupling
         for(unsigned int b = 0; b < 4; ++b) {
@@ -521,12 +554,12 @@ namespace D2 {
             }
             if(auto cr = dynamic_cast< HABC_HABC * >(corner)) {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[c]; ++n) {
                   formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf(*cr->firstBoundary()->getUHABC(n)), cornerInterface[c].first(index, jndex), gauss);
                 }
               }
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
                   formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf(*cr->secondBoundary()->getUHABC(n)), cornerInterface[c].second(index, jndex), gauss);
                 }
               }
@@ -582,14 +615,14 @@ namespace D2 {
             }
             else if(auto cr = dynamic_cast< HABC_Sommerfeld * >(corner)) {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[c]; ++n) {
                   formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf(*cr->firstBoundary()->getUHABC(n)), cornerInterface[c].first(index, jndex), gauss);
                 }
               }
             }
             else if(auto cr = dynamic_cast< Sommerfeld_HABC * >(corner)) {
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
                   formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf(*cr->secondBoundary()->getUHABC(n)), cornerInterface[c].second(index, jndex), gauss);
                 }
               }
@@ -651,14 +684,14 @@ namespace D2 {
             }
             if(auto cr = dynamic_cast< HABC_HABC * >(corner)) {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[c]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].first)(index, jndex)), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
                   formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
                   formulation(index, jndex).integral(2. * *cr->getV(n, 0), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
                 }
               }
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].second)(index, jndex)), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
                   formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
                   formulation(index, jndex).integral(2. * *cr->getV(n, 1), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
@@ -731,7 +764,7 @@ namespace D2 {
             }
             else if(auto cr = dynamic_cast< HABC_Sommerfeld * >(corner)) {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[c]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].first)(index, jndex)), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
                   formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
                   formulation(index, jndex).integral(2. * *cr->getV(n), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
@@ -740,7 +773,7 @@ namespace D2 {
             }
             else if(auto cr = dynamic_cast< Sommerfeld_HABC * >(corner)) {
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
-                for(unsigned int n = 0; n < N; ++n) {
+                for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].second)(index, jndex)), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
                   formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
                   formulation(index, jndex).integral(2. * *cr->getV(n), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
@@ -754,6 +787,12 @@ namespace D2 {
     
     gmshfem::common::Timer pre = formulation.pre();
     gmshfem::common::Timer solve = formulation.solve("gmres", res, iterMax);
+    
+    if(saveIteration) {
+      gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
+      file << nDomX << nDomY << formulation.numberOfIterations() << gmshfem::csv::endl;
+      file.close();
+    }
     
     for(unsigned int i = 0; i < nDomX; ++i) {
       for(unsigned int j = 0; j < nDomY; ++j) {
@@ -806,18 +845,15 @@ namespace D2 {
       cornerMono[3] = corner[3]((nDomX - 1) * nDomY);
 
       gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > uMono("uMono", omega.getUnion(), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-      gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambdaMono("lamdbaMono", gamma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
 
       formulationMono.integral(-grad(dof(uMono)), grad(tf(uMono)), omega.getUnion(), gauss);
       formulationMono.integral(kappa * kappa * dof(uMono), tf(uMono), omega.getUnion(), gauss);
 
-      formulationMono.integral(dof(lambda), tf(uMono), gamma, gauss);
-      formulationMono.integral(dof(uMono), tf(lambda), gamma, gauss);
       if(benchmark == "scattering") {
-        formulationMono.integral(- fAnalytic, tf(lambda), gamma, gauss);
+        uMono.addConstraint(gamma, fAnalytic);
       }
       else if (benchmark == "marmousi") {
-        formulationMono.integral(- 1., tf(lambda), gamma, gauss);
+        uMono.addConstraint(gamma, 1.);
       }
       
       SubproblemDomains domains;
@@ -851,7 +887,7 @@ namespace D2 {
         }
       }
       gmshfem::msg::info << "Monodomain has boundaries [" << bndExt << ", " << bndExt << ", " << bndExt << ", " << bndExt << "]" << gmshfem::msg::endl;
-      Subproblem subproblem(formulationMono, uMono.name(), domains, parameters, bndExt, bndExt, bndExt, bndExt);
+      Subproblem subproblem(formulationMono, uMono.name(), domains, parameters, bndExt, bndExt, bndExt, bndExt, {0,1,2,3});
       subproblem.writeFormulation();
         
       formulationMono.pre();
@@ -933,7 +969,7 @@ namespace D2 {
       delete gCornerPmlContinuous[f].second;
       delete gCornerPmlDiscontinuous[f].first;
       delete gCornerPmlDiscontinuous[f].second;
-      for(unsigned int n = 0; n < N; ++n) {
+      for(unsigned int n = 0; n < std::max(N, NExt); ++n) {
         delete gCornerHABC[f][n].first;
         delete gCornerHABC[f][n].second;
       }

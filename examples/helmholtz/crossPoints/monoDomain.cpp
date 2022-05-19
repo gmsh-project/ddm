@@ -187,7 +187,7 @@ namespace D2 {
         bnd += "WithoutMultiplier_" + std::to_string(pmlSize) + "_" + pmlType;
       }
     }
-    Subproblem subproblem(formulation, u.name(), domains, parameters, bnd, bnd, bnd, bnd);
+    Subproblem subproblem(formulation, u.name(), domains, parameters, bnd, bnd, bnd, bnd, {0,1,2,3});
     subproblem.writeFormulation();
       
     if(spy) {

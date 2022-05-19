@@ -95,7 +95,7 @@ namespace D2 {
     }
   }
 
-  Subproblem::Subproblem(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters, const std::string &E, const std::string &N, const std::string &W, const std::string &S) : _domains(domains), _parameters(parameters), _formulation(formulation), _fieldName(fieldName), _boundary(4, nullptr), _corner(4, nullptr)
+  Subproblem::Subproblem(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters, const std::string &E, const std::string &N, const std::string &W, const std::string &S, const std::vector< unsigned int > activatedCrossPoints) : _domains(domains), _parameters(parameters), _formulation(formulation), _fieldName(fieldName), _boundary(4, nullptr), _corner(4, nullptr)
   {
     std::string type[4] = {E, N, W, S};
     std::string method[4];
@@ -134,6 +134,11 @@ namespace D2 {
     }
     
     for(unsigned int c = 0; c < 4; ++c) {
+      auto it = std::find(activatedCrossPoints.begin(), activatedCrossPoints.end(), c);
+      if(it == activatedCrossPoints.end()) {
+        continue;
+      }
+    
       if(method[c] == "sommerfeld" && method[(c+1)%4] == "sommerfeld") {
       }
       else if(method[c] == "habc" && method[(c+1)%4] == "habc") {
@@ -303,7 +308,6 @@ namespace D2 {
     
     const double pi = 3.141592653589793238462643383279;
     const std::complex< double > expPTheta(std::cos(_theta), std::sin(_theta));
-    const std::complex< double > expMTheta(std::cos(-_theta), std::sin(-_theta));
     const std::complex< double > expPTheta2(std::cos(_theta/2.), std::sin(_theta/2.));
     const double M = 2 * _N + 1;
     double cPade[_N];
@@ -618,11 +622,7 @@ namespace D2 {
     const unsigned int N1 = static_cast< HABC * >(_bnd[1])->getN();
     
     const double theta0 = static_cast< HABC * >(_bnd[0])->getTheta();
-  //  const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
-      
-    if(N0 != N1) {
-      throw gmshfem::common::Exception("Corner with HABC having different number of auxilary fields");
-    }
+    const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
 
     _uHABC_C.resize(N0);
     for(unsigned int m = 0; m < N0; ++m) {
@@ -642,14 +642,19 @@ namespace D2 {
     }
     
     const double pi = 3.141592653589793238462643383279;
-    const std::complex< double > expPTheta(std::cos(theta0), std::sin(theta0));
-    const std::complex< double > expMTheta(std::cos(-theta0), std::sin(-theta0));
-    const std::complex< double > expPTheta2(std::cos(theta0/2.), std::sin(theta0/2.));
+    
+    const std::complex< double > expPTheta_0(std::cos(theta0), std::sin(theta0));
+    const std::complex< double > expPTheta2_0(std::cos(theta0/2.), std::sin(theta0/2.));
+    
+    const std::complex< double > expPTheta_1(std::cos(theta1), std::sin(theta1));
+    const std::complex< double > expPTheta2_1(std::cos(theta1/2.), std::sin(theta1/2.));
+    
     const double M0 = 2 * N0 + 1;
     double cPade0[N0];
     for(unsigned int m = 0; m < N0; ++m) {
       cPade0[m] = std::tan((m+1) * pi / M0) * std::tan((m+1) * pi / M0);
     }
+    
     const double M1 = 2 * N1 + 1;
     double cPade1[N1];
     for(unsigned int n = 0; n < N1; ++n) {
@@ -667,11 +672,11 @@ namespace D2 {
       formulation.integral(-dof(*_vC[0][m]), tf(*uHABC[0][m]), corner, gauss);
 
       formulation.integral( dof(*_vC[0][m]), tf(*_vC[0][m]), corner, gauss);
-      formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[0][m]), tf(*_vC[0][m]), corner, gauss);
+      formulation.integral(-im * kappa * expPTheta2_1 * dof(*uHABC[0][m]), tf(*_vC[0][m]), corner, gauss);
       
       for(unsigned int n = 0; n < N1; ++n) {
-        formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*uHABC[0][m]), tf(*_vC[0][m]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*_uHABC_C[m][n]), tf(*_vC[0][m]), corner, gauss);
+        formulation.integral(-im * kappa * expPTheta2_1 * 2./M1 * cPade1[n] * dof(*uHABC[0][m]), tf(*_vC[0][m]), corner, gauss);
+        formulation.integral(-im * kappa * expPTheta2_1 * 2./M1 * cPade1[n] * dof(*_uHABC_C[m][n]), tf(*_vC[0][m]), corner, gauss);
       }
     }
     
@@ -680,20 +685,20 @@ namespace D2 {
       formulation.integral(-dof(*_vC[1][n]), tf(*uHABC[1][n]), corner, gauss);
 
       formulation.integral( dof(*_vC[1][n]), tf(*_vC[1][n]), corner, gauss);
-      formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[1][n]), tf(*_vC[1][n]), corner, gauss);
+      formulation.integral(-im * kappa * expPTheta2_0 * dof(*uHABC[1][n]), tf(*_vC[1][n]), corner, gauss);
       
       for(unsigned int m = 0; m < N0; ++m) {
-        formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*uHABC[1][n]), tf(*_vC[1][n]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*_uHABC_C[m][n]), tf(*_vC[1][n]), corner, gauss);
+        formulation.integral(-im * kappa * expPTheta2_0 * 2./M0 * cPade0[m] * dof(*uHABC[1][n]), tf(*_vC[1][n]), corner, gauss);
+        formulation.integral(-im * kappa * expPTheta2_0 * 2./M0 * cPade0[m] * dof(*_uHABC_C[m][n]), tf(*_vC[1][n]), corner, gauss);
       }
     }
     
     // auxiliary
     for(unsigned int m = 0; m < N0; ++m) {
       for(unsigned int n = 0; n < N1; ++n) {
-        formulation.integral( (cPade0[m] + cPade1[n] + expMTheta) * dof(*_uHABC_C[m][n]), tf(*_uHABC_C[m][n]), corner, gauss);
-        formulation.integral( (cPade1[n] + 1.) * dof(*uHABC[0][m]), tf(*_uHABC_C[m][n]), corner, gauss);
-        formulation.integral( (cPade0[m] + 1.) * dof(*uHABC[1][n]), tf(*_uHABC_C[m][n]), corner, gauss);
+        formulation.integral( (expPTheta_0 * cPade0[m] + expPTheta_1 * cPade1[n] + 1.) * dof(*_uHABC_C[m][n]), tf(*_uHABC_C[m][n]), corner, gauss);
+        formulation.integral( expPTheta_1 * (cPade1[n] + 1.) * dof(*uHABC[0][m]), tf(*_uHABC_C[m][n]), corner, gauss);
+        formulation.integral( expPTheta_0 * (cPade0[m] + 1.) * dof(*uHABC[1][n]), tf(*_uHABC_C[m][n]), corner, gauss);
       }
     }
   }
