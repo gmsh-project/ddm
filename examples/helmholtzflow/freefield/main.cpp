@@ -235,7 +235,6 @@ int main(int argc, char **argv)
   // Define analytical solution
   Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
   solution = new AnalyticalFunction< helmholtz2D::MonopoleFreeField< std::complex< double > > >(k, M, theta, 1., xs, ys, 0., 0.);
-  solution->activateMemorization();
 
   // PML parameters
   double Sigma0 = beta;

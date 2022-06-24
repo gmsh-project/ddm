@@ -192,7 +192,6 @@ int main(int argc, char **argv)
       u(i).addConstraint(border(i), 0.);
     }
   }
-  solution->activateMemorization();
 
   std::complex< double > im(0., 1.);
   std::complex< double > kx; // propagative wavenumber

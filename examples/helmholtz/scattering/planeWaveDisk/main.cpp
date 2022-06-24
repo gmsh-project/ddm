@@ -167,7 +167,6 @@ int main(int argc, char **argv)
     // physical source constraint
     u(i).addConstraint(gammaScat(i), *solution);
   }
-  solution->activateMemorization();
 
   ScalarFunction< std::complex< double > > S, dS;
   if(Transmission == "Taylor0") {

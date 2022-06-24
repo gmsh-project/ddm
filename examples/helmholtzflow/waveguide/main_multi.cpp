@@ -232,7 +232,6 @@ int main(int argc, char **argv)
       u(i).addConstraint(border(i), 0.);
     }
   }
-  solution->activateMemorization();
 
   std::vector< std::complex< double > > KX(N_modes);
   std::vector< double > KY(N_modes), SIGMA(N_modes);

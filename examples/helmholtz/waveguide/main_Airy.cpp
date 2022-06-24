@@ -229,7 +229,6 @@ int main(int argc, char **argv)
   else {
     solution = new AnalyticalFunction< helmholtz2D::DuctModeSolutionAiry< std::complex< double > > >(w, H, nbar, ni, 0., 0., mode, 0);
   }
-  solution->activateMemorization();
 
   // input boundary condition
   std::complex<double> z0 = EvalAiryArg(0., w, nbar, ni, ky, exp_T);
