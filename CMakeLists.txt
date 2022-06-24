@@ -104,7 +104,7 @@ endmacro()
 #
 #----------------------------------
 
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 
 include(CheckCXXCompilerFlag)
 
@@ -170,6 +170,15 @@ set_config_option("GmshFEM" HAVE_GMSHFEM)
 
 list(APPEND EXTRA_INCS ${GMSHFEM_INC} ${GMSHFEM_INC}/gmshfem)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
+
+# Find Eigen if GmshFEM was not compiled with contrib Eigen
+
+if(NOT EXISTS ${GMSHFEM_INC}/gmshfem/Eigen)
+  find_path(EIGEN_INC "Eigen/Dense" PATH_SUFFIXES eigen3)
+  if(EIGEN_INC)
+    list(APPEND EXTRA_INCS ${EIGEN_INC})
+  endif()
+endif()
 
 # PETSc (Mandatory)
 
