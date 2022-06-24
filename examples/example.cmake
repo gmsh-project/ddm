@@ -18,8 +18,8 @@ if(CYGWIN OR MSYS)
   endif()
 endif()
 
-# Make sure we have C++11 support
-set(CMAKE_CXX_STANDARD 11)
+# Make sure we have C++17 support
+set(CMAKE_CXX_STANDARD 17)
 
 # Enable all warnings
 include(CheckCXXCompilerFlag)
@@ -52,12 +52,19 @@ endif(NOT GMSHFEM_INC)
 list(APPEND EXTRA_LIBS ${GMSHFEM_LIB})
 list(APPEND EXTRA_INCS ${GMSHFEM_INC} ${GMSHFEM_INC}/gmshfem)
 
+# Find Eigen if GmshFEM was not compiled with contrib Eigen
+if(NOT EXISTS ${GMSHFEM_INC}/gmshfem/Eigen)
+  find_path(EIGEN_INC "Eigen/Dense" PATH_SUFFIXES eigen3)
+  if(EIGEN_INC)
+    list(APPEND EXTRA_INCS ${EIGEN_INC})
+  endif()
+endif()
+
 # Find GmshDDM
 find_library(GMSHDDM_LIB gmshddm)
 if(NOT GMSHDDM_LIB)
   message(FATAL_ERROR "Could not find GmshDDM library")
 endif(NOT GMSHDDM_LIB)
-
 find_path(GMSHDDM_INC gmshddm/GmshDdm.h)
 if(NOT GMSHDDM_INC)
   message(FATAL_ERROR "Could not find GmshDDM header 'gmshddm/GmshDdm.h'")
