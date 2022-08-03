@@ -798,7 +798,7 @@ namespace D2 {
     }
     
     gmshfem::common::Timer pre = formulation.pre();
-    gmshfem::common::Timer solve = formulation.solve("gmres", res, iterMax);
+    gmshfem::common::Timer solve = formulation.solve("gmres", res, iterMax, true);
     
     if(saveIteration) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
