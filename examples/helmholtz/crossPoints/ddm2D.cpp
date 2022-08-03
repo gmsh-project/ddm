@@ -70,6 +70,9 @@ namespace D2 {
     gmshDdm->userDefinedParameter(pmlType, "pmlType");
     std::string pmlTypeExt = "hs"; // hs, h, q
     gmshDdm->userDefinedParameter(pmlTypeExt, "pmlTypeExt");
+    int scatterPosX = 0, scatterPosY = 0;
+    gmshDdm->userDefinedParameter(scatterPosX, "scatterPosX");
+    gmshDdm->userDefinedParameter(scatterPosY, "scatterPosY");
 
 
     unsigned int nDomX = 2, nDomY = 2;
@@ -143,10 +146,10 @@ namespace D2 {
 
     if(benchmark == "scattering") {
       if(twist == 0.) {
-        checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, 0, 0);
+        checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, scatterPosX, scatterPosY);
       }
       else {
-        checkerboardTwist(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, twist, 0, 0);
+        checkerboardTwist(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, twist, scatterPosX, scatterPosY);
       }
     }
     else if (benchmark == "marmousi") {
@@ -367,7 +370,7 @@ namespace D2 {
     // Fields definition
     gmshddm::field::SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", omega | sigma[0] | sigma[1] | sigma[2] | sigma[3], gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
     if(benchmark == "scattering") {
-      u(0).domain(u(0).domain() | gamma);
+      u(scatterPosX * nDomY + scatterPosY).domain(u(scatterPosX * nDomY + scatterPosY).domain() | gamma);
     }
     else if (benchmark == " marmousi") {
       u(37).domain(u(37).domain() | gamma);
@@ -417,7 +420,7 @@ namespace D2 {
     }
     
     if(benchmark == "scattering") {
-      u(0).addConstraint(gamma, fAnalytic);
+      u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, fAnalytic);
     }
     else if (benchmark == "marmousi") {
       u(37).addConstraint(gamma, 1.);
