@@ -141,24 +141,31 @@ namespace D2 {
     gmshDdm->userDefinedParameter(scalingPlot, "scaling");
     bool saveMesh = false;
     gmshDdm->userDefinedParameter(saveMesh, "saveMesh");
+    std::string mesh = "";
+    gmshDdm->userDefinedParameter(mesh, "mesh");
     bool saveIteration = false;
     gmshDdm->userDefinedParameter(saveIteration, "saveIteration");
 
-    if(benchmark == "scattering") {
-      if(twist == 0.) {
-        checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, scatterPosX, scatterPosY);
-      }
-      else {
-        checkerboardTwist(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, twist, scatterPosX, scatterPosY);
-      }
+    if(mesh != "") {
+      gmsh::open(mesh + ".msh");
     }
-    else if (benchmark == "marmousi") {
-      checkerboard(nDomX, nDomY, 9192./nDomX, 2904./nDomY, 0., lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, -1, -1, true);
-      sizeX = 9192./nDomX;
-      sizeY = 2904./nDomY;
-    }
-    if(saveMesh) {
-      gmsh::write("mesh.msh");
+    else {
+      if(benchmark == "scattering") {
+        if(twist == 0.) {
+          checkerboard(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, scatterPosX, scatterPosY);
+        }
+        else {
+          checkerboardTwist(nDomX, nDomY, sizeX, sizeY, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, twist, scatterPosX, scatterPosY);
+        }
+      }
+      else if (benchmark == "marmousi") {
+        checkerboard(nDomX, nDomY, 9192./nDomX, 2904./nDomY, 0., lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, -1, -1, true);
+        sizeX = 9192./nDomX;
+        sizeY = 2904./nDomY;
+      }
+      if(saveMesh) {
+        gmsh::write("mesh.msh");
+      }
     }
 
 
