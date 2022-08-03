@@ -346,6 +346,13 @@ namespace gmshddm
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
       gmshfem::msg::debug << "New InterfaceField named " << interfaceField.name() << " is added to the formulation '" << _name << "'." << gmshfem::msg::endl;
     }
+    
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping)
+    {
+      _interfaceFields.insert(std::make_pair(&interfaceField, &interfaceFieldMapping));
+      gmshfem::msg::debug << "New InterfaceField named " << interfaceField.name() << " is added to the formulation '" << _name << "'." << gmshfem::msg::endl;
+    }
 
     template< class T_Scalar >
     field::InterfaceFieldInterface< T_Scalar > *Formulation< T_Scalar >::getInterfaceField(const std::string &name) const
@@ -396,26 +403,28 @@ namespace gmshddm
       if(MPI_Size != 1) {
         const unsigned int nDom = _volume.size();
         for(auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
-          for(auto i = 0U; i < nDom; ++i) {
-            for(auto j = 0U; j < nDom; ++j) {
-              if(!it->first->isDefined(i, j)) continue;
+          if(it->second == nullptr) {
+            for(auto i = 0U; i < nDom; ++i) {
+              for(auto j = 0U; j < nDom; ++j) {
+                if(!it->first->isDefined(i, j)) continue;
 
-              for(auto it2 = _interfaceFields.begin(); it2 != _interfaceFields.end(); ++it2) {
-                if(!it2->first->isDefined(j, i)) continue;
+                for(auto it2 = _interfaceFields.begin(); it2 != _interfaceFields.end(); ++it2) {
+                  if(!it2->first->isDefined(j, i)) continue;
 
-                if((*it2->first)(j, i).domain() == (*it->first)(i, j).domain()) {
-                  it->second = it2->first;
-                  gmshfem::msg::debug << "Interface field '" << it->first->name() << "' is mapped with interface field '" << it2->first->name() << "'" << gmshfem::msg::endl;
-                  break;
+                  if((*it2->first)(j, i).domain() == (*it->first)(i, j).domain()) {
+                    it->second = it2->first;
+                    gmshfem::msg::debug << "Interface field '" << it->first->name() << "' is mapped with interface field '" << it2->first->name() << "'" << gmshfem::msg::endl;
+                    break;
+                  }
                 }
+                if(it->second != nullptr) break;
               }
               if(it->second != nullptr) break;
             }
-            if(it->second != nullptr) break;
-          }
 
-          if(it->second == nullptr) {
-            throw gmshfem::common::Exception("Impossible to match the interface field '" + it->first->name() + "' of subdomain '" + std::to_string(i) + "' with another interface field");
+            if(it->second == nullptr) {
+              throw gmshfem::common::Exception("Unable to match the interface field '" + it->first->name() + "' with another interface field; give it manally");
+            }
           }
         }
       }

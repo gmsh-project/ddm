@@ -410,19 +410,19 @@ namespace D2 {
     gmshddm::problem::Formulation< std::complex< double > > formulation("HelmholtzDDMScattering", topology);
 
     for(unsigned int f = 0; f < 4; ++f) {
-      formulation.addInterfaceField(*gContinuous[f]);
-      formulation.addInterfaceField(*gDiscontinuous[f]);
+      formulation.addInterfaceField(*gContinuous[f], *gContinuous[(f+2)%4]);
+      formulation.addInterfaceField(*gDiscontinuous[f], *gDiscontinuous[(f+2)%4]);
 
       // Pmls
-      formulation.addInterfaceField(*gCornerPmlContinuous[f].first);
-      formulation.addInterfaceField(*gCornerPmlContinuous[f].second);
-      formulation.addInterfaceField(*gCornerPmlDiscontinuous[f].first);
-      formulation.addInterfaceField(*gCornerPmlDiscontinuous[f].second);
+      formulation.addInterfaceField(*gCornerPmlContinuous[f].first, *gCornerPmlContinuous[(f-1)%4].second);
+      formulation.addInterfaceField(*gCornerPmlContinuous[f].second, *gCornerPmlContinuous[(f+1)%4].first);
+      formulation.addInterfaceField(*gCornerPmlDiscontinuous[f].first, *gCornerPmlDiscontinuous[(f-1)%4].second);
+      formulation.addInterfaceField(*gCornerPmlDiscontinuous[f].second, *gCornerPmlDiscontinuous[(f+1)%4].first);
       
       // HABC
       for(unsigned int n = 0; n < std::max(N, NExt); ++n) {
-        formulation.addInterfaceField(*gCornerHABC[f][n].first);
-        formulation.addInterfaceField(*gCornerHABC[f][n].second);
+        formulation.addInterfaceField(*gCornerHABC[f][n].first, *gCornerHABC[(f-1)%4][n].second);
+        formulation.addInterfaceField(*gCornerHABC[f][n].second, *gCornerHABC[(f+1)%4][n].first);
       }
     }
     
