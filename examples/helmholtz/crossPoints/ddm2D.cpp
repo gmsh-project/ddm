@@ -102,12 +102,12 @@ namespace D2 {
       pmlSizeExt = 0.3;
     }
 
-    std::string gauss = "Gauss10";
-    gmshDdm->userDefinedParameter(gauss, "gauss");
     int fieldOrder = 1;
     gmshDdm->userDefinedParameter(fieldOrder, "fieldOrder");
     int neumannOrder = 1;
     gmshDdm->userDefinedParameter(neumannOrder, "neumannOrder");
+    std::string gauss = "Gauss" + std::to_string(2 * std::max(fieldOrder, neumannOrder) + 1);
+    gmshDdm->userDefinedParameter(gauss, "gauss");
     double stab = 0.00016666666;
     gmshDdm->userDefinedParameter(stab, "stab");
     double thetaPade = 0.;
