@@ -415,7 +415,7 @@ namespace gmshddm
           }
 
           if(it->second == nullptr) {
-            throw gmshfem::common::Exception("Impossible to match the interface field '" + it->first->name() + "' with another interface field");
+            throw gmshfem::common::Exception("Impossible to match the interface field '" + it->first->name() + "' of subdomain '" + std::to_string(i) + "' with another interface field");
           }
         }
       }
