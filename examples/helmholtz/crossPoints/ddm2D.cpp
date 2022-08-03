@@ -164,6 +164,8 @@ namespace D2 {
         sizeY = 2904./nDomY;
       }
       if(saveMesh) {
+        gmsh::option::setNumber("Mesh.Binary", 1);
+        gmsh::option::setNumber("Mesh.Format", 1);
         gmsh::write("mesh.msh");
       }
     }
