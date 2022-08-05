@@ -219,7 +219,7 @@ namespace D2 {
     
 
     // source
-    gmshfem::analytics::AnalyticalFunction< gmshfem::analytics::helmholtz2D::ScatteringByASoftCylinder< std::complex< double > > > fAnalytic(k, R, 1., 1., 2 * k);
+    gmshfem::analytics::AnalyticalFunction< gmshfem::analytics::helmholtz2D::ScatteringByASoftCylinder< std::complex< double > > > fAnalytic(k, R, 5., 5., 2 * k);
 
     const unsigned int nDom = nDomX * nDomY;
     // Define domain
@@ -420,7 +420,7 @@ namespace D2 {
       formulation.addInterfaceField(*gCornerPmlContinuous[f].second, *gCornerPmlContinuous[(f+1)%4].first);
       formulation.addInterfaceField(*gCornerPmlDiscontinuous[f].first, *gCornerPmlDiscontinuous[(f-1)%4].second);
       formulation.addInterfaceField(*gCornerPmlDiscontinuous[f].second, *gCornerPmlDiscontinuous[(f+1)%4].first);
-      
+
       // HABC
       for(unsigned int n = 0; n < std::max(N, NExt); ++n) {
         formulation.addInterfaceField(*gCornerHABC[f][n].first, *gCornerHABC[(f-1)%4][n].second);
@@ -530,27 +530,32 @@ namespace D2 {
             Boundary *boundary = subproblem[i][j]->getBoundary(b);
             if(dynamic_cast< Sommerfeld * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gContinuous[(b+2)%4])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gContinuous[(b+2)%4])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(dynamic_cast< HABC * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gContinuous[(b+2)%4])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gContinuous[(b+2)%4])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(dynamic_cast< PmlContinuous * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gContinuous[(b+2)%4])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gContinuous[(b+2)%4])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(dynamic_cast< PmlDiscontinuous * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - gmshfem::function::normal< std::complex< double > >() * (*gDiscontinuous[(b+2)%4])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index).integral(- gmshfem::function::normal< std::complex< double > >() * (*gDiscontinuous[(b+2)%4])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(dynamic_cast< PmlWithoutMultiplier * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gContinuous[(b+2)%4])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gContinuous[(b+2)%4])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
           }
@@ -567,75 +572,91 @@ namespace D2 {
             if(auto cr = dynamic_cast< HABC_HABC * >(corner)) {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[c]; ++n) {
-                  formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf(*cr->firstBoundary()->getUHABC(n)), cornerInterface[c].first(index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*gCornerHABC[(c-1)%4][n].second)(jndex, index), tf(*cr->firstBoundary()->getUHABC(n)), cornerInterface[c].first(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
-                  formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf(*cr->secondBoundary()->getUHABC(n)), cornerInterface[c].second(index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*gCornerHABC[(c+1)%4][n].first)(jndex, index), tf(*cr->secondBoundary()->getUHABC(n)), cornerInterface[c].second(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
             }
             else if(auto cr = dynamic_cast< PmlContinuous_PmlContinuous * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index) ), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index) ), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(auto cr = dynamic_cast< PmlDiscontinuous_PmlDiscontinuous * >(corner)) {
               gmshfem::function::VectorFunction< std::complex< double > > n = gmshfem::function::normal< std::complex< double > >();
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - n * (*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index) ), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index).integral(- n * (*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - n * (*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index) ), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index).integral(- n * (*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(auto cr = dynamic_cast< PmlWithoutMultiplier_PmlWithoutMultiplier * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index) ), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index) ), tf(*cr->firstBoundary()->getV()), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
+                termId = formulation(index).integral(- (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getV()), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index) ), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index) ), tf(*cr->secondBoundary()->getV()), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
+                termId = formulation(index).integral(- (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getV()), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(auto cr = dynamic_cast< PmlContinuous_Sommerfeld * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index) ), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(auto cr = dynamic_cast< Sommerfeld_PmlContinuous * >(corner)) {
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index) ), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(auto cr = dynamic_cast< PmlDiscontinuous_Sommerfeld * >(corner)) {
               gmshfem::function::VectorFunction< std::complex< double > > n = gmshfem::function::normal< std::complex< double > >();
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - n * (*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index) ), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index).integral(- n * (*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(auto cr = dynamic_cast< Sommerfeld_PmlDiscontinuous * >(corner)) {
               gmshfem::function::VectorFunction< std::complex< double > > n = gmshfem::function::normal< std::complex< double > >();
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
-                formulation(index).integral(formulation.artificialSource( - n * (*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index) ), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index).integral(- n * (*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
               }
             }
             else if(auto cr = dynamic_cast< HABC_Sommerfeld * >(corner)) {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[c]; ++n) {
-                  formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf(*cr->firstBoundary()->getUHABC(n)), cornerInterface[c].first(index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*gCornerHABC[(c-1)%4][n].second)(jndex, index), tf(*cr->firstBoundary()->getUHABC(n)), cornerInterface[c].first(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
             }
             else if(auto cr = dynamic_cast< Sommerfeld_HABC * >(corner)) {
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
-                  formulation(index).integral(formulation.artificialSource( - (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf(*cr->secondBoundary()->getUHABC(n)), cornerInterface[c].second(index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*gCornerHABC[(c+1)%4][n].first)(jndex, index), tf(*cr->secondBoundary()->getUHABC(n)), cornerInterface[c].second(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
             }
@@ -651,35 +672,40 @@ namespace D2 {
             if(auto bnd = dynamic_cast< Sommerfeld * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gContinuous[b])(index, jndex)), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gContinuous[(b+2)%4])(jndex, index) ), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gContinuous[(b+2)%4])(jndex, index), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
               }
             }
             else if(auto bnd = dynamic_cast< HABC * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gContinuous[b])(index, jndex)), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gContinuous[(b+2)%4])(jndex, index) ), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gContinuous[(b+2)%4])(jndex, index), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
               }
             }
             else if(auto bnd = dynamic_cast< PmlContinuous * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gContinuous[b])(index, jndex)), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gContinuous[(b+2)%4])(jndex, index) ), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gContinuous[(b+2)%4])(jndex, index), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
               }
             }
             else if(auto bnd = dynamic_cast< PmlDiscontinuous * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gDiscontinuous[b])(index, jndex)), tf((*gDiscontinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gDiscontinuous[(b+2)%4])(jndex, index) ), tf((*gDiscontinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gDiscontinuous[(b+2)%4])(jndex, index), tf((*gDiscontinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gDiscontinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
               }
             }
             else if(auto bnd = dynamic_cast< PmlWithoutMultiplier * >(boundary)) {
               if(!sigmaInterface[b](index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gContinuous[b])(index, jndex)), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gContinuous[(b+2)%4])(jndex, index) ), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gContinuous[(b+2)%4])(jndex, index), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
               }
             }
@@ -698,14 +724,16 @@ namespace D2 {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[c]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].first)(index, jndex)), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*gCornerHABC[(c-1)%4][n].second)(jndex, index), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *cr->getV(n, 0), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
                 }
               }
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].second)(index, jndex)), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*gCornerHABC[(c+1)%4][n].first)(jndex, index), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *cr->getV(n, 1), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
                 }
               }
@@ -713,64 +741,74 @@ namespace D2 {
             else if(auto cr = dynamic_cast< PmlContinuous_PmlContinuous * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlContinuous[c].first)(index, jndex)), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index) ), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(0), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
               }
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlContinuous[c].second)(index, jndex)), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index) ), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(1), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
               }
             }
             else if(auto cr = dynamic_cast< PmlDiscontinuous_PmlDiscontinuous * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlDiscontinuous[c].first)(index, jndex)), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index) ), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(0), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
               }
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlDiscontinuous[c].second)(index, jndex)), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index) ), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(1), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
               }
             }
             else if(auto cr = dynamic_cast< PmlWithoutMultiplier_PmlWithoutMultiplier * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlContinuous[c].first)(index, jndex)), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index) ), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(0), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
               }
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlContinuous[c].second)(index, jndex)), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index) ), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(1), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
               }
             }
             else if(auto cr = dynamic_cast< PmlContinuous_Sommerfeld * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlContinuous[c].first)(index, jndex)), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index) ), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(), tf((*gCornerPmlContinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
               }
             }
             else if(auto cr = dynamic_cast< Sommerfeld_PmlContinuous * >(corner)) {
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlContinuous[c].second)(index, jndex)), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index) ), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(), tf((*gCornerPmlContinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
               }
             }
             else if(auto cr = dynamic_cast< PmlDiscontinuous_Sommerfeld * >(corner)) {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlDiscontinuous[c].first)(index, jndex)), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index) ), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlDiscontinuous[(c-1)%4].second)(jndex, index), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(), tf((*gCornerPmlDiscontinuous[c].first)(index, jndex)), pmlBndInterface[c].first(index, jndex), gauss);
               }
             }
             else if(auto cr = dynamic_cast< Sommerfeld_PmlDiscontinuous * >(corner)) {
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
                 formulation(index, jndex).integral(dof((*gCornerPmlDiscontinuous[c].second)(index, jndex)), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
-                formulation(index, jndex).integral(formulation.artificialSource( (*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index) ), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                auto termId = formulation(index, jndex).integral((*gCornerPmlDiscontinuous[(c+1)%4].first)(jndex, index), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
+                formulation.artificialSourceTerm(termId);
                 formulation(index, jndex).integral(2. * *cr->getV(), tf((*gCornerPmlDiscontinuous[c].second)(index, jndex)), pmlBndInterface[c].second(index, jndex), gauss);
               }
             }
@@ -778,7 +816,8 @@ namespace D2 {
               if(!cornerInterface[c].first(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[c]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].first)(index, jndex)), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c-1)%4][n].second)(jndex, index) ), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*gCornerHABC[(c-1)%4][n].second)(jndex, index), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *cr->getV(n), tf((*gCornerHABC[c][n].first)(index, jndex)), cornerInterface[c].first(index, jndex), gauss);
                 }
               }
@@ -787,7 +826,8 @@ namespace D2 {
               if(!cornerInterface[c].second(index, jndex).isEmpty()) {
                 for(unsigned int n = 0; n < Ns[(c+1)%4]; ++n) {
                   formulation(index, jndex).integral(dof((*gCornerHABC[c][n].second)(index, jndex)), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*gCornerHABC[(c+1)%4][n].first)(jndex, index) ), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*gCornerHABC[(c+1)%4][n].first)(jndex, index), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *cr->getV(n), tf((*gCornerHABC[c][n].second)(index, jndex)), cornerInterface[c].second(index, jndex), gauss);
                 }
               }
@@ -798,7 +838,7 @@ namespace D2 {
     }
     
     gmshfem::common::Timer pre = formulation.pre();
-    gmshfem::common::Timer solve = formulation.solve("gmres", res, iterMax, true);
+    gmshfem::common::Timer solve = formulation.solve("gmres", res, iterMax);
     
     if(saveIteration) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
