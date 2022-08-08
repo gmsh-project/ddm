@@ -45,7 +45,7 @@ namespace D3 {
     gmshDdm->userDefinedParameter(k, "k");
     double R = 0.5;
     gmshDdm->userDefinedParameter(R, "R");
-    std::string benchmark = "scattering"; // scattering
+    std::string benchmark = "scattering"; // scattering, salt
     gmshDdm->userDefinedParameter(benchmark, "benchmark");
 
     // ************************
@@ -133,18 +133,38 @@ namespace D3 {
     gmshDdm->userDefinedParameter(meshPlot, "mesh");
     bool saveMesh = false;
     gmshDdm->userDefinedParameter(saveMesh, "saveMesh");
+    std::string mesh = "";
+    gmshDdm->userDefinedParameter(mesh, "mesh");
 
-    if(benchmark == "scattering") {
-      checkerboard(nDomX, nDomY, nDomZ, sizeX, sizeY, sizeZ, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, 0, 0, 0);
+    if(mesh != "") {
+      gmsh::open(mesh + ".msh");
+    }
+    else {
+      if(benchmark == "scattering") {
+        checkerboard(nDomX, nDomY, nDomZ, sizeX, sizeY, sizeZ, R, lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, 0, 0, 0);
+      }
+      else if (benchmark == "salt") {
+        checkerboard(nDomX, nDomY, nDomZ, 13500./nDomX, 13500./nDomY, 4180./nDomZ, 0., lc, (boundary == "pml"), pmlSize, (boundaryExt == "pml"), pmlSizeExt, meshOrder, -1, -1, true);
+        sizeX = 13500./nDomX;
+        sizeY = 13500./nDomY;
+        sizeZ = 4180./nDomZ;
+      }
     }
     if(saveMesh) {
+      gmsh::option::setNumber("Mesh.Binary", 1);
+      gmsh::option::setNumber("Mesh.Format", 1);
       gmsh::write("mesh.msh");
     }
 
     gmshfem::msg::info << "Running 'ddm3D'" << gmshfem::msg::endl;
     gmshfem::msg::info << "Parameters:" << gmshfem::msg::endl;
     gmshfem::msg::info << " * physics:" << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - k: " << k << " (" << k/pi << "*pi" << ")" << gmshfem::msg::endl;
+    if(benchmark == "scattering") {
+      gmshfem::msg::info << "   - k: " << k << " (" << k/pi << "*pi" << ")" << gmshfem::msg::endl;
+    }
+    else if (benchmark == "salt") {
+      gmshfem::msg::info << "   - k: for Marmousi" << gmshfem::msg::endl;
+    }
     gmshfem::msg::info << "   - R: " << R << gmshfem::msg::endl;
     gmshfem::msg::info << " * mesh:" << gmshfem::msg::endl;
     gmshfem::msg::info << "   - lc: " << lc << " (eta_h = " << (2*pi/k)/lc << ")" << gmshfem::msg::endl;
@@ -454,6 +474,54 @@ namespace D3 {
     gmshfem::function::ScalarFunction< std::complex< double > > kappa;
     if(benchmark == "scattering") {
       kappa = k;
+    }
+    else if (benchmark == "salt") {
+      // Read the velocity map
+      std::ifstream file("../salt.dat", std::ios::binary);
+
+      unsigned int Nx = 0, Ny = 0, Nz = 0;
+      file.read((char *) &Nx, sizeof(unsigned int));
+      file.read((char *) &Ny, sizeof(unsigned int));
+      file.read((char *) &Nz, sizeof(unsigned int));
+      gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << ", Nz = " << Nz << "." << gmshfem::msg::endl;
+
+      std::vector< double > x(Nx), y(Ny), z(Nz);
+      file.read((char *) &x[0], Nx * sizeof(double));
+      file.read((char *) &y[0], Ny * sizeof(double));
+      file.read((char *) &z[0], Nz * sizeof(double));
+      for(unsigned int i = 0; i < Nz; ++i) {
+        z[i] += 4180.;
+      }
+      
+      // Hack to avoid problem at the boundaries
+      x[0] -= 1e-3;
+      y[0] -= 1e-3;
+      z[0] -= 1e-3;
+      x[Nx-1] += 1e-3;
+      y[Ny-1] += 1e-3;
+      z[Nz-1] += 1e-3;
+
+      std::vector< std::vector< std::vector< std::complex< double > > > > data(Nx, std::vector< std::vector< std::complex< double > > >(Ny, std::vector< std::complex< double > >(Nz)));
+      std::vector< double > dataRaw(Nx * Ny * Nz);
+      file.read((char *) &dataRaw[0], Nx * Ny * Nz * sizeof(double));
+      
+      for(unsigned int k = 0; k < Nz; ++k) {
+        for(unsigned int j = 0; j < Ny; ++j) {
+          for(unsigned int i = 0; i < Nx; ++i) {
+            data[i][j][k] = dataRaw[k * Nx * Ny + j * Nx + i];
+          }
+        }
+      }
+      file.close();
+
+      kappa = gmshfem::function::trilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(z), std::move(data));
+      //kappa = 2. * pi * 100. / gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data));
+      for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
+        if(gmshddm::mpi::isItMySubdomain(k)) {
+          gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
+          //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
+        }
+      }
     }
     
     // Fields definition

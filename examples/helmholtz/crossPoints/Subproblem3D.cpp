@@ -401,7 +401,6 @@ namespace D3 {
     
     const double pi = 3.141592653589793238462643383279;
     const std::complex< double > expPTheta(std::cos(_theta), std::sin(_theta));
-    const std::complex< double > expMTheta(std::cos(-_theta), std::sin(-_theta));
     const std::complex< double > expPTheta2(std::cos(_theta/2.), std::sin(_theta/2.));
     const double M = 2 * _N + 1;
     double cPade[_N];
@@ -731,7 +730,7 @@ namespace D3 {
     const unsigned int N1 = static_cast< HABC * >(_bnd[1])->getN();
     
     const double theta0 = static_cast< HABC * >(_bnd[0])->getTheta();
-  //  const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
+    const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
   
     if(N0 != N1) {
       throw gmshfem::common::Exception("Edge with HABC having different number of auxilary fields");
