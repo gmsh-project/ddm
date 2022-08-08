@@ -224,12 +224,6 @@ namespace D2 {
     // Define domain
     gmshddm::domain::Subdomain omega(nDom);
     gmshfem::domain::Domain gamma;
-    if(benchmark == "scattering") {
-      gamma = gmshfem::domain::Domain("gamma");
-    }
-    else if (benchmark == "marmousi") {
-      //gamma = gmshfem::domain::Domain(0, 90101);
-    }
 
     std::vector< gmshddm::domain::Subdomain > pml(4, nDom);
     std::vector< gmshddm::domain::Subdomain > pmlCorner(4, nDom);
@@ -319,6 +313,21 @@ namespace D2 {
         }
       }
     }
+    
+    if(benchmark == "scattering") {
+      gamma = gmshfem::domain::Domain("gamma");
+    }
+    else if (benchmark == "marmousi") {
+      gamma = corner[0](3) |
+              corner[0](7) |
+              corner[0](11) |
+              corner[0](15) |
+              corner[0](19) |
+              corner[0](23) |
+              corner[0](27) |
+              corner[0](31) |
+              corner[0](35);
+    }
 
     // Kappa definition
     gmshfem::function::ScalarFunction< std::complex< double > > kappa;
@@ -366,12 +375,6 @@ namespace D2 {
 
     // Fields definition
     gmshddm::field::SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", omega | sigma[0] | sigma[1] | sigma[2] | sigma[3], gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-    if(benchmark == "scattering") {
-      u(scatterPosX * nDomY + scatterPosY).domain(u(scatterPosX * nDomY + scatterPosY).domain() | gamma);
-    }
-    else if (benchmark == " marmousi") {
-      u(37).domain(u(37).domain() | gamma);
-    }
     std::vector< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form0 > * > gContinuous;
     std::vector< gmshddm::field::InterfaceField< std::complex< double >, gmshfem::field::Form::Form2 > * > gDiscontinuous;
     for(unsigned int f = 0; f < 4; ++f) {
@@ -420,7 +423,15 @@ namespace D2 {
       u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, fAnalytic);
     }
     else if (benchmark == "marmousi") {
-     // u(37).addConstraint(gamma, 1.);
+      u(3).addConstraint(corner[0](3), 1.);
+      u(7).addConstraint(corner[0](5), 1.);
+      u(11).addConstraint(corner[0](11), 1.);
+      u(15).addConstraint(corner[0](15), 1.);
+      u(19).addConstraint(corner[0](19), 1.);
+      u(23).addConstraint(corner[0](23), 1.);
+      u(27).addConstraint(corner[0](27), 1.);
+      u(31).addConstraint(corner[0](31), 1.);
+      u(35).addConstraint(corner[0](35), 1.);
     }
     
     std::vector< std::vector< Subproblem * > > subproblem(nDomX);
