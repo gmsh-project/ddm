@@ -456,7 +456,7 @@ namespace D2 {
     formulation.integral(- dof(*u), tf(*_v), sigma, gauss);
     
     // penalization
-    formulation.integral(stab * dof(*_v), tf(*_v), sigma, gauss);
+    // formulation.integral(stab * dof(*_v), tf(*_v), sigma, gauss);
   }
 
   // **********************************
@@ -783,21 +783,21 @@ namespace D2 {
     // corner equation
     _vCorner = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vCorner_" + orientation(), corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
 
-//    formulation.integral(dof(*_vC[0]), tf(*_vCorner), corner, gauss);
-//    formulation.integral(dof(*_vCorner), tf(*_vC[0]), corner, gauss);
-//
-//    formulation.integral(-dof(*_vC[1]), tf(*_vCorner), corner, gauss);
-//    formulation.integral(-dof(*_vCorner), tf(*_vC[1]), corner, gauss);
-//
-//    formulation.integral(dof(*static_cast< PmlContinuous * >(_bnd[0])->getV()), tf(*_vCorner), corner, gauss);
-//    formulation.integral(dof(*_vCorner), tf(*static_cast< PmlContinuous * >(_bnd[0])->getV()), corner, gauss);
-//
-//    formulation.integral(-dof(*static_cast< PmlContinuous * >(_bnd[1])->getV()), tf(*_vCorner), corner, gauss);
-//    formulation.integral(-dof(*_vCorner), tf(*static_cast< PmlContinuous * >(_bnd[1])->getV()), corner, gauss);
+    formulation.integral(dof(*_vC[0]), tf(*_vCorner), corner, gauss);
+    formulation.integral(dof(*_vCorner), tf(*_vC[0]), corner, gauss);
+
+    formulation.integral(-dof(*_vC[1]), tf(*_vCorner), corner, gauss);
+    formulation.integral(-dof(*_vCorner), tf(*_vC[1]), corner, gauss);
+
+    formulation.integral(dof(*static_cast< PmlContinuous * >(_bnd[0])->getV()), tf(*_vCorner), corner, gauss);
+    formulation.integral(dof(*_vCorner), tf(*static_cast< PmlContinuous * >(_bnd[0])->getV()), corner, gauss);
+
+    formulation.integral(-dof(*static_cast< PmlContinuous * >(_bnd[1])->getV()), tf(*_vCorner), corner, gauss);
+    formulation.integral(-dof(*_vCorner), tf(*static_cast< PmlContinuous * >(_bnd[1])->getV()), corner, gauss);
     
     // penalization
-    formulation.integral(stab * dof(*_vC[0]), tf(*_vC[0]), pmlBnd.first, gauss);
-    formulation.integral(stab * dof(*_vC[1]), tf(*_vC[1]), pmlBnd.second, gauss);
+    // formulation.integral(stab * dof(*_vC[0]), tf(*_vC[0]), pmlBnd.first, gauss);
+    // formulation.integral(stab * dof(*_vC[1]), tf(*_vC[1]), pmlBnd.second, gauss);
   }
 
   // **********************************

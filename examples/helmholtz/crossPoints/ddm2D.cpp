@@ -170,7 +170,6 @@ namespace D2 {
       }
     }
 
-
     gmshfem::msg::info << "Running 'ddm2D'" << gmshfem::msg::endl;
     gmshfem::msg::info << "Parameters:" << gmshfem::msg::endl;
     gmshfem::msg::info << " * physics:" << gmshfem::msg::endl;
@@ -229,7 +228,7 @@ namespace D2 {
       gamma = gmshfem::domain::Domain("gamma");
     }
     else if (benchmark == "marmousi") {
-      gamma = gmshfem::domain::Domain(0, 90101);
+      //gamma = gmshfem::domain::Domain(0, 90101);
     }
 
     std::vector< gmshddm::domain::Subdomain > pml(4, nDom);
@@ -328,19 +327,17 @@ namespace D2 {
     }
     else if (benchmark == "marmousi") {
       // Read the velocity map
-      std::ifstream file("../marmousi.dat");
+      std::ifstream file("../marmousi.dat", std::ios::binary);
 
       unsigned int Nx = 0, Ny = 0;
-      file >> Nx;
-      file >> Ny;
+      file.read((char *) &Nx, sizeof(unsigned int));
+      file.read((char *) &Ny, sizeof(unsigned int));
       gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << "." << gmshfem::msg::endl;
 
       std::vector< double > x(Nx), y(Ny);
-      for(unsigned int i = 0; i < Nx; ++i) {
-        file >> x[i];
-      }
+      file.read((char *) &x[0], Nx * sizeof(double));
+      file.read((char *) &y[0], Ny * sizeof(double));
       for(unsigned int i = 0; i < Ny; ++i) {
-        file >> y[i];
         y[i] += 2904.;
       }
       // Hack to avoid problem at the boundaries
@@ -350,30 +347,21 @@ namespace D2 {
       y[Ny-1] += 1e-3;
 
       std::vector< std::vector< std::complex< double > > > data(Nx, std::vector< std::complex< double > >(Ny));
+      std::vector< double > dataRaw(Nx * Ny);
+      file.read((char *) &dataRaw[0], Nx * Ny * sizeof(double));
       for(unsigned int j = 0; j < Ny; ++j) {
         for(unsigned int i = 0; i < Nx; ++i) {
-          double tmp;
-          file >> tmp;
-          data[i][j] = tmp;
+          data[i][j] = dataRaw[j * Nx + i];
         }
       }
       file.close();
 
-      kappa = 2. * pi * 30. / gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data));
+      kappa = 2. * pi * 100. / gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data));
       for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
-          gmshfem::post::save(gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data)), omega(k), "k_" + std::to_string(k), "msh");
+          //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
         }
       }
-      gmshfem::post::save(kappa, omega(37), "k_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(sigma[0](37)), gmshfem::function::y< double >(), gmshfem::function::z< double >()), pml[0](37), "kE_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(), gmshfem::function::y< double >(sigma[1](37)), gmshfem::function::z< double >()), pml[1](37), "kN_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(sigma[2](37)), gmshfem::function::y< double >(), gmshfem::function::z< double >()), pml[2](37), "kS_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(), gmshfem::function::y< double >(sigma[3](37)), gmshfem::function::z< double >()), pml[3](37), "kW_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(corner[0](37)), gmshfem::function::y< double >(corner[0](37)), gmshfem::function::z< double >()), pmlCorner[0](37), "kEN_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(corner[1](37)), gmshfem::function::y< double >(corner[1](37)), gmshfem::function::z< double >()), pmlCorner[1](37), "kNW_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(corner[2](37)), gmshfem::function::y< double >(corner[2](37)), gmshfem::function::z< double >()), pmlCorner[2](37), "kWS_" + std::to_string(37), "msh");
-      gmshfem::post::save(changeOfCoordinates(kappa, gmshfem::function::x< double >(corner[3](37)), gmshfem::function::y< double >(corner[3](37)), gmshfem::function::z< double >()), pmlCorner[3](37), "kSE_" + std::to_string(37), "msh");
     }
 
     // Fields definition
@@ -432,7 +420,7 @@ namespace D2 {
       u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, fAnalytic);
     }
     else if (benchmark == "marmousi") {
-      u(37).addConstraint(gamma, 1.);
+     // u(37).addConstraint(gamma, 1.);
     }
     
     std::vector< std::vector< Subproblem * > > subproblem(nDomX);
