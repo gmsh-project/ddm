@@ -100,12 +100,12 @@ namespace D3 {
       pmlSizeExt = 0.3;
     }
 
-    std::string gauss = "Gauss10";
-    gmshDdm->userDefinedParameter(gauss, "gauss");
     int fieldOrder = 1;
     gmshDdm->userDefinedParameter(fieldOrder, "fieldOrder");
     int neumannOrder = 1;
     gmshDdm->userDefinedParameter(neumannOrder, "neumannOrder");
+    std::string gauss = "Gauss" + std::to_string(2 * std::max(fieldOrder, neumannOrder) + 1);
+    gmshDdm->userDefinedParameter(gauss, "gauss");
     double stab = 0.11;
     gmshDdm->userDefinedParameter(stab, "stab");
     double thetaPade = 0.;
@@ -472,6 +472,8 @@ namespace D3 {
     
     // Kappa definition
     gmshfem::function::ScalarFunction< std::complex< double > > kappa;
+    std::vector< double > x, y, z;
+    std::vector< std::vector< std::vector< std::complex< double > > > > data;
     if(benchmark == "scattering") {
       kappa = k;
     }
@@ -485,7 +487,9 @@ namespace D3 {
       file.read((char *) &Nz, sizeof(unsigned int));
       gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << ", Nz = " << Nz << "." << gmshfem::msg::endl;
 
-      std::vector< double > x(Nx), y(Ny), z(Nz);
+      x.resize(Nx);
+      y.resize(Ny);
+      z.resize(Nz);
       file.read((char *) &x[0], Nx * sizeof(double));
       file.read((char *) &y[0], Ny * sizeof(double));
       file.read((char *) &z[0], Nz * sizeof(double));
@@ -501,7 +505,7 @@ namespace D3 {
       y[Ny-1] += 1e-3;
       z[Nz-1] += 1e-3;
 
-      std::vector< std::vector< std::vector< std::complex< double > > > > data(Nx, std::vector< std::vector< std::complex< double > > >(Ny, std::vector< std::complex< double > >(Nz)));
+      data.resize(Nx, std::vector< std::vector< std::complex< double > > >(Ny, std::vector< std::complex< double > >(Nz)));
       std::vector< double > dataRaw(Nx * Ny * Nz);
       file.read((char *) &dataRaw[0], Nx * Ny * Nz * sizeof(double));
       
@@ -514,11 +518,10 @@ namespace D3 {
       }
       file.close();
 
-      kappa = gmshfem::function::trilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(z), std::move(data));
-      //kappa = 2. * pi * 100. / gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data));
+      kappa = 2. * pi * 10. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
-          gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
+          //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
         }
       }
     }
@@ -794,17 +797,20 @@ namespace D3 {
               Boundary *boundary = subproblem[i][j][k]->getBoundary(b);
               if(dynamic_cast< Sommerfeld * >(boundary)) {
                 if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                  formulation(index).integral(formulation.artificialSource( - (*gContinuous[faceNeighbor[b]])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*gContinuous[faceNeighbor[b]])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
               else if(dynamic_cast< HABC * >(boundary)) {
                 if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                  formulation(index).integral(formulation.artificialSource( - (*gContinuous[faceNeighbor[b]])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*gContinuous[faceNeighbor[b]])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
               else if(dynamic_cast< PmlContinuous * >(boundary)) {
                 if(!sigmaInterface[b](index, jndex).isEmpty()) {
-                  formulation(index).integral(formulation.artificialSource( - (*gContinuous[faceNeighbor[b]])(jndex, index)), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*gContinuous[faceNeighbor[b]])(jndex, index), tf(u(index)), sigmaInterface[b](index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
             }
@@ -822,24 +828,28 @@ namespace D3 {
                 if(!edgeInterface[e].first(index, jndex).isEmpty()) {
                   if(e >= 4 && e < 8) {
                     for(unsigned int n = 0; n < N; ++n) {
-                      formulation(index).integral(formulation.artificialSource( - (*gEdgeHABC[edgeNeighbor[e][0]][n].second)(jndex, index) ), tf(*eg->firstBoundary()->getUHABC(n)), edgeInterface[e].first(index, jndex), gauss);
+                      auto termId = formulation(index).integral(- (*gEdgeHABC[edgeNeighbor[e][0]][n].second)(jndex, index), tf(*eg->firstBoundary()->getUHABC(n)), edgeInterface[e].first(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                     }
                   }
                   else {
                     for(unsigned int n = 0; n < N; ++n) {
-                      formulation(index).integral(formulation.artificialSource( - (*gEdgeHABC[edgeNeighbor[e][0]][n].first)(jndex, index) ), tf(*eg->firstBoundary()->getUHABC(n)), edgeInterface[e].first(index, jndex), gauss);
+                      auto termId = formulation(index).integral(- (*gEdgeHABC[edgeNeighbor[e][0]][n].first)(jndex, index), tf(*eg->firstBoundary()->getUHABC(n)), edgeInterface[e].first(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                     }
                   }
                 }
                 if(!edgeInterface[e].second(index, jndex).isEmpty()) {
                   if(e >= 4 && e < 8) {
                     for(unsigned int n = 0; n < N; ++n) {
-                      formulation(index).integral(formulation.artificialSource( - (*gEdgeHABC[edgeNeighbor[e][1]][n].first)(jndex, index) ), tf(*eg->secondBoundary()->getUHABC(n)), edgeInterface[e].second(index, jndex), gauss);
+                      auto termId = formulation(index).integral(- (*gEdgeHABC[edgeNeighbor[e][1]][n].first)(jndex, index), tf(*eg->secondBoundary()->getUHABC(n)), edgeInterface[e].second(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                     }
                   }
                   else {
                     for(unsigned int n = 0; n < N; ++n) {
-                      formulation(index).integral(formulation.artificialSource( - (*gEdgeHABC[edgeNeighbor[e][1]][n].second)(jndex, index) ), tf(*eg->secondBoundary()->getUHABC(n)), edgeInterface[e].second(index, jndex), gauss);
+                      auto termId = formulation(index).integral(- (*gEdgeHABC[edgeNeighbor[e][1]][n].second)(jndex, index), tf(*eg->secondBoundary()->getUHABC(n)), edgeInterface[e].second(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                     }
                   }
                 }
@@ -847,18 +857,22 @@ namespace D3 {
               else if(auto eg = dynamic_cast< PmlContinuous_PmlContinuous * >(edge)) {
                 if(!pmlBndInterface[e].first(index, jndex).isEmpty()) {
                   if(e >= 4 && e < 8) {
-                    formulation(index).integral(formulation.artificialSource( - (*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index) ), tf(*eg->firstBoundary()->getUPml()), pmlBndInterface[e].first(index, jndex), gauss);
+                    auto termId = formulation(index).integral(- (*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index), tf(*eg->firstBoundary()->getUPml()), pmlBndInterface[e].first(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                   }
                   else {
-                    formulation(index).integral(formulation.artificialSource( - (*gEdgePmlContinuous[edgeNeighbor[e][0]].first)(jndex, index) ), tf(*eg->firstBoundary()->getUPml()), pmlBndInterface[e].first(index, jndex), gauss);
+                    auto termId = formulation(index).integral(- (*gEdgePmlContinuous[edgeNeighbor[e][0]].first)(jndex, index), tf(*eg->firstBoundary()->getUPml()), pmlBndInterface[e].first(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                   }
                 }
                 if(!pmlBndInterface[e].second(index, jndex).isEmpty()) {
                   if(e >= 4 && e < 8) {
-                    formulation(index).integral(formulation.artificialSource( - (*gEdgePmlContinuous[edgeNeighbor[e][1]].first)(jndex, index) ), tf(*eg->secondBoundary()->getUPml()), pmlBndInterface[e].second(index, jndex), gauss);
+                    auto termId = formulation(index).integral(- (*gEdgePmlContinuous[edgeNeighbor[e][1]].first)(jndex, index), tf(*eg->secondBoundary()->getUPml()), pmlBndInterface[e].second(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                   }
                   else {
-                    formulation(index).integral(formulation.artificialSource( - (*gEdgePmlContinuous[edgeNeighbor[e][1]].second)(jndex, index) ), tf(*eg->secondBoundary()->getUPml()), pmlBndInterface[e].second(index, jndex), gauss);
+                    auto termId = formulation(index).integral(- (*gEdgePmlContinuous[edgeNeighbor[e][1]].second)(jndex, index), tf(*eg->secondBoundary()->getUPml()), pmlBndInterface[e].second(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                   }
                 }
               }
@@ -877,34 +891,40 @@ namespace D3 {
                 if(!std::get<0>(cornerInterface[c])(index, jndex).isEmpty()) {
                   for(unsigned int n = 0; n < N; ++n) {
                     for(unsigned int m = 0; m < N; ++m) {
-                      formulation(index).integral(formulation.artificialSource( - (*std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]))(jndex, index) ), tf(*cr->firstEdge()->getUHABC(n, m)), std::get<0>(cornerInterface[c])(index, jndex), gauss);
+                      auto termId = formulation(index).integral(- (*std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]))(jndex, index), tf(*cr->firstEdge()->getUHABC(n, m)), std::get<0>(cornerInterface[c])(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                     }
                   }
                 }
                 if(!std::get<1>(cornerInterface[c])(index, jndex).isEmpty()) {
                   for(unsigned int n = 0; n < N; ++n) {
                     for(unsigned int m = 0; m < N; ++m) {
-                      formulation(index).integral(formulation.artificialSource( - (*std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]))(jndex, index) ), tf(*cr->secondEdge()->getUHABC(n, m)), std::get<1>(cornerInterface[c])(index, jndex), gauss);
+                      auto termId = formulation(index).integral(- (*std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]))(jndex, index), tf(*cr->secondEdge()->getUHABC(n, m)), std::get<1>(cornerInterface[c])(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                     }
                   }
                 }
                 if(!std::get<2>(cornerInterface[c])(index, jndex).isEmpty()) {
                   for(unsigned int n = 0; n < N; ++n) {
                     for(unsigned int m = 0; m < N; ++m) {
-                      formulation(index).integral(formulation.artificialSource( - (*std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]))(jndex, index) ), tf(*cr->thirdEdge()->getUHABC(n, m)), std::get<2>(cornerInterface[c])(index, jndex), gauss);
+                      auto termId = formulation(index).integral(- (*std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]))(jndex, index), tf(*cr->thirdEdge()->getUHABC(n, m)), std::get<2>(cornerInterface[c])(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                     }
                   }
                 }
               }
               else if(auto cr = dynamic_cast< PmlContinuous_PmlContinuous_PmlContinuous * >(corner)) {
                 if(!std::get<0>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
-                  formulation(index).integral(formulation.artificialSource( - (*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index) ), tf(*cr->firstEdge()->getUPml()), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index), tf(*cr->firstEdge()->getUPml()), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
                 if(!std::get<1>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
-                  formulation(index).integral(formulation.artificialSource( - (*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index) ), tf(*cr->secondEdge()->getUPml()), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index), tf(*cr->secondEdge()->getUPml()), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
                 if(!std::get<2>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
-                  formulation(index).integral(formulation.artificialSource( - (*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index) ), tf(*cr->thirdEdge()->getUPml()), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index).integral(- (*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index), tf(*cr->thirdEdge()->getUPml()), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                 }
               }
             }
@@ -919,21 +939,24 @@ namespace D3 {
               if(auto bnd = dynamic_cast< Sommerfeld * >(boundary)) {
                 if(!sigmaInterface[b](index, jndex).isEmpty()) {
                   formulation(index, jndex).integral(dof((*gContinuous[b])(index, jndex)), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*gContinuous[faceNeighbor[b]])(jndex, index) ), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*gContinuous[faceNeighbor[b]])(jndex, index), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
                 }
               }
               else if(auto bnd = dynamic_cast< HABC * >(boundary)) {
                 if(!sigmaInterface[b](index, jndex).isEmpty()) {
                   formulation(index, jndex).integral(dof((*gContinuous[b])(index, jndex)), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*gContinuous[faceNeighbor[b]])(jndex, index) ), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*gContinuous[faceNeighbor[b]])(jndex, index), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
                 }
               }
               else if(auto bnd = dynamic_cast< PmlContinuous * >(boundary)) {
                 if(!sigmaInterface[b](index, jndex).isEmpty()) {
                   formulation(index, jndex).integral(dof((*gContinuous[b])(index, jndex)), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*gContinuous[faceNeighbor[b]])(jndex, index) ), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*gContinuous[faceNeighbor[b]])(jndex, index), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *bnd->getV(), tf((*gContinuous[b])(index, jndex)), sigmaInterface[b](index, jndex), gauss);
                 }
               }
@@ -953,14 +976,16 @@ namespace D3 {
                   if(e >= 4 && e < 8) {
                     for(unsigned int n = 0; n < N; ++n) {
                       formulation(index, jndex).integral(dof((*gEdgeHABC[e][n].first)(index, jndex)), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
-                      formulation(index, jndex).integral(formulation.artificialSource( (*gEdgeHABC[edgeNeighbor[e][0]][n].second)(jndex, index) ), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
+                      auto termId = formulation(index, jndex).integral((*gEdgeHABC[edgeNeighbor[e][0]][n].second)(jndex, index), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                       formulation(index, jndex).integral(2. * *eg->getV(n, 0), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
                     }
                   }
                   else {
                     for(unsigned int n = 0; n < N; ++n) {
                       formulation(index, jndex).integral(dof((*gEdgeHABC[e][n].first)(index, jndex)), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
-                      formulation(index, jndex).integral(formulation.artificialSource( (*gEdgeHABC[edgeNeighbor[e][0]][n].first)(jndex, index) ), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
+                      auto termId = formulation(index, jndex).integral((*gEdgeHABC[edgeNeighbor[e][0]][n].first)(jndex, index), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                       formulation(index, jndex).integral(2. * *eg->getV(n, 0), tf((*gEdgeHABC[e][n].first)(index, jndex)), edgeInterface[e].first(index, jndex), gauss);
                     }
                   }
@@ -969,14 +994,16 @@ namespace D3 {
                   if(e >= 4 && e < 8) {
                     for(unsigned int n = 0; n < N; ++n) {
                       formulation(index, jndex).integral(dof((*gEdgeHABC[e][n].second)(index, jndex)), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
-                      formulation(index, jndex).integral(formulation.artificialSource( (*gEdgeHABC[edgeNeighbor[e][1]][n].first)(jndex, index) ), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
+                      auto termId = formulation(index, jndex).integral((*gEdgeHABC[edgeNeighbor[e][1]][n].first)(jndex, index), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                       formulation(index, jndex).integral(2. * *eg->getV(n, 1), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
                     }
                   }
                   else {
                     for(unsigned int n = 0; n < N; ++n) {
                       formulation(index, jndex).integral(dof((*gEdgeHABC[e][n].second)(index, jndex)), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
-                      formulation(index, jndex).integral(formulation.artificialSource( (*gEdgeHABC[edgeNeighbor[e][1]][n].second)(jndex, index) ), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
+                      auto termId = formulation(index, jndex).integral((*gEdgeHABC[edgeNeighbor[e][1]][n].second)(jndex, index), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                       formulation(index, jndex).integral(2. * *eg->getV(n, 1), tf((*gEdgeHABC[e][n].second)(index, jndex)), edgeInterface[e].second(index, jndex), gauss);
                     }
                   }
@@ -986,24 +1013,28 @@ namespace D3 {
                 if(!pmlBndInterface[e].first(index, jndex).isEmpty()) {
                   if(e >= 4 && e < 8) {
                     formulation(index, jndex).integral(dof((*gEdgePmlContinuous[e].first)(index, jndex)), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
-                    formulation(index, jndex).integral(formulation.artificialSource( (*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index) ), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
+                    auto termId = formulation(index, jndex).integral((*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                     formulation(index, jndex).integral(2. * *eg->getV(0), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
                   }
                   else {
                     formulation(index, jndex).integral(dof((*gEdgePmlContinuous[e].first)(index, jndex)), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
-                    formulation(index, jndex).integral(formulation.artificialSource( (*gEdgePmlContinuous[edgeNeighbor[e][0]].first)(jndex, index) ), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
+                    auto termId = formulation(index, jndex).integral((*gEdgePmlContinuous[edgeNeighbor[e][0]].first)(jndex, index), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                     formulation(index, jndex).integral(2. * *eg->getV(0), tf((*gEdgePmlContinuous[e].first)(index, jndex)), pmlBndInterface[e].first(index, jndex), gauss);
                   }
                 }
                 if(!pmlBndInterface[e].second(index, jndex).isEmpty()) {
                   if(e >= 4 && e < 8) {
                     formulation(index, jndex).integral(dof((*gEdgePmlContinuous[e].second)(index, jndex)), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
-                    formulation(index, jndex).integral(formulation.artificialSource( (*gEdgePmlContinuous[edgeNeighbor[e][1]].first)(jndex, index) ), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
+                    auto termId = formulation(index, jndex).integral((*gEdgePmlContinuous[edgeNeighbor[e][1]].first)(jndex, index), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                     formulation(index, jndex).integral(2. * *eg->getV(1), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
                   }
                   else {
                     formulation(index, jndex).integral(dof((*gEdgePmlContinuous[e].second)(index, jndex)), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
-                    formulation(index, jndex).integral(formulation.artificialSource( (*gEdgePmlContinuous[edgeNeighbor[e][1]].second)(jndex, index) ), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
+                    auto termId = formulation(index, jndex).integral((*gEdgePmlContinuous[edgeNeighbor[e][1]].second)(jndex, index), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
+                    formulation.artificialSourceTerm(termId);
                     formulation(index, jndex).integral(2. * *eg->getV(1), tf((*gEdgePmlContinuous[e].second)(index, jndex)), pmlBndInterface[e].second(index, jndex), gauss);
                   }
                 }
@@ -1024,7 +1055,8 @@ namespace D3 {
                   for(unsigned int n = 0; n < N; ++n) {
                     for(unsigned int m = 0; m < N; ++m) {
                       formulation(index, jndex).integral(dof((*std::get<0>(gCornerHABC[c][n][m]))(index, jndex)), tf((*std::get<0>(gCornerHABC[c][n][m]))(index, jndex)), std::get<0>(cornerInterface[c])(index, jndex), gauss);
-                      formulation(index, jndex).integral(formulation.artificialSource( (*std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]))(jndex, index) ), tf((*std::get<0>(gCornerHABC[c][n][m]))(index, jndex)), std::get<0>(cornerInterface[c])(index, jndex), gauss);
+                      auto termId = formulation(index, jndex).integral((*std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]))(jndex, index), tf((*std::get<0>(gCornerHABC[c][n][m]))(index, jndex)), std::get<0>(cornerInterface[c])(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                       formulation(index, jndex).integral(2. * *cr->getV(n, m, 0), tf((*std::get<0>(gCornerHABC[c][n][m]))(index, jndex)), std::get<0>(cornerInterface[c])(index, jndex), gauss);
                     }
                   }
@@ -1033,7 +1065,8 @@ namespace D3 {
                   for(unsigned int n = 0; n < N; ++n) {
                     for(unsigned int m = 0; m < N; ++m) {
                       formulation(index, jndex).integral(dof((*std::get<1>(gCornerHABC[c][n][m]))(index, jndex)), tf((*std::get<1>(gCornerHABC[c][n][m]))(index, jndex)), std::get<1>(cornerInterface[c])(index, jndex), gauss);
-                      formulation(index, jndex).integral(formulation.artificialSource( (*std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]))(jndex, index) ), tf((*std::get<1>(gCornerHABC[c][n][m]))(index, jndex)), std::get<1>(cornerInterface[c])(index, jndex), gauss);
+                      auto termId = formulation(index, jndex).integral((*std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]))(jndex, index), tf((*std::get<1>(gCornerHABC[c][n][m]))(index, jndex)), std::get<1>(cornerInterface[c])(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                       formulation(index, jndex).integral(2. * *cr->getV(n, m, 1), tf((*std::get<1>(gCornerHABC[c][n][m]))(index, jndex)), std::get<1>(cornerInterface[c])(index, jndex), gauss);
                     }
                   }
@@ -1042,7 +1075,8 @@ namespace D3 {
                   for(unsigned int n = 0; n < N; ++n) {
                     for(unsigned int m = 0; m < N; ++m) {
                       formulation(index, jndex).integral(dof((*std::get<2>(gCornerHABC[c][n][m]))(index, jndex)), tf((*std::get<2>(gCornerHABC[c][n][m]))(index, jndex)), std::get<2>(cornerInterface[c])(index, jndex), gauss);
-                      formulation(index, jndex).integral(formulation.artificialSource( (*std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]))(jndex, index) ), tf((*std::get<2>(gCornerHABC[c][n][m]))(index, jndex)), std::get<2>(cornerInterface[c])(index, jndex), gauss);
+                      auto termId = formulation(index, jndex).integral((*std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]))(jndex, index), tf((*std::get<2>(gCornerHABC[c][n][m]))(index, jndex)), std::get<2>(cornerInterface[c])(index, jndex), gauss);
+                      formulation.artificialSourceTerm(termId);
                       formulation(index, jndex).integral(2. * *cr->getV(n, m, 2), tf((*std::get<2>(gCornerHABC[c][n][m]))(index, jndex)), std::get<2>(cornerInterface[c])(index, jndex), gauss);
                     }
                   }
@@ -1051,138 +1085,25 @@ namespace D3 {
               else if(auto cr = dynamic_cast< PmlContinuous_PmlContinuous_PmlContinuous * >(corner)) {
                 if(!std::get<0>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
                   formulation(index, jndex).integral(dof((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), tf((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index) ), tf((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index), tf((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *cr->getV(0), tf((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
                 }
                 if(!std::get<1>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
                   formulation(index, jndex).integral(dof((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), tf((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index) ), tf((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index), tf((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *cr->getV(1), tf((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
                 }
                 if(!std::get<2>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
                   formulation(index, jndex).integral(dof((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
-                  formulation(index, jndex).integral(formulation.artificialSource( (*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index) ), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
                   formulation(index, jndex).integral(2. * *cr->getV(2), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
                 }
               }
             }
           }
-          
-//          for(unsigned int e = 0; e < 12; ++e) {
-//            for(unsigned int jj = 0; jj < topology[index].size(); ++jj) {
-//              const unsigned int jndex = topology[index][jj];
-//
-//              Edge *edge = subproblem[i][j][k]->getEdge(e);
-//              if(edge == nullptr) {
-//                continue;
-//              }
-//              if(auto eg = dynamic_cast< HABC_HABC * >(edge)) {
-//                if(!edgeInterface[e].first(index, jndex).isEmpty()) {
-//                  if(e >= 4 && e < 8) {
-//                    for(unsigned int n = 0; n < N; ++n) {
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgeHABC[e][n].first)(index, jndex), (*gEdgeHABC[e][n].first)(index, jndex).domain(), (*gEdgeHABC[e][n].first)(index, jndex).name());
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1) + (*gEdgeHABC[edgeNeighbor[e][0]][n].second)(jndex, index), (*gEdgeHABC[edgeNeighbor[e][0]][n].second)(jndex, index).domain(), (*gEdgeHABC[edgeNeighbor[e][0]][n].second)(jndex, index).name() + "_pair");
-//                    }
-//                  }
-//                  else {
-//                    for(unsigned int n = 0; n < N; ++n) {
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgeHABC[e][n].first)(index, jndex), (*gEdgeHABC[e][n].first)(index, jndex).domain(), (*gEdgeHABC[e][n].first)(index, jndex).name());
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgeHABC[edgeNeighbor[e][0]][n].first)(jndex, index), (*gEdgeHABC[edgeNeighbor[e][0]][n].first)(jndex, index).domain(), (*gEdgeHABC[edgeNeighbor[e][0]][n].first)(jndex, index).name() + "_pair");
-//                    }
-//                  }
-//                }
-//                if(!edgeInterface[e].second(index, jndex).isEmpty()) {
-//                  if(e >= 4 && e < 8) {
-//                    for(unsigned int n = 0; n < N; ++n) {
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgeHABC[e][n].second)(index, jndex), (*gEdgeHABC[e][n].second)(index, jndex).domain(), (*gEdgeHABC[e][n].second)(index, jndex).name());
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgeHABC[edgeNeighbor[e][1]][n].first)(jndex, index), (*gEdgeHABC[edgeNeighbor[e][1]][n].first)(jndex, index).domain(), (*gEdgeHABC[edgeNeighbor[e][1]][n].first)(jndex, index).name() + "_pair");
-//                    }
-//                  }
-//                  else {
-//                    for(unsigned int n = 0; n < N; ++n) {
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgeHABC[e][n].second)(index, jndex), (*gEdgeHABC[e][n].second)(index, jndex).domain(), (*gEdgeHABC[e][n].second)(index, jndex).name());
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgeHABC[edgeNeighbor[e][1]][n].second)(jndex, index), (*gEdgeHABC[edgeNeighbor[e][1]][n].second)(jndex, index).domain(), (*gEdgeHABC[edgeNeighbor[e][1]][n].second)(jndex, index).name() + "_pair");
-//                    }
-//                  }
-//                }
-//              }
-//              else if(auto eg = dynamic_cast< PmlContinuous_PmlContinuous * >(edge)) {
-//                if(!pmlBndInterface[e].first(index, jndex).isEmpty()) {
-//                  if(e >= 4 && e < 8) {
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgePmlContinuous[e].first)(index, jndex), (*gEdgePmlContinuous[e].first)(index, jndex).domain(), (*gEdgePmlContinuous[e].first)(index, jndex).name());
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1) + (*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index), (*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index).domain(), (*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index).name() + "_pair");
-//                  }
-//                  else {
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgePmlContinuous[e].first)(index, jndex), (*gEdgePmlContinuous[e].first)(index, jndex).domain(), (*gEdgePmlContinuous[e].first)(index, jndex).name());
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1) + (*gEdgePmlContinuous[edgeNeighbor[e][0]].first)(jndex, index), (*gEdgePmlContinuous[edgeNeighbor[e][0]].second)(jndex, index).domain(), (*gEdgePmlContinuous[edgeNeighbor[e][0]].first)(jndex, index).name() + "_pair");
-//                  }
-//                }
-//                if(!pmlBndInterface[e].second(index, jndex).isEmpty()) {
-//                  if(e >= 4 && e < 8) {
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgePmlContinuous[e].second)(index, jndex), (*gEdgePmlContinuous[e].second)(index, jndex).domain(), (*gEdgePmlContinuous[e].second)(index, jndex).name());
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1) + (*gEdgePmlContinuous[edgeNeighbor[e][1]].first)(jndex, index), (*gEdgePmlContinuous[edgeNeighbor[e][1]].first)(jndex, index).domain(), (*gEdgePmlContinuous[edgeNeighbor[e][1]].first)(jndex, index).name() + "_pair");
-//                  }
-//                  else {
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*gEdgePmlContinuous[e].second)(index, jndex), (*gEdgePmlContinuous[e].second)(index, jndex).domain(), (*gEdgePmlContinuous[e].second)(index, jndex).name());
-//                    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1) + (*gEdgePmlContinuous[edgeNeighbor[e][1]].second)(jndex, index), (*gEdgePmlContinuous[edgeNeighbor[e][1]].second)(jndex, index).domain(), (*gEdgePmlContinuous[edgeNeighbor[e][1]].second)(jndex, index).name() + "_pair");
-//                  }
-//                }
-//              }
-//            }
-//          }
-
-//          for(unsigned int c = 0; c < 8; ++c) {
-//            for(unsigned int jj = 0; jj < topology[index].size(); ++jj) {
-//              const unsigned int jndex = topology[index][jj];
-//
-//              Corner *corner = subproblem[i][j][k]->getCorner(c);
-//              if(corner == nullptr) {
-//                continue;
-//              }
-//              if(auto cr = dynamic_cast< HABC_HABC_HABC * >(corner)) {
-//                if(!std::get<0>(cornerInterface[c])(index, jndex).isEmpty()) {
-//                  for(unsigned int n = 0; n < N; ++n) {
-//                    for(unsigned int m = 0; m < N; ++m) {
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<0>(gCornerHABC[c][n][m]))(index, jndex), (*std::get<0>(gCornerHABC[c][n][m]))(index, jndex).domain(), (*std::get<0>(gCornerHABC[c][n][m]))(index, jndex).name());
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]))(jndex, index), (*std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]))(jndex, index).domain(), (*std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]))(jndex, index).name() + "_pair");
-//                    }
-//                  }
-//                }
-//                if(!std::get<1>(cornerInterface[c])(index, jndex).isEmpty()) {
-//                  for(unsigned int n = 0; n < N; ++n) {
-//                    for(unsigned int m = 0; m < N; ++m) {
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<1>(gCornerHABC[c][n][m]))(index, jndex), (*std::get<1>(gCornerHABC[c][n][m]))(index, jndex).domain(), (*std::get<1>(gCornerHABC[c][n][m]))(index, jndex).name());
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]))(jndex, index), (*std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]))(jndex, index).domain(), (*std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]))(jndex, index).name() + "_pair");
-//                    }
-//                  }
-//                }
-//                if(!std::get<2>(cornerInterface[c])(index, jndex).isEmpty()) {
-//                  for(unsigned int n = 0; n < N; ++n) {
-//                    for(unsigned int m = 0; m < N; ++m) {
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<2>(gCornerHABC[c][n][m]))(index, jndex), (*std::get<2>(gCornerHABC[c][n][m]))(index, jndex).domain(), (*std::get<2>(gCornerHABC[c][n][m]))(index, jndex).name());
-//                      gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]))(jndex, index), (*std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]))(jndex, index).domain(), (*std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]))(jndex, index).name() + "_pair");
-//                    }
-//                  }
-//                }
-//              }
-//              else if(auto cr = dynamic_cast< PmlContinuous_PmlContinuous_PmlContinuous * >(corner)) {
-//                if(!std::get<0>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
-//                  gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<0>(gCornerPmlContinuous[c]))(index, jndex), (*std::get<0>(gCornerPmlContinuous[c]))(index, jndex).domain(), (*std::get<0>(gCornerPmlContinuous[c]))(index, jndex).name());
-//                  gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index), (*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index).domain(), (*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index).name() + "_pair");
-//                }
-//                if(!std::get<1>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
-//                  gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<1>(gCornerPmlContinuous[c]))(index, jndex), (*std::get<1>(gCornerPmlContinuous[c]))(index, jndex).domain(), (*std::get<1>(gCornerPmlContinuous[c]))(index, jndex).name());
-//                  gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index), (*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index).domain(), (*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index).name() + "_pair");
-//                }
-//                if(!std::get<2>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
-//                  gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<2>(gCornerPmlContinuous[c]))(index, jndex), (*std::get<2>(gCornerPmlContinuous[c]))(index, jndex).domain(), (*std::get<2>(gCornerPmlContinuous[c]))(index, jndex).name());
-//                  gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.) + (*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index), (*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index).domain(), (*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index).name() + "_pair");
-//                }
-//              }
-//            }
-//          }
-
-//          exit(0);
         }
       }
     }

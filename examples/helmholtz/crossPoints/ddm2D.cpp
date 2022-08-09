@@ -331,6 +331,8 @@ namespace D2 {
 
     // Kappa definition
     gmshfem::function::ScalarFunction< std::complex< double > > kappa;
+    std::vector< double > x, y;
+    std::vector< std::vector< std::complex< double > > > data;
     if(benchmark == "scattering") {
       kappa = k;
     }
@@ -343,7 +345,8 @@ namespace D2 {
       file.read((char *) &Ny, sizeof(unsigned int));
       gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << "." << gmshfem::msg::endl;
 
-      std::vector< double > x(Nx), y(Ny);
+      x.resize(Nx);
+      y.resize(Ny);
       file.read((char *) &x[0], Nx * sizeof(double));
       file.read((char *) &y[0], Ny * sizeof(double));
       for(unsigned int i = 0; i < Ny; ++i) {
@@ -355,7 +358,7 @@ namespace D2 {
       x[Nx-1] += 1e-3;
       y[Ny-1] += 1e-3;
 
-      std::vector< std::vector< std::complex< double > > > data(Nx, std::vector< std::complex< double > >(Ny));
+      data.resize(Nx, std::vector< std::complex< double > >(Ny));
       std::vector< double > dataRaw(Nx * Ny);
       file.read((char *) &dataRaw[0], Nx * Ny * sizeof(double));
       for(unsigned int j = 0; j < Ny; ++j) {
@@ -365,7 +368,7 @@ namespace D2 {
       }
       file.close();
 
-      kappa = 2. * pi * 100. / gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data));
+      kappa = 2. * pi * 100. / gmshfem::function::bilinearInterpolation< std::complex< double > >(&x, &y, &data);
       for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
           gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
