@@ -41,7 +41,7 @@ namespace D3 {
     // P H Y S I C S
     // ************************
     double pi = 3.14159265359;
-    double k = 2. * pi;
+    double k = 0.5 * pi;
     gmshDdm->userDefinedParameter(k, "k");
     double R = 0.5;
     gmshDdm->userDefinedParameter(R, "R");
@@ -51,7 +51,7 @@ namespace D3 {
     // ************************
     // M E S H
     // ************************
-    double lc = 0.1; // other = 0.06666666666666
+    double lc = 0.4; // other = 0.06666666666666
     gmshDdm->userDefinedParameter(lc, "lc");
     int meshOrder = 1;
     gmshDdm->userDefinedParameter(meshOrder, "meshOrder");
@@ -519,7 +519,6 @@ namespace D3 {
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
           gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
-          //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
         }
       }
     }
@@ -640,36 +639,84 @@ namespace D3 {
 
     gmshddm::problem::Formulation< std::complex< double > > formulation("HelmholtzDDMScattering", topology);
 
+    const int faceNeighbor[6] = {
+      2, 3, 0, 1, 5, 4
+    };
+    
+    const int edgeNeighbor[12][2] = {
+      // Down
+      {8, 2},
+      {9, 3},
+      {10, 0},
+      {11, 1},
+      // Rot
+      {7, 5},
+      {4, 6},
+      {5, 7},
+      {6, 4},
+      // Up
+      {0, 10},
+      {1, 11},
+      {2, 8},
+      {3, 9}
+    };
+    
+    const int cornerNeighbor[8][3] = {
+      // Down
+      {3, 1, 4},
+      {0, 2, 5},
+      {1, 3, 6},
+      {2, 0, 7},
+      // Up
+      {7, 5, 0},
+      {4, 6, 1},
+      {5, 7, 2},
+      {6, 4, 3}
+    };
+          
     for(unsigned int b = 0; b < 6; ++b) {
-      formulation.addInterfaceField(*gContinuous[b]);
-//      formulation.addInterfaceField(*gDiscontinuous[b]);
+      formulation.addInterfaceField(*gContinuous[b], *gContinuous[faceNeighbor[b]]);
+//      formulation.addInterfaceField(*gDiscontinuous[b], *gDiscontinuous[faceNeighbor[b]]);
     }
     
     for(unsigned int e = 0; e < 12; ++e) {
-      formulation.addInterfaceField(*gEdgePmlContinuous[e].first);
-      formulation.addInterfaceField(*gEdgePmlContinuous[e].second);
-      
-//      formulation.addInterfaceField(*gEdgePmlDiscontinuous[e].first);
-//      formulation.addInterfaceField(*gEdgePmlDiscontinuous[e].second);
-      for(unsigned int n = 0; n < N; ++n) {
-        formulation.addInterfaceField(*gEdgeHABC[e][n].first);
-        formulation.addInterfaceField(*gEdgeHABC[e][n].second);
+      if(e >= 4 && e < 8) {
+        formulation.addInterfaceField(*gEdgePmlContinuous[e].first, *gEdgePmlContinuous[edgeNeighbor[e][0]].second);
+        formulation.addInterfaceField(*gEdgePmlContinuous[e].second, *gEdgePmlContinuous[edgeNeighbor[e][1]].first);
+        
+//        formulation.addInterfaceField(*gEdgePmlDiscontinuous[e].first, *gEdgePmlDiscontinuous[edgeNeighbor[e][0]].second);
+//        formulation.addInterfaceField(*gEdgePmlDiscontinuous[e].second, *gEdgePmlDiscontinuous[edgeNeighbor[e][1]].first);
+        for(unsigned int n = 0; n < N; ++n) {
+          formulation.addInterfaceField(*gEdgeHABC[e][n].first, *gEdgeHABC[edgeNeighbor[e][0]][n].second);
+          formulation.addInterfaceField(*gEdgeHABC[e][n].second, *gEdgeHABC[edgeNeighbor[e][1]][n].first);
+        }
+      }
+      else {
+        formulation.addInterfaceField(*gEdgePmlContinuous[e].first, *gEdgePmlContinuous[edgeNeighbor[e][0]].first);
+        formulation.addInterfaceField(*gEdgePmlContinuous[e].second, *gEdgePmlContinuous[edgeNeighbor[e][1]].second);
+        
+//        formulation.addInterfaceField(*gEdgePmlDiscontinuous[e].first, *gEdgePmlDiscontinuous[edgeNeighbor[e][0]].first);
+//        formulation.addInterfaceField(*gEdgePmlDiscontinuous[e].second, *gEdgePmlDiscontinuous[edgeNeighbor[e][1]].second);
+        for(unsigned int n = 0; n < N; ++n) {
+          formulation.addInterfaceField(*gEdgeHABC[e][n].first, *gEdgeHABC[edgeNeighbor[e][0]][n].first);
+          formulation.addInterfaceField(*gEdgeHABC[e][n].second, *gEdgeHABC[edgeNeighbor[e][1]][n].second);
+        }
       }
     }
     
     for(unsigned int c = 0; c < 8; ++c) {
-      formulation.addInterfaceField(*std::get<0>(gCornerPmlContinuous[c]));
-      formulation.addInterfaceField(*std::get<1>(gCornerPmlContinuous[c]));
-      formulation.addInterfaceField(*std::get<2>(gCornerPmlContinuous[c]));
+      formulation.addInterfaceField(*std::get<0>(gCornerPmlContinuous[c]), *std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]));
+      formulation.addInterfaceField(*std::get<1>(gCornerPmlContinuous[c]), *std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]));
+      formulation.addInterfaceField(*std::get<2>(gCornerPmlContinuous[c]), *std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]));
       
-//      formulation.addInterfaceField(*std::get<0>(gCornerPmlDiscontinuous[c]));
-//      formulation.addInterfaceField(*std::get<1>(gCornerPmlDiscontinuous[c]));
-//      formulation.addInterfaceField(*std::get<2>(gCornerPmlDiscontinuous[c]));
+//      formulation.addInterfaceField(*std::get<0>(gCornerPmlDiscontinuous[c]), *std::get<1>(gCornerPmlDiscontinuous[cornerNeighbor[c][0]]));
+//      formulation.addInterfaceField(*std::get<1>(gCornerPmlDiscontinuous[c]), *std::get<0>(gCornerPmlDiscontinuous[cornerNeighbor[c][1]]));
+//      formulation.addInterfaceField(*std::get<2>(gCornerPmlDiscontinuous[c]), *std::get<2>(gCornerPmlDiscontinuous[cornerNeighbor[c][2]]));
       for(unsigned int n = 0; n < N; ++n) {
         for(unsigned int m = 0; m < N; ++m) {
-          formulation.addInterfaceField(*std::get<0>(gCornerHABC[c][n][m]));
-          formulation.addInterfaceField(*std::get<1>(gCornerHABC[c][n][m]));
-          formulation.addInterfaceField(*std::get<2>(gCornerHABC[c][n][m]));
+          formulation.addInterfaceField(*std::get<0>(gCornerHABC[c][n][m]), *std::get<1>(gCornerHABC[cornerNeighbor[c][0]][n][m]));
+          formulation.addInterfaceField(*std::get<1>(gCornerHABC[c][n][m]), *std::get<0>(gCornerHABC[cornerNeighbor[c][1]][n][m]));
+          formulation.addInterfaceField(*std::get<2>(gCornerHABC[c][n][m]), *std::get<2>(gCornerHABC[cornerNeighbor[c][2]][n][m]));
         }
       }
     }
@@ -740,9 +787,6 @@ namespace D3 {
           subproblem[i][j][k]->writeFormulation();
 
           // coupling
-          const int faceNeighbor[6] = {
-            2, 3, 0, 1, 5, 4
-          };
           for(unsigned int b = 0; b < 6; ++b) {
             for(unsigned int jj = 0; jj < topology[index].size(); ++jj) {
               const unsigned int jndex = topology[index][jj];
@@ -766,23 +810,6 @@ namespace D3 {
             }
           }
           
-          const int edgeNeighbor[12][2] = {
-            // Down
-            {8, 2},
-            {9, 3},
-            {10, 0},
-            {11, 1},
-            // Rot
-            {7, 5},
-            {4, 6},
-            {5, 7},
-            {6, 4},
-            // Up
-            {0, 10},
-            {1, 11},
-            {2, 8},
-            {3, 9}
-          };
           for(unsigned int e = 0; e < 12; ++e) {
             for(unsigned int jj = 0; jj < topology[index].size(); ++jj) {
               const unsigned int jndex = topology[index][jj];
@@ -838,18 +865,6 @@ namespace D3 {
             }
           }
 
-          const int cornerNeighbor[8][3] = {
-            // Down
-            {3, 1, 4},
-            {0, 2, 5},
-            {1, 3, 6},
-            {2, 0, 7},
-            // Up
-            {7, 5, 0},
-            {4, 6, 1},
-            {5, 7, 2},
-            {6, 4, 3}
-          };
           for(unsigned int c = 0; c < 8; ++c) {
             for(unsigned int jj = 0; jj < topology[index].size(); ++jj) {
               const unsigned int jndex = topology[index][jj];

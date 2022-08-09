@@ -368,7 +368,7 @@ namespace D2 {
       kappa = 2. * pi * 100. / gmshfem::function::bilinearInterpolation< std::complex< double > >(std::move(x), std::move(y), std::move(data));
       for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
-          //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
+          gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
         }
       }
     }

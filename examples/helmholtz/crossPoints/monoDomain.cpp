@@ -396,7 +396,7 @@ namespace D3 {
     // P H Y S I C S
     // ************************
     double pi = 3.141592653589793238462643383279;
-    double k = 2. * pi;
+    double k = pi;
     gmshDdm->userDefinedParameter(k, "k");
     double R = 0.5;
     gmshDdm->userDefinedParameter(R, "R");
@@ -404,7 +404,7 @@ namespace D3 {
     // ************************
     // M E S H
     // ************************
-    double lc = 0.06666666666666; // Marmousi = 20; other = 0.06666666666666
+    double lc = 0.1333333333; // Marmousi = 20; other = 0.06666666666666
     gmshDdm->userDefinedParameter(lc, "lc");
     int meshOrder = 1;
     gmshDdm->userDefinedParameter(meshOrder, "meshOrder");
@@ -585,7 +585,8 @@ namespace D3 {
         bnd += "Discontinuous_" + std::to_string(pmlSize) + "_" + pmlType;
       }
     }
-    Subproblem subproblem(formulation, u.name(), domains, parameters, bnd, bnd, bnd, bnd, bnd, bnd);
+    std::string bnd2 = boundary + "_" + std::to_string(2) + "_" + std::to_string(thetaPade);;
+    Subproblem subproblem(formulation, u.name(), domains, parameters, bnd2, bnd, bnd, bnd, bnd, bnd);
     subproblem.writeFormulation();
     
     formulation.pre();

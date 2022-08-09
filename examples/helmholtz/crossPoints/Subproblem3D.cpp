@@ -732,10 +732,6 @@ namespace D3 {
     const double theta0 = static_cast< HABC * >(_bnd[0])->getTheta();
     const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
   
-    if(N0 != N1) {
-      throw gmshfem::common::Exception("Edge with HABC having different number of auxilary fields");
-    }
-    
     _uHABC_E.resize(N0);
     for(unsigned int m = 0; m < N0; ++m) {
       _uHABC_E[m].resize(N1);
@@ -753,24 +749,20 @@ namespace D3 {
       _vE[1][n] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vE_" + orientation() + "_" + std::to_string(n) + "_second", edge, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     }
     
-    std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * > uHABC[2];
-    for(unsigned int m = 0; m < N0; ++m) {
-      uHABC[0].push_back(static_cast< HABC * >(_bnd[0])->getUHABC(m));
-    }
-    
-    for(unsigned int n = 0; n < N1; ++n) {
-      uHABC[1].push_back(static_cast< HABC * >(_bnd[1])->getUHABC(n));
-    }
-    
     const double pi = 3.141592653589793238462643383279;
-    const std::complex< double > expPTheta(std::cos(theta0), std::sin(theta0));
-    const std::complex< double > expMTheta(std::cos(-theta0), std::sin(-theta0));
-    const std::complex< double > expPTheta2(std::cos(theta0/2.), std::sin(theta0/2.));
+    
+    const std::complex< double > expPTheta_0(std::cos(theta0), std::sin(theta0));
+    const std::complex< double > expPTheta2_0(std::cos(theta0/2.), std::sin(theta0/2.));
+    
+    const std::complex< double > expPTheta_1(std::cos(theta1), std::sin(theta1));
+    const std::complex< double > expPTheta2_1(std::cos(theta1/2.), std::sin(theta1/2.));
+    
     const double M0 = 2 * N0 + 1;
     double cPade0[N0];
     for(unsigned int m = 0; m < N0; ++m) {
       cPade0[m] = std::tan((m+1) * pi / M0) * std::tan((m+1) * pi / M0);
     }
+    
     const double M1 = 2 * N1 + 1;
     double cPade1[N1];
     for(unsigned int n = 0; n < N1; ++n) {
@@ -779,27 +771,33 @@ namespace D3 {
 
     const std::complex< double > im(0., 1.);
     
+    std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * > uHABC[2];
+    uHABC[0].resize(N0);
+    uHABC[1].resize(N1);
+    
     for(unsigned int m = 0; m < N0; ++m) {
+      uHABC[0][m] = static_cast< HABC * >(_bnd[0])->getUHABC(m);
       formulation.integral(-dof(*_vE[0][m]), tf(*uHABC[0][m]), edge, gauss);
 
       formulation.integral( dof(*_vE[0][m]), tf(*_vE[0][m]), edge, gauss);
-      formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[0][m]), tf(*_vE[0][m]), edge, gauss);
+      formulation.integral(-im * kappa * expPTheta2_1 * dof(*uHABC[0][m]), tf(*_vE[0][m]), edge, gauss);
       
       for(unsigned int n = 0; n < N1; ++n) {
-        formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*uHABC[0][m]), tf(*_vE[0][m]), edge, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*_uHABC_E[m][n]), tf(*_vE[0][m]), edge, gauss);
+        formulation.integral(-im * kappa * expPTheta2_1 * 2./M1 * cPade1[n] * dof(*uHABC[0][m]), tf(*_vE[0][m]), edge, gauss);
+        formulation.integral(-im * kappa * expPTheta2_1 * 2./M1 * cPade1[n] * dof(*_uHABC_E[m][n]), tf(*_vE[0][m]), edge, gauss);
       }
     }
     
     for(unsigned int n = 0; n < N1; ++n) {
+      uHABC[1][n] = static_cast< HABC * >(_bnd[1])->getUHABC(n);
       formulation.integral(-dof(*_vE[1][n]), tf(*uHABC[1][n]), edge, gauss);
 
       formulation.integral( dof(*_vE[1][n]), tf(*_vE[1][n]), edge, gauss);
-      formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[1][n]), tf(*_vE[1][n]), edge, gauss);
+      formulation.integral(-im * kappa * expPTheta2_0 * dof(*uHABC[1][n]), tf(*_vE[1][n]), edge, gauss);
       
       for(unsigned int m = 0; m < N0; ++m) {
-        formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*uHABC[1][n]), tf(*_vE[1][n]), edge, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*_uHABC_E[m][n]), tf(*_vE[1][n]), edge, gauss);
+        formulation.integral(-im * kappa * expPTheta2_0 * 2./M0 * cPade0[m] * dof(*uHABC[1][n]), tf(*_vE[1][n]), edge, gauss);
+        formulation.integral(-im * kappa * expPTheta2_0 * 2./M0 * cPade0[m] * dof(*_uHABC_E[m][n]), tf(*_vE[1][n]), edge, gauss);
       }
     }
 
@@ -807,9 +805,9 @@ namespace D3 {
     for(unsigned int m = 0; m < N0; ++m) {
       for(unsigned int n = 0; n < N1; ++n) {
         formulation.integral(grad(dof(*_uHABC_E[m][n])), grad(tf(*_uHABC_E[m][n])), edge, gauss);
-        formulation.integral(- kappa * kappa * expPTheta * (cPade0[m] + cPade1[n] + expMTheta) * dof(*_uHABC_E[m][n]), tf(*_uHABC_E[m][n]), edge, gauss);
-        formulation.integral(- kappa * kappa * expPTheta * (cPade0[m] + 1.) * dof(*uHABC[1][n]), tf(*_uHABC_E[m][n]), edge, gauss);
-        formulation.integral(- kappa * kappa * expPTheta * (cPade1[n] + 1.) * dof(*uHABC[0][m]), tf(*_uHABC_E[m][n]), edge, gauss);
+        formulation.integral(- kappa * kappa * (expPTheta_0 * cPade0[m] + expPTheta_1 * cPade1[n] + 1.) * dof(*_uHABC_E[m][n]), tf(*_uHABC_E[m][n]), edge, gauss);
+        formulation.integral(- kappa * kappa * expPTheta_1 * (cPade1[n] + 1.) * dof(*uHABC[0][m]), tf(*_uHABC_E[m][n]), edge, gauss);
+        formulation.integral(- kappa * kappa * expPTheta_0 * (cPade0[m] + 1.) * dof(*uHABC[1][n]), tf(*_uHABC_E[m][n]), edge, gauss);
       }
     }
   }
@@ -924,16 +922,37 @@ namespace D3 {
 
   HABC_HABC_HABC::~HABC_HABC_HABC()
   {
-    std::vector< HABC * > boundaries(6);
+    std::vector< HABC * > boundaries(3, nullptr);
+    std::map< std::string, HABC * > boundaryMap;
     for(unsigned int i = 0; i < 3; ++i) {
-      boundaries[2 * i] = static_cast< HABC_HABC * >(_bnd[i])->firstBoundary();
-      boundaries[2 * i + 1] = static_cast< HABC_HABC * >(_bnd[i])->secondBoundary();
+      boundaryMap.insert(std::pair< std::string, HABC * >(static_cast< HABC_HABC * >(_bnd[i])->firstBoundary()->orientation(), static_cast< HABC_HABC * >(_bnd[i])->firstBoundary()));
+      boundaryMap.insert(std::pair< std::string, HABC * >(static_cast< HABC_HABC * >(_bnd[i])->secondBoundary()->orientation(), static_cast< HABC_HABC * >(_bnd[i])->secondBoundary()));
     }
-    std::sort(boundaries.begin(), boundaries.end());
+    
+    for(auto it = boundaryMap.begin(); it != boundaryMap.end(); ++it) {
+      if(it->first == "D" || it->first == "U") {
+        boundaries[2] = it->second;
+      }
+      else {
+        if(boundaries[0] == nullptr) {
+          boundaries[0] = it->second;
+        }
+        else {
+          boundaries[1] = it->second;
+        }
+      }
+    }
+    
+    if((boundaries[0]->orientation() == "N" && boundaries[1]->orientation() == "E") ||
+       (boundaries[0]->orientation() == "W" && boundaries[1]->orientation() == "N") ||
+       (boundaries[0]->orientation() == "S" && boundaries[1]->orientation() == "W") ||
+       (boundaries[0]->orientation() == "E" && boundaries[1]->orientation() == "S")) {
+      std::swap(boundaries[0], boundaries[1]);
+    }
     
     const unsigned int N0 = static_cast< HABC * >(boundaries[0])->getN();
-    const unsigned int N1 = static_cast< HABC * >(boundaries[2])->getN();
-    const unsigned int N2 = static_cast< HABC * >(boundaries[4])->getN();
+    const unsigned int N1 = static_cast< HABC * >(boundaries[1])->getN();
+    const unsigned int N2 = static_cast< HABC * >(boundaries[2])->getN();
     
     for(unsigned int m = 0; m < N0; ++m) {
       for(unsigned int n = 0; n < N1; ++n) {
@@ -944,7 +963,7 @@ namespace D3 {
     }
     
     for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
+      for(unsigned int n = 0; n < N2; ++n) {
         delete _vC[0][m][n];
       }
     }
@@ -953,9 +972,9 @@ namespace D3 {
         delete _vC[1][n][o];
       }
     }
-    for(unsigned int o = 0; o < N2; ++o) {
-      for(unsigned int m = 0; m < N0; ++m) {
-        delete _vC[2][o][m];
+    for(unsigned int m = 0; m < N0; ++m) {
+      for(unsigned int n = 0; n < N1; ++n) {
+        delete _vC[2][m][n];
       }
     }
   }
@@ -994,23 +1013,41 @@ namespace D3 {
     const std::string gauss = parameters.getGauss();
     const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
     
-    std::vector< HABC * > boundaries(6);
+    std::vector< HABC * > boundaries(3, nullptr);
+    std::map< std::string, HABC * > boundaryMap;
     for(unsigned int i = 0; i < 3; ++i) {
-      boundaries[2 * i] = static_cast< HABC_HABC * >(_bnd[i])->firstBoundary();
-      boundaries[2 * i + 1] = static_cast< HABC_HABC * >(_bnd[i])->secondBoundary();
+      boundaryMap.insert(std::pair< std::string, HABC * >(static_cast< HABC_HABC * >(_bnd[i])->firstBoundary()->orientation(), static_cast< HABC_HABC * >(_bnd[i])->firstBoundary()));
+      boundaryMap.insert(std::pair< std::string, HABC * >(static_cast< HABC_HABC * >(_bnd[i])->secondBoundary()->orientation(), static_cast< HABC_HABC * >(_bnd[i])->secondBoundary()));
     }
-    std::sort(boundaries.begin(), boundaries.end());
+    
+    for(auto it = boundaryMap.begin(); it != boundaryMap.end(); ++it) {
+      if(it->first == "D" || it->first == "U") {
+        boundaries[2] = it->second;
+      }
+      else {
+        if(boundaries[0] == nullptr) {
+          boundaries[0] = it->second;
+        }
+        else {
+          boundaries[1] = it->second;
+        }
+      }
+    }
+    
+    if((boundaries[0]->orientation() == "N" && boundaries[1]->orientation() == "E") ||
+       (boundaries[0]->orientation() == "W" && boundaries[1]->orientation() == "N") ||
+       (boundaries[0]->orientation() == "S" && boundaries[1]->orientation() == "W") ||
+       (boundaries[0]->orientation() == "E" && boundaries[1]->orientation() == "S")) {
+      std::swap(boundaries[0], boundaries[1]);
+    }
     
     const unsigned int N0 = static_cast< HABC * >(boundaries[0])->getN();
-    const unsigned int N1 = static_cast< HABC * >(boundaries[2])->getN();
-    const unsigned int N2 = static_cast< HABC * >(boundaries[4])->getN();
+    const unsigned int N1 = static_cast< HABC * >(boundaries[1])->getN();
+    const unsigned int N2 = static_cast< HABC * >(boundaries[2])->getN();
     
     const double theta0 = static_cast< HABC * >(boundaries[0])->getTheta();
-  //  const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
-  
-    if(N0 != N1 || N1 != N2 || N0 != N2) {
-      throw gmshfem::common::Exception("Corner with HABC having different number of auxilary fields");
-    }
+    const double theta1 = static_cast< HABC * >(boundaries[1])->getTheta();
+    const double theta2 = static_cast< HABC * >(boundaries[2])->getTheta();
     
     _uHABC_C.resize(N0);
     for(unsigned int m = 0; m < N0; ++m) {
@@ -1025,9 +1062,9 @@ namespace D3 {
     
     _vC[0].resize(N0);
     for(unsigned int m = 0; m < N0; ++m) {
-      _vC[0][m].resize(N1);
-      for(unsigned int n = 0; n < N1; ++n) {
-        _vC[0][m][n] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_" + std::to_string(m) + "_" + std::to_string(n) + "_first", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+      _vC[0][m].resize(N2);
+      for(unsigned int o = 0; o < N2; ++o) {
+        _vC[0][m][o] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_" + std::to_string(m) + "_" + std::to_string(o) + "_first", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
       }
     }
     _vC[1].resize(N1);
@@ -1037,48 +1074,37 @@ namespace D3 {
         _vC[1][n][o] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_" + std::to_string(n) + "_" + std::to_string(o) + "_second", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
       }
     }
-    _vC[2].resize(N2);
-    for(unsigned int o = 0; o < N2; ++o) {
-      _vC[2][o].resize(N0);
-      for(unsigned int m = 0; m < N0; ++m) {
-        _vC[2][o][m] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_" + std::to_string(o) + "_" + std::to_string(m) + "_third", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-      }
-    }
-    
-    std::vector< std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * > > uHABC[3];
+    _vC[2].resize(N0);
     for(unsigned int m = 0; m < N0; ++m) {
-      uHABC[0].push_back(std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * >());
+      _vC[2][m].resize(N1);
       for(unsigned int n = 0; n < N1; ++n) {
-        uHABC[0][m].push_back(static_cast< HABC_HABC * >(_bnd[0])->getUHABC(m, n));
-      }
-    }
-    for(unsigned int n = 0; n < N1; ++n) {
-      uHABC[1].push_back(std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * >());
-      for(unsigned int o = 0; o < N2; ++o) {
-        uHABC[1][n].push_back(static_cast< HABC_HABC * >(_bnd[1])->getUHABC(n, o));
-      }
-    }
-    for(unsigned int o = 0; o < N2; ++o) {
-      uHABC[2].push_back(std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * >());
-      for(unsigned int m = 0; m < N0; ++m) {
-        uHABC[2][o].push_back(static_cast< HABC_HABC * >(_bnd[2])->getUHABC(o, m));
+        _vC[2][m][n] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_" + std::to_string(m) + "_" + std::to_string(n) + "_third", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
       }
     }
     
     const double pi = 3.141592653589793238462643383279;
-    const std::complex< double > expPTheta(std::cos(theta0), std::sin(theta0));
-    const std::complex< double > expMTheta(std::cos(-theta0), std::sin(-theta0));
-    const std::complex< double > expPTheta2(std::cos(theta0/2.), std::sin(theta0/2.));
+    
+    const std::complex< double > expPTheta_0(std::cos(theta0), std::sin(theta0));
+    const std::complex< double > expPTheta2_0(std::cos(theta0/2.), std::sin(theta0/2.));
+    
+    const std::complex< double > expPTheta_1(std::cos(theta1), std::sin(theta1));
+    const std::complex< double > expPTheta2_1(std::cos(theta1/2.), std::sin(theta1/2.));
+    
+    const std::complex< double > expPTheta_2(std::cos(theta2), std::sin(theta2));
+    const std::complex< double > expPTheta2_2(std::cos(theta2/2.), std::sin(theta2/2.));
+
     const double M0 = 2 * N0 + 1;
     double cPade0[N0];
     for(unsigned int m = 0; m < N0; ++m) {
       cPade0[m] = std::tan((m+1) * pi / M0) * std::tan((m+1) * pi / M0);
     }
+    
     const double M1 = 2 * N1 + 1;
     double cPade1[N1];
     for(unsigned int n = 0; n < N1; ++n) {
       cPade1[n] = std::tan((n+1) * pi / M1) * std::tan((n+1) * pi / M1);
     }
+    
     const double M2 = 2 * N2 + 1;
     double cPade2[N2];
     for(unsigned int o = 0; o < N2; ++o) {
@@ -1087,44 +1113,52 @@ namespace D3 {
 
     const std::complex< double > im(0., 1.);
     
+    std::vector< std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * > > uHABC[3];
+    uHABC[0].resize(N0, std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * >(N2, nullptr));
+    uHABC[1].resize(N1, std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * >(N2, nullptr));
+    uHABC[2].resize(N0, std::vector< gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * >(N1, nullptr));
+    
     for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
-        formulation.integral(-dof(*_vC[0][m][n]), tf(*uHABC[0][m][n]), corner, gauss);
+      for(unsigned int o = 0; o < N2; ++o) {
+        uHABC[0][m][o] = static_cast< HABC_HABC * >(_bnd[0])->getUHABC(m,o);
+        formulation.integral(-dof(*_vC[0][m][o]), tf(*uHABC[0][m][o]), corner, gauss);
 
-        formulation.integral( dof(*_vC[0][m][n]), tf(*_vC[0][m][n]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[0][m][n]), tf(*_vC[0][m][n]), corner, gauss);
+        formulation.integral( dof(*_vC[0][m][o]), tf(*_vC[0][m][o]), corner, gauss);
+        formulation.integral(-im * kappa * expPTheta2_1 * dof(*uHABC[0][m][o]), tf(*_vC[0][m][o]), corner, gauss);
         
-        for(unsigned int o = 0; o < N2; ++o) {
-          formulation.integral(-im * kappa * expPTheta2 * 2./M2 * cPade2[o] * dof(*uHABC[0][m][n]), tf(*_vC[0][m][n]), corner, gauss);
-          formulation.integral(-im * kappa * expPTheta2 * 2./M2 * cPade2[o] * dof(*_uHABC_C[m][n][o]), tf(*_vC[0][m][n]), corner, gauss);
+        for(unsigned int n = 0; n < N1; ++n) {
+          formulation.integral(-im * kappa * expPTheta2_1 * 2./M1 * cPade1[n] * dof(*uHABC[0][m][o]), tf(*_vC[0][m][o]), corner, gauss);
+          formulation.integral(-im * kappa * expPTheta2_1 * 2./M1 * cPade1[n] * dof(*_uHABC_C[m][n][o]), tf(*_vC[0][m][o]), corner, gauss);
         }
       }
     }
     
     for(unsigned int n = 0; n < N1; ++n) {
       for(unsigned int o = 0; o < N2; ++o) {
+        uHABC[1][n][o] = static_cast< HABC_HABC * >(_bnd[1])->getUHABC(n,o);
         formulation.integral(-dof(*_vC[1][n][o]), tf(*uHABC[1][n][o]), corner, gauss);
 
         formulation.integral( dof(*_vC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
+        formulation.integral(-im * kappa * expPTheta2_0 * dof(*uHABC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
         
         for(unsigned int m = 0; m < N0; ++m) {
-          formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*uHABC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
-          formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*_uHABC_C[m][n][o]), tf(*_vC[1][n][o]), corner, gauss);
+          formulation.integral(-im * kappa * expPTheta2_0 * 2./M0 * cPade0[m] * dof(*uHABC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
+          formulation.integral(-im * kappa * expPTheta2_0 * 2./M0 * cPade0[m] * dof(*_uHABC_C[m][n][o]), tf(*_vC[1][n][o]), corner, gauss);
         }
       }
     }
     
-    for(unsigned int o = 0; o < N2; ++o) {
-      for(unsigned int m = 0; m < N0; ++m) {
-        formulation.integral(-dof(*_vC[2][o][m]), tf(*uHABC[2][o][m]), corner, gauss);
+    for(unsigned int m = 0; m < N0; ++m) {
+      for(unsigned int n = 0; n < N1; ++n) {
+        uHABC[2][m][n] = static_cast< HABC_HABC * >(_bnd[2])->getUHABC(m,n);
+        formulation.integral(-dof(*_vC[2][m][n]), tf(*uHABC[2][m][n]), corner, gauss);
 
-        formulation.integral( dof(*_vC[2][o][m]), tf(*_vC[2][o][m]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[2][o][m]), tf(*_vC[2][o][m]), corner, gauss);
+        formulation.integral( dof(*_vC[2][m][n]), tf(*_vC[2][m][n]), corner, gauss);
+        formulation.integral(-im * kappa * expPTheta2_2 * dof(*uHABC[2][m][n]), tf(*_vC[2][m][n]), corner, gauss);
         
-        for(unsigned int n = 0; n < N1; ++n) {
-          formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*uHABC[2][o][m]), tf(*_vC[2][o][m]), corner, gauss);
-          formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*_uHABC_C[m][n][o]), tf(*_vC[2][o][m]), corner, gauss);
+        for(unsigned int o = 0; o < N2; ++o) {
+          formulation.integral(-im * kappa * expPTheta2_2 * 2./M2 * cPade2[o] * dof(*uHABC[2][m][n]), tf(*_vC[2][m][n]), corner, gauss);
+          formulation.integral(-im * kappa * expPTheta2_2 * 2./M2 * cPade2[o] * dof(*_uHABC_C[m][n][o]), tf(*_vC[2][m][n]), corner, gauss);
         }
       }
     }
@@ -1133,10 +1167,10 @@ namespace D3 {
     for(unsigned int m = 0; m < N0; ++m) {
       for(unsigned int n = 0; n < N1; ++n) {
         for(unsigned int o = 0; o < N2; ++o) {
-          formulation.integral( (cPade0[m] + cPade1[n] + cPade2[o] + expMTheta) * dof(*_uHABC_C[m][n][o]), tf(*_uHABC_C[m][n][o]), corner, gauss);
-          formulation.integral( (cPade0[m] + 1.) * dof(*uHABC[1][n][o]), tf(*_uHABC_C[m][n][o]), corner, gauss);
-          formulation.integral( (cPade1[n] + 1.) * dof(*uHABC[2][o][m]), tf(*_uHABC_C[m][n][o]), corner, gauss);
-          formulation.integral( (cPade2[o] + 1.) * dof(*uHABC[0][m][n]), tf(*_uHABC_C[m][n][o]), corner, gauss);
+          formulation.integral( (expPTheta_0 * cPade0[m] + expPTheta_1 * cPade1[n] + expPTheta_2 * cPade2[o] + 1.) * dof(*_uHABC_C[m][n][o]), tf(*_uHABC_C[m][n][o]), corner, gauss);
+          formulation.integral( expPTheta_1 * (cPade1[n] + 1.) * dof(*uHABC[0][m][o]), tf(*_uHABC_C[m][n][o]), corner, gauss);
+          formulation.integral( expPTheta_0 * (cPade0[m] + 1.) * dof(*uHABC[1][n][o]), tf(*_uHABC_C[m][n][o]), corner, gauss);
+          formulation.integral( expPTheta_2 * (cPade2[o] + 1.) * dof(*uHABC[2][m][n]), tf(*_uHABC_C[m][n][o]), corner, gauss);
         }
       }
     }
