@@ -136,6 +136,8 @@ namespace D3 {
     std::string mesh = "";
     gmshDdm->userDefinedParameter(mesh, "mesh");
 
+    gmsh::option::setNumber("Mesh.Binary", 1);
+    gmsh::option::setNumber("Mesh.Format", 1);
     if(mesh != "") {
       gmsh::open(mesh + ".msh");
     }
@@ -151,8 +153,6 @@ namespace D3 {
       }
     }
     if(saveMesh) {
-      gmsh::option::setNumber("Mesh.Binary", 1);
-      gmsh::option::setNumber("Mesh.Format", 1);
       gmsh::write("mesh.msh");
     }
 
