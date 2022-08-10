@@ -1138,6 +1138,20 @@ namespace D3 {
     }
 
     formulation.pre();
+    
+    for(unsigned int i = 0; i < nDomX; ++i) {
+      for(unsigned int j = 0; j < nDomY; ++j) {
+        for(unsigned int k = 0; k < nDomZ; ++k) {
+          unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
+          if(gmshddm::mpi::isItMySubdomain(index)) {
+            if(saveU) {
+              gmshfem::post::save(u(index), omega(index), "pre_" + std::to_string(index), "msh");
+            }
+          }
+        }
+      }
+    }
+    
     formulation.solve("gmres", res, iterMax);
     
     for(unsigned int i = 0; i < nDomX; ++i) {
