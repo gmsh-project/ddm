@@ -208,9 +208,6 @@ namespace D3 {
     // Define domain
     gmshddm::domain::Subdomain omega(nDom);
     gmshfem::domain::Domain gamma;
-    if(benchmark == "scattering") {
-      gamma = gmshfem::domain::Domain("gamma");
-    }
 
     std::vector< gmshddm::domain::Subdomain > pml(6, nDom);
     std::vector< gmshddm::domain::Subdomain > pmlEdge(12, nDom);
@@ -470,6 +467,26 @@ namespace D3 {
       }
     }
     
+    if(benchmark == "scattering") {
+      gamma = gmshfem::domain::Domain("gamma");
+    }
+    else if(benchmark == "salt") {
+      gamma = corner[4](1) |
+              corner[4](3) |
+              corner[4](5) |
+              corner[4](9) |
+              corner[4](11) |
+              corner[4](13) |
+              corner[4](17) |
+              corner[4](19) |
+              corner[4](21) |
+              corner[4](25) |
+              corner[4](27) |
+              corner[4](29);
+    }
+    
+    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), gamma, "test");
+    
     // Kappa definition
     gmshfem::function::ScalarFunction< std::complex< double > > kappa;
     std::vector< double > x, y, z;
@@ -518,7 +535,7 @@ namespace D3 {
       }
       file.close();
 
-      kappa = 2. * pi * 10. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
+      kappa = 2. * pi * 35. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
           //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
@@ -530,6 +547,20 @@ namespace D3 {
     gmshddm::field::SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 > u("u", omega | sigma[0] | sigma[1] | sigma[2] | sigma[3], gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
     if(benchmark == "scattering") {
       u(0).domain(u(0).domain() | gamma);
+    }
+    else if (benchmark == "salt") {
+      u(1).addConstraint(corner[4](1), 1.);
+      u(3).addConstraint(corner[4](3), 1.);
+      u(5).addConstraint(corner[4](5), 1.);
+      u(9).addConstraint(corner[4](9), 1.);
+      u(11).addConstraint(corner[4](11), 1.);
+      u(13).addConstraint(corner[4](13), 1.);
+      u(17).addConstraint(corner[4](17), 1.);
+      u(19).addConstraint(corner[4](19), 1.);
+      u(21).addConstraint(corner[4](21), 1.);
+      u(25).addConstraint(corner[4](25), 1.);
+      u(27).addConstraint(corner[4](27), 1.);
+      u(29).addConstraint(corner[4](29), 1.);
     }
     gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", gamma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
 
