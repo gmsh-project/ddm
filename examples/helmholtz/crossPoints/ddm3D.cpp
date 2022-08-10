@@ -533,7 +533,7 @@ namespace D3 {
       }
       file.close();
 
-      kappa = 2. * pi * 20. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
+      kappa = 2. * pi * 15. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
           //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
