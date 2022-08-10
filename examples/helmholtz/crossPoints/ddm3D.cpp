@@ -484,9 +484,7 @@ namespace D3 {
               corner[4](27) |
               corner[4](29);
     }
-    
-    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), gamma, "test");
-    
+        
     // Kappa definition
     gmshfem::function::ScalarFunction< std::complex< double > > kappa;
     std::vector< double > x, y, z;
