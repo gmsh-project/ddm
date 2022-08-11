@@ -585,8 +585,7 @@ namespace D3 {
         bnd += "Discontinuous_" + std::to_string(pmlSize) + "_" + pmlType;
       }
     }
-    std::string bnd2 = boundary + "_" + std::to_string(2) + "_" + std::to_string(thetaPade);;
-    Subproblem subproblem(formulation, u.name(), domains, parameters, bnd2, bnd, bnd, bnd, bnd, bnd);
+    Subproblem subproblem(formulation, u.name(), domains, parameters, bnd, bnd, bnd, bnd, bnd, bnd);
     subproblem.writeFormulation();
     
     formulation.pre();

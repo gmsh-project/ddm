@@ -550,6 +550,8 @@ namespace D3 {
     gmshfem::function::TensorFunction< std::complex< double > > D;
     gmshfem::function::ScalarFunction< std::complex< double > > E;
     gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = pmlCoefficients(D, E, sigma, kappa);
+    
+    gmshfem::post::save(E, pml, "E_" + orientation());
         
     formulation.integral(- D * grad(dof(*_uPml)), grad(tf(*_uPml)), pml, gauss);
     formulation.integral(kappaMod * kappaMod * E * dof(*_uPml), tf(*_uPml), pml, gauss);
@@ -1237,10 +1239,6 @@ namespace D3 {
     _vC[0] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_first", std::get<0>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     _vC[1] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_second", std::get<1>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     _vC[2] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_third", std::get<2>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-
-//    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), std::get<0>(pmlBnd), "vC_" + orientation() + "_first");
-//    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), std::get<1>(pmlBnd), "vC_" + orientation() + "_second");
-//    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), std::get<2>(pmlBnd), "vC_" + orientation() + "_third");
 
     gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > *uPml[3];
     uPml[0] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[0])->getUPml();
