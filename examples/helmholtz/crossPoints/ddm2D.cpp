@@ -367,6 +367,10 @@ namespace D2 {
         }
       }
       file.close();
+      
+      const double min = *std::min_element(dataRaw.begin(), dataRaw.end());
+      const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
+      gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
       kappa = 2. * pi * 100. / gmshfem::function::bilinearInterpolation< std::complex< double > >(&x, &y, &data);
       for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
@@ -427,7 +431,7 @@ namespace D2 {
     }
     else if (benchmark == "marmousi") {
       u(3).addConstraint(corner[0](3), 1.);
-      u(7).addConstraint(corner[0](5), 1.);
+      u(7).addConstraint(corner[0](7), 1.);
       u(11).addConstraint(corner[0](11), 1.);
       u(15).addConstraint(corner[0](15), 1.);
       u(19).addConstraint(corner[0](19), 1.);

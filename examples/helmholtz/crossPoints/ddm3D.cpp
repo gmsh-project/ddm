@@ -532,8 +532,12 @@ namespace D3 {
         }
       }
       file.close();
+      
+      const double min = *std::min_element(dataRaw.begin(), dataRaw.end());
+      const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
+      gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
-      kappa = 2. * pi * 1.3 / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
+      kappa = 2. * pi * 3. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
           //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
