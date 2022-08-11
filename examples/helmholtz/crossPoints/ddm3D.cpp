@@ -533,10 +533,10 @@ namespace D3 {
       }
       file.close();
 
-      kappa = 2. * pi * 15. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
+      kappa = 2. * pi * 0.5 / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
-          //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
+          gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
         }
       }
     }
@@ -1138,20 +1138,6 @@ namespace D3 {
     }
 
     formulation.pre();
-    
-    for(unsigned int i = 0; i < nDomX; ++i) {
-      for(unsigned int j = 0; j < nDomY; ++j) {
-        for(unsigned int k = 0; k < nDomZ; ++k) {
-          unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
-          if(gmshddm::mpi::isItMySubdomain(index)) {
-            if(saveU) {
-              gmshfem::post::save(u(index), omega(index), "pre_" + std::to_string(index), "msh");
-            }
-          }
-        }
-      }
-    }
-    
     formulation.solve("gmres", res, iterMax);
     
     for(unsigned int i = 0; i < nDomX; ++i) {

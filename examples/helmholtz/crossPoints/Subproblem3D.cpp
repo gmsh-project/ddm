@@ -454,7 +454,7 @@ namespace D3 {
     gmshfem::function::ScalarFunction< std::complex< double > > sigma;
     if(orientation() == "E" || orientation() == "W") {
       distSigma = abs(gmshfem::function::x< std::complex< double > >() - gmshfem::function::x< std::complex< double > >(bnd));
-      if(bnd.maxDim() == 0) {
+      if(bnd.maxDim() == 0 || bnd.maxDim() == 1) {
         kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
       }
       else {
@@ -463,7 +463,7 @@ namespace D3 {
     }
     else if(orientation() == "N" || orientation() == "S") {
       distSigma = abs(gmshfem::function::y< std::complex< double > >() - gmshfem::function::y< std::complex< double > >(bnd));
-      if(bnd.maxDim() == 0) {
+      if(bnd.maxDim() == 0 || bnd.maxDim() == 1) {
         kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
       }
       else {
@@ -472,7 +472,7 @@ namespace D3 {
     }
     else if(orientation() == "D" || orientation() == "U") {
       distSigma = abs(gmshfem::function::z< std::complex< double > >() - gmshfem::function::z< std::complex< double > >(bnd));
-      if(bnd.maxDim() == 0) {
+      if(bnd.maxDim() == 0 || bnd.maxDim() == 1) {
         kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
       }
       else {
