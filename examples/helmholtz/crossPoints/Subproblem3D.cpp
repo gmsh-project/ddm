@@ -550,9 +550,7 @@ namespace D3 {
     gmshfem::function::TensorFunction< std::complex< double > > D;
     gmshfem::function::ScalarFunction< std::complex< double > > E;
     gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = pmlCoefficients(D, E, sigma, kappa);
-    
-    gmshfem::post::save(E, pml, "E_" + orientation());
-        
+            
     formulation.integral(- D * grad(dof(*_uPml)), grad(tf(*_uPml)), pml, gauss);
     formulation.integral(kappaMod * kappaMod * E * dof(*_uPml), tf(*_uPml), pml, gauss);
       
