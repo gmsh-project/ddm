@@ -302,6 +302,8 @@ namespace D2 {
     // Kappa definition
     gmshfem::function::ScalarFunction< std::complex< double > > kappaP, kappaS;
     gmshfem::function::TensorFunction< std::complex< double >, 4 > C;
+    std::vector< double > xP, yP, xS, yS;
+    std::vector< std::vector< std::complex< double > > > dataP, dataS;
     if(benchmark == "scattering") {
       kappaP = kp;
       kappaS = ks;
@@ -336,8 +338,6 @@ namespace D2 {
     }
     else if (benchmark == "marmousi") {
       const double freq = 20.;
-      std::vector< double > x, y;
-      std::vector< std::vector< std::complex< double > > > data;
       // Read the vp velocity map
       {
         std::ifstream file("../marmousi_vp.dat", std::ios::binary);
@@ -347,25 +347,25 @@ namespace D2 {
         file.read((char *) &Ny, sizeof(unsigned int));
         gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << "." << gmshfem::msg::endl;
 
-        x.resize(Nx);
-        y.resize(Ny);
-        file.read((char *) &x[0], Nx * sizeof(double));
-        file.read((char *) &y[0], Ny * sizeof(double));
+        xP.resize(Nx);
+        yP.resize(Ny);
+        file.read((char *) &xP[0], Nx * sizeof(double));
+        file.read((char *) &yP[0], Ny * sizeof(double));
         for(unsigned int i = 0; i < Ny; ++i) {
-          y[i] += 3500.;
+          yP[i] += 3500.;
         }
         // Hack to avoid problem at the boundaries
-        x[0] -= 1e-3;
-        y[0] -= 1e-3;
-        x[Nx-1] += 1e-3;
-        y[Ny-1] += 1e-3;
+        xP[0] -= 1e-3;
+        yP[0] -= 1e-3;
+        xP[Nx-1] += 1e-3;
+        yP[Ny-1] += 1e-3;
 
-        data.resize(Nx, std::vector< std::complex< double > >(Ny));
+        dataP.resize(Nx, std::vector< std::complex< double > >(Ny));
         std::vector< double > dataRaw(Nx * Ny);
         file.read((char *) &dataRaw[0], Nx * Ny * sizeof(double));
         for(unsigned int j = 0; j < Ny; ++j) {
           for(unsigned int i = 0; i < Nx; ++i) {
-            data[i][j] = dataRaw[i * Ny + j] * 1e3;
+            dataP[i][j] = dataRaw[i * Ny + j] * 1e3;
           }
         }
         file.close();
@@ -374,7 +374,7 @@ namespace D2 {
         const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
         gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
-        kappaP = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&x, &y, &data);
+        kappaP = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&xP, &yP, &dataP);
 //        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
 //          if(gmshddm::mpi::isItMySubdomain(k)) {
 //            gmshfem::post::save(kappaP, omega(k), "kP_" + std::to_string(k), "pos");
@@ -390,25 +390,25 @@ namespace D2 {
         file.read((char *) &Ny, sizeof(unsigned int));
         gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << "." << gmshfem::msg::endl;
 
-        x.resize(Nx);
-        y.resize(Ny);
-        file.read((char *) &x[0], Nx * sizeof(double));
-        file.read((char *) &y[0], Ny * sizeof(double));
+        xS.resize(Nx);
+        yS.resize(Ny);
+        file.read((char *) &xS[0], Nx * sizeof(double));
+        file.read((char *) &yS[0], Ny * sizeof(double));
         for(unsigned int i = 0; i < Ny; ++i) {
-          y[i] += 3500.;
+          yS[i] += 3500.;
         }
         // Hack to avoid problem at the boundaries
-        x[0] -= 1e-3;
-        y[0] -= 1e-3;
-        x[Nx-1] += 1e-3;
-        y[Ny-1] += 1e-3;
+        xS[0] -= 1e-3;
+        yS[0] -= 1e-3;
+        xS[Nx-1] += 1e-3;
+        yS[Ny-1] += 1e-3;
 
-        data.resize(Nx, std::vector< std::complex< double > >(Ny));
+        dataS.resize(Nx, std::vector< std::complex< double > >(Ny));
         std::vector< double > dataRaw(Nx * Ny);
         file.read((char *) &dataRaw[0], Nx * Ny * sizeof(double));
         for(unsigned int j = 0; j < Ny; ++j) {
           for(unsigned int i = 0; i < Nx; ++i) {
-            data[i][j] = dataRaw[i * Ny + j] * 1e3;
+            dataS[i][j] = dataRaw[i * Ny + j] * 1e3;
           }
         }
         file.close();
@@ -417,7 +417,7 @@ namespace D2 {
         const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
         gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
-        kappaS = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&x, &y, &data);
+        kappaS = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&xS, &yS, &dataS);
 //        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
 //          if(gmshddm::mpi::isItMySubdomain(k)) {
 //            gmshfem::post::save(kappaS, omega(k), "kS_" + std::to_string(k), "pos");
@@ -476,9 +476,9 @@ namespace D2 {
     }
 
     std::vector< std::vector< Subproblem * > > subproblem(nDomX);
-    for(unsigned int i = 0; i < nDomX; ++i) {
+    for(unsigned int i = 0; i < 1; ++i) {
       subproblem[i].resize(nDomY);
-      for(unsigned int j = 0; j < nDomY; ++j) {
+      for(unsigned int j = 0; j < 1; ++j) {
         unsigned int index = i * nDomY + j;
         formulation(index).integral(- C * grad(dof(u(index))), grad(tf(u(index))), omega(index), gauss);
         formulation(index).integral(dof(u(index)), tf(u(index)), omega(index), gauss);
