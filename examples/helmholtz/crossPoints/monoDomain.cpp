@@ -327,6 +327,7 @@ namespace D2 {
     }
     
     gmshfem::post::save(u, omega, "u");
+    gmshfem::post::save(*dynamic_cast< const PmlContinuous * >(subproblem.getBoundary(0))->getUPml(), pml[0], "uPML");
         
     if(convergence) {
       gmshfem::common::CSVio file(fileName, ';',  gmshfem::common::OpeningMode::Append);
@@ -360,6 +361,12 @@ namespace D2 {
         if(auto *cr = dynamic_cast< const PmlContinuous_PmlContinuous * >(corner)) {
           gmshfem::post::save(*(cr->getV(0)), cr->getV(0)->domain(), cr->getV(0)->name());
           gmshfem::post::save(*(cr->getV(1)), cr->getV(1)->domain(), cr->getV(1)->name());
+        }
+        else if(auto *cr = dynamic_cast< const Sommerfeld_PmlContinuous * >(corner)) {
+          gmshfem::post::save(*(cr->getV()), cr->getV()->domain(), cr->getV()->name());
+        }
+        else if(auto *cr = dynamic_cast< const PmlContinuous_Sommerfeld * >(corner)) {
+          gmshfem::post::save(*(cr->getV()), cr->getV()->domain(), cr->getV()->name());
         }
         else if(auto *cr = dynamic_cast< const PmlDiscontinuous_PmlDiscontinuous * >(corner)) {
           auto n = gmshfem::function::normal< std::complex< double > >();

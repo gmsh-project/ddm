@@ -389,7 +389,7 @@ namespace D2 {
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
     
-    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma / kappaMod;
+    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1.;// + im * sigma;
     if(orientation() == "E" || orientation() == "W") {
       D = gmshfem::function::tensorDiag< std::complex< double > >(1./kMod, kMod, kMod);
       E = kMod;
@@ -454,6 +454,17 @@ namespace D2 {
       
     formulation.integral(dof(*_uPml), tf(*_v), sigma, gauss);
     formulation.integral(- dof(*u), tf(*_v), sigma, gauss);
+        
+    const std::complex< double > im(0.,1.);
+    gmshfem::domain::Domain inf;
+    if(_boundary == 0) {
+      inf.addEntity(1, 9);
+    }
+    else if(_boundary == 2) {
+      inf.addEntity(1, 41);
+    }
+    
+    formulation.integral(im * kappaMod * dof(*_uPml), tf(*_uPml), inf, gauss);
     
     // penalization
     // formulation.integral(stab * dof(*_v), tf(*_v), sigma, gauss);
@@ -944,19 +955,20 @@ namespace D2 {
     
     gmshfem::domain::SkinLayer layerPmlCornerFirst = pmlCorner.getSkinLayer(pmlBnd.first);
     gmshfem::domain::SkinLayer layerPmlCornerSecond = pmlCorner.getSkinLayer(pmlBnd.second);
-    gmshfem::domain::SkinLayer layerPmlBndFirst = pmlBnd.first.getSkinLayer(corner);
-    gmshfem::domain::SkinLayer layerPmlBndSecond = pmlBnd.second.getSkinLayer(corner);
-    
+
     formulation.integral(dof(*_vC[0]), tf(*_vC[0]), pmlBnd.first, gauss);
     formulation.integral(- D[0] * D[1] * grad(dof(*_uPmlCorner)), grad(tf(*_vC[0])), layerPmlCornerFirst, gauss);
     formulation.integral(kappaMod * kappaMod * E[0] * E[1] * dof(*_uPmlCorner), tf(*_vC[0]), layerPmlCornerFirst, gauss);
-    formulation.integral(dof(*_vC[1]), tf(*_vC[0]), layerPmlBndSecond, gauss);
-    
+    formulation.integral(dof(*_vC[1]), tf(*_vC[0]), pmlBnd.second, gauss);
+
     formulation.integral(dof(*_vC[1]), tf(*_vC[1]), pmlBnd.second, gauss);
     formulation.integral(- D[0] * D[1] * grad(dof(*_uPmlCorner)), grad(tf(*_vC[1])), layerPmlCornerSecond, gauss);
     formulation.integral(kappaMod * kappaMod * E[0] * E[1] * dof(*_uPmlCorner), tf(*_vC[1]), layerPmlCornerSecond, gauss);
-    formulation.integral(dof(*_vC[0]), tf(*_vC[1]), layerPmlBndFirst, gauss);
-    
+    formulation.integral(dof(*_vC[0]), tf(*_vC[1]), pmlBnd.first, gauss);
+
+    formulation.integral(- dof(*_vC[0]), tf(*static_cast< PmlWithoutMultiplier * >(_bnd[0])->getV()), pmlBnd.first, gauss);
+    formulation.integral(- dof(*_vC[1]), tf(*static_cast< PmlWithoutMultiplier * >(_bnd[1])->getV()), pmlBnd.second, gauss);
+
     // corner equation
     _vCorner = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vCorner_" + orientation(), corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     
@@ -972,13 +984,14 @@ namespace D2 {
     formulation.integral(-dof(*static_cast< PmlWithoutMultiplier * >(_bnd[1])->getV()), tf(*_vCorner), corner, gauss);
     formulation.integral(-dof(*_vCorner), tf(*static_cast< PmlWithoutMultiplier * >(_bnd[1])->getV()), corner, gauss);
     
-    // link with edge neumann traces
-    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > *v[2];
-    v[0] = static_cast< PmlWithoutMultiplier * >(_bnd[0])->getV();
-    v[1] = static_cast< PmlWithoutMultiplier * >(_bnd[1])->getV();
-
-    formulation.integral(-dof(*_vC[0]), tf(*v[0]), pmlBnd.first, gauss);
-    formulation.integral(-dof(*_vC[1]), tf(*v[1]), pmlBnd.second, gauss);
+//    gmshfem::domain::SkinLayer layerCorner = pmlCorner.getSkinLayer(corner);
+//
+//    formulation.integral(2. * dof(*_vCorner), tf(*_vCorner), corner, gauss);
+//    formulation.integral(- D[0] * D[1] * grad(dof(*_uPmlCorner)), grad(tf(*_vCorner)), layerCorner, gauss);
+//    formulation.integral(kappaMod * kappaMod * E[0] * E[1] * dof(*_uPmlCorner), tf(*_vCorner), layerCorner, gauss);
+//
+//    formulation.integral(dof(*_vCorner), tf(*_vC[0]), corner, gauss);
+//    formulation.integral(dof(*_vCorner), tf(*_vC[1]), corner, gauss);
   }
 
   // **********************************
@@ -1030,10 +1043,10 @@ namespace D2 {
     gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = static_cast< PmlContinuous * >(_bnd[0])->pmlCoefficients(D, E, corner, kappa);
 
     const std::complex< double > im(0., 1.);
-    formulation.integral(-dof(*_vC), tf(*uPml), pmlBnd.first, gauss);
+//    formulation.integral(-dof(*_vC), tf(*uPml), pmlBnd.first, gauss);
 
-    formulation.integral(dof(*_vC), tf(*_vC), pmlBnd.first, gauss);
-    formulation.integral(im * E * kappaMod * dof(*uPml), tf(*_vC), pmlBnd.first, gauss);
+//    formulation.integral(dof(*_vC), tf(*_vC), pmlBnd.first, gauss);
+    formulation.integral(im * E * kappaMod * dof(*uPml), tf(*uPml), pmlBnd.first, gauss);
   }
 
   // **********************************
@@ -1084,11 +1097,11 @@ namespace D2 {
     gmshfem::function::ScalarFunction< std::complex< double > > E;
     gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = static_cast< PmlContinuous * >(_bnd[1])->pmlCoefficients(D, E, corner, kappa);
 
-     const std::complex< double > im(0., 1.);
-    formulation.integral(-dof(*_vC), tf(*uPml), pmlBnd.second, gauss);
+    const std::complex< double > im(0., 1.);
+//    formulation.integral(-dof(*_vC), tf(*uPml), pmlBnd.second, gauss);
 
-    formulation.integral(dof(*_vC), tf(*_vC), pmlBnd.second, gauss);
-    formulation.integral(im * E * kappaMod * dof(*uPml), tf(*_vC), pmlBnd.second, gauss);
+//    formulation.integral(dof(*_vC), tf(*_vC), pmlBnd.second, gauss);
+    formulation.integral(im * E * kappaMod * dof(*uPml), tf(*uPml), pmlBnd.second, gauss);
   }
   
   // **********************************
@@ -1144,7 +1157,7 @@ namespace D2 {
     formulation.integral(-n * dof(*_vC), tf(*uPml), pmlBnd.first, gauss);
 
     formulation.integral(dof(*_vC), tf(*_vC), pmlBnd.first, gauss);
-    formulation.integral(im * E * kappaMod * dof(*uPml), n * tf(*_vC), pmlBnd.first, gauss);
+    formulation.integral(im * kappaMod * dof(*uPml), n * tf(*_vC), pmlBnd.first, gauss);
   }
 
   // **********************************

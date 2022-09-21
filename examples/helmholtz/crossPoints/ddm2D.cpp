@@ -218,7 +218,7 @@ namespace D2 {
     
 
     // source
-    gmshfem::analytics::AnalyticalFunction< gmshfem::analytics::helmholtz2D::ScatteringByASoftCylinder< std::complex< double > > > fAnalytic(k, R, 5., 5., 2 * k);
+    gmshfem::analytics::AnalyticalFunction< gmshfem::analytics::helmholtz2D::ScatteringByASoftCylinder< std::complex< double > > > fAnalytic(k, R, 1., 1., 2 * k);
 
     const unsigned int nDom = nDomX * nDomY;
     // Define domain
@@ -427,7 +427,7 @@ namespace D2 {
     }
     
     if(benchmark == "scattering") {
-      u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, fAnalytic);
+      u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, /*fAnalytic*/ 1.);
     }
     else if (benchmark == "marmousi") {
       u(3).addConstraint(corner[0](3), 1.);
@@ -614,13 +614,9 @@ namespace D2 {
               if(!pmlBndInterface[c].first(index, jndex).isEmpty()) {
                 auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getUPml()), pmlBndInterface[c].first(index, jndex), gauss);
                 formulation.artificialSourceTerm(termId);
-                termId = formulation(index).integral(- (*gCornerPmlContinuous[(c-1)%4].second)(jndex, index), tf(*cr->firstBoundary()->getV()), pmlBndInterface[c].first(index, jndex), gauss);
-                formulation.artificialSourceTerm(termId);
               }
               if(!pmlBndInterface[c].second(index, jndex).isEmpty()) {
                 auto termId = formulation(index).integral(- (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getUPml()), pmlBndInterface[c].second(index, jndex), gauss);
-                formulation.artificialSourceTerm(termId);
-                termId = formulation(index).integral(- (*gCornerPmlContinuous[(c+1)%4].first)(jndex, index), tf(*cr->secondBoundary()->getV()), pmlBndInterface[c].second(index, jndex), gauss);
                 formulation.artificialSourceTerm(termId);
               }
             }
@@ -844,8 +840,30 @@ namespace D2 {
     }
     
     gmshfem::common::Timer pre = formulation.pre();
-    gmshfem::common::Timer solve = formulation.solve("gmres", res, iterMax);
+    gmshfem::common::Timer solve = formulation.solve("gmres", res, iterMax, false, false);
     
+//    {
+//      Boundary *boundary = subproblem[0][0]->getBoundary(0);
+//      auto bnd = dynamic_cast< PmlWithoutMultiplier * >(boundary);
+//      gmshfem::post::save(*bnd->getV(), bnd->getV()->domain(), bnd->getV()->name(), "msh");
+//    }
+//    {
+//      Boundary *boundary = subproblem[1][0]->getBoundary(1);
+//      auto bnd = dynamic_cast< PmlContinuous * >(boundary);
+//      gmshfem::post::save(*bnd->getUPml(), bnd->getUPml()->domain(), bnd->getUPml()->name(), "msh");
+//    }
+//    {
+//      Corner *corner = subproblem[0][0]->getCorner(0);
+//      auto cr = dynamic_cast< Sommerfeld_PmlContinuous * >(corner);
+//      gmshfem::post::save(*cr->getV(), cr->getV()->domain(), cr->getV()->name(), "msh");
+//    }
+//
+//    gmshfem::post::save((*gContinuous[2])(1, 0), (*gContinuous[2])(1, 0).domain(), (*gContinuous[2])(1, 0).name(), "msh");
+//    gmshfem::post::save((*gContinuous[0])(0, 1), (*gContinuous[0])(0, 1).domain(), (*gContinuous[0])(0, 1).name(), "msh");
+//
+//    gmshfem::post::save((*gCornerPmlContinuous[2].second)(1, 0), (*gCornerPmlContinuous[2].second)(1, 0).domain(), (*gCornerPmlContinuous[2].second)(1, 0).name(), "msh");
+//    gmshfem::post::save((*gCornerPmlContinuous[0].second)(0, 1), (*gCornerPmlContinuous[0].second)(0, 1).domain(), (*gCornerPmlContinuous[0].second)(0, 1).name(), "msh");
+
     if(saveIteration) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
       file << nDomX << nDomY << formulation.numberOfIterations() << gmshfem::csv::endl;

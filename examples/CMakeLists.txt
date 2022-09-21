@@ -6,6 +6,7 @@ set(EXAMPLES
   helmholtzflow/waveguide
   maxwell/waveguide
   maxwell/weak_FEM_BEM_coupling
+  navier/crossPoints
   navier/scattering
 )
 

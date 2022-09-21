@@ -786,6 +786,13 @@ namespace gmshddm
 #pragma omp parallel for
                   for(auto i = 0ULL; i < myDofs.size(); ++i) {
                     unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
+                    if((*itField->first)(idom, it->first).multiplicity() > 1) { // To deal with compound fields
+                      int multiplicity = 1;
+                      while(firstKey >= GMSHFEM_DOF_FIELD_OFFSET || multiplicity < (*itField->first)(idom, it->first).multiplicity()) {
+                        firstKey -= GMSHFEM_DOF_FIELD_OFFSET;
+                        ++multiplicity;
+                      }
+                    }
                     if(numberOfNodeKey == 0) { // 1-Form as the firstKey for edges always starts with value '1', even if there is no node keys.
                       firstKey--;
                     }
@@ -800,7 +807,7 @@ namespace gmshddm
                       myDofs[i].entity = faceToFace[myDofs[i].entity];
                     }
                     else {
-                      gmshfem::msg::error << "An unknown key is found" << gmshfem::msg::endl;
+                      gmshfem::msg::error << "An unknown key is found (firstKey = " << firstKey << ")" << gmshfem::msg::endl;
                     }
 
                     auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
@@ -922,7 +929,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources)
+    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
       // sameMatrixWithArtificialAndPhysicalSources could be automatically set
       // to true if bilinear terms of volume formulations do not use the
@@ -1066,6 +1073,10 @@ namespace gmshddm
       // ******************************************************
       // Final solution
       // ******************************************************
+      if(skipFinalSolutionComputation) {
+        time.tock();
+        return time;
+      }
 
       _physicalCommutator = true;
       _artificialCommutator = true;
