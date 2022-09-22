@@ -337,7 +337,7 @@ namespace D2 {
       C = gmshfem::function::TensorFunction< std::complex< double >, 4 >(Ctmp);
     }
     else if (benchmark == "marmousi") {
-      const double freq = 20.;
+      const double freq = 30.;
       // Read the vp velocity map
       {
         std::ifstream file("../marmousi_vp.dat", std::ios::binary);
@@ -741,10 +741,7 @@ namespace D2 {
       parameters.setStab(stab * lc);
       
       std::string bndExt = boundaryExt;
-      if(boundaryExt == "habc") {
-        bndExt += "_" + std::to_string(NExt) + "_" + std::to_string(thetaPade);
-      }
-      else if(boundaryExt == "pml") {
+      if(boundaryExt == "pml") {
         if(pmlMethodExt == "continuous") {
           bndExt += "Continuous_" + std::to_string(pmlSizeExt) + "_" + pmlTypeExt + "_ext";
         }

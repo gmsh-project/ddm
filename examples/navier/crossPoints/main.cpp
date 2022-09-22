@@ -1,6 +1,6 @@
 #include "monoDomain.h"
 #include "ddm2D.h"
-//#include "ddm3D.h"
+#include "ddm3D.h"
 
 #include <gmshddm/GmshDdm.h>
 
@@ -17,13 +17,13 @@ int main(int argc, char **argv)
     D2::monoDomain();
   }
   else if(problem == "monoDomain3D") {
-//    D3::monoDomain();
+    D3::monoDomain();
   }
   else if(problem == "ddm2D") {
     D2::ddm();
   }
   else if(problem == "ddm3D") {
-//    D3::ddm();
+    D3::ddm();
   }
   else {
     gmshfem::msg::error << "Unknown 'problem = " << problem << "'" << gmshfem::msg::endl;

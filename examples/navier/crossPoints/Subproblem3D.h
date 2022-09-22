@@ -94,26 +94,6 @@ namespace D3 {
     void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
   };
   
-  class HABC : public Boundary
-  {
-   protected:
-    const unsigned int _N;
-    const double _theta;
-    std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * > _uHABC;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _v;
-    
-   public:
-    HABC(const unsigned int boundary, const unsigned int N, const double theta);
-    ~HABC();
-    
-    unsigned int getN() const;
-    double getTheta() const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getUHABC(const unsigned int m) const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getV() const;
-    
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
-  };
-  
   class Pml : public Boundary
   {
    protected:
@@ -121,11 +101,11 @@ namespace D3 {
     const std::string _type;
     
    public:
-    Pml(const unsigned int boundary, const double pmlSize, const std::string type);
+    Pml(const unsigned int boundary, const double pmlSize, const std::string &type);
     virtual ~Pml();
     
-    double getSize() const;
-    gmshfem::function::ScalarFunction< std::complex< double > >  pmlCoefficients(gmshfem::function::TensorFunction< std::complex< double > > &D, gmshfem::function::ScalarFunction< std::complex< double > > &E, gmshfem::domain::Domain &bnd, const gmshfem::function::ScalarFunction< std::complex< double > > &kappa) const;
+    virtual double getSize() const;
+    virtual gmshfem::function::TensorFunction< std::complex< double >, 4 > pmlCoefficients(gmshfem::function::TensorFunction< std::complex< double >, 4 > &D, gmshfem::function::ScalarFunction< std::complex< double > > &E, gmshfem::domain::Domain &bnd, const gmshfem::function::TensorFunction< std::complex< double >, 4 > &C, gmshfem::function::ScalarFunction< std::complex< double > > &kappaP, gmshfem::function::ScalarFunction< std::complex< double > > &kappaS) const;
     
     void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) = 0;
   };
@@ -135,43 +115,14 @@ namespace D3 {
    protected:
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uPml;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _v;
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > _sym;
+    bool _isExt;
     
    public:
-    PmlContinuous(const unsigned int boundary, const double pmlSize, const std::string type);
+    PmlContinuous(const unsigned int boundary, const double pmlSize, const std::string &type, const std::string &extOrInt);
     ~PmlContinuous();
     
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getUPml() const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getV() const;
-    
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
-  };
-  
-  // Marche pas, il faudrait du vrai H(div)
-  class PmlDiscontinuous : public Pml
-  {
-   protected:
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uPml;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form2, 3 > * _v;
-    
-   public:
-    PmlDiscontinuous(const unsigned int boundary, const double pmlSize, const std::string type);
-    ~PmlDiscontinuous();
-    
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getUPml() const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form2, 3 >* getV() const;
-    
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
-  };
-  
-  class PmlWithoutMultiplier : public Pml
-  {
-   protected:
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uPml;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _v;
-    
-   public:
-    PmlWithoutMultiplier(const unsigned int boundary, const double pmlSize, const std::string type);
-    ~PmlWithoutMultiplier();
+    bool isExt() const;
     
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getUPml() const;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getV() const;
@@ -180,26 +131,6 @@ namespace D3 {
   };
 
 
-
-
-  class HABC_HABC : public Edge
-  {
-   protected:
-    std::vector< std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * > > _uHABC_E;
-    std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * > _vE[2];
-    
-   public:
-    HABC_HABC(const unsigned int corner, HABC *first, HABC *second);
-    ~HABC_HABC();
-    
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *getUHABC(const unsigned int m, const unsigned int n) const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *getV(const unsigned int m, const unsigned int i) const;
-    
-    HABC *firstBoundary() const;
-    HABC *secondBoundary() const;
-      
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
-  };
   
   class PmlContinuous_PmlContinuous : public Edge
   {
@@ -207,6 +138,7 @@ namespace D3 {
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uPmlEdge;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vC[2];
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vEdge;
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > _sym;
     
    public:
     PmlContinuous_PmlContinuous(const unsigned int edge, PmlContinuous *first, PmlContinuous *second);
@@ -225,26 +157,6 @@ namespace D3 {
   
   
   
-  class HABC_HABC_HABC : public Corner
-  {
-   protected:
-    std::vector< std::vector< std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * > > > _uHABC_C;
-    std::vector< std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * > > _vC[3];
-    
-   public:
-    HABC_HABC_HABC(const unsigned int corner, HABC_HABC *first, HABC_HABC *second, HABC_HABC *third);
-    ~HABC_HABC_HABC();
-    
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *getUHABC(const unsigned int m, const unsigned int n, const unsigned int o) const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *getV(const unsigned int m, const unsigned int n, const unsigned int i) const;
-    
-    HABC_HABC *firstEdge() const;
-    HABC_HABC *secondEdge() const;
-    HABC_HABC *thirdEdge() const;
-      
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
-  };
-  
   class PmlContinuous_PmlContinuous_PmlContinuous : public Corner
   {
    protected:
@@ -252,6 +164,7 @@ namespace D3 {
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vC[3];
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vEdge[3];
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vCorner;
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > _sym;
     
    public:
     PmlContinuous_PmlContinuous_PmlContinuous(const unsigned int corner, PmlContinuous_PmlContinuous *first, PmlContinuous_PmlContinuous *second, PmlContinuous_PmlContinuous *third);

@@ -186,21 +186,11 @@ namespace D3 {
       if(method[b] == "sommerfeld") { // str: sommerfeld
         _boundary[b] = new Sommerfeld(b);
       }
-      else if(method[b] == "habc") { // str: habc_[N]_[theta]
-        const unsigned int N = std::stoi(bndParameters[b][0]);
-        const double theta = std::stof(bndParameters[b][1]);
-        _boundary[b] = new HABC(b, N, theta);
-      }
-      else if(method[b] == "pmlContinuous") { // str: pmlContinuous_[N_pml]_[Type]
+      else if(method[b] == "pmlContinuous") { // str: pmlContinuous_[N_pml]_[Type]_[ext/int]
         const double N_pml  = std::stof(bndParameters[b][0]);
         const std::string type  = bndParameters[b][1];
-        _boundary[b] = new PmlContinuous(b, N_pml, type);
-      }
-      // marche pas, il faudrait un vrai H(div)
-      else if(method[b] == "pmlDiscontinuous") { // str: pmlDiscontinuous_[N_pml]_[Type]
-        const double N_pml = std::stof(bndParameters[b][0]);
-        const std::string type  = bndParameters[b][1];
-        _boundary[b] = new PmlDiscontinuous(b, N_pml, type);
+        const std::string extOrInt = bndParameters[b][2];
+        _boundary[b] = new PmlContinuous(b, N_pml, type, extOrInt);
       }
       else {
         gmshfem::msg::error << "Unknown method '" << method[b] << "'" << gmshfem::msg::endl;
@@ -209,26 +199,17 @@ namespace D3 {
     
     for(unsigned int e = 0; e < 12; ++e) {
       if(e < 4) {
-        if(method[e%4] == "habc" && method[4] == "habc") {
-          _edge[e] = new HABC_HABC(e, static_cast< HABC * >(_boundary[e%4]), static_cast< HABC * >(_boundary[4]));
-        }
-        else if(method[e%4] == "pmlContinuous" && method[4] == "pmlContinuous") {
+        if(method[e%4] == "pmlContinuous" && method[4] == "pmlContinuous") {
           _edge[e] = new PmlContinuous_PmlContinuous(e, static_cast< PmlContinuous * >(_boundary[e%4]), static_cast< PmlContinuous * >(_boundary[4]));
         }
       }
       else if(e >= 4 && e < 8) {
-        if(method[e%4] == "habc" && method[(e+1)%4] == "habc") {
-          _edge[e] = new HABC_HABC(e, static_cast< HABC * >(_boundary[e%4]), static_cast< HABC * >(_boundary[(e+1)%4]));
-        }
-        else if(method[e%4] == "pmlContinuous" && method[(e+1)%4] == "pmlContinuous") {
+        if(method[e%4] == "pmlContinuous" && method[(e+1)%4] == "pmlContinuous") {
           _edge[e] = new PmlContinuous_PmlContinuous(e, static_cast< PmlContinuous * >(_boundary[e%4]), static_cast< PmlContinuous * >(_boundary[(e+1)%4]));
         }
       }
       else {
-        if(method[e%4] == "habc" && method[5] == "habc") {
-          _edge[e] = new HABC_HABC(e, static_cast< HABC * >(_boundary[e%4]), static_cast< HABC * >(_boundary[5]));
-        }
-        else if(method[e%4] == "pmlContinuous" && method[5] == "pmlContinuous") {
+        if(method[e%4] == "pmlContinuous" && method[5] == "pmlContinuous") {
           _edge[e] = new PmlContinuous_PmlContinuous(e, static_cast< PmlContinuous * >(_boundary[e%4]), static_cast< PmlContinuous * >(_boundary[5]));
         }
       }
@@ -236,18 +217,12 @@ namespace D3 {
     
     for(unsigned int c = 0; c < 8; ++c) {
       if(c < 4) {
-        if(method[c%4] == "habc" && method[(c+1)%4] == "habc" && method[4] == "habc") {
-          _corner[c] = new HABC_HABC_HABC(c, static_cast< HABC_HABC * >(_edge[c%4]), static_cast< HABC_HABC * >(_edge[(c+1)%4]), static_cast< HABC_HABC * >(_edge[c+4]));
-        }
-        else if(method[c%4] == "pmlContinuous" && method[(c+1)%4] == "pmlContinuous" && method[4] == "pmlContinuous") {
+        if(method[c%4] == "pmlContinuous" && method[(c+1)%4] == "pmlContinuous" && method[4] == "pmlContinuous") {
           _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c+4]));
         }
       }
       else {
-        if(method[c%4] == "habc" && method[(c+1)%4] == "habc" && method[5] == "habc") {
-          _corner[c] = new HABC_HABC_HABC(c, static_cast< HABC_HABC * >(_edge[c%4+8]), static_cast< HABC_HABC * >(_edge[(c+1)%4+8]), static_cast< HABC_HABC * >(_edge[c]));
-        }
-        else if(method[c%4] == "pmlContinuous" && method[(c+1)%4] == "pmlContinuous" && method[5] == "pmlContinuous") {
+        if(method[c%4] == "pmlContinuous" && method[(c+1)%4] == "pmlContinuous" && method[5] == "pmlContinuous") {
           _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c]));
         }
       }
@@ -331,109 +306,33 @@ namespace D3 {
     
     const unsigned int neumannOrder = parameters.getNeumannOrder();
     const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
+    const gmshfem::function::TensorFunction< std::complex< double >, 4 > C = parameters.getC();
+    const gmshfem::function::ScalarFunction< std::complex< double > > kappaP = parameters.getKappaP();
+    const gmshfem::function::ScalarFunction< std::complex< double > > kappaS = parameters.getKappaS();
     
     _v = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("v_" + orientation(), sigma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *u = static_cast< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >(formulation.getField(fieldName));
+    
+    gmshfem::function::VectorFunction< std::complex< double > > n = gmshfem::function::normal< std::complex< double > >();
+    gmshfem::function::TensorFunction< std::complex< double > > I = gmshfem::function::identity< std::complex< double > >();
+    gmshfem::function::TensorFunction< std::complex< double > > In = gmshfem::function::dyadic(n,n);
+    gmshfem::function::TensorFunction< std::complex< double > > It = I - In;
       
     const std::complex< double > im(0., 1.);
-    formulation.integral(-dof(*_v), tf(*u), sigma, gauss);
+    
+    formulation.integral(- dof(*_v), tf(*u), sigma, gauss);
 
     formulation.integral(dof(*_v), tf(*_v), sigma, gauss);
-    formulation.integral(im * kappa * dof(*u), tf(*_v), sigma, gauss);
-  }
-  
-  // **********************************
-  // HABC
-  // **********************************
-
-  HABC::HABC(const unsigned int boundary, const unsigned int N, const double theta) : Boundary(boundary), _N(N), _theta(theta)
-  {
-  }
-
-  HABC::~HABC()
-  {
-    delete _v;
-    for(unsigned int m = 0; m < _N; ++m) {
-      delete _uHABC[m];
-    }
-  }
-
-  unsigned int HABC::getN() const
-  {
-    return _N;
-  }
-
-  double HABC::getTheta() const
-  {
-    return _theta;
-  }
-
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * HABC::getUHABC(const unsigned int m) const
-  {
-    if(m > _N) throw gmshfem::common::Exception("Try to get uHABC field " + std::to_string(m));
-    return _uHABC[m];
-  }
-
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* HABC::getV() const
-  {
-    return _v;
-  }
-
-  void HABC::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters)
-  {
-    gmshfem::domain::Domain sigma = domains.getSigma(_boundary);
-    
-    const unsigned int neumannOrder = parameters.getNeumannOrder();
-    const unsigned int fieldOrder = parameters.getFieldOrder();
-    const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
-    
-    _uHABC.resize(_N);
-    for(unsigned int m = 0; m < _N; ++m) {
-      _uHABC[m] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uHABC_" + orientation() + "_" + std::to_string(m), sigma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-    }
-    
-    _v = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("v_" + orientation(), sigma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-    
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *u = static_cast< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >(formulation.getField(fieldName));
-    
-    const double pi = 3.141592653589793238462643383279;
-    const std::complex< double > expPTheta(std::cos(_theta), std::sin(_theta));
-    const std::complex< double > expMTheta(std::cos(-_theta), std::sin(-_theta));
-    const std::complex< double > expPTheta2(std::cos(_theta/2.), std::sin(_theta/2.));
-    const double M = 2 * _N + 1;
-    double cPade[_N];
-    for(unsigned int m = 0; m < _N; ++m) {
-      cPade[m] = std::tan((m+1) * pi / M) * std::tan((m+1) * pi / M);
-    }
-
-    const std::complex< double > im(0., 1.);
-    
-    formulation.integral(-dof(*_v), tf(*u), sigma, gauss);
-      
-    formulation.integral( dof(*_v), tf(*_v), sigma, gauss);
-    formulation.integral( im * kappa * expPTheta2 * dof(*u), tf(*_v), sigma, gauss);
-    
-    for(unsigned int m = 0; m < _N; ++m) {
-      formulation.integral( im * kappa * expPTheta2 * 2./M * cPade[m] * dof(*u), tf(*_v), sigma, gauss);
-      formulation.integral( im * kappa * expPTheta2 * 2./M * cPade[m] * dof(*_uHABC[m]), tf(*_v), sigma, gauss);
-    }
-    
-    // auxiliary
-    for(unsigned int m = 0; m < _N; ++m) {
-      formulation.integral(grad(dof(*_uHABC[m])), grad(tf(*_uHABC[m])), sigma, gauss);
-      formulation.integral(- kappa * kappa * (expPTheta * cPade[m] + 1.) * dof(*_uHABC[m]), tf(*_uHABC[m]), sigma, gauss);
-      formulation.integral(- kappa * kappa * expPTheta * (cPade[m] + 1.) * dof(*u), tf(*_uHABC[m]), sigma, gauss);
-    }
+    formulation.integral((im/kappaP) * In * dof(*u), tf(*_v), sigma, gauss);
+    formulation.integral((im/kappaS) * It * dof(*u), tf(*_v), sigma, gauss);
   }
   
   // **********************************
   // PML
   // **********************************
 
-  Pml::Pml(const unsigned int boundary, const double pmlSize, const std::string type) : Boundary(boundary), _size(pmlSize), _type(type)
+  Pml::Pml(const unsigned int boundary, const double pmlSize, const std::string &type) : Boundary(boundary), _size(pmlSize), _type(type)
   {
   }
 
@@ -445,10 +344,10 @@ namespace D3 {
   {
     return _size;
   }
-
-  gmshfem::function::ScalarFunction< std::complex< double > > Pml::pmlCoefficients(gmshfem::function::TensorFunction< std::complex< double > > &D, gmshfem::function::ScalarFunction< std::complex< double > > &E,  gmshfem::domain::Domain &bnd, const gmshfem::function::ScalarFunction< std::complex< double > > &kappa) const
+  
+  gmshfem::function::TensorFunction< std::complex< double >, 4 > Pml::pmlCoefficients(gmshfem::function::TensorFunction< std::complex< double >, 4 > &D, gmshfem::function::ScalarFunction< std::complex< double > > &E,  gmshfem::domain::Domain &bnd, const gmshfem::function::TensorFunction< std::complex< double >, 4 > &C, gmshfem::function::ScalarFunction< std::complex< double > > &kappaP, gmshfem::function::ScalarFunction< std::complex< double > > &kappaS) const
   {
-    gmshfem::function::ScalarFunction< std::complex< double > > kappaMod;
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > CMod;
     const std::complex< double > im(0., 1.);
 
     gmshfem::function::ScalarFunction< std::complex< double > > distSigma;
@@ -456,71 +355,158 @@ namespace D3 {
     if(orientation() == "E" || orientation() == "W") {
       distSigma = abs(gmshfem::function::x< std::complex< double > >() - gmshfem::function::x< std::complex< double > >(bnd));
       if(bnd.maxDim() == 0) {
-        kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        CMod = changeOfCoordinates(C, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        kappaP = changeOfCoordinates(kappaP, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        kappaS = changeOfCoordinates(kappaS, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
       }
       else {
-        kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(), gmshfem::function::z< double >());
+        CMod = changeOfCoordinates(C, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(), gmshfem::function::z< double >());
+        kappaP = changeOfCoordinates(kappaP, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(), gmshfem::function::z< double >());
+        kappaS = changeOfCoordinates(kappaS, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(), gmshfem::function::z< double >());
       }
     }
     else if(orientation() == "N" || orientation() == "S") {
       distSigma = abs(gmshfem::function::y< std::complex< double > >() - gmshfem::function::y< std::complex< double > >(bnd));
       if(bnd.maxDim() == 0) {
-        kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        CMod = changeOfCoordinates(C, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        kappaP = changeOfCoordinates(kappaP, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        kappaS = changeOfCoordinates(kappaS, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
       }
       else {
-        kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >());
+        CMod = changeOfCoordinates(C, gmshfem::function::x< double >(), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >());
+        kappaP = changeOfCoordinates(kappaP, gmshfem::function::x< double >(), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >());
+        kappaS = changeOfCoordinates(kappaS, gmshfem::function::x< double >(), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >());
       }
     }
     else if(orientation() == "D" || orientation() == "U") {
       distSigma = abs(gmshfem::function::z< std::complex< double > >() - gmshfem::function::z< std::complex< double > >(bnd));
       if(bnd.maxDim() == 0) {
-        kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        CMod = changeOfCoordinates(C, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        kappaP = changeOfCoordinates(kappaP, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
+        kappaS = changeOfCoordinates(kappaS, gmshfem::function::x< double >(bnd), gmshfem::function::y< double >(bnd), gmshfem::function::z< double >(bnd));
       }
       else {
-        kappaMod = changeOfCoordinates(kappa, gmshfem::function::x< double >(), gmshfem::function::y< double >(), gmshfem::function::z< double >(bnd));
+        CMod = changeOfCoordinates(C, gmshfem::function::x< double >(), gmshfem::function::y< double >(), gmshfem::function::z< double >(bnd));
+        kappaP = changeOfCoordinates(kappaP, gmshfem::function::x< double >(), gmshfem::function::y< double >(), gmshfem::function::z< double >(bnd));
+        kappaS = changeOfCoordinates(kappaS, gmshfem::function::x< double >(), gmshfem::function::y< double >(), gmshfem::function::z< double >(bnd));
       }
     }
     
     if(_type == "hs") {
-      sigma = 1. / (_size - distSigma) - 1./ _size;
+      sigma = 1. / (_size - distSigma) - 1./ (_size);
     }
     else if(_type == "h") {
       sigma = 1. / (_size - distSigma);
     }
     else if(_type == "q") {
-      const double sigmaStar = 664.55;
+      const double sigmaStar = 86.435;
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
     
-    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma / kappaMod;
+    gmshfem::function::ScalarFunction< std::complex< double > > gamma = 1. + im * sigma;
+    gmshfem::function::ScalarFunction< std::complex< double > > invGamma = 1./gamma;
     if(orientation() == "E" || orientation() == "W") {
-      D = gmshfem::function::tensorDiag< std::complex< double > >(1./kMod, kMod, kMod);
-      E = kMod;
+      gmshfem::function::TensorFunction< std::complex< double > > C_1 = gmshfem::function::tensor< std::complex< double > >(invGamma, invGamma, invGamma,
+                                                                                                                            1., 1., 1.,
+                                                                                                                            1., 1., 1.);
+      gmshfem::function::TensorFunction< std::complex< double > > C_2 = gmshfem::function::tensor< std::complex< double > >(1., 1., 1.,
+                                                                                                                            gamma, gamma, gamma,
+                                                                                                                            gamma, gamma, gamma);
+      D = gmshfem::function::tensor< std::complex< double >, 4 >(C_1, C_1, C_1,
+                                                                 C_2, C_2, C_2,
+                                                                 C_2, C_2, C_2);
+      E = gamma;
     }
     else if(orientation() == "N" || orientation() == "S") {
-      D = gmshfem::function::tensorDiag< std::complex< double > >(kMod, 1./kMod, kMod);
-      E = kMod;
+      gmshfem::function::TensorFunction< std::complex< double > > C_1 = gmshfem::function::tensor< std::complex< double > >(1., 1., 1.,
+                                                                                                                            invGamma, invGamma, invGamma,
+                                                                                                                            1., 1., 1.);
+      gmshfem::function::TensorFunction< std::complex< double > > C_2 = gmshfem::function::tensor< std::complex< double > >(gamma, gamma, gamma,
+                                                                                                                            1., 1., 1.,
+                                                                                                                            gamma, gamma, gamma);
+
+      D = gmshfem::function::tensor< std::complex< double >, 4 >(C_2, C_2, C_2,
+                                                                 C_1, C_1, C_1,
+                                                                 C_2, C_2, C_2);
+      E = gamma;
     }
     else if(orientation() == "D" || orientation() == "U") {
-      D = gmshfem::function::tensorDiag< std::complex< double > >(kMod, kMod, 1./kMod);
-      E = kMod;
+      gmshfem::function::TensorFunction< std::complex< double > > C_1 = gmshfem::function::tensor< std::complex< double > >(1., 1., 1.,
+                                                                                                                            1., 1., 1.,
+                                                                                                                            invGamma, invGamma, invGamma);
+      gmshfem::function::TensorFunction< std::complex< double > > C_2 = gmshfem::function::tensor< std::complex< double > >(gamma, gamma, gamma,
+                                                                                                                            gamma, gamma, gamma,
+                                                                                                                            1., 1., 1.);
+
+      D = gmshfem::function::tensor< std::complex< double >, 4 >(C_2, C_2, C_2,
+                                                                 C_2, C_2, C_2,
+                                                                 C_1, C_1, C_1);
+      E = gamma;
     }
     
-    return kappaMod;
+    return CMod;
   }
   
   // **********************************
   // PML continuous
   // **********************************
 
-  PmlContinuous::PmlContinuous(const unsigned int boundary, const double pmlSize, const std::string type) : Pml(boundary, pmlSize, type)
+  PmlContinuous::PmlContinuous(const unsigned int boundary, const double pmlSize, const std::string &type, const std::string &extOrInt) : Pml(boundary, pmlSize, type)
   {
+    typename gmshfem::MathObject< std::complex< double >, gmshfem::Degree::Degree4 >::Object tmp;
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        for(int k = 0; k < 3; ++k) {
+          for(int l = 0; l < 3; ++l) {
+            if(i == k && j == l) {
+              tmp(i,j)(k,l) += 1.;
+            }
+            else {
+              tmp(i,j)(k,l) = 0.;
+            }
+          }
+        }
+      }
+    }
+    _isExt = true;
+    if(extOrInt == "int") {
+      _isExt = false;
+      for(int i = 0; i < 3; ++i) {
+        for(int j = 0; j < 3; ++j) {
+          for(int k = 0; k < 3; ++k) {
+            for(int l = 0; l < 3; ++l) {
+              if(_boundary == 2) { // if boundary = west
+                if(l == 0) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_x
+                }
+              }
+              else if(_boundary == 3) { // if boundary = south
+                if(l == 1) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_y
+                }
+              }
+              else if(_boundary == 4) { // if boundary = down
+                if(l == 2) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_z
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    _sym = gmshfem::function::TensorFunction< std::complex< double >, 4 >(tmp);
   }
 
   PmlContinuous::~PmlContinuous()
   {
     delete _v;
     delete _uPml;
+  }
+  
+  bool PmlContinuous::isExt() const
+  {
+    return _isExt;
   }
 
   gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * PmlContinuous::getUPml() const
@@ -541,279 +527,34 @@ namespace D3 {
     const unsigned int neumannOrder = parameters.getNeumannOrder();
     const unsigned int fieldOrder = parameters.getFieldOrder();
     const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
+    const gmshfem::function::TensorFunction< std::complex< double >, 4 > C = parameters.getC();
+    gmshfem::function::ScalarFunction< std::complex< double > > kappaP = parameters.getKappaP();
+    gmshfem::function::ScalarFunction< std::complex< double > > kappaS = parameters.getKappaS();
+    const double stab = parameters.getStab();
     
     _uPml = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uPml_" + orientation(), pml, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
     _v = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("v_" + orientation(), sigma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *u = static_cast< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >(formulation.getField(fieldName));
     
-    gmshfem::function::TensorFunction< std::complex< double > > D;
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > D;
     gmshfem::function::ScalarFunction< std::complex< double > > E;
-    gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = pmlCoefficients(D, E, sigma, kappa);
-        
-    formulation.integral(- D * grad(dof(*_uPml)), grad(tf(*_uPml)), pml, gauss);
-    formulation.integral(kappaMod * kappaMod * E * dof(*_uPml), tf(*_uPml), pml, gauss);
-      
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > CMod = pmlCoefficients(D, E, sigma, C, kappaP, kappaS);
+            
+    formulation.integral(- gmshfem::function::hadamard(CMod, D) * _sym * grad(dof(*_uPml)), _sym * grad(tf(*_uPml)), pml, gauss);
+    formulation.integral(E * dof(*_uPml), tf(*_uPml), pml, gauss);
+    
     formulation.integral(dof(*_v), tf(*_uPml), sigma, gauss);
     formulation.integral(- dof(*_v), tf(*u), sigma, gauss);
-      
+
     formulation.integral(dof(*_uPml), tf(*_v), sigma, gauss);
     formulation.integral(- dof(*u), tf(*_v), sigma, gauss);
+    
+    // penalization
+    // formulation.integral(1.e10 * stab * dof(*_v), tf(*_v), sigma, gauss);
   }
   
-  // **********************************
-  // PML discontinuous
-  // **********************************
-
-  PmlDiscontinuous::PmlDiscontinuous(const unsigned int boundary, const double pmlSize, const std::string type) : Pml(boundary, pmlSize, type)
-  {
-  }
-
-  PmlDiscontinuous::~PmlDiscontinuous()
-  {
-    delete _v;
-    delete _uPml;
-  }
-
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * PmlDiscontinuous::getUPml() const
-  {
-    return _uPml;
-  }
-
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form2, 3 > * PmlDiscontinuous::getV() const
-  {
-    return _v;
-  }
-
-  void PmlDiscontinuous::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters)
-  {
-    // Marche pas, il faudrait du vrai H(div) ...
-//    gmshfem::domain::Domain sigma = domains.getSigma(_boundary);
-//    gmshfem::domain::Domain pml = domains.getPml(_boundary);
-//    
-//    const unsigned int neumannOrder = parameters.getNeumannOrder();
-//    const unsigned int fieldOrder = parameters.getFieldOrder();
-//    const std::string gauss = parameters.getGauss();
-//    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
-//    
-//    _uPml = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uPml_" + orientation(), pml, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-//   
-//    _v = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form2, 3 >("v_" + orientation(), sigma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-//    
-//    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *u = static_cast< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >(formulation.getField(fieldName));
-//
-//    gmshfem::function::TensorFunction< std::complex< double > > D;
-//    gmshfem::function::ScalarFunction< std::complex< double > > E;
-//    gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = pmlCoefficients(D, E, sigma, kappa);
-//
-//    formulation.integral(- D * grad(dof(*_uPml)), grad(tf(*_uPml)), pml, gauss);
-//    formulation.integral(kappaMod * kappaMod * E * dof(*_uPml), tf(*_uPml), pml, gauss);
-//
-//    formulation.integral(dof(*_v), tf(*_uPml), sigma, gauss);
-//    formulation.integral(- dof(*_v), tf(*u), sigma, gauss);
-//
-//    formulation.integral(dof(*_uPml), tf(*_v), sigma, gauss);
-//    formulation.integral(- dof(*u), tf(*_v), sigma, gauss);
-  }
   
-  // **********************************
-  // PML without multiplier
-  // **********************************
-
-  PmlWithoutMultiplier::PmlWithoutMultiplier(const unsigned int boundary, const double pmlSize, const std::string type) : Pml(boundary, pmlSize, type)
-  {
-  }
-
-  PmlWithoutMultiplier::~PmlWithoutMultiplier()
-  {
-    delete _v;
-    delete _uPml;
-  }
-
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * PmlWithoutMultiplier::getUPml() const
-  {
-    return _uPml;
-  }
-
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * PmlWithoutMultiplier::getV() const
-  {
-    return _v;
-  }
-
-  void PmlWithoutMultiplier::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters)
-  {
-    gmshfem::domain::Domain sigma = domains.getSigma(_boundary);
-    gmshfem::domain::Domain pml = domains.getPml(_boundary);
-    
-    const unsigned int neumannOrder = parameters.getNeumannOrder();
-    const unsigned int fieldOrder = parameters.getFieldOrder();
-    const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
-    
-    _uPml = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uPml_" + orientation(), pml, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-    _v = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("v_" + orientation(), sigma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-    
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *u = static_cast< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >(formulation.getField(fieldName));
-    
-    gmshfem::function::TensorFunction< std::complex< double > > D;
-    gmshfem::function::ScalarFunction< std::complex< double > > E;
-    gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = pmlCoefficients(D, E, sigma, kappa);
-        
-    formulation.integral(- D * grad(dof(*_uPml)), grad(tf(*_uPml)), pml, gauss);
-    formulation.integral(kappaMod * kappaMod * E * dof(*_uPml), tf(*_uPml), pml, gauss);
-      
-    formulation.integral(dof(*_v), tf(*_uPml), sigma, gauss);
-    formulation.integral(- dof(*_v), tf(*u), sigma, gauss);
-      
-    formulation.integral(dof(*_uPml), tf(*_v), sigma, gauss);
-    formulation.integral(- dof(*u), tf(*_v), sigma, gauss);
-  }
-  
-
-
-
-  // **********************************
-  // HABC_HABC
-  // **********************************
-
-  HABC_HABC::HABC_HABC(const unsigned int edge, HABC *first, HABC *second) : Edge(edge, first, second)
-  {
-  }
-
-  HABC_HABC::~HABC_HABC()
-  {
-    const unsigned int N0 = static_cast< HABC * >(_bnd[0])->getN();
-    const unsigned int N1 = static_cast< HABC * >(_bnd[1])->getN();
-    for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
-        delete _uHABC_E[m][n];
-      }
-    }
-    for(unsigned int m = 0; m < N0; ++m) {
-      delete _vE[0][m];
-    }
-    for(unsigned int n = 0; n < N1; ++n) {
-      delete _vE[1][n];
-    }
-  }
-  
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *HABC_HABC::getUHABC(const unsigned int m, const unsigned int n) const
-  {
-    return _uHABC_E[m][n];
-  }
-  
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *HABC_HABC::getV(const unsigned int m, const unsigned int i) const
-  {
-    return _vE[i][m];
-  }
-  
-  HABC *HABC_HABC::firstBoundary() const
-  {
-    return static_cast< HABC * >(_bnd[0]);
-  }
-
-  HABC *HABC_HABC::secondBoundary() const
-  {
-    return static_cast< HABC * >(_bnd[1]);
-  }
-
-  void HABC_HABC::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters)
-  {
-    gmshfem::domain::Domain edge = domains.getEdge(_edge);
-    
-    const unsigned int neumannOrder = parameters.getNeumannOrder();
-    const unsigned int fieldOrder = parameters.getFieldOrder();
-    const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
-    
-    const unsigned int N0 = static_cast< HABC * >(_bnd[0])->getN();
-    const unsigned int N1 = static_cast< HABC * >(_bnd[1])->getN();
-    
-    const double theta0 = static_cast< HABC * >(_bnd[0])->getTheta();
-  //  const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
-  
-    if(N0 != N1) {
-      throw gmshfem::common::Exception("Edge with HABC having different number of auxilary fields");
-    }
-    
-    _uHABC_E.resize(N0);
-    for(unsigned int m = 0; m < N0; ++m) {
-      _uHABC_E[m].resize(N1);
-      for(unsigned int n = 0; n < N1; ++n) {
-        _uHABC_E[m][n] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uHABC_Edge_" + orientation() + "_" + std::to_string(m) + "_" + std::to_string(n), edge, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-      }
-    }
-    
-    _vE[0].resize(N0);
-    for(unsigned int m = 0; m < N0; ++m) {
-      _vE[0][m] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vE_" + orientation() + "_" + std::to_string(m) + "_first", edge, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-    }
-    _vE[1].resize(N1);
-    for(unsigned int n = 0; n < N1; ++n) {
-      _vE[1][n] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vE_" + orientation() + "_" + std::to_string(n) + "_second", edge, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-    }
-    
-    std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * > uHABC[2];
-    for(unsigned int m = 0; m < N0; ++m) {
-      uHABC[0].push_back(static_cast< HABC * >(_bnd[0])->getUHABC(m));
-    }
-    
-    for(unsigned int n = 0; n < N1; ++n) {
-      uHABC[1].push_back(static_cast< HABC * >(_bnd[1])->getUHABC(n));
-    }
-    
-    const double pi = 3.141592653589793238462643383279;
-    const std::complex< double > expPTheta(std::cos(theta0), std::sin(theta0));
-    const std::complex< double > expMTheta(std::cos(-theta0), std::sin(-theta0));
-    const std::complex< double > expPTheta2(std::cos(theta0/2.), std::sin(theta0/2.));
-    const double M0 = 2 * N0 + 1;
-    double cPade0[N0];
-    for(unsigned int m = 0; m < N0; ++m) {
-      cPade0[m] = std::tan((m+1) * pi / M0) * std::tan((m+1) * pi / M0);
-    }
-    const double M1 = 2 * N1 + 1;
-    double cPade1[N1];
-    for(unsigned int n = 0; n < N1; ++n) {
-      cPade1[n] = std::tan((n+1) * pi / M1) * std::tan((n+1) * pi / M1);
-    }
-
-    const std::complex< double > im(0., 1.);
-    
-    for(unsigned int m = 0; m < N0; ++m) {
-      formulation.integral(-dof(*_vE[0][m]), tf(*uHABC[0][m]), edge, gauss);
-
-      formulation.integral( dof(*_vE[0][m]), tf(*_vE[0][m]), edge, gauss);
-      formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[0][m]), tf(*_vE[0][m]), edge, gauss);
-      
-      for(unsigned int n = 0; n < N1; ++n) {
-        formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*uHABC[0][m]), tf(*_vE[0][m]), edge, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*_uHABC_E[m][n]), tf(*_vE[0][m]), edge, gauss);
-      }
-    }
-    
-    for(unsigned int n = 0; n < N1; ++n) {
-      formulation.integral(-dof(*_vE[1][n]), tf(*uHABC[1][n]), edge, gauss);
-
-      formulation.integral( dof(*_vE[1][n]), tf(*_vE[1][n]), edge, gauss);
-      formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[1][n]), tf(*_vE[1][n]), edge, gauss);
-      
-      for(unsigned int m = 0; m < N0; ++m) {
-        formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*uHABC[1][n]), tf(*_vE[1][n]), edge, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*_uHABC_E[m][n]), tf(*_vE[1][n]), edge, gauss);
-      }
-    }
-
-    // auxiliary
-    for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
-        formulation.integral(grad(dof(*_uHABC_E[m][n])), grad(tf(*_uHABC_E[m][n])), edge, gauss);
-        formulation.integral(- kappa * kappa * expPTheta * (cPade0[m] + cPade1[n] + expMTheta) * dof(*_uHABC_E[m][n]), tf(*_uHABC_E[m][n]), edge, gauss);
-        formulation.integral(- kappa * kappa * expPTheta * (cPade0[m] + 1.) * dof(*uHABC[1][n]), tf(*_uHABC_E[m][n]), edge, gauss);
-        formulation.integral(- kappa * kappa * expPTheta * (cPade1[n] + 1.) * dof(*uHABC[0][m]), tf(*_uHABC_E[m][n]), edge, gauss);
-      }
-    }
-  }
   
   // **********************************
   // PML continuous _ PML continuous
@@ -821,6 +562,47 @@ namespace D3 {
 
   PmlContinuous_PmlContinuous::PmlContinuous_PmlContinuous(const unsigned int edge, PmlContinuous *first, PmlContinuous *second) : Edge(edge, first, second)
   {
+    typename gmshfem::MathObject< std::complex< double >, gmshfem::Degree::Degree4 >::Object tmp;
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        for(int k = 0; k < 3; ++k) {
+          for(int l = 0; l < 3; ++l) {
+            if(i == k && j == l) {
+              tmp(i,j)(k,l) += 1.;
+            }
+            else {
+              tmp(i,j)(k,l) = 0.;
+            }
+          }
+        }
+      }
+    }
+    if(!(static_cast< PmlContinuous * >(_bnd[0])->isExt() && static_cast< PmlContinuous * >(_bnd[1])->isExt())) {
+      for(int i = 0; i < 3; ++i) {
+        for(int j = 0; j < 3; ++j) {
+          for(int k = 0; k < 3; ++k) {
+            for(int l = 0; l < 3; ++l) {
+              if(_edge == 2 || _edge == 5 || _edge == 6 || _edge == 10) { // if edge = all west
+                if(l == 0) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_x
+                }
+              }
+              if(_edge == 3 || _edge == 6  || _edge == 7 || _edge == 11) { // if edge = all south
+                if(l == 1) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_y
+                }
+              }
+              if(_edge == 0 || _edge == 1 || _edge == 2 || _edge == 3) { // if edge = all down
+                if(l == 2) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_z
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    _sym = gmshfem::function::TensorFunction< std::complex< double >, 4 >(tmp);
   }
 
   PmlContinuous_PmlContinuous::~PmlContinuous_PmlContinuous()
@@ -865,7 +647,10 @@ namespace D3 {
     const unsigned int neumannOrder = parameters.getNeumannOrder();
     const unsigned int fieldOrder = parameters.getFieldOrder();
     const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
+        const gmshfem::function::TensorFunction< std::complex< double >, 4 > C = parameters.getC();
+    gmshfem::function::ScalarFunction< std::complex< double > > kappaP = parameters.getKappaP();
+    gmshfem::function::ScalarFunction< std::complex< double > > kappaS = parameters.getKappaS();
+    gmshfem::function::ScalarFunction< std::complex< double > > fake = 1.;
 
     _uPmlEdge = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uPmlEdge_" + orientation(), pmlEdge, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
 
@@ -876,13 +661,13 @@ namespace D3 {
     uPml[0] = static_cast< PmlContinuous * >(_bnd[0])->getUPml();
     uPml[1] = static_cast< PmlContinuous * >(_bnd[1])->getUPml();
 
-    gmshfem::function::TensorFunction< std::complex< double > > D[2];
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > D[2];
     gmshfem::function::ScalarFunction< std::complex< double > > E[2];
-    gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = static_cast< PmlContinuous * >(_bnd[0])->pmlCoefficients(D[0], E[0], edge, kappa);
-    static_cast< PmlContinuous * >(_bnd[1])->pmlCoefficients(D[1], E[1], edge, kappa);
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > CMod = static_cast< PmlContinuous * >(_bnd[0])->pmlCoefficients(D[0], E[0], edge, C, kappaP, kappaS);
+    static_cast< PmlContinuous * >(_bnd[1])->pmlCoefficients(D[1], E[1], edge, C, fake, fake);
 
-    formulation.integral(- D[0] * D[1] * grad(dof(*_uPmlEdge)), grad(tf(*_uPmlEdge)), pmlEdge, gauss);
-    formulation.integral(kappaMod * kappaMod * E[0] * E[1] * dof(*_uPmlEdge), tf(*_uPmlEdge), pmlEdge, gauss);
+    formulation.integral(- gmshfem::function::hadamard(CMod, gmshfem::function::hadamard(D[0], D[1])) * _sym * grad(dof(*_uPmlEdge)), _sym * grad(tf(*_uPmlEdge)), pmlEdge, gauss);
+    formulation.integral(E[0] * E[1] * dof(*_uPmlEdge), tf(*_uPmlEdge), pmlEdge, gauss);
 
     formulation.integral(dof(*_vC[0]), tf(*_uPmlEdge), pmlBnd.first, gauss);
     formulation.integral(- dof(*_vC[0]), tf(*uPml[0]), pmlBnd.first, gauss);
@@ -914,234 +699,6 @@ namespace D3 {
   
 
 
-
-  // **********************************
-  // HABC_HABC_HABC
-  // **********************************
-
-  HABC_HABC_HABC::HABC_HABC_HABC(const unsigned int corner, HABC_HABC *first, HABC_HABC *second, HABC_HABC *third) : Corner(corner, first, second, third)
-  {
-  }
-
-  HABC_HABC_HABC::~HABC_HABC_HABC()
-  {
-    std::vector< HABC * > boundaries(6);
-    for(unsigned int i = 0; i < 3; ++i) {
-      boundaries[2 * i] = static_cast< HABC_HABC * >(_bnd[i])->firstBoundary();
-      boundaries[2 * i + 1] = static_cast< HABC_HABC * >(_bnd[i])->secondBoundary();
-    }
-    std::sort(boundaries.begin(), boundaries.end());
-    
-    const unsigned int N0 = static_cast< HABC * >(boundaries[0])->getN();
-    const unsigned int N1 = static_cast< HABC * >(boundaries[2])->getN();
-    const unsigned int N2 = static_cast< HABC * >(boundaries[4])->getN();
-    
-    for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
-        for(unsigned int o = 0; o < N2; ++o) {
-          delete _uHABC_C[m][n][o];
-        }
-      }
-    }
-    
-    for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
-        delete _vC[0][m][n];
-      }
-    }
-    for(unsigned int n = 0; n < N1; ++n) {
-      for(unsigned int o = 0; o < N2; ++o) {
-        delete _vC[1][n][o];
-      }
-    }
-    for(unsigned int o = 0; o < N2; ++o) {
-      for(unsigned int m = 0; m < N0; ++m) {
-        delete _vC[2][o][m];
-      }
-    }
-  }
-  
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *HABC_HABC_HABC::getUHABC(const unsigned int m, const unsigned int n, const unsigned int o) const
-  {
-    return _uHABC_C[m][n][o];
-  }
-  
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *HABC_HABC_HABC::getV(const unsigned int m, const unsigned int n, const unsigned int i) const
-  {
-    return _vC[i][m][n];
-  }
-  
-  HABC_HABC *HABC_HABC_HABC::firstEdge() const
-  {
-    return static_cast< HABC_HABC * >(_bnd[0]);
-  }
-
-  HABC_HABC *HABC_HABC_HABC::secondEdge() const
-  {
-    return static_cast< HABC_HABC * >(_bnd[1]);
-  }
-  
-  HABC_HABC *HABC_HABC_HABC::thirdEdge() const
-  {
-    return static_cast< HABC_HABC * >(_bnd[2]);
-  }
-
-  void HABC_HABC_HABC::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters)
-  {
-    gmshfem::domain::Domain corner = domains.getCorner(_corner);
-    
-    const unsigned int neumannOrder = parameters.getNeumannOrder();
-    const unsigned int fieldOrder = parameters.getFieldOrder();
-    const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
-    
-    std::vector< HABC * > boundaries(6);
-    for(unsigned int i = 0; i < 3; ++i) {
-      boundaries[2 * i] = static_cast< HABC_HABC * >(_bnd[i])->firstBoundary();
-      boundaries[2 * i + 1] = static_cast< HABC_HABC * >(_bnd[i])->secondBoundary();
-    }
-    std::sort(boundaries.begin(), boundaries.end());
-    
-    const unsigned int N0 = static_cast< HABC * >(boundaries[0])->getN();
-    const unsigned int N1 = static_cast< HABC * >(boundaries[2])->getN();
-    const unsigned int N2 = static_cast< HABC * >(boundaries[4])->getN();
-    
-    const double theta0 = static_cast< HABC * >(boundaries[0])->getTheta();
-  //  const double theta1 = static_cast< HABC * >(_bnd[1])->getTheta();
-  
-    if(N0 != N1 || N1 != N2 || N0 != N2) {
-      throw gmshfem::common::Exception("Corner with HABC having different number of auxilary fields");
-    }
-    
-    _uHABC_C.resize(N0);
-    for(unsigned int m = 0; m < N0; ++m) {
-      _uHABC_C[m].resize(N1);
-      for(unsigned int n = 0; n < N1; ++n) {
-        _uHABC_C[m][n].resize(N2);
-        for(unsigned int o = 0; o < N2; ++o) {
-          _uHABC_C[m][n][o] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uHABC_Corner_" + orientation() + "_" + std::to_string(m) + "_" + std::to_string(n) + "_" + std::to_string(o), corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
-        }
-      }
-    }
-    
-    _vC[0].resize(N0);
-    for(unsigned int m = 0; m < N0; ++m) {
-      _vC[0][m].resize(N1);
-      for(unsigned int n = 0; n < N1; ++n) {
-        _vC[0][m][n] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vC_" + orientation() + "_" + std::to_string(m) + "_" + std::to_string(n) + "_first", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-      }
-    }
-    _vC[1].resize(N1);
-    for(unsigned int n = 0; n < N1; ++n) {
-      _vC[1][n].resize(N2);
-      for(unsigned int o = 0; o < N2; ++o) {
-        _vC[1][n][o] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vC_" + orientation() + "_" + std::to_string(n) + "_" + std::to_string(o) + "_second", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-      }
-    }
-    _vC[2].resize(N2);
-    for(unsigned int o = 0; o < N2; ++o) {
-      _vC[2][o].resize(N0);
-      for(unsigned int m = 0; m < N0; ++m) {
-        _vC[2][o][m] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vC_" + orientation() + "_" + std::to_string(o) + "_" + std::to_string(m) + "_third", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-      }
-    }
-    
-    std::vector< std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * > > uHABC[3];
-    for(unsigned int m = 0; m < N0; ++m) {
-      uHABC[0].push_back(std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >());
-      for(unsigned int n = 0; n < N1; ++n) {
-        uHABC[0][m].push_back(static_cast< HABC_HABC * >(_bnd[0])->getUHABC(m, n));
-      }
-    }
-    for(unsigned int n = 0; n < N1; ++n) {
-      uHABC[1].push_back(std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >());
-      for(unsigned int o = 0; o < N2; ++o) {
-        uHABC[1][n].push_back(static_cast< HABC_HABC * >(_bnd[1])->getUHABC(n, o));
-      }
-    }
-    for(unsigned int o = 0; o < N2; ++o) {
-      uHABC[2].push_back(std::vector< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * >());
-      for(unsigned int m = 0; m < N0; ++m) {
-        uHABC[2][o].push_back(static_cast< HABC_HABC * >(_bnd[2])->getUHABC(o, m));
-      }
-    }
-    
-    const double pi = 3.141592653589793238462643383279;
-    const std::complex< double > expPTheta(std::cos(theta0), std::sin(theta0));
-    const std::complex< double > expMTheta(std::cos(-theta0), std::sin(-theta0));
-    const std::complex< double > expPTheta2(std::cos(theta0/2.), std::sin(theta0/2.));
-    const double M0 = 2 * N0 + 1;
-    double cPade0[N0];
-    for(unsigned int m = 0; m < N0; ++m) {
-      cPade0[m] = std::tan((m+1) * pi / M0) * std::tan((m+1) * pi / M0);
-    }
-    const double M1 = 2 * N1 + 1;
-    double cPade1[N1];
-    for(unsigned int n = 0; n < N1; ++n) {
-      cPade1[n] = std::tan((n+1) * pi / M1) * std::tan((n+1) * pi / M1);
-    }
-    const double M2 = 2 * N2 + 1;
-    double cPade2[N2];
-    for(unsigned int o = 0; o < N2; ++o) {
-      cPade2[o] = std::tan((o+1) * pi / M2) * std::tan((o+1) * pi / M2);
-    }
-
-    const std::complex< double > im(0., 1.);
-    
-    for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
-        formulation.integral(-dof(*_vC[0][m][n]), tf(*uHABC[0][m][n]), corner, gauss);
-
-        formulation.integral( dof(*_vC[0][m][n]), tf(*_vC[0][m][n]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[0][m][n]), tf(*_vC[0][m][n]), corner, gauss);
-        
-        for(unsigned int o = 0; o < N2; ++o) {
-          formulation.integral(-im * kappa * expPTheta2 * 2./M2 * cPade2[o] * dof(*uHABC[0][m][n]), tf(*_vC[0][m][n]), corner, gauss);
-          formulation.integral(-im * kappa * expPTheta2 * 2./M2 * cPade2[o] * dof(*_uHABC_C[m][n][o]), tf(*_vC[0][m][n]), corner, gauss);
-        }
-      }
-    }
-    
-    for(unsigned int n = 0; n < N1; ++n) {
-      for(unsigned int o = 0; o < N2; ++o) {
-        formulation.integral(-dof(*_vC[1][n][o]), tf(*uHABC[1][n][o]), corner, gauss);
-
-        formulation.integral( dof(*_vC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
-        
-        for(unsigned int m = 0; m < N0; ++m) {
-          formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*uHABC[1][n][o]), tf(*_vC[1][n][o]), corner, gauss);
-          formulation.integral(-im * kappa * expPTheta2 * 2./M0 * cPade0[m] * dof(*_uHABC_C[m][n][o]), tf(*_vC[1][n][o]), corner, gauss);
-        }
-      }
-    }
-    
-    for(unsigned int o = 0; o < N2; ++o) {
-      for(unsigned int m = 0; m < N0; ++m) {
-        formulation.integral(-dof(*_vC[2][o][m]), tf(*uHABC[2][o][m]), corner, gauss);
-
-        formulation.integral( dof(*_vC[2][o][m]), tf(*_vC[2][o][m]), corner, gauss);
-        formulation.integral(-im * kappa * expPTheta2 * dof(*uHABC[2][o][m]), tf(*_vC[2][o][m]), corner, gauss);
-        
-        for(unsigned int n = 0; n < N1; ++n) {
-          formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*uHABC[2][o][m]), tf(*_vC[2][o][m]), corner, gauss);
-          formulation.integral(-im * kappa * expPTheta2 * 2./M1 * cPade1[n] * dof(*_uHABC_C[m][n][o]), tf(*_vC[2][o][m]), corner, gauss);
-        }
-      }
-    }
-
-    // auxiliary
-    for(unsigned int m = 0; m < N0; ++m) {
-      for(unsigned int n = 0; n < N1; ++n) {
-        for(unsigned int o = 0; o < N2; ++o) {
-          formulation.integral( (cPade0[m] + cPade1[n] + cPade2[o] + expMTheta) * dof(*_uHABC_C[m][n][o]), tf(*_uHABC_C[m][n][o]), corner, gauss);
-          formulation.integral( (cPade0[m] + 1.) * dof(*uHABC[1][n][o]), tf(*_uHABC_C[m][n][o]), corner, gauss);
-          formulation.integral( (cPade1[n] + 1.) * dof(*uHABC[2][o][m]), tf(*_uHABC_C[m][n][o]), corner, gauss);
-          formulation.integral( (cPade2[o] + 1.) * dof(*uHABC[0][m][n]), tf(*_uHABC_C[m][n][o]), corner, gauss);
-        }
-      }
-    }
-  }
   
   // **********************************
   // PML continuous _ PML continuous _ PML continuous
@@ -1149,6 +706,52 @@ namespace D3 {
 
   PmlContinuous_PmlContinuous_PmlContinuous::PmlContinuous_PmlContinuous_PmlContinuous(const unsigned int corner, PmlContinuous_PmlContinuous *first, PmlContinuous_PmlContinuous *second, PmlContinuous_PmlContinuous *third) : Corner(corner, first, second, third)
   {
+    typename gmshfem::MathObject< std::complex< double >, gmshfem::Degree::Degree4 >::Object tmp;
+    for(int i = 0; i < 3; ++i) {
+      for(int j = 0; j < 3; ++j) {
+        for(int k = 0; k < 3; ++k) {
+          for(int l = 0; l < 3; ++l) {
+            if(i == k && j == l) {
+              tmp(i,j)(k,l) += 1.;
+            }
+            else {
+              tmp(i,j)(k,l) = 0.;
+            }
+          }
+        }
+      }
+    }
+    std::vector< PmlContinuous * > boundaries(6);
+    for(unsigned int i = 0; i < 3; ++i) {
+      boundaries[2 * i] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[i])->firstBoundary();
+      boundaries[2 * i + 1] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[i])->secondBoundary();
+    }
+    if(!(boundaries[0]->isExt() && boundaries[1]->isExt() && boundaries[2]->isExt())) {
+      for(int i = 0; i < 3; ++i) {
+        for(int j = 0; j < 3; ++j) {
+          for(int k = 0; k < 3; ++k) {
+            for(int l = 0; l < 3; ++l) {
+              if(_corner == 1 || _corner == 2 || _corner == 5 || _corner == 6) { // if corner = all west
+                if(l == 0) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_x
+                }
+              }
+              if(_corner == 2 || _corner == 3 || _corner == 6 || _corner == 7) { // if corner = all south
+                if(l == 1) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_x and grad_y
+                }
+              }
+              if(_corner == 0 || _corner == 1 || _corner == 2 || _corner == 3) { // if corner = all down
+                if(l == 2) {
+                  tmp(i,j)(k,l) *= -1.; // symmetry of grad_z
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    _sym = gmshfem::function::TensorFunction< std::complex< double >, 4 >(tmp);
   }
 
   PmlContinuous_PmlContinuous_PmlContinuous::~PmlContinuous_PmlContinuous_PmlContinuous()
@@ -1197,17 +800,16 @@ namespace D3 {
     const unsigned int neumannOrder = parameters.getNeumannOrder();
     const unsigned int fieldOrder = parameters.getFieldOrder();
     const std::string gauss = parameters.getGauss();
-    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
+    const gmshfem::function::TensorFunction< std::complex< double >, 4 > C = parameters.getC();
+    gmshfem::function::ScalarFunction< std::complex< double > > kappaP = parameters.getKappaP();
+    gmshfem::function::ScalarFunction< std::complex< double > > kappaS = parameters.getKappaS();
+    gmshfem::function::ScalarFunction< std::complex< double > > fake = 1.;
 
     _uPmlCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("uPmlCorner_" + orientation(), pmlCorner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
 
     _vC[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vC_" + orientation() + "_first", std::get<0>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     _vC[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vC_" + orientation() + "_second", std::get<1>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     _vC[2] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >("vC_" + orientation() + "_third", std::get<2>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-
-//    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), std::get<0>(pmlBnd), "vC_" + orientation() + "_first");
-//    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), std::get<1>(pmlBnd), "vC_" + orientation() + "_second");
-//    gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.), std::get<2>(pmlBnd), "vC_" + orientation() + "_third");
 
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > *uPml[3];
     uPml[0] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[0])->getUPml();
@@ -1220,14 +822,14 @@ namespace D3 {
       boundaries[2 * i + 1] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[i])->secondBoundary();
     }
     std::sort(boundaries.begin(), boundaries.end());
-    gmshfem::function::TensorFunction< std::complex< double > > D[3];
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > D[3];
     gmshfem::function::ScalarFunction< std::complex< double > > E[3];
-    gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = boundaries[0]->pmlCoefficients(D[0], E[0], corner, kappa);
-    boundaries[2]->pmlCoefficients(D[1], E[1], corner, kappa);
-    boundaries[4]->pmlCoefficients(D[2], E[2], corner, kappa);
-
-    formulation.integral(- D[0] * D[1] * D[2] * grad(dof(*_uPmlCorner)), grad(tf(*_uPmlCorner)), pmlCorner, gauss);
-    formulation.integral(kappaMod * kappaMod * E[0] * E[1] * E[2] * dof(*_uPmlCorner), tf(*_uPmlCorner), pmlCorner, gauss);
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > CMod = boundaries[0]->pmlCoefficients(D[0], E[0], corner, C, kappaP, kappaS);
+    boundaries[2]->pmlCoefficients(D[1], E[1], corner, C, kappaP, kappaS);
+    boundaries[4]->pmlCoefficients(D[2], E[2], corner, C, kappaP, kappaS);
+    
+    formulation.integral(- gmshfem::function::hadamard(CMod, gmshfem::function::hadamard(D[0],  gmshfem::function::hadamard(D[1], D[2]))) * _sym * grad(dof(*_uPmlCorner)), _sym * grad(tf(*_uPmlCorner)), pmlCorner, gauss);
+    formulation.integral(E[0] * E[1] * E[2] * dof(*_uPmlCorner), tf(*_uPmlCorner), pmlCorner, gauss);
 
     formulation.integral(dof(*_vC[0]), tf(*_uPmlCorner), std::get<0>(pmlBnd), gauss);
     formulation.integral(- dof(*_vC[0]), tf(*uPml[0]), std::get<0>(pmlBnd), gauss);
