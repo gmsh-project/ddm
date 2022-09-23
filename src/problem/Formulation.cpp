@@ -787,7 +787,7 @@ namespace gmshddm
                   for(auto i = 0ULL; i < myDofs.size(); ++i) {
                     unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
                     if((*itField->first)(idom, it->first).multiplicity() > 1) { // To deal with compound fields
-                      int multiplicity = 1;
+                      unsigned int multiplicity = 1;
                       while(firstKey >= GMSHFEM_DOF_FIELD_OFFSET || multiplicity < (*itField->first)(idom, it->first).multiplicity()) {
                         firstKey -= GMSHFEM_DOF_FIELD_OFFSET;
                         ++multiplicity;
