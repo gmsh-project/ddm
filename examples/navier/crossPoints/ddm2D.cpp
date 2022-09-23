@@ -203,12 +203,6 @@ namespace D2 {
     // Define domain
     gmshddm::domain::Subdomain omega(nDom);
     gmshfem::domain::Domain gamma;
-    if(benchmark == "scattering") {
-      gamma = gmshfem::domain::Domain("gamma");
-    }
-    else if (benchmark == "marmousi") {
-      gamma = gmshfem::domain::Domain(0, 90101);
-    }
 
     std::vector< gmshddm::domain::Subdomain > pml(4, nDom);
     std::vector< gmshddm::domain::Subdomain > pmlCorner(4, nDom);
@@ -298,6 +292,15 @@ namespace D2 {
         }
       }
     }
+    
+    if(benchmark == "scattering") {
+      gamma = gmshfem::domain::Domain("gamma");
+    }
+    else if (benchmark == "marmousi") {
+      for(unsigned int i = 3; i < 127; i+=4) {
+        gamma |= corner[0](i);
+      }
+    }
 
     // Kappa definition
     gmshfem::function::ScalarFunction< std::complex< double > > kappaP, kappaS;
@@ -337,7 +340,7 @@ namespace D2 {
       C = gmshfem::function::TensorFunction< std::complex< double >, 4 >(Ctmp);
     }
     else if (benchmark == "marmousi") {
-      const double freq = 30.;
+      const double freq = 1.;
       // Read the vp velocity map
       {
         std::ifstream file("../marmousi_vp.dat", std::ios::binary);
@@ -473,12 +476,15 @@ namespace D2 {
       u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, fAnalytic);
     }
     else if (benchmark == "marmousi") {
+      for(unsigned int i = 3; i < 127; i+=4) {
+        u(i).addConstraint(corner[0](i), gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
+      }
     }
 
     std::vector< std::vector< Subproblem * > > subproblem(nDomX);
-    for(unsigned int i = 0; i < 1; ++i) {
+    for(unsigned int i = 0; i < nDomX; ++i) {
       subproblem[i].resize(nDomY);
-      for(unsigned int j = 0; j < 1; ++j) {
+      for(unsigned int j = 0; j < nDomY; ++j) {
         unsigned int index = i * nDomY + j;
         formulation(index).integral(- C * grad(dof(u(index))), grad(tf(u(index))), omega(index), gauss);
         formulation(index).integral(dof(u(index)), tf(u(index)), omega(index), gauss);
@@ -666,7 +672,7 @@ namespace D2 {
             gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh");
             gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "msh");
             
-            gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
+            //gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
           }
         }
       }
@@ -720,7 +726,9 @@ namespace D2 {
         uMono.addConstraint(gamma, fAnalytic);
       }
       else if (benchmark == "marmousi") {
-        uMono.addConstraint(gamma, gmshfem::function::vector< std::complex< double > >(1., 0., 0.));
+        for(unsigned int i = 3; i < 127; i+=4) {
+          uMono.addConstraint(corner[0](i), gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
+        }
       }
       
       SubproblemDomains domains;
