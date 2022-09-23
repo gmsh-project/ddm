@@ -340,7 +340,7 @@ namespace D2 {
       C = gmshfem::function::TensorFunction< std::complex< double >, 4 >(Ctmp);
     }
     else if (benchmark == "marmousi") {
-      const double freq = 1.;
+      const double freq = 30.;
       // Read the vp velocity map
       {
         std::ifstream file("../marmousi_vp.dat", std::ios::binary);
