@@ -113,6 +113,40 @@ namespace D2 {
     void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
   };
   
+  class PmlPotential : public Boundary
+  {
+   protected:
+    const double _size;
+    const std::string _type;
+    
+   public:
+    PmlPotential(const unsigned int boundary, const double pmlSize, const std::string type);
+    virtual ~PmlPotential();
+    
+    virtual double getSize() const;
+    virtual void pmlCoefficients(gmshfem::function::TensorFunction< std::complex< double > > &D, gmshfem::function::ScalarFunction< std::complex< double > > &E, gmshfem::domain::Domain &bnd, gmshfem::function::ScalarFunction< std::complex< double > > &kappaP, gmshfem::function::ScalarFunction< std::complex< double > > &kappaS) const;
+    
+    virtual void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) = 0;
+  };
+  
+  class PmlContinuousPotential : public PmlPotential // with Lagrange multiplier
+  {
+   protected:
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * _uxPml;
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * _uyPml;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _v;
+    
+   public:
+    PmlContinuousPotential(const unsigned int boundary, const double pmlSize, const std::string &type);
+    ~PmlContinuousPotential();
+          
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >* getUxPml() const;
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >* getUyPml() const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* getV() const;
+    
+    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const std::string &fieldName, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
+  };
+  
 
 
 
@@ -167,6 +201,28 @@ namespace D2 {
     
     Sommerfeld *firstBoundary() const;
     PmlContinuous *secondBoundary() const;
+    
+    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
+  };
+  
+  class PmlContinuousPotential_PmlContinuousPotential : public Corner
+  {
+   protected:
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * _uxPmlCorner;
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * _uyPmlCorner;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vC[2];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vCorner;
+    
+   public:
+    PmlContinuousPotential_PmlContinuousPotential(const unsigned int corner, PmlContinuousPotential *first, PmlContinuousPotential *second);
+    ~PmlContinuousPotential_PmlContinuousPotential();
+    
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >* getUxPml() const;
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >* getUyPml() const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* getV(const unsigned int i) const;
+    
+    PmlContinuousPotential *firstBoundary() const;
+    PmlContinuousPotential *secondBoundary() const;
     
     void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
   };

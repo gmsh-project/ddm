@@ -297,7 +297,8 @@ namespace D2 {
       gamma = gmshfem::domain::Domain("gamma");
     }
     else if (benchmark == "marmousi") {
-      for(unsigned int i = 3; i < 127; i+=4) {
+//      for(unsigned int i = 3; i < 127; i+=4) {
+      for(unsigned int i = 1; i < 7; i+=2) {
         gamma |= corner[0](i);
       }
     }
@@ -340,7 +341,7 @@ namespace D2 {
       C = gmshfem::function::TensorFunction< std::complex< double >, 4 >(Ctmp);
     }
     else if (benchmark == "marmousi") {
-      const double freq = 30.;
+      const double freq = 10.;
       // Read the vp velocity map
       {
         std::ifstream file("../marmousi_vp.dat", std::ios::binary);
@@ -378,11 +379,11 @@ namespace D2 {
         gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
         kappaP = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&xP, &yP, &dataP);
-//        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
-//          if(gmshddm::mpi::isItMySubdomain(k)) {
-//            gmshfem::post::save(kappaP, omega(k), "kP_" + std::to_string(k), "pos");
-//          }
-//        }
+        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
+          if(gmshddm::mpi::isItMySubdomain(k)) {
+            gmshfem::post::save(kappaP, omega(k), "kP_" + std::to_string(k), "pos");
+          }
+        }
       }
       // Read the vs velocity map
       {
@@ -421,11 +422,11 @@ namespace D2 {
         gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
         kappaS = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&xS, &yS, &dataS);
-//        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
-//          if(gmshddm::mpi::isItMySubdomain(k)) {
-//            gmshfem::post::save(kappaS, omega(k), "kS_" + std::to_string(k), "pos");
-//          }
-//        }
+        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
+          if(gmshddm::mpi::isItMySubdomain(k)) {
+            gmshfem::post::save(kappaS, omega(k), "kS_" + std::to_string(k), "pos");
+          }
+        }
       }
       
       gmshfem::function::ScalarFunction< std::complex< double > > p1 = 1./(kappaP*kappaP);
@@ -439,10 +440,10 @@ namespace D2 {
         }
       }
       
-      gmshfem::function::TensorFunction< std::complex< double > > Cxx = gmshfem::function::tensor< std::complex< double > >(p1, 0., 0.,  0., p3, 0.,  0., 0., 0.);
+      gmshfem::function::TensorFunction< std::complex< double > > Cxx = gmshfem::function::tensor< std::complex< double > >(p1, 0., 0.,  0., p3, 0.,  0., 0., p3);
       gmshfem::function::TensorFunction< std::complex< double > > Cxy = gmshfem::function::tensor< std::complex< double > >(0., p2, 0.,  p2, 0., 0.,  0., 0., 0.);
-      gmshfem::function::TensorFunction< std::complex< double > > Cyx = gmshfem::function::tensor< std::complex< double > >(p3, 0., 0.,  0., p1, 0.,  0., 0., 0.);
-      gmshfem::function::TensorFunction< std::complex< double > > Cyy = gmshfem::function::tensor< std::complex< double > >(0., p2, 0.,  p2, 0., 0.,  0., 0., 0.);
+      gmshfem::function::TensorFunction< std::complex< double > > Cyx = gmshfem::function::tensor< std::complex< double > >(0., p2, 0.,  p2, 0., 0.,  0., 0., 0.);
+      gmshfem::function::TensorFunction< std::complex< double > > Cyy = gmshfem::function::tensor< std::complex< double > >(p3, 0., 0.,  0., p1, 0.,  0., 0., 0.);
       gmshfem::function::TensorFunction< std::complex< double > > C00(C00tmp);
       
       C = gmshfem::function::tensor< std::complex< double >, 4 >(Cxx, Cxy, C00,  Cyx, Cyy, C00,  C00, C00, C00);
@@ -476,7 +477,8 @@ namespace D2 {
       u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, fAnalytic);
     }
     else if (benchmark == "marmousi") {
-      for(unsigned int i = 3; i < 127; i+=4) {
+//      for(unsigned int i = 3; i < 127; i+=4) {
+      for(unsigned int i = 1; i < 7; i+=2) {
         u(i).addConstraint(corner[0](i), gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
       }
     }
