@@ -292,9 +292,7 @@ namespace D2 {
         }
       }
     }
-    
-    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.), omega(0), "test", "msh", "/scratch/ulg/ace/aroyer/pml2");
-    
+        
     if(benchmark == "scattering") {
       gamma = gmshfem::domain::Domain("gamma");
     }
@@ -673,8 +671,8 @@ namespace D2 {
         unsigned int index = i * nDomY + j;
         if(gmshddm::mpi::isItMySubdomain(index)) {
           if(saveU) {
-            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml2");
-            gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml2");
+            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml2/");
+            gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml2/");
             
             //gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
           }
