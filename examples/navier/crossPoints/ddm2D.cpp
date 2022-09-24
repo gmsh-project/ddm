@@ -293,6 +293,8 @@ namespace D2 {
       }
     }
     
+    gmshfem::post::save(gmshfem::function::ScalarFunction< std::complex< double > >(1.), omega(0), "test", "msh", "/scratch/ulg/ace/aroyer/pml2");
+    
     if(benchmark == "scattering") {
       gamma = gmshfem::domain::Domain("gamma");
     }
@@ -379,11 +381,11 @@ namespace D2 {
         gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
         kappaP = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&xP, &yP, &dataP);
-        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
-          if(gmshddm::mpi::isItMySubdomain(k)) {
-            gmshfem::post::save(kappaP, omega(k), "kP_" + std::to_string(k), "pos");
-          }
-        }
+//        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
+//          if(gmshddm::mpi::isItMySubdomain(k)) {
+//            gmshfem::post::save(kappaP, omega(k), "kP_" + std::to_string(k), "pos");
+//          }
+//        }
       }
       // Read the vs velocity map
       {
@@ -422,11 +424,11 @@ namespace D2 {
         gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
         kappaS = 2. * pi * freq / gmshfem::function::bilinearInterpolation< std::complex< double > >(&xS, &yS, &dataS);
-        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
-          if(gmshddm::mpi::isItMySubdomain(k)) {
-            gmshfem::post::save(kappaS, omega(k), "kS_" + std::to_string(k), "pos");
-          }
-        }
+//        for(unsigned int k = 0; k < nDomX * nDomY; ++k) {
+//          if(gmshddm::mpi::isItMySubdomain(k)) {
+//            gmshfem::post::save(kappaS, omega(k), "kS_" + std::to_string(k), "pos");
+//          }
+//        }
       }
       
       gmshfem::function::ScalarFunction< std::complex< double > > p1 = 1./(kappaP*kappaP);
@@ -671,8 +673,8 @@ namespace D2 {
         unsigned int index = i * nDomY + j;
         if(gmshddm::mpi::isItMySubdomain(index)) {
           if(saveU) {
-            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh");
-            gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "msh");
+            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml2");
+            gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml2");
             
             //gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
           }
