@@ -297,8 +297,8 @@ namespace D2 {
       gamma = gmshfem::domain::Domain("gamma");
     }
     else if (benchmark == "marmousi") {
-//      for(unsigned int i = 3; i < 127; i+=4) {
-      for(unsigned int i = 1; i < 7; i+=2) {
+      for(unsigned int i = 3; i < 127; i+=4) {
+//      for(unsigned int i = 1; i < 7; i+=2) {
         gamma |= corner[0](i);
       }
     }
@@ -477,8 +477,8 @@ namespace D2 {
       u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, fAnalytic);
     }
     else if (benchmark == "marmousi") {
-//      for(unsigned int i = 3; i < 127; i+=4) {
-      for(unsigned int i = 1; i < 7; i+=2) {
+      for(unsigned int i = 3; i < 127; i+=4) {
+//      for(unsigned int i = 1; i < 7; i+=2) {
         u(i).addConstraint(corner[0](i), gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
       }
     }
@@ -536,16 +536,16 @@ namespace D2 {
         std::vector< unsigned int > activatedCrossPoints = {0, 1, 2, 3};
         if(switchOffInteriorCrossPoints) {
           activatedCrossPoints.clear();
-          if(i == nDomX-1 && j == nDomY-1) {
+          if(i == nDomX-1 || j == nDomY-1) {
             activatedCrossPoints.push_back(0);
           }
-          if(i == 0 && j == nDomY-1) {
+          if(i == 0 || j == nDomY-1) {
             activatedCrossPoints.push_back(1);
           }
-          if(i == 0 && j == 0) {
+          if(i == 0 || j == 0) {
             activatedCrossPoints.push_back(2);
           }
-          if(i == nDomX-1 && j == 0) {
+          if(i == nDomX-1 || j == 0) {
             activatedCrossPoints.push_back(3);
           }
         }
@@ -857,7 +857,7 @@ namespace D2 {
         unsigned int index = i * nDomY + j;
         if(gmshddm::mpi::isItMySubdomain(index)) {
           if(saveU) {
-            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml/");
+            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml/");
             gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml/");
             
             //gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
