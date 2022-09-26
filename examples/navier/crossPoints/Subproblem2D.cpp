@@ -314,7 +314,7 @@ namespace D2 {
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
     
-    gmshfem::function::ScalarFunction< std::complex< double > > gamma = 1. + im * sigma;
+    gmshfem::function::ScalarFunction< std::complex< double > > gamma = 1. + im * sigma / kappaP;
     gmshfem::function::ScalarFunction< std::complex< double > > invGamma = 1./gamma;
     if(orientation() == "E" || orientation() == "W") {
       gmshfem::function::TensorFunction< std::complex< double > > C_1 = gmshfem::function::tensor< std::complex< double > >(invGamma, invGamma, invGamma,
@@ -385,7 +385,7 @@ namespace D2 {
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
     
-    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma;
+    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma / kappaP;
     if(orientation() == "E" || orientation() == "W") {
       D = gmshfem::function::tensorDiag< std::complex< double > >(1./kMod, kMod, kMod);
       E = kMod;
@@ -467,8 +467,8 @@ namespace D2 {
         for(int k = 0; k < 3; ++k) {
           for(int l = 0; l < 3; ++l) {
             if(i == k && j == l) {
-              tmpX(i,j)(k,l) += 1.;
-              tmpY(i,j)(k,l) += 1.;
+              tmpX(i,j)(k,l) = 1.;
+              tmpY(i,j)(k,l) = 1.;
             }
             else {
               tmpX(i,j)(k,l) = 0.;
@@ -914,8 +914,8 @@ namespace D2 {
         for(int k = 0; k < 3; ++k) {
           for(int l = 0; l < 3; ++l) {
             if(i == k && j == l) {
-              tmpX(i,j)(k,l) += 1.;
-              tmpY(i,j)(k,l) += 1.;
+              tmpX(i,j)(k,l) = 1.;
+              tmpY(i,j)(k,l) = 1.;
             }
             else {
               tmpX(i,j)(k,l) = 0.;

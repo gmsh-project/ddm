@@ -440,7 +440,7 @@ namespace D2 {
         }
       }
       
-      gmshfem::function::TensorFunction< std::complex< double > > Cxx = gmshfem::function::tensor< std::complex< double > >(p1, 0., 0.,  0., p3, 0.,  0., 0., p3);
+      gmshfem::function::TensorFunction< std::complex< double > > Cxx = gmshfem::function::tensor< std::complex< double > >(p1, 0., 0.,  0., p3, 0.,  0., 0., 0.);
       gmshfem::function::TensorFunction< std::complex< double > > Cxy = gmshfem::function::tensor< std::complex< double > >(0., p2, 0.,  p2, 0., 0.,  0., 0., 0.);
       gmshfem::function::TensorFunction< std::complex< double > > Cyx = gmshfem::function::tensor< std::complex< double > >(0., p2, 0.,  p2, 0., 0.,  0., 0., 0.);
       gmshfem::function::TensorFunction< std::complex< double > > Cyy = gmshfem::function::tensor< std::complex< double > >(p3, 0., 0.,  0., p1, 0.,  0., 0., 0.);
@@ -892,8 +892,8 @@ namespace D2 {
         unsigned int index = i * nDomY + j;
         if(gmshddm::mpi::isItMySubdomain(index)) {
           if(saveU) {
-            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml/");
-            gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "msh", "/scratch/ulg/ace/aroyer/pml/");
+            gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "pos", "/scratch/ulg/ace/aroyer/pml/");
+            gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "pos", "/scratch/ulg/ace/aroyer/pml/");
             
             //gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
           }
