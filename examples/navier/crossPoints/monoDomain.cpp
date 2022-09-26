@@ -59,7 +59,7 @@ namespace D2 {
     // ************************
     std::string boundary = "sommerfeld"; // sommerfeld, pml
     gmshDdm->userDefinedParameter(boundary, "boundary");
-    std::string pmlMethod = "continuous"; // continuous, continuousPot
+    std::string pmlMethod = "continuous"; // continuous, continuousSymmetric, continuousDecoupled
     gmshDdm->userDefinedParameter(pmlMethod, "pmlMethod");
     std::string pmlType = "hs"; // hs, h, q
     gmshDdm->userDefinedParameter(pmlType, "pmlType");
@@ -210,10 +210,13 @@ namespace D2 {
     std::string bnd = boundary;
     if(boundary == "pml") {
       if(pmlMethod == "continuous") {
-        bnd += "Continuous_" + std::to_string(pmlSize) + "_" + pmlType + "_ext";
+        bnd += "Continuous_" + std::to_string(pmlSize) + "_" + pmlType;
       }
-      else if(pmlMethod == "continuousPot") {
-        bnd += "ContinuousPot_" + std::to_string(pmlSize) + "_" + pmlType;
+      else if(pmlMethod == "continuousSymmetric") {
+        bnd += "ContinuousSymmetric_" + std::to_string(pmlSize) + "_" + pmlType;
+      }
+      else if(pmlMethod == "continuousDecoupled") {
+        bnd += "ContinuousDecoupled_" + std::to_string(pmlSize) + "_" + pmlType;
       }
     }
     Subproblem subproblem(formulation, u.name(), domains, parameters, bnd, bnd, bnd, bnd, {0,1,2,3});
@@ -288,7 +291,13 @@ namespace D2 {
           gmshfem::post::save(xComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_x");
           gmshfem::post::save(yComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_y");
         }
-        else if(auto *bnd = dynamic_cast< const PmlContinuousPotential * >(boundary)) {
+        else if(auto *bnd = dynamic_cast< const PmlContinuousSymmetric * >(boundary)) {
+          gmshfem::post::save(xComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_x");
+          gmshfem::post::save(yComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_y");
+          gmshfem::post::save(xComp(*(bnd->getVSym())), bnd->getVSym()->domain(), bnd->getVSym()->name() + "_x");
+          gmshfem::post::save(yComp(*(bnd->getVSym())), bnd->getVSym()->domain(), bnd->getVSym()->name() + "_y");
+        }
+        else if(auto *bnd = dynamic_cast< const PmlContinuousDecoupled * >(boundary)) {
           gmshfem::post::save(xComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_x");
           gmshfem::post::save(yComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_y");
         }
@@ -310,6 +319,28 @@ namespace D2 {
           gmshfem::post::save(xComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_x");
           gmshfem::post::save(yComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_y");
         }
+        else if(auto *cr = dynamic_cast< const PmlContinuousSymmetric_PmlContinuousSymmetric * >(corner)) {
+          gmshfem::post::save(xComp(*(cr->getV(0))), cr->getV(0)->domain(), cr->getV(0)->name() + "_x");
+          gmshfem::post::save(xComp(*(cr->getV(1))), cr->getV(1)->domain(), cr->getV(1)->name() + "_x");
+          gmshfem::post::save(yComp(*(cr->getV(0))), cr->getV(0)->domain(), cr->getV(0)->name() + "_y");
+          gmshfem::post::save(yComp(*(cr->getV(1))), cr->getV(1)->domain(), cr->getV(1)->name() + "_y");
+          gmshfem::post::save(xComp(*(cr->getVSym(0))), cr->getVSym(0)->domain(), cr->getVSym(0)->name() + "_x");
+          gmshfem::post::save(xComp(*(cr->getVSym(1))), cr->getVSym(1)->domain(), cr->getVSym(1)->name() + "_x");
+          gmshfem::post::save(yComp(*(cr->getVSym(0))), cr->getVSym(0)->domain(), cr->getVSym(0)->name() + "_y");
+          gmshfem::post::save(yComp(*(cr->getVSym(1))), cr->getVSym(1)->domain(), cr->getVSym(1)->name() + "_y");
+        }
+        else if(auto *cr = dynamic_cast< const Sommerfeld_PmlContinuousSymmetric * >(corner)) {
+          gmshfem::post::save(xComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_x");
+          gmshfem::post::save(yComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_y");
+          gmshfem::post::save(xComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_x");
+          gmshfem::post::save(yComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_y");
+        }
+        else if(auto *cr = dynamic_cast< const PmlContinuousSymmetric_Sommerfeld * >(corner)) {
+          gmshfem::post::save(xComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_x");
+          gmshfem::post::save(yComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_y");
+          gmshfem::post::save(xComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_x");
+          gmshfem::post::save(yComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_y");
+        }
       }
     }
     
@@ -320,10 +351,6 @@ namespace D2 {
     }
     
     gmshfem::post::save(xComp(u), omega, "ux");
-    gmshfem::post::save(*dynamic_cast< const PmlContinuousPotential * >(subproblem.getBoundary(0))->getUxPml(), pml[0], "uPML_x");
-    gmshfem::post::save(*dynamic_cast< const PmlContinuousPotential * >(subproblem.getBoundary(0))->getUyPml(), pml[0], "uPML_y");
-    gmshfem::post::save(*dynamic_cast< const PmlContinuousPotential_PmlContinuousPotential * >(subproblem.getCorner(0))->getUxPml(), pmlCorner[0], "uPMLC_x");
-    gmshfem::post::save(*dynamic_cast< const PmlContinuousPotential_PmlContinuousPotential * >(subproblem.getCorner(0))->getUyPml(), pmlCorner[0], "uPMLC_y");
     gmshfem::post::save(yComp(u), omega, "uy");
   }
 
