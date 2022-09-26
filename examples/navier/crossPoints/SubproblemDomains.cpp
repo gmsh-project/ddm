@@ -36,6 +36,16 @@ namespace D2 {
   {
     return _pml[b];
   }
+  
+  void SubproblemDomains::setPmlInf(const std::vector< gmshfem::domain::Domain > &pmlInf)
+  {
+    _pmlInf = pmlInf;
+  }
+
+  gmshfem::domain::Domain SubproblemDomains::getPmlInf(const unsigned int b) const
+  {
+    return _pmlInf[b];
+  }
 
   void SubproblemDomains::setPmlBnd(const std::vector< std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > > &pmlBnd)
   {
@@ -55,6 +65,16 @@ namespace D2 {
   gmshfem::domain::Domain SubproblemDomains::getPmlCorner(const unsigned int c) const
   {
     return _pmlCorner[c];
+  }
+  
+  void SubproblemDomains::setPmlCornerInf(const std::vector< gmshfem::domain::Domain > &pmlCornerInf)
+  {
+    _pmlCornerInf = pmlCornerInf;
+  }
+
+  gmshfem::domain::Domain SubproblemDomains::getPmlCornerInf(const unsigned int c) const
+  {
+    return _pmlCornerInf[c];
   }
 
   void SubproblemDomains::setCorner(const std::vector< gmshfem::domain::Domain > &corner)

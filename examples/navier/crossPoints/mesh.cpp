@@ -124,7 +124,7 @@ static void fixOrientationOfLine(std::vector< int > &cubeLines, const std::vecto
 namespace D2 {
 
 
-  void subdomain(const int index, const int jndex, const double xSize, const double ySize, const double circleSize, const double lc, const double pmlSizeE, const double pmlSizeN, const double pmlSizeW, const double pmlSizeS, bool transfinite)
+  int subdomain(const int index, const int jndex, const double xSize, const double ySize, const double circleSize, const double lc, const double pmlSizeE, const double pmlSizeN, const double pmlSizeW, const double pmlSizeS, bool transfinite)
   {
     // square
     double posX[4] = {xSize, xSize, 0., 0.};
@@ -283,6 +283,8 @@ namespace D2 {
       gmsh::model::mesh::setTransfiniteSurface(omega);
       gmsh::model::mesh::setRecombine(2, omega);
     }
+    
+    return omega;
   }
   
   void monoDomain(const double lc, const double pmlSize, const double R, const int order)
@@ -297,6 +299,7 @@ namespace D2 {
 
   void checkerboard(const unsigned int nDomX, const unsigned int nDomY, const double xSize, const double ySize, const double circleSize, const double lc, const bool pml, const double pmlSize, const bool pmlExt, const double pmlSizeExt, const int order, const unsigned int circlePosX, const unsigned int circlePosY, bool transfinite)
   {
+    std::vector< int > sources;
     for(int i = 0; i < nDomX; ++i) {
       for(int j = 0; j < nDomY; ++j) {
         double pmlSizeE = 0.;
@@ -347,9 +350,19 @@ namespace D2 {
           }
         }
         
-        subdomain(i, j, xSize, ySize, (circlePosX == i && circlePosY == j ? circleSize : 0.), lc, pmlSizeE, pmlSizeN, pmlSizeW, pmlSizeS, transfinite);
+        int sur = subdomain(i, j, xSize, ySize, (circlePosX == i && circlePosY == j ? circleSize : 0.), lc, pmlSizeE, pmlSizeN, pmlSizeW, pmlSizeS, transfinite);
+        
+//        if(j == nDomY - 1) {
+//          int pEmbeded = gmsh::model::geo::addPoint((i+0.5) * xSize, (j+0.5) * ySize, 0., lc);
+//          sources.push_back(pEmbeded);
+//          gmsh::model::geo::synchronize();
+//          gmsh::model::mesh::embed(0, {pEmbeded}, 2, sur);
+//        }
       }
     }
+    
+//    int tag = gmsh::model::addPhysicalGroup(0, sources);
+//    gmsh::model::setPhysicalName(0, tag, "sources");
 
     gmsh::model::mesh::generate();
     gmsh::model::mesh::setOrder(order);
@@ -361,7 +374,7 @@ namespace D2 {
 namespace D3 {
 
 
-  void subdomain(const int index, const int jndex, const int kndex, const double xSize, const double ySize, const double zSize, const double sphereSize, const double lc, const double pmlSizeE, const double pmlSizeN, const double pmlSizeW, const double pmlSizeS, const double pmlSizeD, const double pmlSizeU, bool transfinite)
+  int subdomain(const int index, const int jndex, const int kndex, const double xSize, const double ySize, const double zSize, const double sphereSize, const double lc, const double pmlSizeE, const double pmlSizeN, const double pmlSizeW, const double pmlSizeS, const double pmlSizeD, const double pmlSizeU, bool transfinite)
   {
     double posX[8] = {xSize, xSize, 0., 0., xSize, xSize, 0., 0.};
     double posY[8] = {0., ySize, ySize, 0., 0., ySize, ySize, 0.};
@@ -560,7 +573,7 @@ namespace D3 {
           gmsh::model::getEntitiesInBoundingBox(bbx[extrudePmlFace[i][j][0]], bby[extrudePmlFace[i][j][1]], bbz[extrudePmlFace[i][j][2]], bbx[extrudePmlFace[i][j][3]], bby[extrudePmlFace[i][j][4]], bbz[extrudePmlFace[i][j][5]], tags, 2);
           if(tags.size() == 0) {
             gmshfem::msg::error << "Unable to find a PML boundary" << gmshfem::msg::endl;
-            return;
+            return -1;
           }
           else if(tags.size() > 1) {
             for(unsigned int k = 0; k < tags.size(); ++k) {
@@ -684,7 +697,7 @@ namespace D3 {
           gmsh::model::getEntitiesInBoundingBox(bbx[extrudePmlEdge[i][j][0]], bby[extrudePmlEdge[i][j][1]], bbz[extrudePmlEdge[i][j][2]], bbx[extrudePmlEdge[i][j][3]], bby[extrudePmlEdge[i][j][4]], bbz[extrudePmlEdge[i][j][5]], tags, 2);
           if(tags.size() == 0) {
             gmshfem::msg::error << "Unable to find a edge-PML boundary" << gmshfem::msg::endl;
-            return;
+            return -1;
           }
           else if(tags.size() > 1) {
             for(unsigned int k = 0; k < tags.size(); ++k) {
@@ -727,7 +740,7 @@ namespace D3 {
           gmsh::model::getEntitiesInBoundingBox(bbx[extrudePmlEdge[i+4][j][0]], bby[extrudePmlEdge[i+4][j][1]], bbz[extrudePmlEdge[i+4][j][2]], bbx[extrudePmlEdge[i+4][j][3]], bby[extrudePmlEdge[i+4][j][4]], bbz[extrudePmlEdge[i+4][j][5]], tags, 2);
           if(tags.size() == 0) {
             gmshfem::msg::error << "Unable to find a edge-PML boundary" << gmshfem::msg::endl;
-            return;
+            return -1;
           }
           else if(tags.size() > 1) {
             for(unsigned int k = 0; k < tags.size(); ++k) {
@@ -770,7 +783,7 @@ namespace D3 {
           gmsh::model::getEntitiesInBoundingBox(bbx[extrudePmlEdge[i+8][j][0]], bby[extrudePmlEdge[i+8][j][1]], bbz[extrudePmlEdge[i+8][j][2]], bbx[extrudePmlEdge[i+8][j][3]], bby[extrudePmlEdge[i+8][j][4]], bbz[extrudePmlEdge[i+8][j][5]], tags, 2);
           if(tags.size() == 0) {
             gmshfem::msg::error << "Unable to find a edge-PML boundary" << gmshfem::msg::endl;
-            return;
+            return -1;
           }
           else if(tags.size() > 1) {
             for(unsigned int k = 0; k < tags.size(); ++k) {
@@ -858,7 +871,7 @@ namespace D3 {
           gmsh::model::getEntitiesInBoundingBox(bbx[extrudePmlCorner[i][j][0]], bby[extrudePmlCorner[i][j][1]], bbz[extrudePmlCorner[i][j][2]], bbx[extrudePmlCorner[i][j][3]], bby[extrudePmlCorner[i][j][4]], bbz[extrudePmlCorner[i][j][5]], tags, 2);
           if(tags.size() == 0) {
             gmshfem::msg::error << "Unable to find a corner-PML boundary" << gmshfem::msg::endl;
-            return;
+            return -1;
           }
           else if(tags.size() > 1) {
             for(unsigned int k = 0; k < tags.size(); ++k) {
@@ -893,7 +906,7 @@ namespace D3 {
           gmsh::model::getEntitiesInBoundingBox(bbx[extrudePmlCorner[i+4][j][0]], bby[extrudePmlCorner[i+4][j][1]], bbz[extrudePmlCorner[i+4][j][2]], bbx[extrudePmlCorner[i+4][j][3]], bby[extrudePmlCorner[i+4][j][4]], bbz[extrudePmlCorner[i+4][j][5]], tags, 2);
           if(tags.size() == 0) {
             gmshfem::msg::error << "Unable to find a corner-PML boundary" << gmshfem::msg::endl;
-            return;
+            return -1;
           }
           else if(tags.size() > 1) {
             for(unsigned int k = 0; k < tags.size(); ++k) {
@@ -1247,6 +1260,8 @@ namespace D3 {
       
       gmsh::model::mesh::setTransfiniteVolume(omega, cubePoints);
     }
+    
+    return omega;
   }
   
   void monoDomain(const double lc, const double pmlSize, const double R, const int order)

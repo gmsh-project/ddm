@@ -15,9 +15,11 @@ namespace D2 {
     // boundary
     std::vector< gmshfem::domain::Domain > _sigma;
     std::vector< gmshfem::domain::Domain > _pml;
+    std::vector< gmshfem::domain::Domain > _pmlInf;
     // corner
     std::vector< std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > > _pmlBnd;
     std::vector< gmshfem::domain::Domain > _pmlCorner;
+    std::vector< gmshfem::domain::Domain > _pmlCornerInf;
     std::vector< gmshfem::domain::Domain > _corner;
     
    public:
@@ -32,11 +34,17 @@ namespace D2 {
     void setPml(const std::vector< gmshfem::domain::Domain > &pml);
     gmshfem::domain::Domain getPml(const unsigned int b) const;
     
+    void setPmlInf(const std::vector< gmshfem::domain::Domain > &pmlInf);
+    gmshfem::domain::Domain getPmlInf(const unsigned int b) const;
+    
     void setPmlBnd(const std::vector< std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > > &pmlBnd);
     std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > getPmlBnd(const unsigned int c) const;
     
     void setPmlCorner(const std::vector< gmshfem::domain::Domain > &pmlCorner);
     gmshfem::domain::Domain getPmlCorner(const unsigned int c) const;
+    
+    void setPmlCornerInf(const std::vector< gmshfem::domain::Domain > &pmlCornerInf);
+    gmshfem::domain::Domain getPmlCornerInf(const unsigned int c) const;
     
     void setCorner(const std::vector< gmshfem::domain::Domain > &corner);
     gmshfem::domain::Domain getCorner(const unsigned int c) const;

@@ -109,11 +109,11 @@ namespace D2 {
         _boundary[b] = new Sommerfeld(b);
       }
       else if(method[b] == "pmlContinuous") { // str: pmlContinuous_[N_pml]_[Type]
-        const double N_pml  = std::stof(bndParameters[b][0]);
+        const double N_pml = std::stof(bndParameters[b][0]);
         const std::string type  = bndParameters[b][1];
         _boundary[b] = new PmlContinuous(b, N_pml, type);
       }
-      else if(method[b] == "pmlContinuousSymmetric") { // str: pmlContinuous_[N_pml]_[Type]
+      else if(method[b] == "pmlContinuousSymmetric") { // str: pmlContinuousSymmetric_[N_pml]_[Type]
         const double N_pml  = std::stof(bndParameters[b][0]);
         const std::string type  = bndParameters[b][1];
         _boundary[b] = new PmlContinuousSymmetric(b, N_pml, type);
@@ -313,7 +313,7 @@ namespace D2 {
       const double sigmaStar = 10.;
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
-    
+
     gmshfem::function::ScalarFunction< std::complex< double > > gamma = 1. + im * sigma;
     gmshfem::function::ScalarFunction< std::complex< double > > invGamma = 1./gamma;
     if(orientation() == "E" || orientation() == "W") {
@@ -528,6 +528,7 @@ namespace D2 {
   {
     gmshfem::domain::Domain sigma = domains.getSigma(_boundary);
     gmshfem::domain::Domain pml = domains.getPml(_boundary);
+    gmshfem::domain::Domain pmlInf = domains.getPmlInf(_boundary);
     
     const unsigned int neumannOrder = parameters.getNeumannOrder();
     const unsigned int fieldOrder = parameters.getFieldOrder();
@@ -544,9 +545,17 @@ namespace D2 {
     
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > *u = static_cast< gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * >(formulation.getField(fieldName));
     
+    gmshfem::function::VectorFunction< std::complex< double > > n = gmshfem::function::normal< std::complex< double > >();
+    gmshfem::function::TensorFunction< std::complex< double > > I = gmshfem::function::identity< std::complex< double > >();
+    gmshfem::function::TensorFunction< std::complex< double > > In = gmshfem::function::dyadic(n,n);
+    gmshfem::function::TensorFunction< std::complex< double > > It = I - In;
+    
+    const std::complex< double > im(0., 1.);
+    
     gmshfem::function::TensorFunction< std::complex< double >, 4 > D;
     gmshfem::function::ScalarFunction< std::complex< double > > E;
     gmshfem::function::TensorFunction< std::complex< double >, 4 > CMod = pmlCoefficients(D, E, sigma, C, kappaP, kappaS);
+    
     
     formulation.integral(- gmshfem::function::hadamard(CMod, D) * grad(dof(*_uPml)), grad(tf(*_uPml)), pml, gauss);
     formulation.integral(E * dof(*_uPml), tf(*_uPml), pml, gauss);
@@ -556,6 +565,9 @@ namespace D2 {
 
     formulation.integral(dof(*_uPml), tf(*_v), sigma, gauss);
     formulation.integral(- dof(*u), tf(*_v), sigma, gauss);
+    
+    formulation.integral((im/kappaP) * In * dof(*_uPml), tf(*_uPml), pmlInf, gauss);
+    formulation.integral((im/kappaS) * It * dof(*_uPml), tf(*_uPml), pmlInf, gauss);
         
     // symmetric
     gmshfem::function::TensorFunction< std::complex< double >, 4 > &sym = ((_boundary == 0 || _boundary == 2) ? _symX : _symY);
@@ -567,6 +579,9 @@ namespace D2 {
 
     formulation.integral(dof(*_uSymPml), tf(*_vSym), sigma, gauss);
     formulation.integral(- dof(*u), tf(*_vSym), sigma, gauss);
+    
+    formulation.integral((im/kappaP) * In * dof(*_uSymPml), tf(*_uSymPml), pmlInf, gauss);
+    formulation.integral((im/kappaS) * It * dof(*_uSymPml), tf(*_uSymPml), pmlInf, gauss);
     
     // penalization
     // formulation.integral(1.e10 * stab * dof(*_v), tf(*_v), sigma, gauss);
@@ -756,7 +771,7 @@ namespace D2 {
 
     // corner equation
     _vCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vCorner_" + orientation(), corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-
+    
     formulation.integral(dof(*_vC[0]), tf(*_vCorner), corner, gauss);
     formulation.integral(dof(*_vCorner), tf(*_vC[0]), corner, gauss);
 
@@ -997,6 +1012,7 @@ namespace D2 {
   {
     gmshfem::domain::Domain corner = domains.getCorner(_corner);
     gmshfem::domain::Domain pmlCorner = domains.getPmlCorner(_corner);
+    gmshfem::domain::Domain pmlCornerInf = domains.getPmlCornerInf(_corner);
     std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > pmlBnd = domains.getPmlBnd(_corner);
 
     const unsigned int neumannOrder = parameters.getNeumannOrder();
@@ -1034,11 +1050,19 @@ namespace D2 {
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > *uSymPml[2];
     uSymPml[0] = static_cast< PmlContinuousSymmetric * >(_bnd[0])->getUSymPml();
     uSymPml[1] = static_cast< PmlContinuousSymmetric * >(_bnd[1])->getUSymPml();
+    
+    gmshfem::function::VectorFunction< std::complex< double > > n = gmshfem::function::normal< std::complex< double > >();
+    gmshfem::function::TensorFunction< std::complex< double > > I = gmshfem::function::identity< std::complex< double > >();
+    gmshfem::function::TensorFunction< std::complex< double > > In = gmshfem::function::dyadic(n,n);
+    gmshfem::function::TensorFunction< std::complex< double > > It = I - In;
+    
+    const std::complex< double > im(0., 1.);
 
     gmshfem::function::TensorFunction< std::complex< double >, 4 > D[2];
     gmshfem::function::ScalarFunction< std::complex< double > > E[2];
     gmshfem::function::TensorFunction< std::complex< double >, 4 > CMod = static_cast< PmlContinuousSymmetric * >(_bnd[0])->pmlCoefficients(D[0], E[0], corner, C, kappaP, kappaS);
     static_cast< PmlContinuousSymmetric * >(_bnd[1])->pmlCoefficients(D[1], E[1], corner, C, fake, fake);
+    
 
     formulation.integral(- gmshfem::function::hadamard(CMod, gmshfem::function::hadamard(D[0], D[1])) * grad(dof(*_uPmlCorner)), grad(tf(*_uPmlCorner)), pmlCorner, gauss);
     formulation.integral(E[0] * E[1] * dof(*_uPmlCorner), tf(*_uPmlCorner), pmlCorner, gauss);
@@ -1054,6 +1078,9 @@ namespace D2 {
 
     formulation.integral(dof(*_uPmlCorner), tf(*_vC[1]), pmlBnd.second, gauss);
     formulation.integral(- dof(*uPml[1]), tf(*_vC[1]), pmlBnd.second, gauss);
+    
+    formulation.integral((im/kappaP) * In * dof(*_uPmlCorner), tf(*_uPmlCorner), pmlCornerInf, gauss);
+    formulation.integral((im/kappaS) * It * dof(*_uPmlCorner), tf(*_uPmlCorner), pmlCornerInf, gauss);
 
     // corner equation
     _vCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vCorner_" + orientation(), corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
@@ -1088,6 +1115,9 @@ namespace D2 {
 
       formulation.integral(dof(*_uSymPmlCorner[0]), tf(*_vSymC[0][1]), pmlBnd.second, gauss);
       formulation.integral(- dof(*uSymPml[1]), tf(*_vSymC[0][1]), pmlBnd.second, gauss);
+      
+      formulation.integral((im/kappaP) * In * dof(*_uSymPmlCorner[0]), tf(*_uSymPmlCorner[0]), pmlCornerInf, gauss);
+      formulation.integral((im/kappaS) * It * dof(*_uSymPmlCorner[0]), tf(*_uSymPmlCorner[0]), pmlCornerInf, gauss);
       
       // corner equation
       _vSymCorner[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymCorner_" + orientation() + "_first", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
@@ -1124,6 +1154,9 @@ namespace D2 {
       formulation.integral(dof(*_uSymPmlCorner[1]), tf(*_vSymC[1][1]), pmlBnd.second, gauss);
       formulation.integral(- dof(*uPml[1]), tf(*_vSymC[1][1]), pmlBnd.second, gauss);
       
+      formulation.integral((im/kappaP) * In * dof(*_uSymPmlCorner[1]), tf(*_uSymPmlCorner[1]), pmlCornerInf, gauss);
+      formulation.integral((im/kappaS) * It * dof(*_uSymPmlCorner[1]), tf(*_uSymPmlCorner[1]), pmlCornerInf, gauss);
+      
       // corner equation
       _vSymCorner[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymCorner_" + orientation() + "_second", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
 
@@ -1155,6 +1188,9 @@ namespace D2 {
   
       formulation.integral(dof(*_uSymSymPmlCorner), tf(*_vSymSymC[1]), pmlBnd.second, gauss);
       formulation.integral(- dof(*uSymPml[1]), tf(*_vSymSymC[1]), pmlBnd.second, gauss);
+      
+      formulation.integral((im/kappaP) * In * dof(*_uSymSymPmlCorner), tf(*_uSymSymPmlCorner), pmlCornerInf, gauss);
+      formulation.integral((im/kappaS) * It * dof(*_uSymSymPmlCorner), tf(*_uSymSymPmlCorner), pmlCornerInf, gauss);
 
       // corner equation
       _vSymSymCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymSymCorner_" + orientation() + "_second", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);

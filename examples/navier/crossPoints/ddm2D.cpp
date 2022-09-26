@@ -206,6 +206,8 @@ namespace D2 {
 
     std::vector< gmshddm::domain::Subdomain > pml(4, nDom);
     std::vector< gmshddm::domain::Subdomain > pmlCorner(4, nDom);
+    std::vector< gmshddm::domain::Subdomain > pmlInf(4, nDom);
+    std::vector< gmshddm::domain::Subdomain > pmlCornerInf(4, nDom);
     std::vector< gmshddm::domain::Subdomain > sigma(4, nDom);
     std::vector< gmshddm::domain::Interface > sigmaInterface(4, nDom);
     std::vector< std::pair< gmshddm::domain::Subdomain, gmshddm::domain::Subdomain > > pmlBnd(4, std::make_pair(gmshddm::domain::Subdomain(nDom), gmshddm::domain::Subdomain(nDom)) );
@@ -226,6 +228,7 @@ namespace D2 {
         for(unsigned int b = 0; b < 4; ++b) {
           if(boundary == "pml" || boundaryExt == "pml") {
             pml[b](index) = gmshfem::domain::Domain("pml" + dir[b] + subdomainTag);
+            pmlInf[b](index) = gmshfem::domain::Domain("pmlInf" + dir[b] + subdomainTag);
           }
           sigma[b](index) = gmshfem::domain::Domain("sigma" + dir[b] + subdomainTag);
         }
@@ -233,6 +236,7 @@ namespace D2 {
         for(unsigned int c = 0; c < 4; ++c) {
           if(boundary == "pml" || boundaryExt == "pml") {
             pmlCorner[c](index) = gmshfem::domain::Domain("pmlCorner" + dir[c] + dir[(c+1)%4] + subdomainTag);
+            pmlCornerInf[c](index) = gmshfem::domain::Domain("pmlCornerInf" + dir[c] + dir[(c+1)%4] + subdomainTag);
             pmlBnd[c].first(index) = gmshfem::domain::Domain("pmlBnd" + dir[c] + "_second" + subdomainTag);
             pmlBnd[c].second(index) = gmshfem::domain::Domain("pmlBnd" + dir[(c+1)%4] + "_first" + subdomainTag);
           }
@@ -297,8 +301,9 @@ namespace D2 {
       gamma = gmshfem::domain::Domain("gamma");
     }
     else if (benchmark == "marmousi") {
+//      gamma = gmshfem::domain::Domain("sources");
       for(unsigned int i = 3; i < 127; i+=4) {
-//      for(unsigned int i = 1; i < 7; i+=2) {
+//      for(unsigned int i = 1; i < 5; i+=2) {
         gamma |= corner[0](i);
       }
     }
@@ -485,9 +490,15 @@ namespace D2 {
     }
     else if (benchmark == "marmousi") {
       for(unsigned int i = 3; i < 127; i+=4) {
-//      for(unsigned int i = 1; i < 7; i+=2) {
+//      for(unsigned int i = 1; i < 5; i+=2) {
         u(i).addConstraint(corner[0](i), gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
       }
+//      for(unsigned int i = 0; i < nDomX; ++i) {
+//        for(unsigned int j = 0; j < nDomY; ++j) {
+//          unsigned int index = i * nDomY + j;
+//          u(index).addConstraint(gamma, gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
+//        }
+//      }
     }
 
     std::vector< std::vector< Subproblem * > > subproblem(nDomX);
@@ -502,8 +513,10 @@ namespace D2 {
         domains.setOmega(omega(index));
         domains.setSigma({ sigma[0](index), sigma[1](index), sigma[2](index), sigma[3](index) });
         domains.setPml({ pml[0](index), pml[1](index), pml[2](index), pml[3](index) });
+        domains.setPmlInf({ pmlInf[0](index), pmlInf[1](index), pmlInf[2](index), pmlInf[3](index) });
         domains.setPmlBnd({ std::make_pair(pmlBnd[0].first(index), pmlBnd[0].second(index)), std::make_pair(pmlBnd[1].first(index), pmlBnd[1].second(index)), std::make_pair(pmlBnd[2].first(index), pmlBnd[2].second(index)), std::make_pair(pmlBnd[3].first(index), pmlBnd[3].second(index)) });
         domains.setPmlCorner({ pmlCorner[0](index), pmlCorner[1](index), pmlCorner[2](index), pmlCorner[3](index) });
+        domains.setPmlCornerInf({ pmlCornerInf[0](index), pmlCornerInf[1](index), pmlCornerInf[2](index), pmlCornerInf[3](index) });
         domains.setCorner({ corner[0](index), corner[1](index), corner[2](index), corner[3](index) });
         
         SubproblemParameters parameters;
@@ -906,7 +919,9 @@ namespace D2 {
 
       std::vector< gmshfem::domain::Domain > sigmaMono(4);
       std::vector< gmshfem::domain::Domain > pmlMono(4);
+      std::vector< gmshfem::domain::Domain > pmlInfMono(4);
       std::vector< gmshfem::domain::Domain > pmlCornerMono(4);
+      std::vector< gmshfem::domain::Domain > pmlCornerInfMono(4);
       std::vector< std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > > pmlBndMono(4);
       std::vector< gmshfem::domain::Domain > cornerMono(4);
       for(unsigned int i = 0; i < nDomX; ++i) {
@@ -915,6 +930,9 @@ namespace D2 {
 
         pmlMono[1] |= pml[1](i * nDomY + nDomY - 1);
         pmlMono[3] |= pml[3](i * nDomY);
+        
+        pmlInfMono[1] |= pmlInf[1](i * nDomY + nDomY - 1);
+        pmlInfMono[3] |= pmlInf[3](i * nDomY);
       }
 
       for(unsigned int i = 0; i < nDomY; ++i) {
@@ -923,12 +941,20 @@ namespace D2 {
 
         pmlMono[0] |= pml[0](i + (nDomX - 1) * nDomY);
         pmlMono[2] |= pml[2](i);
+        
+        pmlInfMono[0] |= pmlInf[0](i + (nDomX - 1) * nDomY);
+        pmlInfMono[2] |= pmlInf[2](i);
       }
 
       pmlCornerMono[0] = pmlCorner[0](nDomX * nDomY - 1);
       pmlCornerMono[1] = pmlCorner[1](nDomY - 1);
       pmlCornerMono[2] = pmlCorner[2](0);
       pmlCornerMono[3] = pmlCorner[3]((nDomX - 1) * nDomY);
+      
+      pmlCornerInfMono[0] = pmlCornerInf[0](nDomX * nDomY - 1);
+      pmlCornerInfMono[1] = pmlCornerInf[1](nDomY - 1);
+      pmlCornerInfMono[2] = pmlCornerInf[2](0);
+      pmlCornerInfMono[3] = pmlCornerInf[3]((nDomX - 1) * nDomY);
 
       pmlBndMono[0] = std::make_pair( pmlBnd[0].first(nDomX * nDomY - 1), pmlBnd[0].second(nDomX * nDomY - 1) );
       pmlBndMono[1] = std::make_pair( pmlBnd[1].first(nDomY - 1), pmlBnd[1].second(nDomY - 1) );
@@ -950,16 +976,20 @@ namespace D2 {
       }
       else if (benchmark == "marmousi") {
         for(unsigned int i = 3; i < 127; i+=4) {
+//        for(unsigned int i = 1; i < 5; i+=2) {
           uMono.addConstraint(corner[0](i), gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
         }
+        uMono.addConstraint(gamma, gmshfem::function::vector< std::complex< double > >(0., 1., 0.));
       }
       
       SubproblemDomains domains;
       domains.setOmega(omega.getUnion());
       domains.setSigma(sigmaMono);
       domains.setPml(pmlMono);
+      domains.setPmlInf(pmlInfMono);
       domains.setPmlBnd(pmlBndMono);
       domains.setPmlCorner(pmlCornerMono);
+      domains.setPmlCornerInf(pmlCornerInfMono);
       domains.setCorner(cornerMono);
           
       SubproblemParameters parameters;
@@ -990,6 +1020,15 @@ namespace D2 {
       formulationMono.pre();
       formulationMono.assemble();
       formulationMono.solve();
+      
+//      gmshfem::post::save(xComp(*dynamic_cast< PmlContinuousSymmetric * >(subproblem.getBoundary(1))->getUPml()), pmlMono[1], "uPmlx", "msh");
+//      gmshfem::post::save(yComp(*dynamic_cast< PmlContinuousSymmetric * >(subproblem.getBoundary(1))->getUPml()), pmlMono[1], "uPmly", "msh");
+
+//      gmshfem::post::save(xComp(*dynamic_cast< PmlContinuous_PmlContinuous * >(subproblem.getCorner(0))->getUPml()), pmlCornerMono[0], "uPmlCx", "msh");
+//      gmshfem::post::save(yComp(*dynamic_cast< PmlContinuous_PmlContinuous * >(subproblem.getCorner(0))->getUPml()), pmlCornerMono[0], "uPmlCy", "msh");
+//
+//      gmshfem::post::save(xComp(uMono), omega.getUnion(), "uMonox");
+//      gmshfem::post::save(yComp(uMono), omega.getUnion(), "uMonoy");
 
       double num = 0.;
       double den = 0.;
@@ -1034,7 +1073,7 @@ namespace D2 {
       }
       gmshfem::msg::info << "Error L2 = " << std::sqrt(num/den) << gmshfem::msg::endl;
       gmshfem::common::CSVio file("results", ';', gmshfem::common::OpeningMode::Append);
-      file << N << std::sqrt(num/den) << pre+solve << gmshfem::csv::endl;
+//      file << N << std::sqrt(num/den) << pre+solve << gmshfem::csv::endl;
       file.close();
     }
     
