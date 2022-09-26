@@ -294,8 +294,6 @@ namespace D2 {
         else if(auto *bnd = dynamic_cast< const PmlContinuousSymmetric * >(boundary)) {
           gmshfem::post::save(xComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_x");
           gmshfem::post::save(yComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_y");
-          gmshfem::post::save(xComp(*(bnd->getVSym())), bnd->getVSym()->domain(), bnd->getVSym()->name() + "_x");
-          gmshfem::post::save(yComp(*(bnd->getVSym())), bnd->getVSym()->domain(), bnd->getVSym()->name() + "_y");
         }
         else if(auto *bnd = dynamic_cast< const PmlContinuousDecoupled * >(boundary)) {
           gmshfem::post::save(xComp(*(bnd->getV())), bnd->getV()->domain(), bnd->getV()->name() + "_x");
@@ -324,22 +322,14 @@ namespace D2 {
           gmshfem::post::save(xComp(*(cr->getV(1))), cr->getV(1)->domain(), cr->getV(1)->name() + "_x");
           gmshfem::post::save(yComp(*(cr->getV(0))), cr->getV(0)->domain(), cr->getV(0)->name() + "_y");
           gmshfem::post::save(yComp(*(cr->getV(1))), cr->getV(1)->domain(), cr->getV(1)->name() + "_y");
-          gmshfem::post::save(xComp(*(cr->getVSym(0))), cr->getVSym(0)->domain(), cr->getVSym(0)->name() + "_x");
-          gmshfem::post::save(xComp(*(cr->getVSym(1))), cr->getVSym(1)->domain(), cr->getVSym(1)->name() + "_x");
-          gmshfem::post::save(yComp(*(cr->getVSym(0))), cr->getVSym(0)->domain(), cr->getVSym(0)->name() + "_y");
-          gmshfem::post::save(yComp(*(cr->getVSym(1))), cr->getVSym(1)->domain(), cr->getVSym(1)->name() + "_y");
         }
         else if(auto *cr = dynamic_cast< const Sommerfeld_PmlContinuousSymmetric * >(corner)) {
           gmshfem::post::save(xComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_x");
           gmshfem::post::save(yComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_y");
-          gmshfem::post::save(xComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_x");
-          gmshfem::post::save(yComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_y");
         }
         else if(auto *cr = dynamic_cast< const PmlContinuousSymmetric_Sommerfeld * >(corner)) {
           gmshfem::post::save(xComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_x");
           gmshfem::post::save(yComp(*(cr->getV())), cr->getV()->domain(), cr->getV()->name() + "_y");
-          gmshfem::post::save(xComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_x");
-          gmshfem::post::save(yComp(*(cr->getVSym())), cr->getVSym()->domain(), cr->getVSym()->name() + "_y");
         }
       }
     }

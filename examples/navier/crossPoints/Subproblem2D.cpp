@@ -948,15 +948,19 @@ namespace D2 {
     delete _uPmlCorner;
     delete _uSymPmlCorner[0];
     delete _uSymPmlCorner[1];
+    delete _uSymSymPmlCorner;
     delete _vC[0];
     delete _vC[1];
-    delete _vSymC[0];
-    delete _vSymC[1];
-    delete _vSymCTmp[0];
-    delete _vSymCTmp[1];
+    delete _vSymC[0][0];
+    delete _vSymC[0][1];
+    delete _vSymC[1][0];
+    delete _vSymC[1][1];
+    delete _vSymSymC[0];
+    delete _vSymSymC[1];
     delete _vCorner;
     delete _vSymCorner[0];
     delete _vSymCorner[1];
+    delete _vSymSymCorner;
   }
 
   gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* PmlContinuousSymmetric_PmlContinuousSymmetric::getUPml() const
@@ -969,9 +973,14 @@ namespace D2 {
     return _vC[i];
   }
   
-  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* PmlContinuousSymmetric_PmlContinuousSymmetric::getVSym(const unsigned int i) const
+  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* PmlContinuousSymmetric_PmlContinuousSymmetric::getVSym(const unsigned int i, const unsigned int j) const
   {
-    return _vSymC[i];
+    return _vSymC[i][j];
+  }
+  
+  gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* PmlContinuousSymmetric_PmlContinuousSymmetric::getVSymSym(const unsigned int i) const
+  {
+    return _vSymSymC[i];
   }
 
   PmlContinuousSymmetric *PmlContinuousSymmetric_PmlContinuousSymmetric::firstBoundary() const
@@ -1000,17 +1009,23 @@ namespace D2 {
     const double stab = parameters.getStab();
 
     _uPmlCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("uPmlCorner_" + orientation(), pmlCorner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
+    
     _uSymPmlCorner[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("uSymPmlCorner_" + orientation() + "_first", pmlCorner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
     _uSymPmlCorner[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("uSymPmlCorner_" + orientation() + "_second", pmlCorner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
+    
+    _uSymSymPmlCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("uSymSymPmlCorner_" + orientation(), pmlCorner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
 
     _vC[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vC_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     _vC[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vC_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     
-    _vSymC[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-    _vSymC[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vSymC[0][0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_first_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vSymC[0][1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_first_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     
-    _vSymCTmp[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-    _vSymCTmp[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vSymC[1][0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_second_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vSymC[1][1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_second_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    
+    _vSymSymC[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_first_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vSymSymC[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_first_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
 
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > *uPml[2];
     uPml[0] = static_cast< PmlContinuousSymmetric * >(_bnd[0])->getUPml();
@@ -1055,6 +1070,7 @@ namespace D2 {
     formulation.integral(-dof(*static_cast< PmlContinuousSymmetric * >(_bnd[1])->getV()), tf(*_vCorner), corner, gauss);
     formulation.integral(-dof(*_vCorner), tf(*static_cast< PmlContinuousSymmetric * >(_bnd[1])->getV()), corner, gauss);
     
+    
     // symmetric bnd 0
     {
       gmshfem::function::TensorFunction< std::complex< double >, 4 > &sym = ((_corner == 1 || _corner == 3) ? _symX : _symY);
@@ -1062,25 +1078,25 @@ namespace D2 {
       formulation.integral(- gmshfem::function::hadamard(CMod, gmshfem::function::hadamard(D[0], D[1])) * sym * grad(dof(*_uSymPmlCorner[0])), sym * grad(tf(*_uSymPmlCorner[0])), pmlCorner, gauss);
       formulation.integral(E[0] * E[1] * dof(*_uSymPmlCorner[0]), tf(*_uSymPmlCorner[0]), pmlCorner, gauss);
 
-      formulation.integral(dof(*_vSymC[0]), tf(*_uSymPmlCorner[0]), pmlBnd.first, gauss);
+      formulation.integral(dof(*_vSymC[0][0]), tf(*_uSymPmlCorner[0]), pmlBnd.first, gauss);
 
-      formulation.integral(dof(*_uSymPmlCorner[0]), tf(*_vSymC[0]), pmlBnd.first, gauss);
-      formulation.integral(- dof(*uPml[0]), tf(*_vSymC[0]), pmlBnd.first, gauss);
+      formulation.integral(dof(*_uSymPmlCorner[0]), tf(*_vSymC[0][0]), pmlBnd.first, gauss);
+      formulation.integral(- dof(*uPml[0]), tf(*_vSymC[0][0]), pmlBnd.first, gauss);
 
-      formulation.integral(dof(*_vSymCTmp[1]), tf(*_uSymPmlCorner[0]), pmlBnd.second, gauss);
-      formulation.integral(- dof(*_vSymCTmp[1]), tf(*uSymPml[1]), pmlBnd.second, gauss);
+      formulation.integral(dof(*_vSymC[0][1]), tf(*_uSymPmlCorner[0]), pmlBnd.second, gauss);
+      formulation.integral(- dof(*_vSymC[0][1]), tf(*uSymPml[1]), pmlBnd.second, gauss);
 
-      formulation.integral(dof(*_uSymPmlCorner[0]), tf(*_vSymCTmp[1]), pmlBnd.second, gauss);
-      formulation.integral(- dof(*uSymPml[1]), tf(*_vSymCTmp[1]), pmlBnd.second, gauss);
+      formulation.integral(dof(*_uSymPmlCorner[0]), tf(*_vSymC[0][1]), pmlBnd.second, gauss);
+      formulation.integral(- dof(*uSymPml[1]), tf(*_vSymC[0][1]), pmlBnd.second, gauss);
       
       // corner equation
       _vSymCorner[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymCorner_" + orientation() + "_first", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
 
-      formulation.integral(dof(*_vSymC[0]), tf(*_vSymCorner[0]), corner, gauss);
-      formulation.integral(dof(*_vSymCorner[0]), tf(*_vSymC[0]), corner, gauss);
+      formulation.integral(dof(*_vSymC[0][0]), tf(*_vSymCorner[0]), corner, gauss);
+      formulation.integral(dof(*_vSymCorner[0]), tf(*_vSymC[0][0]), corner, gauss);
 
-      formulation.integral(-dof(*_vSymCTmp[1]), tf(*_vSymCorner[0]), corner, gauss);
-      formulation.integral(-dof(*_vSymCorner[0]), tf(*_vSymCTmp[1]), corner, gauss);
+      formulation.integral(-dof(*_vSymC[0][1]), tf(*_vSymCorner[0]), corner, gauss);
+      formulation.integral(-dof(*_vSymCorner[0]), tf(*_vSymC[0][1]), corner, gauss);
 
       formulation.integral(dof(*static_cast< PmlContinuousSymmetric * >(_bnd[0])->getV()), tf(*_vSymCorner[0]), corner, gauss);
       formulation.integral(dof(*_vSymCorner[0]), tf(*static_cast< PmlContinuousSymmetric * >(_bnd[0])->getV()), corner, gauss);
@@ -1089,6 +1105,7 @@ namespace D2 {
       formulation.integral(-dof(*_vSymCorner[0]), tf(*static_cast< PmlContinuousSymmetric * >(_bnd[1])->getVSym()), corner, gauss);
     }
     
+    
     // symmetric bnd 1
     {
       gmshfem::function::TensorFunction< std::complex< double >, 4 > &sym = ((_corner == 1 || _corner == 3) ? _symY : _symX);
@@ -1096,25 +1113,25 @@ namespace D2 {
       formulation.integral(- gmshfem::function::hadamard(CMod, gmshfem::function::hadamard(D[0], D[1])) * sym * grad(dof(*_uSymPmlCorner[1])), sym * grad(tf(*_uSymPmlCorner[1])), pmlCorner, gauss);
       formulation.integral(E[0] * E[1] * dof(*_uSymPmlCorner[1]), tf(*_uSymPmlCorner[1]), pmlCorner, gauss);
 
-      formulation.integral(dof(*_vSymCTmp[0]), tf(*_uSymPmlCorner[1]), pmlBnd.first, gauss);
-      formulation.integral(- dof(*_vSymCTmp[0]), tf(*uSymPml[0]), pmlBnd.first, gauss);
+      formulation.integral(dof(*_vSymC[1][0]), tf(*_uSymPmlCorner[1]), pmlBnd.first, gauss);
+      formulation.integral(- dof(*_vSymC[1][0]), tf(*uSymPml[0]), pmlBnd.first, gauss);
 
-      formulation.integral(dof(*_uSymPmlCorner[1]), tf(*_vSymCTmp[0]), pmlBnd.first, gauss);
-      formulation.integral(- dof(*uSymPml[0]), tf(*_vSymCTmp[0]), pmlBnd.first, gauss);
+      formulation.integral(dof(*_uSymPmlCorner[1]), tf(*_vSymC[1][0]), pmlBnd.first, gauss);
+      formulation.integral(- dof(*uSymPml[0]), tf(*_vSymC[1][0]), pmlBnd.first, gauss);
 
-      formulation.integral(dof(*_vSymC[1]), tf(*_uSymPmlCorner[1]), pmlBnd.second, gauss);
+      formulation.integral(dof(*_vSymC[1][1]), tf(*_uSymPmlCorner[1]), pmlBnd.second, gauss);
 
-      formulation.integral(dof(*_uSymPmlCorner[1]), tf(*_vSymC[1]), pmlBnd.second, gauss);
-      formulation.integral(- dof(*uPml[1]), tf(*_vSymC[1]), pmlBnd.second, gauss);
+      formulation.integral(dof(*_uSymPmlCorner[1]), tf(*_vSymC[1][1]), pmlBnd.second, gauss);
+      formulation.integral(- dof(*uPml[1]), tf(*_vSymC[1][1]), pmlBnd.second, gauss);
       
       // corner equation
       _vSymCorner[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymCorner_" + orientation() + "_second", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
 
-      formulation.integral(dof(*_vSymCTmp[0]), tf(*_vSymCorner[1]), corner, gauss);
-      formulation.integral(dof(*_vSymCorner[1]), tf(*_vSymCTmp[0]), corner, gauss);
+      formulation.integral(dof(*_vSymC[1][0]), tf(*_vSymCorner[1]), corner, gauss);
+      formulation.integral(dof(*_vSymCorner[1]), tf(*_vSymC[1][0]), corner, gauss);
 
-      formulation.integral(-dof(*_vSymC[1]), tf(*_vSymCorner[1]), corner, gauss);
-      formulation.integral(-dof(*_vSymCorner[1]), tf(*_vSymC[1]), corner, gauss);
+      formulation.integral(-dof(*_vSymC[1][1]), tf(*_vSymCorner[1]), corner, gauss);
+      formulation.integral(-dof(*_vSymCorner[1]), tf(*_vSymC[1][1]), corner, gauss);
 
       formulation.integral(dof(*static_cast< PmlContinuousSymmetric * >(_bnd[0])->getVSym()), tf(*_vSymCorner[1]), corner, gauss);
       formulation.integral(dof(*_vSymCorner[1]), tf(*static_cast< PmlContinuousSymmetric * >(_bnd[0])->getVSym()), corner, gauss);
@@ -1123,9 +1140,37 @@ namespace D2 {
       formulation.integral(-dof(*_vSymCorner[1]), tf(*static_cast< PmlContinuousSymmetric * >(_bnd[1])->getV()), corner, gauss);
     }
     
-    // penalization
-    // formulation.integral(stab * dof(*_vC[0]), tf(*_vC[0]), pmlBnd.first, gauss);
-    // formulation.integral(stab * dof(*_vC[1]), tf(*_vC[1]), pmlBnd.second, gauss);
+    
+    // symmetric bnd 0 & 1
+    {
+      formulation.integral(- gmshfem::function::hadamard(CMod, gmshfem::function::hadamard(D[0], D[1])) * gmshfem::function::hadamard(_symX, _symY) * grad(dof(*_uSymSymPmlCorner)), gmshfem::function::hadamard(_symX, _symY) * grad(tf(*_uSymSymPmlCorner)), pmlCorner, gauss);
+      formulation.integral(E[0] * E[1] * dof(*_uSymSymPmlCorner), tf(*_uSymSymPmlCorner), pmlCorner, gauss);
+      
+      formulation.integral(dof(*_vSymSymC[0]), tf(*_uSymSymPmlCorner), pmlBnd.first, gauss);
+
+      formulation.integral(dof(*_uSymSymPmlCorner), tf(*_vSymSymC[0]), pmlBnd.first, gauss);
+      formulation.integral(- dof(*uSymPml[0]), tf(*_vSymSymC[0]), pmlBnd.first, gauss);
+
+      formulation.integral(dof(*_vSymSymC[1]), tf(*_uSymSymPmlCorner), pmlBnd.second, gauss);
+  
+      formulation.integral(dof(*_uSymSymPmlCorner), tf(*_vSymSymC[1]), pmlBnd.second, gauss);
+      formulation.integral(- dof(*uSymPml[1]), tf(*_vSymSymC[1]), pmlBnd.second, gauss);
+
+      // corner equation
+      _vSymSymCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymSymCorner_" + orientation() + "_second", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+
+      formulation.integral(dof(*_vSymSymC[0]), tf(*_vSymSymCorner), corner, gauss);
+      formulation.integral(dof(*_vSymSymCorner), tf(*_vSymSymC[0]), corner, gauss);
+
+      formulation.integral(-dof(*_vSymSymC[1]), tf(*_vSymSymCorner), corner, gauss);
+      formulation.integral(-dof(*_vSymSymCorner), tf(*_vSymSymC[1]), corner, gauss);
+
+      formulation.integral(dof(*static_cast< PmlContinuousSymmetric * >(_bnd[0])->getVSym()), tf(*_vSymSymCorner), corner, gauss);
+      formulation.integral(dof(*_vSymSymCorner), tf(*static_cast< PmlContinuousSymmetric * >(_bnd[0])->getVSym()), corner, gauss);
+
+      formulation.integral(-dof(*static_cast< PmlContinuousSymmetric * >(_bnd[1])->getVSym()), tf(*_vSymSymCorner), corner, gauss);
+      formulation.integral(-dof(*_vSymSymCorner), tf(*static_cast< PmlContinuousSymmetric * >(_bnd[1])->getVSym()), corner, gauss);
+    }
   }
   
   // **********************************

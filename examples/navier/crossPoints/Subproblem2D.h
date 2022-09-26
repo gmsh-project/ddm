@@ -221,11 +221,13 @@ namespace D2 {
    protected:
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _uPmlCorner;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _uSymPmlCorner[2];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _uSymSymPmlCorner;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vC[2];
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vSymC[2];
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vSymCTmp[2];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vSymC[2][2];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vSymSymC[2];
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vCorner;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vSymCorner[2];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > * _vSymSymCorner;
     gmshfem::function::TensorFunction< std::complex< double >, 4 > _symX, _symY;
     
    public:
@@ -234,7 +236,8 @@ namespace D2 {
     
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* getUPml() const;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* getV(const unsigned int i) const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* getVSym(const unsigned int i) const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* getVSym(const unsigned int i, const unsigned int j) const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >* getVSymSym(const unsigned int i) const;
     
     PmlContinuousSymmetric *firstBoundary() const;
     PmlContinuousSymmetric *secondBoundary() const;
