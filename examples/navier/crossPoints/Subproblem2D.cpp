@@ -310,11 +310,11 @@ namespace D2 {
       sigma = 1. / (_size - distSigma);
     }
     else if(_type == "q") {
-      const double sigmaStar = 86.435;
+      const double sigmaStar = 10.;
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
     
-    gmshfem::function::ScalarFunction< std::complex< double > > gamma = 1. + im * sigma / kappaP;
+    gmshfem::function::ScalarFunction< std::complex< double > > gamma = 1. + im * sigma;
     gmshfem::function::ScalarFunction< std::complex< double > > invGamma = 1./gamma;
     if(orientation() == "E" || orientation() == "W") {
       gmshfem::function::TensorFunction< std::complex< double > > C_1 = gmshfem::function::tensor< std::complex< double > >(invGamma, invGamma, invGamma,
