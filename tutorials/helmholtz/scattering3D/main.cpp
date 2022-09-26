@@ -155,7 +155,6 @@ int main(int argc, char **argv)
   Function< std::complex< double >, Degree::Degree0 > *u_exact = nullptr;
   if(mesh == "sphere") {
     u_exact = new AnalyticalFunction< helmholtz3D::ScatteringByAHardSphere< std::complex< double > > >(-k, Rin, 0., 0., 0., 2 * k, theta, phi); // -k because we use e^iwt convention
-    u_exact->activateMemorization();
   }
 
   // Define incident field
