@@ -58,6 +58,9 @@ namespace gmshddm
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
       ~Formulation();
 
+      unsigned int size() const;
+      unsigned int size(unsigned int i) const;
+
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
       void physicalSourceTerm(const unsigned int termTag);

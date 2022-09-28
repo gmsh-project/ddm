@@ -258,6 +258,18 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    unsigned int Formulation< T_Scalar >::size() const
+    {
+      return _volume.size();
+    }
+
+    template< class T_Scalar >
+    unsigned int Formulation< T_Scalar >::size(unsigned int i) const
+    {
+      return _surface.at(i).size();
+    }
+
+    template< class T_Scalar >
     const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
     {
       return commutator(f, &_physicalCommutator);
