@@ -536,7 +536,6 @@ namespace D2 {
     const gmshfem::function::TensorFunction< std::complex< double >, 4 > C = parameters.getC();
     gmshfem::function::ScalarFunction< std::complex< double > > kappaP = parameters.getKappaP();
     gmshfem::function::ScalarFunction< std::complex< double > > kappaS = parameters.getKappaS();
-    const double stab = parameters.getStab();
     
     _uPml = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("uPml_" + orientation(), pml, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
     _uSymPml = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("uSymPml_" + orientation(), pml, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
@@ -582,9 +581,6 @@ namespace D2 {
     
     formulation.integral((im/kappaP) * In * dof(*_uSymPml), tf(*_uSymPml), pmlInf, gauss);
     formulation.integral((im/kappaS) * It * dof(*_uSymPml), tf(*_uSymPml), pmlInf, gauss);
-    
-    // penalization
-    // formulation.integral(1.e10 * stab * dof(*_v), tf(*_v), sigma, gauss);
   }
   
   // **********************************
@@ -1040,8 +1036,8 @@ namespace D2 {
     _vSymC[1][0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_second_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     _vSymC[1][1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_second_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
     
-    _vSymSymC[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_first_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
-    _vSymSymC[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymC_first_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vSymSymC[0] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymSymC_" + orientation() + "_first", pmlBnd.first, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vSymSymC[1] = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymSymC_" + orientation() + "_second", pmlBnd.second, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
 
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 > *uPml[2];
     uPml[0] = static_cast< PmlContinuousSymmetric * >(_bnd[0])->getUPml();

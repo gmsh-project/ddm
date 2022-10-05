@@ -137,6 +137,8 @@ namespace D2 {
     gmshfem::domain::Domain sigmas;
     std::vector< gmshfem::domain::Domain > pml(4);
     std::vector< gmshfem::domain::Domain > pmlCorner(4);
+    std::vector< gmshfem::domain::Domain > pmlInf(4);
+    std::vector< gmshfem::domain::Domain > pmlCornerInf(4);
     std::vector< gmshfem::domain::Domain > sigma(4);
     std::vector< std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > > pmlBnd(4);
     std::vector< gmshfem::domain::Domain > corner(4);
@@ -144,6 +146,8 @@ namespace D2 {
     for(unsigned int i = 0; i < 4; ++i) {
       pml[i] = gmshfem::domain::Domain("pml" + dir[i]);
       pmlCorner[i] = gmshfem::domain::Domain("pmlCorner"+ dir[i] + dir[(i+1)%4]);
+      pmlInf[i] = gmshfem::domain::Domain("pmlInf" + dir[i]);
+      pmlCornerInf[i] = gmshfem::domain::Domain("pmlCornerInf"+ dir[i] + dir[(i+1)%4]);
       sigma[i] = gmshfem::domain::Domain("sigma" + dir[i]);
       pmlBnd[i].first = gmshfem::domain::Domain("pmlBnd" + dir[i] + "_second");
       pmlBnd[i].second = gmshfem::domain::Domain("pmlBnd" + dir[(i+1)%4] + "_first");
@@ -194,8 +198,10 @@ namespace D2 {
     domains.setOmega(omega);
     domains.setSigma(sigma);
     domains.setPml(pml);
+    domains.setPmlInf(pmlInf);
     domains.setPmlBnd(pmlBnd);
     domains.setPmlCorner(pmlCorner);
+    domains.setPmlCornerInf(pmlCornerInf);
     domains.setCorner(corner);
     
     SubproblemParameters parameters;
@@ -359,9 +365,9 @@ namespace D3 {
     // P H Y S I C S
     // ************************
     double pi = 3.141592653589793238462643383279;
-    double kp = 2. * pi;
+    double kp = 0.5 * pi;
     gmshDdm->userDefinedParameter(kp, "kp");
-    double ks = 4. * pi;
+    double ks = 1. * pi;
     gmshDdm->userDefinedParameter(ks, "ks");
     double R = 0.5;
     gmshDdm->userDefinedParameter(R, "R");
@@ -369,7 +375,7 @@ namespace D3 {
     // ************************
     // M E S H
     // ************************
-    double lc = 0.06666666666666; // Marmousi = 20; other = 0.06666666666666
+    double lc = 0.1; // Marmousi = 20; other = 0.06666666666666
     gmshDdm->userDefinedParameter(lc, "lc");
     int meshOrder = 1;
     gmshDdm->userDefinedParameter(meshOrder, "meshOrder");
@@ -377,9 +383,9 @@ namespace D3 {
     // ************************
     // M O D E L I N G
     // ************************
-    std::string boundary = "sommerfeld"; // sommerfeld, pml, habc
+    std::string boundary = "sommerfeld"; // sommerfeld, pml
     gmshDdm->userDefinedParameter(boundary, "boundary");
-    std::string pmlMethod = "continuous"; // continuous, discontinuous
+    std::string pmlMethod = "continuous"; // continuous, continuousSymmetric
     gmshDdm->userDefinedParameter(pmlMethod, "pmlMethod");
     std::string pmlType = "hs"; // hs, h, q
     gmshDdm->userDefinedParameter(pmlType, "pmlType");
@@ -391,12 +397,12 @@ namespace D3 {
       pmlSize = 0.3;
     }
 
-    std::string gauss = "Gauss10";
-    gmshDdm->userDefinedParameter(gauss, "gauss");
     int fieldOrder = 1;
     gmshDdm->userDefinedParameter(fieldOrder, "fieldOrder");
     int neumannOrder = 1;
     gmshDdm->userDefinedParameter(neumannOrder, "neumannOrder");
+    std::string gauss = "Gauss" + std::to_string(2 * std::max(fieldOrder, neumannOrder) + 2);
+    gmshDdm->userDefinedParameter(gauss, "gauss");
     double stab = 0.11;
     gmshDdm->userDefinedParameter(stab, "stab");
     double thetaPade = 0.;
@@ -451,6 +457,9 @@ namespace D3 {
     std::vector< gmshfem::domain::Domain > pml(6);
     std::vector< gmshfem::domain::Domain > pmlEdge(12);
     std::vector< gmshfem::domain::Domain > pmlCorner(8);
+    std::vector< gmshfem::domain::Domain > pmlInf(6);
+    std::vector< gmshfem::domain::Domain > pmlEdgeInf(12);
+    std::vector< gmshfem::domain::Domain > pmlCornerInf(8);
     std::vector< gmshfem::domain::Domain > sigma(6);
     std::vector< std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > > pmlBnd(12);
     std::vector< std::tuple< gmshfem::domain::Domain, gmshfem::domain::Domain, gmshfem::domain::Domain > > pmlEdgeBnd(8);
@@ -461,6 +470,7 @@ namespace D3 {
     // face
     for(unsigned int i = 0; i < 6; ++i) {
       pml[i] = gmshfem::domain::Domain("pml" + dir[i]);
+      pmlInf[i] = gmshfem::domain::Domain("pmlInf" + dir[i]);
       sigma[i] = gmshfem::domain::Domain("sigma" + dir[i]);
       sigmas |= sigma[i];
     }
@@ -469,18 +479,21 @@ namespace D3 {
       std::vector< std::string > count {"first", "second", "third", "fourth"};
       if(i < 4) {
         pmlEdge[i] = gmshfem::domain::Domain("pml" + dir[i%4] + "D");
+        pmlEdgeInf[i] = gmshfem::domain::Domain("pmlInf" + dir[i%4] + "D");
         pmlBnd[i].first = gmshfem::domain::Domain("pmlBnd" + dir[i%4] + "_first");
         pmlBnd[i].second = gmshfem::domain::Domain("pmlBndD_" + count[i%4]);
         edge[i] = gmshfem::domain::Domain("edge" + dir[i%4] + "D");
       }
       else if(i >= 4 && i < 8) {
         pmlEdge[i] = gmshfem::domain::Domain("pml" + dir[i%4] + dir[(i+1)%4]);
+        pmlEdgeInf[i] = gmshfem::domain::Domain("pmlInf" + dir[i%4] + dir[(i+1)%4]);
         pmlBnd[i].first = gmshfem::domain::Domain("pmlBnd" + dir[i%4] + "_second");
         pmlBnd[i].second = gmshfem::domain::Domain("pmlBnd" + dir[(i+1)%4] + "_fourth");
         edge[i] = gmshfem::domain::Domain("edge" + dir[i%4] + dir[(i+1)%4]);
       }
       else {
         pmlEdge[i] = gmshfem::domain::Domain("pml" + dir[i%4] + "U");
+        pmlEdgeInf[i] = gmshfem::domain::Domain("pmlInf" + dir[i%4] + "U");
         pmlBnd[i].first = gmshfem::domain::Domain("pmlBnd" + dir[i%4] + "_third");
         pmlBnd[i].second = gmshfem::domain::Domain("pmlBndU_" + count[i%4]);
         edge[i] = gmshfem::domain::Domain("edge" + dir[i%4] + "U");
@@ -490,6 +503,7 @@ namespace D3 {
     for(unsigned int i = 0; i < 8; ++i) {
       if(i < 4) {
         pmlCorner[i] = gmshfem::domain::Domain("pml" + dir[i%4] + dir[(i+1)%4] + "D");
+        pmlCornerInf[i] = gmshfem::domain::Domain("pmlInf" + dir[i%4] + dir[(i+1)%4] + "D");
         std::get<0>(pmlEdgeBnd[i]) = gmshfem::domain::Domain("pmlBnd" + dir[i%4] + "D_second");
         std::get<1>(pmlEdgeBnd[i]) = gmshfem::domain::Domain("pmlBnd" + dir[(i+1)%4] + "D_first");
         std::get<2>(pmlEdgeBnd[i]) = gmshfem::domain::Domain("pmlBnd" + dir[i%4] + dir[(i+1)%4] + "_first");
@@ -500,6 +514,7 @@ namespace D3 {
       }
       else {
         pmlCorner[i] = gmshfem::domain::Domain("pml" + dir[i%4] + dir[(i+1)%4] + "U");
+        pmlCornerInf[i] = gmshfem::domain::Domain("pmlInf" + dir[i%4] + dir[(i+1)%4] + "U");
         std::get<0>(pmlEdgeBnd[i]) = gmshfem::domain::Domain("pmlBnd" + dir[i%4] + "U_second");
         std::get<1>(pmlEdgeBnd[i]) = gmshfem::domain::Domain("pmlBnd" + dir[(i+1)%4] + "U_first");
         std::get<2>(pmlEdgeBnd[i]) = gmshfem::domain::Domain("pmlBnd" + dir[i%4] + dir[(i+1)%4] + "_second");
@@ -552,14 +567,17 @@ namespace D3 {
     domains.setOmega(omega);
     domains.setSigma(sigma);
     domains.setPml(pml);
+    domains.setPmlInf(pmlInf);
     domains.setPmlBnd(pmlBnd);
     domains.setPmlEdge(pmlEdge);
+    domains.setPmlEdgeInf(pmlEdgeInf);
     domains.setEdge(edge);
     domains.setPmlEdgeBnd(pmlEdgeBnd);
     domains.setPmlCorner(pmlCorner);
+    domains.setPmlCornerInf(pmlCornerInf);
     domains.setCorner(corner);
     domains.setCornerEdge(cornerEdge);
-
+    
     SubproblemParameters parameters;
     parameters.setGauss(gauss);
     parameters.setKappaP(kp);
@@ -573,6 +591,9 @@ namespace D3 {
     if(boundary == "pml") {
       if(pmlMethod == "continuous") {
         bnd += "Continuous_" + std::to_string(pmlSize) + "_" + pmlType + "_ext";
+      }
+      else if(pmlMethod == "continuousSymmetric") {
+        bnd += "ContinuousSymmetric_" + std::to_string(pmlSize) + "_" + pmlType + "_ext";
       }
     }
     Subproblem subproblem(formulation, u.name(), domains, parameters, bnd, bnd, bnd, bnd, bnd, bnd);
@@ -616,6 +637,9 @@ namespace D3 {
         else if(auto *bnd = dynamic_cast< const PmlContinuous * >(boundary)) {
           gmshfem::post::save(*(bnd->getV()), bnd->getV()->domain(), bnd->getV()->name());
         }
+        else if(auto *bnd = dynamic_cast< const PmlContinuousSymmetric * >(boundary)) {
+          gmshfem::post::save(*(bnd->getV()), bnd->getV()->domain(), bnd->getV()->name());
+        }
       }
 
       for(unsigned int e = 0; e < 12; ++e) {
@@ -624,11 +648,20 @@ namespace D3 {
           gmshfem::post::save(*(eg->getV(0)), eg->getV(0)->domain(), eg->getV(0)->name());
           gmshfem::post::save(*(eg->getV(1)), eg->getV(1)->domain(), eg->getV(1)->name());
         }
+        else if(auto *eg = dynamic_cast< const PmlContinuousSymmetric_PmlContinuousSymmetric * >(edge)) {
+          gmshfem::post::save(*(eg->getV(0)), eg->getV(0)->domain(), eg->getV(0)->name());
+          gmshfem::post::save(*(eg->getV(1)), eg->getV(1)->domain(), eg->getV(1)->name());
+        }
       }
 
       for(unsigned int c = 0; c < 8; ++c) {
         const Corner *corner = subproblem.getCorner(c);
         if(auto *cr = dynamic_cast< const PmlContinuous_PmlContinuous_PmlContinuous * >(corner)) {
+          gmshfem::post::save(*(cr->getV(0)), cr->getV(0)->domain(), cr->getV(0)->name());
+          gmshfem::post::save(*(cr->getV(1)), cr->getV(1)->domain(), cr->getV(1)->name());
+          gmshfem::post::save(*(cr->getV(2)), cr->getV(2)->domain(), cr->getV(2)->name());
+        }
+        else if(auto *cr = dynamic_cast< const PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric * >(corner)) {
           gmshfem::post::save(*(cr->getV(0)), cr->getV(0)->domain(), cr->getV(0)->name());
           gmshfem::post::save(*(cr->getV(1)), cr->getV(1)->domain(), cr->getV(1)->name());
           gmshfem::post::save(*(cr->getV(2)), cr->getV(2)->domain(), cr->getV(2)->name());

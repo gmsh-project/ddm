@@ -127,6 +127,16 @@ namespace D3 {
   {
     return _pml[b];
   }
+  
+  void SubproblemDomains::setPmlInf(const std::vector< gmshfem::domain::Domain > &pmlInf)
+  {
+    _pmlInf = pmlInf;
+  }
+
+  gmshfem::domain::Domain SubproblemDomains::getPmlInf(const unsigned int b) const
+  {
+    return _pmlInf[b];
+  }
 
   void SubproblemDomains::setPmlBnd(const std::vector< std::pair< gmshfem::domain::Domain, gmshfem::domain::Domain > > &pmlBnd)
   {
@@ -146,6 +156,16 @@ namespace D3 {
   gmshfem::domain::Domain SubproblemDomains::getPmlEdge(const unsigned int e) const
   {
     return _pmlEdge[e];
+  }
+  
+  void SubproblemDomains::setPmlEdgeInf(const std::vector< gmshfem::domain::Domain > &pmlEdgeInf)
+  {
+    _pmlEdgeInf = pmlEdgeInf;
+  }
+
+  gmshfem::domain::Domain SubproblemDomains::getPmlEdgeInf(const unsigned int e) const
+  {
+    return _pmlEdgeInf[e];
   }
 
   void SubproblemDomains::setEdge(const std::vector< gmshfem::domain::Domain > &edge)
@@ -177,6 +197,16 @@ namespace D3 {
   {
     return _pmlCorner[c];
   }
+  
+  void SubproblemDomains::setPmlCornerInf(const std::vector< gmshfem::domain::Domain > &pmlCornerInf)
+  {
+    _pmlCornerInf = pmlCornerInf;
+  }
+
+  gmshfem::domain::Domain SubproblemDomains::getPmlCornerInf(const unsigned int c) const
+  {
+    return _pmlCornerInf[c];
+  }
 
   void SubproblemDomains::setCorner(const std::vector< gmshfem::domain::Domain > &corner)
   {
@@ -206,24 +236,28 @@ namespace D3 {
     for(unsigned int b = 0; b < 6; ++b) {
       _sigma[b].saveDebug("sigma" + ori[b]);
       _pml[b].saveDebug("pml" + ori[b]);
+      _pmlInf[b].saveDebug("pmlInf" + ori[b]);
     }
     for(unsigned int e = 0; e < 12; ++e) {
       if(e < 4) {
         _pmlBnd[e].first.saveDebug("pmlBnd" + ori[e%4] + "D_first");
         _pmlBnd[e].second.saveDebug("pmlBnd" + ori[e%4] + "D_second");
         _pmlEdge[e].saveDebug("pmlEdge" + ori[e%4] + "D");
+        _pmlEdgeInf[e].saveDebug("pmlEdgeInf" + ori[e%4] + "D");
         _edge[e].saveDebug("edge" + ori[e%4] + "D");
       }
       else if(e >= 4 && e < 8) {
         _pmlBnd[e].first.saveDebug("pmlBnd" + ori[e%4] + ori[(e+1)%4] + "_first");
         _pmlBnd[e].second.saveDebug("pmlBnd" + ori[e%4] + ori[(e+1)%4] + "_second");
         _pmlEdge[e].saveDebug("pmlEdge" + ori[e%4] + ori[(e+1)%4]);
+        _pmlEdgeInf[e].saveDebug("pmlEdgeInf" + ori[e%4] + ori[(e+1)%4]);
         _edge[e].saveDebug("edge" + ori[e%4] + ori[(e+1)%4]);
       }
       else {
         _pmlBnd[e].first.saveDebug("pmlBnd" + ori[e%4] + "U_first");
         _pmlBnd[e].second.saveDebug("pmlBnd" + ori[e%4] + "U_second");
         _pmlEdge[e].saveDebug("pmlEdge" + ori[e%4] + "U");
+        _pmlEdgeInf[e].saveDebug("pmlEdgeInf" + ori[e%4] + "U");
         _edge[e].saveDebug("edge" + ori[e%4] + "U");
       }
     }
@@ -233,6 +267,7 @@ namespace D3 {
         std::get<1>(_pmlEdgeBnd[c]).saveDebug("pmlEdgeBnd" + ori[c%4] + ori[(c+1)%4] + "D_second");
         std::get<2>(_pmlEdgeBnd[c]).saveDebug("pmlEdgeBnd" + ori[c%4] + ori[(c+1)%4] + "D_third");
         _pmlCorner[c].saveDebug("pmlCorner" + ori[c%4] + ori[(c+1)%4] + "D");
+        _pmlCornerInf[c].saveDebug("pmlCornerInf" + ori[c%4] + ori[(c+1)%4] + "D");
         _corner[c].saveDebug("corner" + ori[c%4] + ori[(c+1)%4] + "D");
         std::get<0>(_cornerEdge[c]).saveDebug("cornerEdge" + ori[c%4] + ori[(c+1)%4] + "D_first");
         std::get<1>(_cornerEdge[c]).saveDebug("cornerEdge" + ori[c%4] + ori[(c+1)%4] + "D_second");
@@ -243,6 +278,7 @@ namespace D3 {
         std::get<1>(_pmlEdgeBnd[c]).saveDebug("pmlEdgeBnd" + ori[c%4] + ori[(c+1)%4] + "U_second");
         std::get<2>(_pmlEdgeBnd[c]).saveDebug("pmlEdgeBnd" + ori[c%4] + ori[(c+1)%4] + "U_third");
         _pmlCorner[c].saveDebug("pmlCorner" + ori[c%4] + ori[(c+1)%4] + "U");
+        _pmlCornerInf[c].saveDebug("pmlCornerInf" + ori[c%4] + ori[(c+1)%4] + "U");
         _corner[c].saveDebug("corner" + ori[c%4] + ori[(c+1)%4] + "U");
         std::get<0>(_cornerEdge[c]).saveDebug("cornerEdge" + ori[c%4] + ori[(c+1)%4] + "U_first");
         std::get<1>(_cornerEdge[c]).saveDebug("cornerEdge" + ori[c%4] + ori[(c+1)%4] + "U_second");
