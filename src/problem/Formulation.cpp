@@ -1230,8 +1230,10 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    static int MatVectProduct(Mat A, Vec X, Vec Y)
+    int MatVectProduct(Mat A, Vec X, Vec Y)
     {
+      PetscFunctionBegin;
+
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
