@@ -38,6 +38,7 @@ namespace gmshddm
       SubdomainField &operator=(const SubdomainField< T_Scalar, T_Form > &other);
 
       gmshfem::field::Form form() const;
+      unsigned long long size() const;
 
       const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i) const;
       gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i);
