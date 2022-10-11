@@ -63,6 +63,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
+    unsigned long long SubdomainField< T_Scalar, T_Form >::size() const
+    {
+      return _fields.size();
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
     const gmshfem::field::Field< T_Scalar, T_Form > &SubdomainField< T_Scalar, T_Form >::operator()(const unsigned int i) const
     {
       if(i >= _fields.size()) {
