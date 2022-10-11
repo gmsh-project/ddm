@@ -31,6 +31,7 @@ namespace gmshddm
      public:
       SubdomainField();
       SubdomainField(const std::string &name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree = 1);
+      SubdomainField(const std::string &name, const std::vector< gmshfem::field::Field< T_Scalar, T_Form > > &fields);
       SubdomainField(const SubdomainField< T_Scalar, T_Form > &other);
       SubdomainField(SubdomainField< T_Scalar, T_Form > &&other);
       ~SubdomainField();

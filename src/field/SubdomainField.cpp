@@ -32,6 +32,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
+    SubdomainField< T_Scalar, T_Form >::SubdomainField(const std::string &name, const std::vector< gmshfem::field::Field< T_Scalar, T_Form > > &fields) :
+      _name(name), _fields(fields)
+    {
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
     SubdomainField< T_Scalar, T_Form >::SubdomainField(const SubdomainField< T_Scalar, T_Form > &other) :
       _name(other._name), _fields(other._fields)
     {
