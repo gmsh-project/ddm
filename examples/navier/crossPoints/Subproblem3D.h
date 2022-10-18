@@ -229,7 +229,7 @@ namespace D3 {
     void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
   };
   
-  class PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric : public Corner
+  class PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric_simplify : public Corner
   {
    protected:
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vC[3];
@@ -237,12 +237,49 @@ namespace D3 {
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymSymC[3];
     
    public:
+    PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric_simplify(const unsigned int corner, PmlContinuousSymmetric_PmlContinuousSymmetric *first, PmlContinuousSymmetric_PmlContinuousSymmetric *second, PmlContinuousSymmetric_PmlContinuousSymmetric *third);
+    ~PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric_simplify();
+    
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getV(const unsigned int i) const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getVSym(const unsigned int i, const unsigned int j) const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getVSymSym(const unsigned int i) const;
+    
+    PmlContinuousSymmetric_PmlContinuousSymmetric *firstEdge() const;
+    PmlContinuousSymmetric_PmlContinuousSymmetric *secondEdge() const;
+    PmlContinuousSymmetric_PmlContinuousSymmetric *thirdEdge() const;
+    
+    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
+  };
+  
+  class PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric : public Corner
+  {
+   protected:
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uPmlCorner;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uSymPmlCorner[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uSymSymPmlCorner[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _uSymSymSymPmlCorner;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vC[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymC[3][3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymSymC[3][3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymSymSymC[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vEdge[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymEdge[3][3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymSymEdge[3][3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymSymSymEdge[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vCorner;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymCorner[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymSymCorner[3];
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 > * _vSymSymSymCorner;
+    gmshfem::function::TensorFunction< std::complex< double >, 4 > _symX, _symY, _symZ;
+    
+   public:
     PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric(const unsigned int corner, PmlContinuousSymmetric_PmlContinuousSymmetric *first, PmlContinuousSymmetric_PmlContinuousSymmetric *second, PmlContinuousSymmetric_PmlContinuousSymmetric *third);
     ~PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric();
     
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getV(const unsigned int i) const;
     gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getVSym(const unsigned int i, const unsigned int j) const;
-    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getVSymSym(const unsigned int i) const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getVSymSym(const unsigned int i, const unsigned int j) const;
+    gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 3 >* getVSymSymSym(const unsigned int i) const;
     
     PmlContinuousSymmetric_PmlContinuousSymmetric *firstEdge() const;
     PmlContinuousSymmetric_PmlContinuousSymmetric *secondEdge() const;

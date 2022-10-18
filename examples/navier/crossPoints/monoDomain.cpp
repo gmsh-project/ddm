@@ -661,7 +661,7 @@ namespace D3 {
           gmshfem::post::save(*(cr->getV(1)), cr->getV(1)->domain(), cr->getV(1)->name());
           gmshfem::post::save(*(cr->getV(2)), cr->getV(2)->domain(), cr->getV(2)->name());
         }
-        else if(auto *cr = dynamic_cast< const PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric * >(corner)) {
+        else if(auto *cr = dynamic_cast< const PmlContinuousSymmetric_PmlContinuousSymmetric_PmlContinuousSymmetric_simplify * >(corner)) {
           gmshfem::post::save(*(cr->getV(0)), cr->getV(0)->domain(), cr->getV(0)->name());
           gmshfem::post::save(*(cr->getV(1)), cr->getV(1)->domain(), cr->getV(1)->name());
           gmshfem::post::save(*(cr->getV(2)), cr->getV(2)->domain(), cr->getV(2)->name());
