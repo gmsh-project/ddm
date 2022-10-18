@@ -1207,6 +1207,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation< T_Scalar >::setSolutionIntoInterfaceFields(const std::vector< T_Scalar > &solution)
+    {
+      _fillG(solution.data());
+    }
+
+    template< class T_Scalar >
     const gmshfem::algebra::Vector< T_Scalar > &Formulation< T_Scalar >::getRHS() const
     {
       return _rhs;
