@@ -470,19 +470,14 @@ namespace D3 {
       }
     }
     
+    std::vector< int > sourcesDom {1, 3, 5, 9, 11, 13, 17, 19, 21, 25, 27, 29, 33, 35, 37, 41, 43, 45, 49, 51, 53};
     if(benchmark == "scattering") {
       gamma = gmshfem::domain::Domain("gamma");
     }
     else if(benchmark == "salt") {
-      gamma |= corner[4](1) |
-               corner[4](3) |
-               corner[4](5) |
-               corner[4](9) |
-               corner[4](11) |
-               corner[4](13) |
-               corner[4](17) |
-               corner[4](19) |
-               corner[4](21);
+      for(auto i : sourcesDom) {
+        gamma |= corner[4](i);
+      }
     }
 
     // Kappa definition
@@ -523,7 +518,7 @@ namespace D3 {
       C = gmshfem::function::TensorFunction< std::complex< double >, 4 >(Ctmp);
     }
     else if (benchmark == "salt") {
-      const double freq = 1.3;
+      const double freq = 1.;
       // Read the velocity map
       std::ifstream file("../salt.dat", std::ios::binary);
 
@@ -757,15 +752,9 @@ namespace D3 {
       u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, gmshfem::function::vector< std::complex< double > >(1., 0., 0.));
     }
     else if (benchmark == "salt") {
-      u(1).addConstraint(corner[4](1), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(3).addConstraint(corner[4](3), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(5).addConstraint(corner[4](5), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(9).addConstraint(corner[4](9), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(11).addConstraint(corner[4](11), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(13).addConstraint(corner[4](13), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(17).addConstraint(corner[4](17), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(19).addConstraint(corner[4](19), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
-      u(21).addConstraint(corner[4](21), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
+      for(auto i : sourcesDom) {
+        u(i).addConstraint(corner[4](i), gmshfem::function::vector< std::complex< double > >(0., 0., 1.));
+      }
     }
 
     std::vector< std::vector< std::vector< Subproblem * > > > subproblem(nDomX);

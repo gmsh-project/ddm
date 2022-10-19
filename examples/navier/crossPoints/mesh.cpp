@@ -1276,6 +1276,7 @@ namespace D3 {
   
   void checkerboard(const unsigned int nDomX, const unsigned int nDomY, const unsigned int nDomZ, const double xSize, const double ySize, const double zSize, const double sphereSize, const double lc, const bool pml, const double pmlSize, const bool pmlExt, const double pmlSizeExt, const int order, const unsigned int spherePosX, const unsigned int spherePosY, const unsigned int spherePosZ, bool transfinite)
   {
+    int numSubdomain = 0;
     for(int i = 0; i < nDomX; ++i) {
       for(int j = 0; j < nDomY; ++j) {
         for(int k = 0; k < nDomZ; ++k) {
@@ -1352,6 +1353,7 @@ namespace D3 {
           }
           
           subdomain(i, j, k, xSize, ySize, zSize, (spherePosX == i && spherePosY == j && spherePosZ == k ? sphereSize : 0.), lc, pmlSizeE, pmlSizeN, pmlSizeW, pmlSizeS, pmlSizeD, pmlSizeU, transfinite);
+          gmshfem::msg::info << "Geometry of subdomain " << numSubdomain++ << " is done" << gmshfem::msg::endl;
         }
       }
     }
