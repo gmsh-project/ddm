@@ -136,6 +136,8 @@ namespace D3 {
     gmshDdm->userDefinedParameter(wavenumberPlot, "wavenumber");
     std::string mesh = "";
     gmshDdm->userDefinedParameter(mesh, "mesh");
+    std::string outputPath = "";
+    gmshDdm->userDefinedParameter(outputPath, "outputPath");
     bool saveMesh = false;
     gmshDdm->userDefinedParameter(saveMesh, "saveMesh");
 
@@ -767,11 +769,11 @@ namespace D3 {
     }
 
     std::vector< std::vector< std::vector< Subproblem * > > > subproblem(nDomX);
-    for(unsigned int i = 0; i < 1; ++i) {
+    for(unsigned int i = 0; i < nDomX; ++i) {
       subproblem[i].resize(nDomY);
-      for(unsigned int j = 0; j < 1; ++j) {
+      for(unsigned int j = 0; j < nDomY; ++j) {
         subproblem[i][j].resize(nDomZ);
-        for(unsigned int k = 1; k < 2; ++k) {
+        for(unsigned int k = 0; k < nDomZ; ++k) {
           unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
           formulation(index).integral(- C * grad(dof(u(index))), grad(tf(u(index))), omega(index), gauss);
           formulation(index).integral(dof(u(index)), tf(u(index)), omega(index), gauss);
@@ -1427,9 +1429,9 @@ namespace D3 {
           unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
           if(gmshddm::mpi::isItMySubdomain(index)) {
             if(saveU) {
-              gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "pos");
-              gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "pos");
-              gmshfem::post::save(zComp(u(index)), omega(index), "uz_" + std::to_string(index), "pos");
+              gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "pos", outputPath);
+              gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "pos", outputPath);
+              gmshfem::post::save(zComp(u(index)), omega(index), "uz_" + std::to_string(index), "pos", outputPath);
               
               //gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
             }
