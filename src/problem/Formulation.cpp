@@ -16,6 +16,8 @@
 #include <gmshfem/Message.h>
 #include <gmshfem/Vector.h>
 
+#include <regex>
+
 #ifdef HAVE_MPI
 #include <mpi.h>
 #endif
@@ -358,7 +360,7 @@ namespace gmshddm
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
       gmshfem::msg::debug << "New InterfaceField named " << interfaceField.name() << " is added to the formulation '" << _name << "'." << gmshfem::msg::endl;
     }
-    
+
     template< class T_Scalar >
     void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping)
     {
@@ -1043,7 +1045,26 @@ namespace gmshddm
         }
       }
 
-      if(solver == "jacobi") {
+      // Extract solver and modifiers from "solver"
+      std::string solverBase;
+      std::set<std::string> solverMod;
+      {
+        const std::regex sep("\\+");
+        std::list<std::string> split;
+        std::copy(std::sregex_token_iterator(solver.begin(), solver.end(), sep, -1),
+                  std::sregex_token_iterator(),
+                  std::back_inserter(split));
+
+        if(!split.empty()){
+          std::list<std::string>::iterator it = split.begin();
+          solverBase = *(it++);
+          for(; it != split.end(); it++)
+            solverMod.insert(*it);
+        }
+      }
+
+      // Solver
+      if(solverBase == "jacobi") {
         _IA = false;
         Vec W; // residual
         VecDuplicate(RHS, &W);
@@ -1070,14 +1091,17 @@ namespace gmshddm
         KSPCreate(PETSC_COMM_WORLD, &ksp);
         KSPSetFromOptions(ksp);
         KSPSetOperators(ksp, A, A);
-        KSPSetType(ksp, solver.c_str());
+        KSPSetType(ksp, solverBase.c_str());
         KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, PETSC_NULL);
         KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
         KSPGetPC(ksp, &pc);
         PCSetType(pc, PCNONE);
-        if(solver == "gmres")
+        if(solverBase == "gmres"){
           KSPGMRESSetRestart(ksp, iterMax);
-        else if(solver == "bcgsl")
+          if(solverMod.count("mgs"))
+             KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
+        }
+        else if(solverBase == "bcgsl")
           KSPBCGSLSetEll(ksp, 6);
         KSPSolve(ksp, RHS, Y);
         KSPDestroy(&ksp);
