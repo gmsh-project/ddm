@@ -99,14 +99,7 @@ int main(int argc, char **argv)
 
   Domain left("gamma_left");
   Domain right("gamma_right");
-  std::vector<Domain> interfaces(nDom - 1);
 
-  for (unsigned i = 0; i < nDom; ++i) {
-    //omegas[i] = Domain("omega_" + std::to_string(i));
-    if (i != nDom - 1) {
-      interfaces[i] = Domain("border_" + std::to_string(i+1));
-    }
-  }
 
   Subdomain omega(nDom);
   Interface sigma(nDom);
