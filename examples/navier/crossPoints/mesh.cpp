@@ -448,7 +448,6 @@ namespace D3 {
     cubeSurface[3] = newSurface(cubeLines[3], cubeLines[4], cubeLines[11], cubeLines[7]);
     cubeSurface[4] = newSurface(-cubeLines[0], cubeLines[1], cubeLines[2], cubeLines[3]);
     cubeSurface[5] = newSurface(cubeLines[8], cubeLines[9], cubeLines[10], cubeLines[11]);
-    gmsh::model::geo::synchronize();
 //    gmshfem::msg::warning << "Surfaces : " << cubeSurface[0] << " " << cubeSurface[1] << " " << cubeSurface[2] << " " << cubeSurface[3] << " " << cubeSurface[4] << " " << cubeSurface[5] << gmshfem::msg::endl;
     
     int cubeSurfaceLoop = gmsh::model::geo::addSurfaceLoop(cubeSurface);
@@ -666,7 +665,7 @@ namespace D3 {
       {
         {1, 0, 0, 1, 1, 1},
         {0, 0, 0, 0, 1, 1},
-        {0, 0, 0, 1, 0, 1}
+        {0, 1, 0, 1, 1, 1}
       },
       {
         {0, 1, 0, 1, 1, 1},
@@ -676,7 +675,7 @@ namespace D3 {
       {
         {0, 0, 0, 0, 1, 1},
         {1, 0, 0, 1, 1, 1},
-        {0, 1, 0, 1, 1, 1}
+        {0, 0, 0, 1, 0, 1}
       }
     };
     

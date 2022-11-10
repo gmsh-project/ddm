@@ -794,19 +794,19 @@ namespace D3 {
           std::string bnd = boundary;
           if(boundary == "pml") {
             if(pmlMethod == "continuous") {
-              bnd += "Continuous_" + std::to_string(pmlSize) + "_" + pmlType + "_int";
+              bnd += "Continuous_" + std::to_string(pmlSize) + "_" + pmlType;
             }
             else if(pmlMethod == "continuousSymmetric") {
-              bnd += "ContinuousSymmetric_" + std::to_string(pmlSize) + "_" + pmlType + "_int";
+              bnd += "ContinuousSymmetric_" + std::to_string(pmlSize) + "_" + pmlType;
             }
           }
           std::string bndExt = boundaryExt;
           if(boundaryExt == "pml") {
             if(pmlMethodExt == "continuous") {
-              bndExt += "Continuous_" + std::to_string(pmlSizeExt) + "_" + pmlTypeExt + "_ext";
+              bndExt += "Continuous_" + std::to_string(pmlSizeExt) + "_" + pmlTypeExt;
             }
             else if(pmlMethodExt == "continuousSymmetric") {
-              bndExt += "ContinuousSymmetric_" + std::to_string(pmlSizeExt) + "_" + pmlTypeExt + "_ext";
+              bndExt += "ContinuousSymmetric_" + std::to_string(pmlSizeExt) + "_" + pmlTypeExt;
             }
           }
           if(gmshddm::mpi::getMPIRank() == 0) {

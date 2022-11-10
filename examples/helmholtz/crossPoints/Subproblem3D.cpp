@@ -240,7 +240,8 @@ namespace D3 {
           _corner[c] = new HABC_HABC_HABC(c, static_cast< HABC_HABC * >(_edge[c%4]), static_cast< HABC_HABC * >(_edge[(c+1)%4]), static_cast< HABC_HABC * >(_edge[c+4]));
         }
         else if(method[c%4] == "pmlContinuous" && method[(c+1)%4] == "pmlContinuous" && method[4] == "pmlContinuous") {
-          _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c+4]));
+          _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous_simplify(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c+4]));
+//          _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c+4]));
         }
       }
       else {
@@ -248,7 +249,8 @@ namespace D3 {
           _corner[c] = new HABC_HABC_HABC(c, static_cast< HABC_HABC * >(_edge[c%4+8]), static_cast< HABC_HABC * >(_edge[(c+1)%4+8]), static_cast< HABC_HABC * >(_edge[c]));
         }
         else if(method[c%4] == "pmlContinuous" && method[(c+1)%4] == "pmlContinuous" && method[5] == "pmlContinuous") {
-          _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c]));
+          _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous_simplify(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c]));
+//          _corner[c] = new PmlContinuous_PmlContinuous_PmlContinuous(c, static_cast< PmlContinuous_PmlContinuous * >(_edge[c%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[(c+1)%4+8]), static_cast< PmlContinuous_PmlContinuous * >(_edge[c]));
         }
       }
     }
@@ -491,7 +493,7 @@ namespace D3 {
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
     
-    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma / kappaMod;
+    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma/* / kappaMod*/;
     if(orientation() == "E" || orientation() == "W") {
       D = gmshfem::function::tensorDiag< std::complex< double > >(1./kMod, kMod, kMod);
       E = kMod;
@@ -553,10 +555,10 @@ namespace D3 {
             
     formulation.integral(- D * grad(dof(*_uPml)), grad(tf(*_uPml)), pml, gauss);
     formulation.integral(kappaMod * kappaMod * E * dof(*_uPml), tf(*_uPml), pml, gauss);
-      
+
     formulation.integral(dof(*_v), tf(*_uPml), sigma, gauss);
     formulation.integral(- dof(*_v), tf(*u), sigma, gauss);
-      
+
     formulation.integral(dof(*_uPml), tf(*_v), sigma, gauss);
     formulation.integral(- dof(*u), tf(*_v), sigma, gauss);
   }
@@ -1330,6 +1332,86 @@ namespace D3 {
     
     formulation.integral(dof(*_vEdge[2]), tf(*_vCorner), corner, gauss);
     formulation.integral(dof(*_vCorner), tf(*_vEdge[2]), corner, gauss);
+  }
+  
+  // **********************************
+  // PML continuous _ PML continuous _ PML continuous simplify
+  // **********************************
+
+  PmlContinuous_PmlContinuous_PmlContinuous_simplify::PmlContinuous_PmlContinuous_PmlContinuous_simplify(const unsigned int corner, PmlContinuous_PmlContinuous *first, PmlContinuous_PmlContinuous *second, PmlContinuous_PmlContinuous *third) : Corner(corner, first, second, third)
+  {
+  }
+
+  PmlContinuous_PmlContinuous_PmlContinuous_simplify::~PmlContinuous_PmlContinuous_PmlContinuous_simplify()
+  {
+    delete _vC[0];
+    delete _vC[1];
+    delete _vC[2];
+  }
+
+  gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >* PmlContinuous_PmlContinuous_PmlContinuous_simplify::getV(const unsigned int i) const
+  {
+    return _vC[i];
+  }
+
+  PmlContinuous_PmlContinuous *PmlContinuous_PmlContinuous_PmlContinuous_simplify::firstEdge() const
+  {
+    return static_cast< PmlContinuous_PmlContinuous * >(_bnd[0]);
+  }
+
+  PmlContinuous_PmlContinuous *PmlContinuous_PmlContinuous_PmlContinuous_simplify::secondEdge() const
+  {
+    return static_cast< PmlContinuous_PmlContinuous * >(_bnd[1]);
+  }
+  
+  PmlContinuous_PmlContinuous *PmlContinuous_PmlContinuous_PmlContinuous_simplify::thirdEdge() const
+  {
+    return static_cast< PmlContinuous_PmlContinuous * >(_bnd[2]);
+  }
+
+  void PmlContinuous_PmlContinuous_PmlContinuous_simplify::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters)
+  {
+    gmshfem::domain::Domain corner = domains.getCorner(_corner);
+    gmshfem::domain::Domain pmlCorner = domains.getPmlCorner(_corner);
+    std::tuple< gmshfem::domain::Domain, gmshfem::domain::Domain, gmshfem::domain::Domain > pmlBnd = domains.getPmlEdgeBnd(_corner);
+    std::tuple< gmshfem::domain::Domain, gmshfem::domain::Domain, gmshfem::domain::Domain > cornerEdge = domains.getCornerEdge(_corner);
+
+    const unsigned int neumannOrder = parameters.getNeumannOrder();
+    const unsigned int fieldOrder = parameters.getFieldOrder();
+    const std::string gauss = parameters.getGauss();
+    const gmshfem::function::ScalarFunction< std::complex< double > > kappa = parameters.getKappa();
+
+    _vC[0] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_first", std::get<0>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vC[1] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_second", std::get<1>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+    _vC[2] = new gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >("vC_" + orientation() + "_third", std::get<2>(pmlBnd), gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > *uPml[3];
+    uPml[0] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[0])->getUPml();
+    uPml[1] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[1])->getUPml();
+    uPml[2] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[2])->getUPml();
+
+    std::vector< PmlContinuous * > boundaries(6);
+    for(unsigned int i = 0; i < 3; ++i) {
+      boundaries[2 * i] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[i])->firstBoundary();
+      boundaries[2 * i + 1] = static_cast< PmlContinuous_PmlContinuous * >(_bnd[i])->secondBoundary();
+    }
+    std::sort(boundaries.begin(), boundaries.end());
+    gmshfem::function::TensorFunction< std::complex< double > > D[3];
+    gmshfem::function::ScalarFunction< std::complex< double > > E[3];
+    gmshfem::function::ScalarFunction< std::complex< double > > kappaMod = boundaries[0]->pmlCoefficients(D[0], E[0], corner, kappa);
+    boundaries[2]->pmlCoefficients(D[1], E[1], corner, kappa);
+    boundaries[4]->pmlCoefficients(D[2], E[2], corner, kappa);
+    gmshfem::function::ScalarFunction< std::complex< double > > Et = E[0] * E[1] * E[2];
+
+    gmshfem::domain::Domain pmlBnds[3] {std::get<0>(pmlBnd), std::get<1>(pmlBnd), std::get<2>(pmlBnd)};
+    const std::complex< double > im(0., 1.);
+    
+    for(unsigned int i = 0; i < 3; ++i) {
+      formulation.integral(- dof(*_vC[i]), tf(*uPml[i]), pmlBnds[i], gauss);
+      
+      formulation.integral(dof(*_vC[i]), tf(*_vC[i]), pmlBnds[i], gauss);
+      formulation.integral(im * kappaMod * Et * dof(*uPml[i]), tf(*_vC[i]), pmlBnds[i], gauss);
+    }
   }
 
 

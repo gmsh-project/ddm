@@ -266,6 +266,24 @@ namespace D3 {
     
     void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
   };
+  
+  class PmlContinuous_PmlContinuous_PmlContinuous_simplify : public Corner
+  {
+   protected:
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > * _vC[3];
+    
+   public:
+    PmlContinuous_PmlContinuous_PmlContinuous_simplify(const unsigned int corner, PmlContinuous_PmlContinuous *first, PmlContinuous_PmlContinuous *second, PmlContinuous_PmlContinuous *third);
+    ~PmlContinuous_PmlContinuous_PmlContinuous_simplify();
+    
+    gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >* getV(const unsigned int i) const;
+    
+    PmlContinuous_PmlContinuous *firstEdge() const;
+    PmlContinuous_PmlContinuous *secondEdge() const;
+    PmlContinuous_PmlContinuous *thirdEdge() const;
+    
+    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, const SubproblemDomains &domains, const SubproblemParameters &parameters) override;
+  };
 
 }
 

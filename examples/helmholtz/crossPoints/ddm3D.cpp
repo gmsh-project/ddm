@@ -41,7 +41,7 @@ namespace D3 {
     // P H Y S I C S
     // ************************
     double pi = 3.14159265359;
-    double k = 0.5 * pi;
+    double k = 1. * pi;
     gmshDdm->userDefinedParameter(k, "k");
     double R = 0.5;
     gmshDdm->userDefinedParameter(R, "R");
@@ -51,7 +51,7 @@ namespace D3 {
     // ************************
     // M E S H
     // ************************
-    double lc = 0.4; // other = 0.06666666666666
+    double lc = 0.2; // other = 0.06666666666666
     gmshDdm->userDefinedParameter(lc, "lc");
     int meshOrder = 1;
     gmshDdm->userDefinedParameter(meshOrder, "meshOrder");
@@ -467,22 +467,19 @@ namespace D3 {
       }
     }
     
+    std::vector< int > sourcesDom;
+    for(unsigned int i = 0; i < nDomX-1; ++i) {
+      for(unsigned int j = 0; j < nDomY-1; ++j) {
+        sourcesDom.push_back(i * nDomY * nDomZ + j * nDomZ + nDomZ-1);
+      }
+    }
     if(benchmark == "scattering") {
       gamma = gmshfem::domain::Domain("gamma");
     }
     else if(benchmark == "salt") {
-      gamma = corner[4](1) |
-              corner[4](3) |
-              corner[4](5) |
-              corner[4](9) |
-              corner[4](11) |
-              corner[4](13) |
-              corner[4](17) |
-              corner[4](19) |
-              corner[4](21) |
-              corner[4](25) |
-              corner[4](27) |
-              corner[4](29);
+      for(auto i : sourcesDom) {
+        gamma |= corner[4](i);
+      }
     }
         
     // Kappa definition
@@ -537,7 +534,7 @@ namespace D3 {
       const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
       gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
 
-      kappa = 2. * pi * 1.3 / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
+      kappa = 2. * pi * 4. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
           //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
@@ -551,18 +548,9 @@ namespace D3 {
       u(0).domain(u(0).domain() | gamma);
     }
     else if (benchmark == "salt") {
-      u(1).addConstraint(corner[4](1), 1.);
-      u(3).addConstraint(corner[4](3), 1.);
-      u(5).addConstraint(corner[4](5), 1.);
-      u(9).addConstraint(corner[4](9), 1.);
-      u(11).addConstraint(corner[4](11), 1.);
-      u(13).addConstraint(corner[4](13), 1.);
-      u(17).addConstraint(corner[4](17), 1.);
-      u(19).addConstraint(corner[4](19), 1.);
-      u(21).addConstraint(corner[4](21), 1.);
-      u(25).addConstraint(corner[4](25), 1.);
-      u(27).addConstraint(corner[4](27), 1.);
-      u(29).addConstraint(corner[4](29), 1.);
+      for(auto i : sourcesDom) {
+        u(i).addConstraint(corner[4](i), 1.);
+      }
     }
     gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > lambda("lambda", gamma, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, fieldOrder);
 
@@ -771,7 +759,7 @@ namespace D3 {
             if(index == 0) {
               formulation(index).integral(dof(lambda), tf(u(index)), gamma, gauss);
               formulation(index).integral(dof(u(index)), tf(lambda), gamma, gauss);
-              formulation(index).integral(formulation.physicalSource(- fAnalytic), tf(lambda), gamma, gauss);
+              formulation(index).integral(formulation.physicalSource(- 1.), tf(lambda), gamma, gauss);
             }
           }
 
@@ -960,6 +948,20 @@ namespace D3 {
                   formulation.artificialSourceTerm(termId);
                 }
               }
+              else if(auto cr = dynamic_cast< PmlContinuous_PmlContinuous_PmlContinuous_simplify * >(corner)) {
+                if(!std::get<0>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
+                  auto termId = formulation(index).integral(- (*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index), tf(*cr->firstEdge()->getUPml()), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
+                }
+                if(!std::get<1>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
+                  auto termId = formulation(index).integral(- (*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index), tf(*cr->secondEdge()->getUPml()), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
+                }
+                if(!std::get<2>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
+                  auto termId = formulation(index).integral(- (*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index), tf(*cr->thirdEdge()->getUPml()), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
+                }
+              }
             }
           }
 
@@ -1135,6 +1137,26 @@ namespace D3 {
                   formulation(index, jndex).integral(2. * *cr->getV(2), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
                 }
               }
+              else if(auto cr = dynamic_cast< PmlContinuous_PmlContinuous_PmlContinuous_simplify * >(corner)) {
+                if(!std::get<0>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
+                  formulation(index, jndex).integral(dof((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), tf((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]))(jndex, index), tf((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
+                  formulation(index, jndex).integral(2. * *cr->getV(0), tf((*std::get<0>(gCornerPmlContinuous[c]))(index, jndex)), std::get<0>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                }
+                if(!std::get<1>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
+                  formulation(index, jndex).integral(dof((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), tf((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]))(jndex, index), tf((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
+                  formulation(index, jndex).integral(2. * *cr->getV(1), tf((*std::get<1>(gCornerPmlContinuous[c]))(index, jndex)), std::get<1>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                }
+                if(!std::get<2>(pmlEdgeBndInterface[c])(index, jndex).isEmpty()) {
+                  formulation(index, jndex).integral(dof((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  auto termId = formulation(index, jndex).integral((*std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]))(jndex, index), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                  formulation.artificialSourceTerm(termId);
+                  formulation(index, jndex).integral(2. * *cr->getV(2), tf((*std::get<2>(gCornerPmlContinuous[c]))(index, jndex)), std::get<2>(pmlEdgeBndInterface[c])(index, jndex), gauss);
+                }
+              }
             }
           }
         }
@@ -1142,8 +1164,8 @@ namespace D3 {
     }
 
     formulation.pre();
-    formulation.solve("gmres", res, iterMax);
     
+    gmshfem::msg::error << "coucou" << gmshfem::msg::endl;
     for(unsigned int i = 0; i < nDomX; ++i) {
       for(unsigned int j = 0; j < nDomY; ++j) {
         for(unsigned int k = 0; k < nDomZ; ++k) {
@@ -1156,6 +1178,33 @@ namespace D3 {
         }
       }
     }
+    
+    formulation.solve("gmres", res, iterMax);
+    
+//    {
+//      Boundary *boundary = subproblem[0][0][0]->getBoundary(0);
+//      auto bd = dynamic_cast< PmlContinuous * >(boundary);
+//      gmshfem::post::save( *bd->getV(), bd->getV()->domain(), bd->getV()->name());
+//    }
+//
+//    {
+//      Corner *corner = subproblem[0][0][0]->getCorner(4);
+//      auto cr = dynamic_cast< PmlContinuous_PmlContinuous_PmlContinuous_simplify * >(corner);
+//      gmshfem::post::save( *cr->getV(2), cr->getV(2)->domain(), cr->getV(2)->name());
+//    }
+    
+//    for(unsigned int i = 0; i < nDomX; ++i) {
+//      for(unsigned int j = 0; j < nDomY; ++j) {
+//        for(unsigned int k = 0; k < nDomZ; ++k) {
+//          unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
+//          if(gmshddm::mpi::isItMySubdomain(index)) {
+//            if(saveU) {
+//              gmshfem::post::save(u(index), omega(index), "u_" + std::to_string(index), "msh");
+//            }
+//          }
+//        }
+//      }
+//    }
 
     if(monoDomainError) {
       gmshfem::problem::Formulation< std::complex< double > > formulationMono("HelmholtzMonoDomain");

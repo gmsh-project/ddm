@@ -1189,7 +1189,7 @@ namespace D2 {
       formulation.integral((im/kappaS) * It * dof(*_uSymSymPmlCorner), tf(*_uSymSymPmlCorner), pmlCornerInf, gauss);
 
       // corner equation
-      _vSymSymCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymSymCorner_" + orientation() + "_second", corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
+      _vSymSymCorner = new gmshfem::field::CompoundField< std::complex< double >, gmshfem::field::Form::Form0, 2 >("vSymSymCorner_" + orientation(), corner, gmshfem::field::FunctionSpaceTypeForm0::HierarchicalH1, neumannOrder);
 
       formulation.integral(dof(*_vSymSymC[0]), tf(*_vSymSymCorner), corner, gauss);
       formulation.integral(dof(*_vSymSymCorner), tf(*_vSymSymC[0]), corner, gauss);
