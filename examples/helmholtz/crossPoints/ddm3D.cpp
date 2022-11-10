@@ -1164,21 +1164,6 @@ namespace D3 {
     }
 
     formulation.pre();
-    
-    gmshfem::msg::error << "coucou" << gmshfem::msg::endl;
-    for(unsigned int i = 0; i < nDomX; ++i) {
-      for(unsigned int j = 0; j < nDomY; ++j) {
-        for(unsigned int k = 0; k < nDomZ; ++k) {
-          unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
-          if(gmshddm::mpi::isItMySubdomain(index)) {
-            if(saveU) {
-              gmshfem::post::save(u(index), omega(index), "u_" + std::to_string(index), "msh");
-            }
-          }
-        }
-      }
-    }
-    
     formulation.solve("gmres", res, iterMax);
     
 //    {
@@ -1193,18 +1178,18 @@ namespace D3 {
 //      gmshfem::post::save( *cr->getV(2), cr->getV(2)->domain(), cr->getV(2)->name());
 //    }
     
-//    for(unsigned int i = 0; i < nDomX; ++i) {
-//      for(unsigned int j = 0; j < nDomY; ++j) {
-//        for(unsigned int k = 0; k < nDomZ; ++k) {
-//          unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
-//          if(gmshddm::mpi::isItMySubdomain(index)) {
-//            if(saveU) {
-//              gmshfem::post::save(u(index), omega(index), "u_" + std::to_string(index), "msh");
-//            }
-//          }
-//        }
-//      }
-//    }
+    for(unsigned int i = 0; i < nDomX; ++i) {
+      for(unsigned int j = 0; j < nDomY; ++j) {
+        for(unsigned int k = 0; k < nDomZ; ++k) {
+          unsigned int index = i * nDomY * nDomZ + j * nDomZ + k;
+          if(gmshddm::mpi::isItMySubdomain(index)) {
+            if(saveU) {
+              gmshfem::post::save(u(index), omega(index), "u_" + std::to_string(index), "pos");
+            }
+          }
+        }
+      }
+    }
 
     if(monoDomainError) {
       gmshfem::problem::Formulation< std::complex< double > > formulationMono("HelmholtzMonoDomain");
