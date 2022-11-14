@@ -27,7 +27,7 @@ namespace gmshddm
   {
 
     template< class T_Scalar >
-    static int MatVectProduct(Mat A, Vec X, Vec Y);
+    int MatVectProduct(Mat A, Vec X, Vec Y);
 
     template< class T_Scalar >
     class Formulation

@@ -4,6 +4,7 @@
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
 #include "Formulation.h"
+#include "Solvers.h"
 
 #include "GmshDdm.h"
 #include "MPIInterface.h"
@@ -1066,6 +1067,10 @@ namespace gmshddm
       // Solver
       if(solverBase == "jacobi") {
         _IA = false;
+        JacobiIterativeSolver<T_Scalar> solver;
+        solver.solve(A, X, Y, RHS);
+
+        /*
         Vec W; // residual
         VecDuplicate(RHS, &W);
 
@@ -1082,7 +1087,7 @@ namespace gmshddm
           _runIterationOperations(i, norm);
           i++;
         } while(_relativeResidual.back() > tolerance && i < iterMax);
-        VecDestroy(&W);
+        VecDestroy(&W);*/
       }
       else { // gmres, bcgs, bcgsl, ...
         _IA = true;
