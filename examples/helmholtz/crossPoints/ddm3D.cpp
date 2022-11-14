@@ -156,50 +156,51 @@ namespace D3 {
       gmsh::write("mesh.msh");
     }
 
-    gmshfem::msg::info << "Running 'ddm3D'" << gmshfem::msg::endl;
-    gmshfem::msg::info << "Parameters:" << gmshfem::msg::endl;
-    gmshfem::msg::info << " * physics:" << gmshfem::msg::endl;
-    if(benchmark == "scattering") {
-      gmshfem::msg::info << "   - k: " << k << " (" << k/pi << "*pi" << ")" << gmshfem::msg::endl;
+    if(gmshddm::mpi::getMPIRank() == 0) {
+      gmshfem::msg::info << "Running 'ddm3D'" << gmshfem::msg::endl;
+      gmshfem::msg::info << "Parameters:" << gmshfem::msg::endl;
+      gmshfem::msg::info << " * physics:" << gmshfem::msg::endl;
+      if(benchmark == "scattering") {
+        gmshfem::msg::info << "   - k: " << k << " (" << k/pi << "*pi" << ")" << gmshfem::msg::endl;
+      }
+      else if (benchmark == "salt") {
+        gmshfem::msg::info << "   - k: for Marmousi" << gmshfem::msg::endl;
+      }
+      gmshfem::msg::info << "   - R: " << R << gmshfem::msg::endl;
+      gmshfem::msg::info << " * mesh:" << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - lc: " << lc << " (eta_h = " << (2*pi/k)/lc << ")" << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - meshOrder: " << meshOrder << gmshfem::msg::endl;
+      gmshfem::msg::info << " * modeling:" << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - grid: (" << nDomX << ", " << nDomY << ", " << nDomZ << ")" << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - iterMax: " << iterMax << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - res: " << res << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - subdomain size: (" << sizeX << ", " << sizeY << ", " << sizeZ << ")" << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - boundary: " << boundary << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - boundaryExt: " << boundaryExt << gmshfem::msg::endl;
+      if(boundary == "pml") {
+        gmshfem::msg::info << "   - N: " << N << gmshfem::msg::endl;
+        gmshfem::msg::info << "   - pmlSize: " << pmlSize << gmshfem::msg::endl;
+        gmshfem::msg::info << "   - pmlType: " << pmlType << gmshfem::msg::endl;
+        gmshfem::msg::info << "   - pmlMethod: " << pmlMethod << gmshfem::msg::endl;
+      }
+      else if(boundary == "habc") {
+        gmshfem::msg::info << "   - N: " << N << gmshfem::msg::endl;
+        gmshfem::msg::info << "   - thetaPade: " << thetaPade << " (" << thetaPade/pi << "*pi" << ")" << gmshfem::msg::endl;
+      }
+      if(boundaryExt == "pml") {
+        gmshfem::msg::info << "   - NExt: " << NExt << gmshfem::msg::endl;
+        gmshfem::msg::info << "   - pmlSizeExt: " << pmlSizeExt << gmshfem::msg::endl;
+        gmshfem::msg::info << "   - pmlTypeExt: " << pmlTypeExt << gmshfem::msg::endl;
+        gmshfem::msg::info << "   - pmlMethodExt: " << pmlMethodExt << gmshfem::msg::endl;
+      }
+      else if(boundaryExt == "habc") {
+        gmshfem::msg::info << "   - NExt: " << NExt << gmshfem::msg::endl;
+      }
+      gmshfem::msg::info << "   - gauss: " << gauss << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - fieldOrder: " << fieldOrder << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - neumannOrder: " << neumannOrder << gmshfem::msg::endl;
+      gmshfem::msg::info << "   - stab: " << stab << gmshfem::msg::endl;
     }
-    else if (benchmark == "salt") {
-      gmshfem::msg::info << "   - k: for Marmousi" << gmshfem::msg::endl;
-    }
-    gmshfem::msg::info << "   - R: " << R << gmshfem::msg::endl;
-    gmshfem::msg::info << " * mesh:" << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - lc: " << lc << " (eta_h = " << (2*pi/k)/lc << ")" << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - meshOrder: " << meshOrder << gmshfem::msg::endl;
-    gmshfem::msg::info << " * modeling:" << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - grid: (" << nDomX << ", " << nDomY << ", " << nDomZ << ")" << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - iterMax: " << iterMax << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - res: " << res << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - subdomain size: (" << sizeX << ", " << sizeY << ", " << sizeZ << ")" << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - boundary: " << boundary << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - boundaryExt: " << boundaryExt << gmshfem::msg::endl;
-    if(boundary == "pml") {
-      gmshfem::msg::info << "   - N: " << N << gmshfem::msg::endl;
-      gmshfem::msg::info << "   - pmlSize: " << pmlSize << gmshfem::msg::endl;
-      gmshfem::msg::info << "   - pmlType: " << pmlType << gmshfem::msg::endl;
-      gmshfem::msg::info << "   - pmlMethod: " << pmlMethod << gmshfem::msg::endl;
-    }
-    else if(boundary == "habc") {
-      gmshfem::msg::info << "   - N: " << N << gmshfem::msg::endl;
-      gmshfem::msg::info << "   - thetaPade: " << thetaPade << " (" << thetaPade/pi << "*pi" << ")" << gmshfem::msg::endl;
-    }
-    if(boundaryExt == "pml") {
-      gmshfem::msg::info << "   - NExt: " << NExt << gmshfem::msg::endl;
-      gmshfem::msg::info << "   - pmlSizeExt: " << pmlSizeExt << gmshfem::msg::endl;
-      gmshfem::msg::info << "   - pmlTypeExt: " << pmlTypeExt << gmshfem::msg::endl;
-      gmshfem::msg::info << "   - pmlMethodExt: " << pmlMethodExt << gmshfem::msg::endl;
-    }
-    else if(boundaryExt == "habc") {
-      gmshfem::msg::info << "   - NExt: " << NExt << gmshfem::msg::endl;
-    }
-    gmshfem::msg::info << "   - gauss: " << gauss << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - fieldOrder: " << fieldOrder << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - neumannOrder: " << neumannOrder << gmshfem::msg::endl;
-    gmshfem::msg::info << "   - stab: " << stab << gmshfem::msg::endl;
-
 
     // source
     gmshfem::analytics::AnalyticalFunction< gmshfem::analytics::helmholtz3D::ScatteringByASoftSphere< std::complex< double > > > fAnalytic(k, R, sizeX/2., sizeY/2., sizeZ/2., 2 * k);
@@ -497,7 +498,9 @@ namespace D3 {
       file.read((char *) &Nx, sizeof(unsigned int));
       file.read((char *) &Ny, sizeof(unsigned int));
       file.read((char *) &Nz, sizeof(unsigned int));
-      gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << ", Nz = " << Nz << "." << gmshfem::msg::endl;
+      if(gmshddm::mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << ", Nz = " << Nz << "." << gmshfem::msg::endl;
+      }
 
       x.resize(Nx);
       y.resize(Ny);
@@ -532,12 +535,14 @@ namespace D3 {
       
       const double min = *std::min_element(dataRaw.begin(), dataRaw.end());
       const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
-      gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
+      if(gmshddm::mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
+      }
 
       kappa = 2. * pi * 4. / gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
       for(unsigned int k = 0; k < nDomX * nDomY * nDomZ; ++k) {
         if(gmshddm::mpi::isItMySubdomain(k)) {
-          //gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "msh");
+          gmshfem::post::save(kappa, omega(k), "k_" + std::to_string(k), "pos");
         }
       }
     }
@@ -806,7 +811,9 @@ namespace D3 {
               bndExt += "Discontinuous_" + std::to_string(pmlSizeExt) + "_" + pmlTypeExt;
             }
           }
-          gmshfem::msg::info << "Subdomain (" << i << ", " << j << ", " << k << ") has boundaries [" << (i == nDomX-1 ? bndExt : bnd) << ", " << (j == nDomY-1 ? bndExt : bnd) << ", " << (i == 0 ? bndExt : bnd) << ", " << (j == 0 ? bndExt : bnd) << ", " << (k == 0 ? bndExt : bnd) << ", " << (k == nDomZ-1 ? bndExt : bnd) << "]" << gmshfem::msg::endl;
+          if(gmshddm::mpi::getMPIRank() == 0) {
+            gmshfem::msg::info << "Subdomain (" << i << ", " << j << ", " << k << ") has boundaries [" << (i == nDomX-1 ? bndExt : bnd) << ", " << (j == nDomY-1 ? bndExt : bnd) << ", " << (i == 0 ? bndExt : bnd) << ", " << (j == 0 ? bndExt : bnd) << ", " << (k == 0 ? bndExt : bnd) << ", " << (k == nDomZ-1 ? bndExt : bnd) << "]" << gmshfem::msg::endl;
+          }
           subproblem[i][j][k] = new Subproblem(formulation(index), u(index).name(), domains, parameters, (i == nDomX-1 ? bndExt : bnd), (j == nDomY-1 ? bndExt : bnd), (i == 0 ? bndExt : bnd), (j == 0 ? bndExt : bnd), (k == 0 ? bndExt : bnd), (k == nDomZ-1 ? bndExt : bnd));
           subproblem[i][j][k]->writeFormulation();
 
