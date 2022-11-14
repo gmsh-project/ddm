@@ -1069,25 +1069,6 @@ namespace gmshddm
         _IA = false;
         JacobiIterativeSolver<T_Scalar> solver;
         solver.solve(A, X, Y, RHS);
-
-        /*
-        Vec W; // residual
-        VecDuplicate(RHS, &W);
-
-        VecSet(X, 0.);
-        PetscReal norm = 1;
-        int i = 0;
-        do { // jacobi
-          MatVectProduct< T_Scalar >(A, X, Y);
-          VecAYPX(Y, 1., RHS);
-          VecWAXPY(W, -1., X, Y);
-          VecCopy(Y, X);
-
-          VecNorm(W, NORM_2, &norm);
-          _runIterationOperations(i, norm);
-          i++;
-        } while(_relativeResidual.back() > tolerance && i < iterMax);
-        VecDestroy(&W);*/
       }
       else { // gmres, bcgs, bcgsl, ...
         _IA = true;
