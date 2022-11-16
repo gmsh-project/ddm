@@ -470,7 +470,12 @@ namespace D3 {
       }
     }
     
-    std::vector< int > sourcesDom {1, 3, 5, 9, 11, 13, 17, 19, 21, 25, 27, 29, 33, 35, 37, 41, 43, 45, 49, 51, 53};
+    std::vector< int > sourcesDom;
+    for(unsigned int i = 0; i < nDomX-1; ++i) {
+      for(unsigned int j = 0; j < nDomY-1; ++j) {
+        sourcesDom.push_back(i * nDomY * nDomZ + j * nDomZ + nDomZ-1);
+      }
+    }
     if(benchmark == "scattering") {
       gamma = gmshfem::domain::Domain("gamma");
     }
@@ -518,7 +523,7 @@ namespace D3 {
       C = gmshfem::function::TensorFunction< std::complex< double >, 4 >(Ctmp);
     }
     else if (benchmark == "salt") {
-      const double freq = 1.;
+      const double freq = 2.;
       // Read the velocity map
       std::ifstream file("../salt.dat", std::ios::binary);
 
