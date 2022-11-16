@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #if defined(_WIN32) && !defined(__CYGWIN__)
-#include <windows.h>
 #include <psapi.h>
+#include <windows.h>
 #endif
 
 #if !defined(WIN32) || defined(__CYGWIN__)
@@ -18,6 +18,21 @@
 
 #if defined(__APPLE__) && defined(__MACH__)
 #include <mach/mach.h>
+#endif
+
+#include "GmshDdm.h"
+#include "MPIInterface.h"
+#include "Options.h"
+
+#include <gmshfem/Message.h>
+#include <gmshfem/Timer.h>
+
+#ifdef HAVE_MPI
+#include <mpi.h>
+#endif
+
+#ifdef HAVE_PETSC
+#include <petsc.h>
 #endif
 
 namespace gmshddm
@@ -63,6 +78,44 @@ namespace gmshddm
 #endif
 #endif
 #endif
+    }
+
+
+    void s_printResources(const std::string &step, bool first = false)
+    {
+      static gmshfem::common::Timer timeRef;
+      if(first) timeRef.tick();
+      gmshfem::common::Timer time = timeRef;
+      time.tock();
+
+      double cpuTime, peakRSS, currentRSS;
+      common::getResources(cpuTime, peakRSS, currentRSS);
+      if(mpi::getMPISize() > 1) {
+        double val[3] = {cpuTime, peakRSS, currentRSS};
+        double min[3] = {val[0], val[1], val[2]};
+        double max[3] = {val[0], val[1], val[2]};
+        MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
+        MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+        if(mpi::getMPIRank() == 0) {
+          if(gmshddm::common::Options::instance()->memory) {
+            gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
+                               << "CPU = [" << min[0] << "s, " << max[0] << "s], "
+                               << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
+                               << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
+                               << gmshfem::msg::endl;
+          }
+        }
+        MPI_Barrier(PETSC_COMM_WORLD);
+      }
+      else {
+        if(gmshddm::common::Options::instance()->memory) {
+          gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
+                             << "CPU = " << cpuTime << "s, "
+                             << "PeakRSS = " << peakRSS << "Mb, "
+                             << "CurrentRSS = " << currentRSS << "Mb"
+                             << gmshfem::msg::endl;
+        }
+      }
     }
 
 
