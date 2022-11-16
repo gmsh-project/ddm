@@ -53,7 +53,6 @@ namespace gmshddm
     {
       _absoluteResidual.push_back(rnorm);
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
-      //_numberOfIterations = iteration;
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
       if(MPI_Rank == 0) {
@@ -125,7 +124,6 @@ namespace gmshddm
             solverMod.insert(*it);
         }
       }
-      gmshfem::msg::print << "solverBase: " << solverBase << "solverName : " << _solverName << gmshfem::msg::endl;
       KSP ksp;
       PC pc;
       KSPCreate(PETSC_COMM_WORLD, &ksp);
