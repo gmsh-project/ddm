@@ -1,4 +1,5 @@
-// GmshDDM - Copyright (C) 2019-2022, A. Royer, C. Geuzaine, B. Martin, Université de Liège
+// GmshDDM - Copyright (C) 2019-2021, A. Royer, C. Geuzaine, B. Martin, Université de Liège
+// GmshDDM - Copyright (C) 2022, A. Royer, C. Geuzaine, B. Martin, Université de Liège
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
@@ -21,8 +22,11 @@
 
 namespace gmshddm
 {
+
+
   namespace problem
   {
+
 
     // Instantiate the required templates
     template class AbstractIterativeSolver< std::complex< double > >;
@@ -151,5 +155,8 @@ namespace gmshddm
       return this->_solverName;
     }
 
+
   } // namespace problem
+  
+  
 } // namespace gmshddm
