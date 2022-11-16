@@ -1014,7 +1014,7 @@ namespace gmshddm
 
 
       // Call the AbstractIterativeSolver object
-      solver.solve(A, X, Y, RHS);
+      solver.solve(A, X, Y, RHS, tolerance, iterMax);
       
 
       // ******************************************************

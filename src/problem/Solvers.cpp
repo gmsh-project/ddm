@@ -59,15 +59,13 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void JacobiIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS)
+    void JacobiIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
     {
 
-      double tolerance = 1e-6;
-      const int iterMax = 100;
 
       double r0;
       VecNorm(RHS, NORM_2, &r0);
-      const double stopCriterion = tolerance * r0;
+      const double stopCriterion = relTol * r0;
 
 #ifndef HAVE_PETSC
       gmshfem::msg::error << "PETSc is required for the Jacobi iterative solver." << gmshfem::msg::endl;
@@ -89,7 +87,7 @@ namespace gmshddm
         this->_runIterationOperations(i, norm);
         i++;
 
-      } while(norm > stopCriterion && i < iterMax);
+      } while(norm > stopCriterion && i < maxIter);
       VecDestroy(&W);
     }
 
@@ -100,11 +98,9 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS)
+    void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
     {
 
-      double tolerance = 1e-6;
-      const int iterMax = 100;
 
 #ifndef HAVE_PETSC
       gmshfem::msg::error << "PETSc is required for KSP iterative solvers." << gmshfem::msg::endl;
@@ -133,11 +129,11 @@ namespace gmshddm
       KSPSetOperators(ksp, A, A);
       KSPSetType(ksp, solverBase.c_str());
       KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, PETSC_NULL);
-      KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
+      KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
       KSPGetPC(ksp, &pc);
       PCSetType(pc, PCNONE);
       if(solverBase == "gmres") {
-        KSPGMRESSetRestart(ksp, iterMax);
+        KSPGMRESSetRestart(ksp, maxIter);
         if(solverMod.count("mgs")) {
           KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
           gmshfem::msg::print << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;

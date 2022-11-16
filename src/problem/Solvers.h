@@ -31,7 +31,7 @@ namespace gmshddm
 
      public:
       virtual ~AbstractIterativeSolver() = default;
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) = 0;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) = 0;
       virtual std::string solverName() const = 0;
 
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
@@ -47,7 +47,7 @@ namespace gmshddm
     class JacobiIterativeSolver : public AbstractIterativeSolver< T_Scalar >
     {
      public:
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) override;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) override;
       virtual std::string solverName() const override;
     };
 
@@ -57,7 +57,7 @@ namespace gmshddm
      public:
       KSPIterativeSolver(const std::string &name) :
         _solverName(name) {}
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) override;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) override;
       virtual std::string solverName() const override;
 
      private:
@@ -72,7 +72,7 @@ namespace gmshddm
           solver->_runIterationOperations(it, rnorm);
           return 0;
         }
-
+/*
         static const T_Scalar1 *arrayInterface(const T_Scalar2 *array, const T_Integer size)
         {
           T_Scalar1 *ret = new T_Scalar1[size];
@@ -86,7 +86,7 @@ namespace gmshddm
         static void freeArray(const T_Scalar1 *array)
         {
           delete[] array;
-        }
+        }*/
       };
     };
 
