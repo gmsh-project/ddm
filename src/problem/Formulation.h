@@ -99,12 +99,6 @@ namespace gmshddm
       // T_Scalar, PetscScalar, T_Interger
       template< class T_Scalar1, class T_Scalar2, class T_Integer >
       struct PetscInterface {
-        static int kspPrint(KSP ksp, T_Integer it, gmshfem::scalar::Precision< T_Scalar2 > rnorm, void *mctx)
-        {
-          Formulation< T_Scalar1 > *formulation = static_cast< Formulation< T_Scalar1 > * >(mctx);
-          //formulation->_runIterationOperations(it, rnorm);
-          return 0;
-        }
 
         static const T_Scalar1 *arrayInterface(const T_Scalar2 *array, const T_Integer size)
         {

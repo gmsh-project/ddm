@@ -72,21 +72,7 @@ namespace gmshddm
           solver->_runIterationOperations(it, rnorm);
           return 0;
         }
-/*
-        static const T_Scalar1 *arrayInterface(const T_Scalar2 *array, const T_Integer size)
-        {
-          T_Scalar1 *ret = new T_Scalar1[size];
-#pragma omp parallel for
-          for(T_Integer i = 0; i < size; ++i) {
-            ret[i] = T_Scalar1(array[i]);
-          }
-          return ret;
-        }
 
-        static void freeArray(const T_Scalar1 *array)
-        {
-          delete[] array;
-        }*/
       };
     };
 
