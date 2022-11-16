@@ -80,7 +80,7 @@ namespace gmshddm
       PetscReal norm = 1;
       int i = 0;
       do { // jacobi
-        MatVectProduct< T_Scalar >(A, X, Y);
+        MatVectProductOverride< T_Scalar >(A, X, Y, false);
         VecAYPX(Y, 1., RHS);
         VecWAXPY(W, -1., X, Y);
         VecCopy(Y, X);
@@ -94,6 +94,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    std::string JacobiIterativeSolver< T_Scalar >::solverName() const
+    {
+      return "jacobi";
+    }
+
+    template< class T_Scalar >
     void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS)
     {
 
@@ -104,16 +110,16 @@ namespace gmshddm
       gmshfem::msg::error << "PETSc is required for KSP iterative solvers." << gmshfem::msg::endl;
 #endif
       std::string solverBase = _solverName;
-      std::set<std::string> solverMod;
+      std::set< std::string > solverMod;
       {
         const std::regex sep("\\+");
-        std::list<std::string> split;
+        std::list< std::string > split;
         std::copy(std::sregex_token_iterator(_solverName.begin(), _solverName.end(), sep, -1),
                   std::sregex_token_iterator(),
                   std::back_inserter(split));
 
-        if(!split.empty()){
-          std::list<std::string>::iterator it = split.begin();
+        if(!split.empty()) {
+          std::list< std::string >::iterator it = split.begin();
           solverBase = *(it++);
           for(; it != split.end(); it++)
             solverMod.insert(*it);
@@ -132,16 +138,21 @@ namespace gmshddm
       PCSetType(pc, PCNONE);
       if(solverBase == "gmres") {
         KSPGMRESSetRestart(ksp, iterMax);
-        if(solverMod.count("mgs"))
-          {
-            KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
-            gmshfem::msg::print << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
-          }
+        if(solverMod.count("mgs")) {
+          KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
+          gmshfem::msg::print << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
+        }
       }
       else if(solverBase == "bcgsl")
         KSPBCGSLSetEll(ksp, 6);
       KSPSolve(ksp, RHS, Y);
       KSPDestroy(&ksp);
+    }
+
+    template< class T_Scalar >
+    std::string KSPIterativeSolver< T_Scalar >::solverName() const
+    {
+      return this->_solverName;
     }
 
   } // namespace problem

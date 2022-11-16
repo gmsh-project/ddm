@@ -896,6 +896,21 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string& solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
+    {
+      std::unique_ptr < AbstractIterativeSolver< T_Scalar >> solverObject;
+      // For backwards compatibility.
+      if(solver == "jacobi") {
+        solverObject = std::make_unique< JacobiIterativeSolver< T_Scalar > >();
+      }
+      else {
+        solverObject = std::make_unique< KSPIterativeSolver< T_Scalar > >(solver);
+      }
+
+      return solve(*solverObject, tolerance, iterMax, sameMatrixWithArtificialAndPhysicalSources, skipFinalSolutionComputation);
+    }
+
+    template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::solve(AbstractIterativeSolver<T_Scalar>& solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
       // sameMatrixWithArtificialAndPhysicalSources could be automatically set
@@ -914,8 +929,7 @@ namespace gmshddm
       time.tick();
 
       if(MPI_Rank == 0) {
-        //gmshfem::msg::info << "Solving " << _name << " using " << solver << "..." << gmshfem::msg::endl;
-        gmshfem::msg::info << "Solving " << _name << " using " << "PLACEHOLDER" << "..." << gmshfem::msg::endl;
+        gmshfem::msg::info << "Solving " << _name << " using " << solver.solverName() << "..." << gmshfem::msg::endl;
       }
       s_printResources("DDM iterative solver begin");
 
@@ -940,7 +954,7 @@ namespace gmshddm
       VecDuplicate(RHS, &Y); // new iterate
 
       MatCreateShell(PETSC_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
-      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProduct< T_Scalar >);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductOverride< T_Scalar >);
 
       _physicalCommutator = false;
       _artificialCommutator = true;
@@ -1116,7 +1130,7 @@ namespace gmshddm
       VecDuplicate(_rhs.getPetsc(), &Y);
 
       MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
-      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProduct< T_Scalar >);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductOverride< T_Scalar >);
 
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         _volume[idom]->removeSystem();
@@ -1189,9 +1203,17 @@ namespace gmshddm
     {
       return _numberOfIterations;
     }
-
     template< class T_Scalar >
     int MatVectProduct(Mat A, Vec X, Vec Y)
+    {
+      Formulation< T_Scalar > *formulation;
+      MatShellGetContext(A, (void **)&formulation);
+
+      return MatVectProductOverride<T_Scalar>(A, X, Y, formulation->_IA);
+    }
+
+    template< class T_Scalar >
+    int MatVectProductOverride(Mat A, Vec X, Vec Y, bool IA)
     {
       PetscFunctionBegin;
 
@@ -1270,7 +1292,7 @@ namespace gmshddm
       }
 
       VecCopy(g_local.getPetsc(), Y);
-      if(formulation->_IA) {
+      if(IA) {
         VecAYPX(Y, -1., X);
       }
 

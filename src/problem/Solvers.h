@@ -32,14 +32,15 @@ namespace gmshddm
      public:
       virtual ~AbstractIterativeSolver() = default;
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) = 0;
+      virtual std::string solverName() const = 0;
 
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
+
      protected:
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
-
     };
 
     template< class T_Scalar >
@@ -47,6 +48,7 @@ namespace gmshddm
     {
      public:
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) override;
+      virtual std::string solverName() const override;
     };
 
     template< class T_Scalar >
@@ -56,6 +58,7 @@ namespace gmshddm
       KSPIterativeSolver(const std::string &name) :
         _solverName(name) {}
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) override;
+      virtual std::string solverName() const override;
 
      private:
       std::string _solverName;

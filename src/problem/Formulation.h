@@ -28,6 +28,8 @@ namespace gmshddm
 
     template< class T_Scalar >
     int MatVectProduct(Mat A, Vec X, Vec Y);
+    template< class T_Scalar >
+    int MatVectProductOverride(Mat A, Vec X, Vec Y, bool IA);
 
     template< class T_Scalar >
     class AbstractIterativeSolver;
@@ -91,6 +93,7 @@ namespace gmshddm
       unsigned int numberOfIterations() const;
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
+      friend int MatVectProductOverride< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
 
       //*
       // T_Scalar, PetscScalar, T_Interger
