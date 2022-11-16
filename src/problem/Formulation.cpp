@@ -1011,37 +1011,11 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-/*
-      // Extract solver and modifiers from "solver"
-      std::string solverBase;
-      std::set<std::string> solverMod;
-      {
-        const std::regex sep("\\+");
-        std::list<std::string> split;
-        std::copy(std::sregex_token_iterator(solver.begin(), solver.end(), sep, -1),
-                  std::sregex_token_iterator(),
-                  std::back_inserter(split));
 
-        if(!split.empty()){
-          std::list<std::string>::iterator it = split.begin();
-          solverBase = *(it++);
-          for(; it != split.end(); it++)
-            solverMod.insert(*it);
-        }
-      }*/
+
+      // Call the AbstractIterativeSolver object
       solver.solve(A, X, Y, RHS);
-      // Solver
-      /*if(solverBase == "jacobi") {
-        _IA = false;
-        JacobiIterativeSolver<T_Scalar> solverObject;
-        solverObject.solve(A, X, Y, RHS);
-      }
-      else { // gmres, bcgs, bcgsl, ...
-        _IA = true;
-        KSPIterativeSolver<T_Scalar> solverObject(solver);
-        solverObject.solve(A, X, Y, RHS);
-
-      }*/
+      
 
       // ******************************************************
       // Final solution
