@@ -34,46 +34,11 @@ namespace gmshddm
   namespace problem
   {
 
-    static void s_printResources(const std::string &step, bool first = false)
-    {
-      static gmshfem::common::Timer timeRef;
-      if(first) timeRef.tick();
-      gmshfem::common::Timer time = timeRef;
-      time.tock();
-
-      double cpuTime, peakRSS, currentRSS;
-      common::getResources(cpuTime, peakRSS, currentRSS);
-      if(mpi::getMPISize() > 1) {
-        double val[3] = {cpuTime, peakRSS, currentRSS};
-        double min[3] = {val[0], val[1], val[2]};
-        double max[3] = {val[0], val[1], val[2]};
-        MPI_Reduce(val, min, 3, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
-        MPI_Reduce(val, max, 3, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-        if(mpi::getMPIRank() == 0) {
-          if(gmshddm::common::Options::instance()->memory) {
-            gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
-                               << "CPU = [" << min[0] << "s, " << max[0] << "s], "
-                               << "PeakRSS = [" << min[1] << "Mb, " << max[1] << "Mb], "
-                               << "CurrentRSS = [" << min[2] << "Mb, " << max[2] << "Mb]"
-                               << gmshfem::msg::endl;
-          }
-        }
-        MPI_Barrier(PETSC_COMM_WORLD);
-      }
-      else {
-        if(gmshddm::common::Options::instance()->memory) {
-          gmshfem::msg::info << "* Resources @ " << step << ": Wall = " << time << "s, "
-                             << "CPU = " << cpuTime << "s, "
-                             << "PeakRSS = " << peakRSS << "Mb, "
-                             << "CurrentRSS = " << currentRSS << "Mb"
-                             << gmshfem::msg::endl;
-        }
-      }
-    }
+    using gmshddm::common::s_printResources;
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       for(auto i = 0ULL; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
@@ -88,7 +53,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _absoluteResidual(), _relativeResidual(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
 
@@ -103,20 +68,6 @@ namespace gmshddm
           delete it->second;
         }
       }
-    }
-
-    template< class T_Scalar >
-    void Formulation< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
-    {
-      _absoluteResidual.push_back(rnorm);
-      _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
-      _numberOfIterations = iteration;
-
-      const unsigned int MPI_Rank = mpi::getMPIRank();
-      if(MPI_Rank == 0) {
-        gmshfem::msg::info << " - Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
-      }
-      s_printResources("DDM Iteration");
     }
 
     template< class T_Scalar >
@@ -945,7 +896,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string &solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
+    gmshfem::common::Timer Formulation< T_Scalar >::solve(AbstractIterativeSolver<T_Scalar>& solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
       // sameMatrixWithArtificialAndPhysicalSources could be automatically set
       // to true if bilinear terms of volume formulations do not use the
@@ -963,7 +914,8 @@ namespace gmshddm
       time.tick();
 
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Solving " << _name << " using " << solver << "..." << gmshfem::msg::endl;
+        //gmshfem::msg::info << "Solving " << _name << " using " << solver << "..." << gmshfem::msg::endl;
+        gmshfem::msg::info << "Solving " << _name << " using " << "PLACEHOLDER" << "..." << gmshfem::msg::endl;
       }
       s_printResources("DDM iterative solver begin");
 
@@ -1045,7 +997,7 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-
+/*
       // Extract solver and modifiers from "solver"
       std::string solverBase;
       std::set<std::string> solverMod;
@@ -1062,36 +1014,20 @@ namespace gmshddm
           for(; it != split.end(); it++)
             solverMod.insert(*it);
         }
-      }
-
+      }*/
+      solver.solve(A, X, Y, RHS);
       // Solver
-      if(solverBase == "jacobi") {
+      /*if(solverBase == "jacobi") {
         _IA = false;
-        JacobiIterativeSolver<T_Scalar> solver;
-        solver.solve(A, X, Y, RHS);
+        JacobiIterativeSolver<T_Scalar> solverObject;
+        solverObject.solve(A, X, Y, RHS);
       }
       else { // gmres, bcgs, bcgsl, ...
         _IA = true;
-        KSP ksp;
-        PC pc;
-        KSPCreate(PETSC_COMM_WORLD, &ksp);
-        KSPSetFromOptions(ksp);
-        KSPSetOperators(ksp, A, A);
-        KSPSetType(ksp, solverBase.c_str());
-        KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, PETSC_NULL);
-        KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
-        KSPGetPC(ksp, &pc);
-        PCSetType(pc, PCNONE);
-        if(solverBase == "gmres"){
-          KSPGMRESSetRestart(ksp, iterMax);
-          if(solverMod.count("mgs"))
-             KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
-        }
-        else if(solverBase == "bcgsl")
-          KSPBCGSLSetEll(ksp, 6);
-        KSPSolve(ksp, RHS, Y);
-        KSPDestroy(&ksp);
-      }
+        KSPIterativeSolver<T_Scalar> solverObject(solver);
+        solverObject.solve(A, X, Y, RHS);
+
+      }*/
 
       // ******************************************************
       // Final solution
@@ -1247,19 +1183,7 @@ namespace gmshddm
     {
       return _rhs;
     }
-
-    template< class T_Scalar >
-    std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::absoluteResidual() const
-    {
-      return _absoluteResidual;
-    }
-
-    template< class T_Scalar >
-    std::vector< gmshfem::scalar::Precision< T_Scalar > > Formulation< T_Scalar >::relativeResidual() const
-    {
-      return _relativeResidual;
-    }
-
+    
     template< class T_Scalar >
     unsigned int Formulation< T_Scalar >::numberOfIterations() const
     {

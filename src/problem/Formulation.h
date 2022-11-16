@@ -30,6 +30,9 @@ namespace gmshddm
     int MatVectProduct(Mat A, Vec X, Vec Y);
 
     template< class T_Scalar >
+    class AbstractIterativeSolver;
+
+    template< class T_Scalar >
     class Formulation
     {
      private:
@@ -39,8 +42,7 @@ namespace gmshddm
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
-      std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
-      std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
+
       unsigned int _numberOfIterations;
       bool _physicalCommutator;
       bool _artificialCommutator;
@@ -79,24 +81,25 @@ namespace gmshddm
       gmshfem::common::Timer pre();
 
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
+      gmshfem::common::Timer solve(AbstractIterativeSolver<T_Scalar> &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrix();
 
       void setSolutionIntoInterfaceFields(const std::vector< T_Scalar > &solution);
       const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
 
-      std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
-      std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
+
       unsigned int numberOfIterations() const;
 
       friend int MatVectProduct< T_Scalar >(Mat A, Vec X, Vec Y);
 
+      //*
       // T_Scalar, PetscScalar, T_Interger
       template< class T_Scalar1, class T_Scalar2, class T_Integer >
       struct PetscInterface {
         static int kspPrint(KSP ksp, T_Integer it, gmshfem::scalar::Precision< T_Scalar2 > rnorm, void *mctx)
         {
           Formulation< T_Scalar1 > *formulation = static_cast< Formulation< T_Scalar1 > * >(mctx);
-          formulation->_runIterationOperations(it, rnorm);
+          //formulation->_runIterationOperations(it, rnorm);
           return 0;
         }
 
@@ -115,13 +118,14 @@ namespace gmshddm
           delete[] array;
         }
       };
-
+      //*/
+      /*
       template< class T_Scalar1, class T_Integer >
       struct PetscInterface< T_Scalar1, T_Scalar1, T_Integer > {
         static int kspPrint(KSP ksp, T_Integer it, gmshfem::scalar::Precision< T_Scalar1 > rnorm, void *mctx)
         {
           Formulation< T_Scalar1 > *formulation = static_cast< Formulation< T_Scalar1 > * >(mctx);
-          formulation->_runIterationOperations(it, rnorm);
+          //formulation->_runIterationOperations(it, rnorm);
           return 0;
         }
 
@@ -133,7 +137,7 @@ namespace gmshddm
         static void freeArray(const T_Scalar1 *array)
         {
         }
-      };
+      };*/
     };
 
 

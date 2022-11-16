@@ -7,8 +7,12 @@
 
 #include "Formulation.h"
 #include "MPIInterface.h"
+#include "resources.h"
 
 #include <gmshfem/Message.h>
+
+#include <regex>
+
 
 #ifdef HAVE_PETSC
 #include <petsc.h>
@@ -19,6 +23,41 @@ namespace gmshddm
 {
   namespace problem
   {
+
+    // Instantiate the required templates
+    template class AbstractIterativeSolver< std::complex< double > >;
+    template class AbstractIterativeSolver< std::complex< float > >;
+    template class JacobiIterativeSolver< std::complex< double > >;
+    template class JacobiIterativeSolver< std::complex< float > >;
+    template class KSPIterativeSolver< std::complex< double > >;
+    template class KSPIterativeSolver< std::complex< float > >;
+
+    template< class T_Scalar >
+    std::vector< gmshfem::scalar::Precision< T_Scalar > > AbstractIterativeSolver< T_Scalar >::absoluteResidual() const
+    {
+      return _absoluteResidual;
+    }
+
+    template< class T_Scalar >
+    std::vector< gmshfem::scalar::Precision< T_Scalar > > AbstractIterativeSolver< T_Scalar >::relativeResidual() const
+    {
+      return _relativeResidual;
+    }
+
+    template< class T_Scalar >
+    void AbstractIterativeSolver< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
+    {
+      _absoluteResidual.push_back(rnorm);
+      _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
+      //_numberOfIterations = iteration;
+
+      const unsigned int MPI_Rank = mpi::getMPIRank();
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << " - Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
+      }
+      gmshddm::common::s_printResources("DDM Iteration");
+    }
+
     template< class T_Scalar >
     void JacobiIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS)
     {
@@ -26,12 +65,14 @@ namespace gmshddm
       double tolerance = 1e-6;
       const int iterMax = 100;
 
+      double r0;
+      VecNorm(RHS, NORM_2, &r0);
+      const double stopCriterion = tolerance * r0;
+
 #ifndef HAVE_PETSC
       gmshfem::msg::error << "PETSc is required for the Jacobi iterative solver." << gmshfem::msg::endl;
 #endif
 
-      // TODO : What is _IA ?
-      //_IA = false;
       Vec W; // residual
       VecDuplicate(RHS, &W);
 
@@ -45,20 +86,63 @@ namespace gmshddm
         VecCopy(Y, X);
 
         VecNorm(W, NORM_2, &norm);
-        //_runIterationOperations(i, norm);
+        this->_runIterationOperations(i, norm);
         i++;
-        const unsigned int MPI_Rank = mpi::getMPIRank();
 
-        if(MPI_Rank == 0) {
-          gmshfem::msg::info << " - Iteration " << i << ": absolute residual = " << norm << gmshfem::msg::endl;
-        }
-        //} while(_relativeResidual.back() > tolerance && i < iterMax);
-      } while(norm > tolerance && i < iterMax);
+      } while(norm > stopCriterion && i < iterMax);
       VecDestroy(&W);
     }
 
+    template< class T_Scalar >
+    void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS)
+    {
 
-    template class JacobiIterativeSolver< std::complex< double > >;
-    template class JacobiIterativeSolver< std::complex< float > >;
+      double tolerance = 1e-6;
+      const int iterMax = 100;
+
+#ifndef HAVE_PETSC
+      gmshfem::msg::error << "PETSc is required for KSP iterative solvers." << gmshfem::msg::endl;
+#endif
+      std::string solverBase = _solverName;
+      std::set<std::string> solverMod;
+      {
+        const std::regex sep("\\+");
+        std::list<std::string> split;
+        std::copy(std::sregex_token_iterator(_solverName.begin(), _solverName.end(), sep, -1),
+                  std::sregex_token_iterator(),
+                  std::back_inserter(split));
+
+        if(!split.empty()){
+          std::list<std::string>::iterator it = split.begin();
+          solverBase = *(it++);
+          for(; it != split.end(); it++)
+            solverMod.insert(*it);
+        }
+      }
+      gmshfem::msg::print << "solverBase: " << solverBase << "solverName : " << _solverName << gmshfem::msg::endl;
+      KSP ksp;
+      PC pc;
+      KSPCreate(PETSC_COMM_WORLD, &ksp);
+      KSPSetFromOptions(ksp);
+      KSPSetOperators(ksp, A, A);
+      KSPSetType(ksp, solverBase.c_str());
+      KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, PETSC_NULL);
+      KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
+      KSPGetPC(ksp, &pc);
+      PCSetType(pc, PCNONE);
+      if(solverBase == "gmres") {
+        KSPGMRESSetRestart(ksp, iterMax);
+        if(solverMod.count("mgs"))
+          {
+            KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
+            gmshfem::msg::print << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
+          }
+      }
+      else if(solverBase == "bcgsl")
+        KSPBCGSLSetEll(ksp, 6);
+      KSPSolve(ksp, RHS, Y);
+      KSPDestroy(&ksp);
+    }
+
   } // namespace problem
 } // namespace gmshddm

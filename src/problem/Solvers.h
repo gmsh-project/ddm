@@ -32,6 +32,14 @@ namespace gmshddm
      public:
       virtual ~AbstractIterativeSolver() = default;
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) = 0;
+
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
+     protected:
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
+      void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
+
     };
 
     template< class T_Scalar >
@@ -39,6 +47,44 @@ namespace gmshddm
     {
      public:
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) override;
+    };
+
+    template< class T_Scalar >
+    class KSPIterativeSolver : public AbstractIterativeSolver< T_Scalar >
+    {
+     public:
+      KSPIterativeSolver(const std::string &name) :
+        _solverName(name) {}
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS) override;
+
+     private:
+      std::string _solverName;
+
+      // T_Scalar, PetscScalar, T_Interger
+      template< class T_Scalar1, class T_Scalar2, class T_Integer >
+      struct PetscInterface {
+        static int kspPrint(KSP ksp, T_Integer it, gmshfem::scalar::Precision< T_Scalar2 > rnorm, void *mctx)
+        {
+          KSPIterativeSolver< T_Scalar1 > *solver = static_cast< KSPIterativeSolver< T_Scalar1 > * >(mctx);
+          solver->_runIterationOperations(it, rnorm);
+          return 0;
+        }
+
+        static const T_Scalar1 *arrayInterface(const T_Scalar2 *array, const T_Integer size)
+        {
+          T_Scalar1 *ret = new T_Scalar1[size];
+#pragma omp parallel for
+          for(T_Integer i = 0; i < size; ++i) {
+            ret[i] = T_Scalar1(array[i]);
+          }
+          return ret;
+        }
+
+        static void freeArray(const T_Scalar1 *array)
+        {
+          delete[] array;
+        }
+      };
     };
 
   } // namespace problem
