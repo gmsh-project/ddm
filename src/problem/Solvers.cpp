@@ -81,7 +81,7 @@ namespace gmshddm
       PetscReal norm = 1;
       int i = 0;
       do { // jacobi
-        MatVectProductOverride< T_Scalar >(A, X, Y, false);
+        MatVectProduct< T_Scalar >(A, X, Y);
         VecAYPX(Y, 1., RHS);
         VecWAXPY(W, -1., X, Y);
         VecCopy(Y, X);
