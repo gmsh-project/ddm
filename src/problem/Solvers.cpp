@@ -101,6 +101,13 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    ProductType JacobiIterativeSolver< T_Scalar >::productType() const
+    {
+      return ProductType::A;
+    }
+
+
+    template< class T_Scalar >
     void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
     {
 
@@ -151,6 +158,12 @@ namespace gmshddm
     std::string KSPIterativeSolver< T_Scalar >::solverName() const
     {
       return this->_solverName;
+    }
+
+    template< class T_Scalar >
+    ProductType KSPIterativeSolver< T_Scalar >::productType() const
+    {
+      return ProductType::I_A;
     }
 
 

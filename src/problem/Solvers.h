@@ -26,14 +26,19 @@ namespace gmshddm
 
   namespace problem
   {
+    // Defines whether the solver needs a A product (e.g. Jacobi) or I-A product (e.g. most Krylov solvers)
+    enum class ProductType {A, I_A};
+
     template< class T_Scalar >
     class AbstractIterativeSolver
     {
 
      public:
+
       virtual ~AbstractIterativeSolver() = default;
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) = 0;
       virtual std::string solverName() const = 0;
+      virtual ProductType productType() const = 0;
 
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
@@ -48,8 +53,9 @@ namespace gmshddm
     class JacobiIterativeSolver : public AbstractIterativeSolver< T_Scalar >
     {
      public:
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) override;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100) override;
       virtual std::string solverName() const override;
+      virtual ProductType productType() const override;
     };
 
     template< class T_Scalar >
@@ -58,8 +64,10 @@ namespace gmshddm
      public:
       KSPIterativeSolver(const std::string &name) :
         _solverName(name) {}
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) override;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100) override;
       virtual std::string solverName() const override;
+      virtual ProductType productType() const override;
+
 
      private:
       std::string _solverName;
