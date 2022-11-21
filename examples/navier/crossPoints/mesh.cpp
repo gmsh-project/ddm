@@ -555,6 +555,7 @@ namespace D3 {
       }
     };
 
+    gmsh::option::setNumber("Geometry.AutoCoherence", 0);
     for(unsigned int i = 0; i < 6; ++i) {
       if(pmlSizes[i] != 0.) {
         const double orientation = i > 1 ? -1. : 1.;
@@ -562,10 +563,15 @@ namespace D3 {
         gmsh::model::geo::extrude({std::make_pair(2, cubeSurface[i])}, orientation * (i < 4 ? ((i%4) % 2 == 0 ? pmlSizes[i] : 0.) : 0.), orientation * (i < 4 ? ((i%4) % 2 == 0 ? 0. : pmlSizes[i]) : 0.), (i > 3 ? (i == 4 ? -pmlSizes[i] : pmlSizes[i]) : 0.), extrudeEntities, {static_cast< int >(pmlSizes[i] / lc)}, std::vector< double >(), true);
         pmlInf[i] = extrudeEntities[0].second;
         pml[i] = extrudeEntities[1].second;
-        gmsh::model::geo::synchronize();
-        
+      }
+    }
+    
+    gmsh::model::geo::synchronize();
+    
+    for(unsigned int i = 0; i < 6; ++i) {
+      if(pmlSizes[i] != 0.) {
         double bbx[2], bby[2], bbz[2];
-        gmsh::model::getBoundingBox(extrudeEntities[1].first, extrudeEntities[1].second, bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
+        gmsh::model::getBoundingBox(3, pml[i], bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
         
         for(unsigned int j = 0; j < 4; ++j) {
           std::vector< std::pair< int, int > > tags;
@@ -686,10 +692,35 @@ namespace D3 {
         gmsh::model::geo::extrude({std::make_pair(2, std::get<0>(pmlBnd[i]))}, 0., 0., -pmlSizeD, extrudeEntities, {static_cast< int >(pmlSizeD / lc)}, std::vector< double >(), true);
         pmlEdgeInf[i].push_back(extrudeEntities[0].second);
         pmlEdge[i] = extrudeEntities[1].second;
-        gmsh::model::geo::synchronize();
-        
+        extrudeEntities.clear();
+      }
+      
+      // Rot
+      if(std::abs(pmlEdgeExtrude[i][0] + pmlEdgeExtrude[i][1]) != 0.) {
+        gmsh::model::geo::extrude({std::make_pair(2, std::get<1>(pmlBnd[i]))}, pmlEdgeExtrude[i][0], pmlEdgeExtrude[i][1], pmlEdgeExtrude[i][2], extrudeEntities, {static_cast< int >(std::abs(pmlEdgeExtrude[i][0] + pmlEdgeExtrude[i][1]) / lc)}, std::vector< double >(), true);
+        pmlEdgeInf[i+4].push_back(extrudeEntities[0].second);
+        pmlEdge[i+4] = extrudeEntities[1].second;
+        extrudeEntities.clear();
+      }
+      
+      // Up
+      if(pmlSizeU != 0.) {
+        gmsh::model::geo::extrude({std::make_pair(2, std::get<2>(pmlBnd[i]))}, 0., 0., pmlSizeU, extrudeEntities, {static_cast< int >(pmlSizeU / lc)}, std::vector< double >(), true);
+        pmlEdgeInf[i+8].push_back(extrudeEntities[0].second);
+        pmlEdge[i+8] = extrudeEntities[1].second;
+        extrudeEntities.clear();
+      }
+    }
+    
+    gmsh::option::setNumber("Geometry.AutoCoherence", 1);
+    gmsh::model::geo::removeAllDuplicates();
+    gmsh::model::geo::synchronize();
+    
+    for(unsigned int i = 0; i < 4; ++i) {
+      // Down
+      if(pmlSizeD != 0.) {
         double bbx[2], bby[2], bbz[2];
-        gmsh::model::getBoundingBox(extrudeEntities[1].first, extrudeEntities[1].second, bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
+        gmsh::model::getBoundingBox(3, pmlEdge[i], bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
         
         for(unsigned int j = 0; j < 3; ++j) {
           std::vector< std::pair< int, int > > tags;
@@ -720,19 +751,13 @@ namespace D3 {
             pmlEdgeInf[i].push_back(tags[0].second);
           }
         }
-        extrudeEntities.clear();
       }
       edge[i] = cubeLines[i];
       
       // Rot
       if(std::abs(pmlEdgeExtrude[i][0] + pmlEdgeExtrude[i][1]) != 0.) {
-        gmsh::model::geo::extrude({std::make_pair(2, std::get<1>(pmlBnd[i]))}, pmlEdgeExtrude[i][0], pmlEdgeExtrude[i][1], pmlEdgeExtrude[i][2], extrudeEntities, {static_cast< int >(std::abs(pmlEdgeExtrude[i][0] + pmlEdgeExtrude[i][1]) / lc)}, std::vector< double >(), true);
-        pmlEdgeInf[i+4].push_back(extrudeEntities[0].second);
-        pmlEdge[i+4] = extrudeEntities[1].second;
-        gmsh::model::geo::synchronize();
-        
         double bbx[2], bby[2], bbz[2];
-        gmsh::model::getBoundingBox(extrudeEntities[1].first, extrudeEntities[1].second, bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
+        gmsh::model::getBoundingBox(3, pmlEdge[i+4], bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
         
         for(unsigned int j = 0; j < 3; ++j) {
           std::vector< std::pair< int, int > > tags;
@@ -763,19 +788,13 @@ namespace D3 {
             pmlEdgeInf[i+4].push_back(tags[0].second);
           }
         }
-        extrudeEntities.clear();
       }
       edge[i+4] = cubeLines[(i+1)%4+4];
       
       // Up
       if(pmlSizeU != 0.) {
-        gmsh::model::geo::extrude({std::make_pair(2, std::get<2>(pmlBnd[i]))}, 0., 0., pmlSizeU, extrudeEntities, {static_cast< int >(pmlSizeU / lc)}, std::vector< double >(), true);
-        pmlEdgeInf[i+8].push_back(extrudeEntities[0].second);
-        pmlEdge[i+8] = extrudeEntities[1].second;
-        gmsh::model::geo::synchronize();
-        
         double bbx[2], bby[2], bbz[2];
-        gmsh::model::getBoundingBox(extrudeEntities[1].first, extrudeEntities[1].second, bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
+        gmsh::model::getBoundingBox(3, pmlEdge[i+8], bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
         
         for(unsigned int j = 0; j < 3; ++j) {
           std::vector< std::pair< int, int > > tags;
@@ -806,10 +825,11 @@ namespace D3 {
             pmlEdgeInf[i+8].push_back(tags[0].second);
           }
         }
-        extrudeEntities.clear();
       }
       edge[i+8] = cubeLines[i+8];
     }
+    
+    gmsh::option::setNumber("Geometry.AutoCoherence", 0);
     
     // pmls corner
     std::vector< int > pmlCorner(8);
@@ -860,10 +880,28 @@ namespace D3 {
         gmsh::model::geo::extrude({std::make_pair(2, pmlEdgeBnd[i+4].first)}, 0., 0., -pmlSizeD, extrudeEntities, {static_cast< int >(pmlSizeD / lc)}, std::vector< double >(), true);
         pmlCornerInf[i].push_back(extrudeEntities[0].second);
         pmlCorner[i] = extrudeEntities[1].second;
-        gmsh::model::geo::synchronize();
-        
+        extrudeEntities.clear();
+      }
+      
+      // Up
+      if(pmlSizeU != 0.) {
+        gmsh::model::geo::extrude({std::make_pair(2, pmlEdgeBnd[i+4].second)}, 0., 0., pmlSizeU, extrudeEntities, {static_cast< int >(pmlSizeU / lc)}, std::vector< double >(), true);
+        pmlCornerInf[i+4].push_back(extrudeEntities[0].second);
+        pmlCorner[i+4] = extrudeEntities[1].second;
+        extrudeEntities.clear();
+      }
+    }
+    
+    gmsh::option::setNumber("Geometry.AutoCoherence", 1);
+    gmsh::model::geo::removeAllDuplicates();
+    gmsh::model::geo::synchronize();
+
+    for(unsigned int i = 0; i < 4; ++i) {
+      std::vector< std::pair< int, int > > extrudeEntities;
+      // Down
+      if(pmlSizeD != 0.) {
         double bbx[2], bby[2], bbz[2];
-        gmsh::model::getBoundingBox(extrudeEntities[1].first, extrudeEntities[1].second, bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
+        gmsh::model::getBoundingBox(3, pmlCorner[i], bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
         
         for(unsigned int j = 0; j < 2; ++j) {
           std::vector< std::pair< int, int > > tags;
@@ -886,19 +924,13 @@ namespace D3 {
           
           pmlCornerInf[i].push_back(tags[0].second);
         }
-        extrudeEntities.clear();
       }
       corner[i] = cubePoints[(i+1)%4];
       
       // Up
       if(pmlSizeU != 0.) {
-        gmsh::model::geo::extrude({std::make_pair(2, pmlEdgeBnd[i+4].second)}, 0., 0., pmlSizeU, extrudeEntities, {static_cast< int >(pmlSizeU / lc)}, std::vector< double >(), true);
-        pmlCornerInf[i+4].push_back(extrudeEntities[0].second);
-        pmlCorner[i+4] = extrudeEntities[1].second;
-        gmsh::model::geo::synchronize();
-        
         double bbx[2], bby[2], bbz[2];
-        gmsh::model::getBoundingBox(extrudeEntities[1].first, extrudeEntities[1].second, bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
+        gmsh::model::getBoundingBox(3, pmlCorner[i+4], bbx[0], bby[0], bbz[0], bbx[1], bby[1], bbz[1]);
         
         for(unsigned int j = 0; j < 2; ++j) {
           std::vector< std::pair< int, int > > tags;
@@ -921,14 +953,10 @@ namespace D3 {
           
           pmlCornerInf[i+4].push_back(tags[0].second);
         }
-        extrudeEntities.clear();
       }
       corner[i+4] = cubePoints[(i+1)%4+4];
     }
-    
-    gmsh::model::geo::removeAllDuplicates();
-    gmsh::model::geo::synchronize();
-        
+
     std::vector< std::pair< int, int > > entites;
     std::vector< std::pair< int, int > > boundary;
     gmsh::model::getEntities(entites, 1);
@@ -1033,8 +1061,6 @@ namespace D3 {
       // up
     }
     
-    gmsh::model::geo::synchronize();
-
     // physicals
     const unsigned int tag = (index != -1 && jndex != -1 && kndex != -1 ? index * 10000000 + jndex * 100000 + kndex * 1000 : 0);
     std::string subdomainTag;
