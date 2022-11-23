@@ -493,7 +493,7 @@ namespace D3 {
       sigma = sigmaStar * distSigma * distSigma / (_size * _size);
     }
     
-    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma/* / kappaMod*/;
+    gmshfem::function::ScalarFunction< std::complex< double > > kMod = 1. + im * sigma / kappaMod;
     if(orientation() == "E" || orientation() == "W") {
       D = gmshfem::function::tensorDiag< std::complex< double > >(1./kMod, kMod, kMod);
       E = kMod;

@@ -764,7 +764,7 @@ namespace D3 {
             if(index == 0) {
               formulation(index).integral(dof(lambda), tf(u(index)), gamma, gauss);
               formulation(index).integral(dof(u(index)), tf(lambda), gamma, gauss);
-              formulation(index).integral(formulation.physicalSource(- 1.), tf(lambda), gamma, gauss);
+              formulation(index).integral(formulation.physicalSource(- fAnalytic), tf(lambda), gamma, gauss);
             }
           }
 
