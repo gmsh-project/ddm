@@ -555,7 +555,6 @@ namespace D3 {
       }
     };
 
-    gmsh::option::setNumber("Geometry.AutoCoherence", 0);
     for(unsigned int i = 0; i < 6; ++i) {
       if(pmlSizes[i] != 0.) {
         const double orientation = i > 1 ? -1. : 1.;
@@ -712,8 +711,6 @@ namespace D3 {
       }
     }
     
-    gmsh::option::setNumber("Geometry.AutoCoherence", 1);
-    gmsh::model::geo::removeAllDuplicates();
     gmsh::model::geo::synchronize();
     
     for(unsigned int i = 0; i < 4; ++i) {
@@ -828,9 +825,7 @@ namespace D3 {
       }
       edge[i+8] = cubeLines[i+8];
     }
-    
-    gmsh::option::setNumber("Geometry.AutoCoherence", 0);
-    
+        
     // pmls corner
     std::vector< int > pmlCorner(8);
     std::vector< std::tuple< int, int, int > > pmlCornerEdge(8);
@@ -892,8 +887,6 @@ namespace D3 {
       }
     }
     
-    gmsh::option::setNumber("Geometry.AutoCoherence", 1);
-    gmsh::model::geo::removeAllDuplicates();
     gmsh::model::geo::synchronize();
 
     for(unsigned int i = 0; i < 4; ++i) {
