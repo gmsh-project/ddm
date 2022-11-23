@@ -1468,20 +1468,20 @@ namespace D3 {
 
       if(fileName != "none") {
         gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
-        file << iterMax << formulation.relativeResidual().back() << std::sqrt(num/den) << gmshfem::csv::endl;
+//        file << iterMax << formulation.relativeResidual().back() << std::sqrt(num/den) << gmshfem::csv::endl;
         file.close();
       }
     }
 
     if(wavenumberPlot) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
-      file << k << formulation.relativeResidual().size()-1 << gmshfem::csv::endl;
+//      file << k << formulation.relativeResidual().size()-1 << gmshfem::csv::endl;
       file.close();
     }
 
     if(meshPlot) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
-      file << (2*pi/k)/lc << lc << 1./lc << formulation.relativeResidual().size()-1 << gmshfem::csv::endl;
+//      file << (2*pi/k)/lc << lc << 1./lc << formulation.relativeResidual().size()-1 << gmshfem::csv::endl;
       file.close();
     }
   }

@@ -1740,14 +1740,14 @@ namespace D3 {
 
       if(fileName != "none") {
         gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
-        file << iterMax << formulation.relativeResidual().back() << std::sqrt(num/den) << gmshfem::csv::endl;
+//        file << iterMax << formulation.relativeResidual().back() << std::sqrt(num/den) << gmshfem::csv::endl;
         file.close();
       }
     }
 
     if(wavenumberPlot) {
       gmshfem::common::CSVio file(fileName, ';', gmshfem::common::OpeningMode::Append);
-      file << kp << ks << formulation.relativeResidual().size()-1 << gmshfem::csv::endl;
+//      file << kp << ks << formulation.relativeResidual().size()-1 << gmshfem::csv::endl;
       file.close();
     }
   }
