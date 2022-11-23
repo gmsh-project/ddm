@@ -961,35 +961,35 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
 
       auto deactivateBilinear = [=](const unsigned long long idom) {
-        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-          if((*it)->isBilinear()) {
-            (*it)->deactivate();
+        for(auto formulation : *_volume[idom]) {
+          if(formulation->isBilinear()) {
+	    formulation->deactivate();
           }
         }
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-            if((*itTerm)->isBilinear()) {
-              (*itTerm)->deactivate();
+        for(auto formulation : _surface[idom]) {
+          for(auto term : *formulation.second) {
+            if(term->isBilinear()) {
+              term->deactivate();
             }
           }
         }
       };
 
       auto activateBilinear = [=](const unsigned long long idom) {
-        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-          if((*it)->isBilinear()) {
-            (*it)->activate();
+        for(auto formulation : *_volume[idom]) {
+          if(formulation->isBilinear()) {
+            formulation->activate();
           }
         }
-        for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-          for(auto itTerm = it->second->begin(); itTerm != it->second->end(); ++itTerm) {
-            if((*itTerm)->isBilinear()) {
-              (*itTerm)->activate();
+        for(auto formulation : _surface[idom]) {
+          for(auto term : *formulation.second) {
+            if(term->isBilinear()) {
+              term->activate();
             }
           }
         }
       };
-
+      
       // Assemble the volumic systems for each subdomain
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -1106,20 +1106,49 @@ namespace gmshddm
       MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductOverride< T_Scalar >);
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        _volume[idom]->removeSystem();
-        _volume[idom]->initSystem();
-      }
-
       _physicalCommutator = false;
       _artificialCommutator = true;
       togglePhysicalAndArtificialSourceTerms();
+
+      auto deactivateBilinear = [=](const unsigned long long idom) {
+        for(auto formulation : *_volume[idom]) {
+          if(formulation->isBilinear()) {
+	    formulation->deactivate();
+          }
+        }
+        for(auto formulation : _surface[idom]) {
+          for(auto term : *formulation.second) {
+            if(term->isBilinear()) {
+              term->deactivate();
+            }
+          }
+        }
+      };
+
+      auto activateBilinear = [=](const unsigned long long idom) {
+        for(auto formulation : *_volume[idom]) {
+          if(formulation->isBilinear()) {
+            formulation->activate();
+          }
+        }
+        for(auto formulation : _surface[idom]) {
+          for(auto term : *formulation.second) {
+            if(term->isBilinear()) {
+              term->activate();
+            }
+          }
+        }
+      };
 
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
+        _volume[idom]->removeSystem();
+        _volume[idom]->initSystem();
         _volume[idom]->pre();
+	_volume[idom]->assemble();
+	deactivateBilinear(idom);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
@@ -1155,6 +1184,11 @@ namespace gmshddm
         a.reserve(a.size() + _rhs.size());
         vec[i] = 0.;
       }
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        activateBilinear(idom);
+      }
+
 
       gmshfem::algebra::MatrixCCS< T_Scalar > mat(std::move(ai), std::move(aj), std::move(a));
       return mat;
