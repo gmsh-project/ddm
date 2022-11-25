@@ -954,7 +954,16 @@ namespace gmshddm
       VecDuplicate(RHS, &Y); // new iterate
 
       MatCreateShell(PETSC_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
-      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductOverride< T_Scalar >);
+      switch(solver.productType()) {
+          case ProductType::A:
+            MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductA< T_Scalar >);
+            break;
+          case ProductType::I_A:
+            MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_A< T_Scalar >);
+            break;
+          default:
+          throw gmshfem::common::Exception("Unknown product type.");
+      }
 
       _physicalCommutator = false;
       _artificialCommutator = true;
@@ -1104,7 +1113,7 @@ namespace gmshddm
       VecDuplicate(_rhs.getPetsc(), &Y);
 
       MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
-      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductOverride< T_Scalar >);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductA< T_Scalar >);
 
       _physicalCommutator = false;
       _artificialCommutator = true;
@@ -1152,7 +1161,6 @@ namespace gmshddm
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
-      _IA = true;
 
       gmshfem::algebra::Vector< T_Scalar > vec(_rhs.size());
       std::vector< PetscInt > aiVector(_rhs.size());
@@ -1170,7 +1178,7 @@ namespace gmshddm
         gmshfem::msg::info << "Column number " << i << " over " << _rhs.size() << "." << gmshfem::msg::endl;
         vec[i] = 1.;
         vec.removePetsc();
-        MatVectProduct< T_Scalar >(A, vec.getPetsc(), Y);
+        MatVectProductI_A< T_Scalar >(A, vec.getPetsc(), Y);
         VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
         aj[i + 1] = aj[i];
         for(auto j = 0ULL; j < aVector.size(); ++j) {
@@ -1211,17 +1219,21 @@ namespace gmshddm
     {
       return _numberOfIterations;
     }
-    template< class T_Scalar >
-    int MatVectProduct(Mat A, Vec X, Vec Y)
-    {
-      Formulation< T_Scalar > *formulation;
-      MatShellGetContext(A, (void **)&formulation);
 
-      return MatVectProductOverride<T_Scalar>(A, X, Y, formulation->_IA);
+    template< class T_Scalar >
+    int MatVectProductA(Mat A, Vec X, Vec Y)
+    {
+      return MatVectProductImpl<T_Scalar>(A, X, Y, false);
     }
 
     template< class T_Scalar >
-    int MatVectProductOverride(Mat A, Vec X, Vec Y, bool IA)
+    int MatVectProductI_A(Mat A, Vec X, Vec Y)
+    {
+      return MatVectProductImpl<T_Scalar>(A, X, Y, true);
+    }
+
+    template< class T_Scalar >
+    int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA)
     {
       PetscFunctionBegin;
 
