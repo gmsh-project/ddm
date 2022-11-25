@@ -130,6 +130,7 @@ include_directories(src/common src/domain src/field src/problem)
 
 add_subdirectory(examples)
 add_subdirectory(tutorials)
+add_subdirectory(validations)
 
 #----------------------------------
 #
