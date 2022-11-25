@@ -81,7 +81,7 @@ namespace gmshddm
       PetscReal norm = 1;
       int i = 0;
       do { // jacobi
-        MatVectProductOverride< T_Scalar >(A, X, Y, false);
+        MatVectProductA< T_Scalar >(A, X, Y);
         VecAYPX(Y, 1., RHS);
         VecWAXPY(W, -1., X, Y);
         VecCopy(Y, X);
@@ -99,6 +99,13 @@ namespace gmshddm
     {
       return "jacobi";
     }
+
+    template< class T_Scalar >
+    ProductType JacobiIterativeSolver< T_Scalar >::productType() const
+    {
+      return ProductType::A;
+    }
+
 
     template< class T_Scalar >
     void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
@@ -151,6 +158,12 @@ namespace gmshddm
     std::string KSPIterativeSolver< T_Scalar >::solverName() const
     {
       return this->_solverName;
+    }
+
+    template< class T_Scalar >
+    ProductType KSPIterativeSolver< T_Scalar >::productType() const
+    {
+      return ProductType::I_A;
     }
 
 
