@@ -26,7 +26,7 @@ linux64_gmshfem:
   tags:
     - linux64
     - docker
-    
+
 linux64_build:
   stage: build
   image: onelab/ubuntu20.04
@@ -55,7 +55,7 @@ linux64_tutos:
     - docker
   only:
     - master
-    
+
 linux64_examples:
   stage: test
   image: onelab/ubuntu20.04
@@ -63,6 +63,19 @@ linux64_examples:
     - mkdir build && cd build
     - cmake -DCMAKE_INSTALL_PREFIX=../local ${EXTRA_OPTION} ..
     - ctest -j 1 -R 'example:' --output-on-failure
+  tags:
+    - linux64
+    - docker
+  only:
+    - master
+
+linux64_validations:
+  stage: test
+  image: onelab/ubuntu20.04
+  script:
+    - mkdir build && cd build
+    - cmake -DCMAKE_INSTALL_PREFIX=../local ${EXTRA_OPTION} ..
+    - ctest -j 1 -R 'validation:' --output-on-failure
   tags:
     - linux64
     - docker
@@ -87,5 +100,3 @@ linux64_examples:
 #  tags:
 #    - linux64
 #    - docker
-    
-    
