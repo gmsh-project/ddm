@@ -1149,7 +1149,7 @@ namespace gmshddm
         gmshfem::msg::info << "Column number " << i << " over " << _rhs.size() << "." << gmshfem::msg::endl;
         vec[i] = 1.;
         vec.removePetsc();
-        MatVectProductA< T_Scalar >(A, vec.getPetsc(), Y);
+        MatVectProductI_A< T_Scalar >(A, vec.getPetsc(), Y);
         VecGetValues(Y, _rhs.size(), &aiVector[0], &aVector[0]);
         aj[i + 1] = aj[i];
         for(auto j = 0ULL; j < aVector.size(); ++j) {
