@@ -145,7 +145,7 @@ namespace gmshddm
         KSPGMRESSetRestart(ksp, maxIter);
         if(solverMod.count("mgs")) {
           KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
-          gmshfem::msg::print << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
+          gmshfem::msg::info << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
         }
       }
       else if(solverBase == "bcgsl")
@@ -168,6 +168,6 @@ namespace gmshddm
 
 
   } // namespace problem
-  
-  
+
+
 } // namespace gmshddm
