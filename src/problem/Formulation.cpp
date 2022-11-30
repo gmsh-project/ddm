@@ -998,7 +998,7 @@ namespace gmshddm
           }
         }
       };
-      
+
       // Assemble the volumic systems for each subdomain
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -1024,7 +1024,8 @@ namespace gmshddm
 
       // Call the AbstractIterativeSolver object
       solver.solve(A, X, Y, RHS, tolerance, iterMax);
-      
+      _numberOfIterations = solver.absoluteResidual().size();
+
 
       // ******************************************************
       // Final solution
@@ -1213,7 +1214,7 @@ namespace gmshddm
     {
       return _rhs;
     }
-    
+
     template< class T_Scalar >
     unsigned int Formulation< T_Scalar >::numberOfIterations() const
     {
