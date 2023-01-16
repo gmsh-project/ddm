@@ -38,7 +38,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _surface(topology.size()), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _solveCtx(nullptr), _solveRHS(solveRHSDefault), _solveSub(solveSubDefault), _solveFnl(solveFnlDefault)
     {
       for(auto i = 0ULL; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
@@ -53,7 +53,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _solveCtx(nullptr), _solveRHS(solveRHSDefault), _solveSub(solveSubDefault), _solveFnl(solveFnlDefault)
     {
     }
 
@@ -341,6 +341,72 @@ namespace gmshddm
     gmshfem::problem::Formulation< T_Scalar > &Formulation< T_Scalar >::operator()(unsigned int i, unsigned int j)
     {
       return *_surface[i].at(j);
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::setSolveCtx(void *ctx)
+    {
+      _solveCtx = ctx;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::setSolveRHS(void(*cb)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx))
+    {
+      _solveRHS = cb;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::setSolveSubstructuring(void(*cb)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx))
+    {
+      _solveSub = cb;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::setSolveFinal(void(*cb)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx))
+    {
+      _solveFnl = cb;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::resetSolveCtx()
+    {
+      _solveCtx = nullptr;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::resetSolveRHS()
+    {
+      _solveRHS = solveRHSDefault;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::resetSolveSubstructuring()
+    {
+      _solveSub = solveSubDefault;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::resetSolveFinal()
+    {
+      _solveFnl = solveFnlDefault;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::solveRHSDefault(size_t i, gmshfem::problem::Formulation< T_Scalar >& vol_i, void *ctx)
+    {
+      vol_i.solve();
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::solveSubDefault(size_t i, gmshfem::problem::Formulation< T_Scalar >& vol_i, void *ctx)
+    {
+      vol_i.solve(true);
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::solveFnlDefault(size_t i, gmshfem::problem::Formulation< T_Scalar >& vol_i, void *ctx)
+    {
+      vol_i.solve(true);
     }
 
     template< class T_Scalar >
@@ -844,7 +910,7 @@ namespace gmshddm
             gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
           }
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          _volume[idom]->solve();
+          _solveRHS(idom, *_volume[idom], _solveCtx);
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
@@ -1073,7 +1139,7 @@ namespace gmshddm
             activateBilinear(idom);
           }
           _volume[idom]->assemble();
-          _volume[idom]->solve(true);
+          _solveFnl(idom, *_volume[idom], _solveCtx);
           if(sameMatrixWithArtificialAndPhysicalSources) {
             activateBilinear(idom);
           }
@@ -1266,7 +1332,9 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          formulation->_volume[idom]->solve(true);
+          formulation->_solveSub(idom,
+                                 *formulation->_volume[idom],
+                                 formulation->_solveCtx);
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }

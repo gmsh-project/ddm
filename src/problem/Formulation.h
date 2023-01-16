@@ -32,7 +32,7 @@ namespace gmshddm
     int MatVectProductI_A(Mat A, Vec X, Vec Y);
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA);
-    
+
 
     template< class T_Scalar >
     class AbstractIterativeSolver;
@@ -55,7 +55,16 @@ namespace gmshddm
       std::set< unsigned int > _physicalSourceTerms;
       std::set< unsigned int > _artificialSourceTerms;
 
+      void *_solveCtx;
+      void(*_solveRHS)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx);
+      void(*_solveSub)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx);
+      void(*_solveFnl)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx);
+
      protected:
+      static void solveRHSDefault(size_t i, gmshfem::problem::Formulation< T_Scalar >& vol_i, void *ctx);
+      static void solveSubDefault(size_t i, gmshfem::problem::Formulation< T_Scalar >& vol_i, void *ctx);
+      static void solveFnlDefault(size_t i, gmshfem::problem::Formulation< T_Scalar >& vol_i, void *ctx);
+
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
       void _fillG(const T_Scalar *array);
@@ -83,6 +92,16 @@ namespace gmshddm
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
 
+      void setSolveCtx(void *ctx);
+      void setSolveRHS(void(*cb)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx));
+      void setSolveSubstructuring(void(*cb)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx));
+      void setSolveFinal(void(*cb)(size_t, gmshfem::problem::Formulation< T_Scalar >&, void *ctx));
+
+      void resetSolveCtx();
+      void resetSolveRHS();
+      void resetSolveSubstructuring();
+      void resetSolveFinal();
+
       gmshfem::common::Timer pre();
 
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
@@ -99,7 +118,7 @@ namespace gmshddm
       friend int MatVectProductI_A< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int MatVectProductImpl< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
 
-      
+
       // T_Scalar, PetscScalar, T_Interger
       template< class T_Scalar1, class T_Scalar2, class T_Integer >
       struct PetscInterface {
@@ -119,7 +138,7 @@ namespace gmshddm
           delete[] array;
         }
       };
-      
+
     };
 
 
