@@ -37,18 +37,6 @@ namespace gmshddm
     template class KSPIterativeSolver< std::complex< float > >;
 
     template< class T_Scalar >
-    std::vector< gmshfem::scalar::Precision< T_Scalar > > AbstractIterativeSolver< T_Scalar >::absoluteResidual() const
-    {
-      return _absoluteResidual;
-    }
-
-    template< class T_Scalar >
-    std::vector< gmshfem::scalar::Precision< T_Scalar > > AbstractIterativeSolver< T_Scalar >::relativeResidual() const
-    {
-      return _relativeResidual;
-    }
-
-    template< class T_Scalar >
     void AbstractIterativeSolver< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
     {
       _absoluteResidual.push_back(rnorm);

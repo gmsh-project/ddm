@@ -40,8 +40,15 @@ namespace gmshddm
       virtual std::string solverName() const = 0;
       virtual ProductType productType() const = 0;
 
-      std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const;
-      std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const;
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const
+      {
+        return _absoluteResidual;
+      }
+
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > relativeResidual() const
+      {
+        return _relativeResidual;
+      }
 
      protected:
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
