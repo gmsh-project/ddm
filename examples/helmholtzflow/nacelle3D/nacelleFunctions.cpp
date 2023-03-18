@@ -25,7 +25,7 @@ using namespace gmshfem::equation;
 void Nacelle(const double h_near, const double h_far, const double D, const double R, const double L_duct, const double L_pml, const double L_pml_a, const int nDom)
 {
   gmsh::model::add("Nacelle");
-
+  gmsh::option::setNumber("Geometry.OCCUnionUnify", 0);
   double RefCoef = 2.; // refinement coefficient
   // Nacelle (points)
   gmsh::model::occ::addPoint(-0.3000000000000000, 1.5000000000000000, 0, h_near,   1);

@@ -81,7 +81,6 @@ linux64_validations:
     - docker
   only:
     - master
-    - merge_requests
 
 #linux64_coverage:
 #  stage: test

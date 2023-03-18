@@ -81,6 +81,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
 
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
+  //gmsh::write("test.msh");
 }
 
 int main(int argc, char **argv)
@@ -205,6 +206,15 @@ int main(int argc, char **argv)
     if(isItMySubdomain(i)) {
       save(u(i), omega(i), "u_" + std::to_string(i));
     }
+  }
+
+  bool save_matrix = false;
+  gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
+  if (save_matrix) {
+    auto mat = formulation.computeMatrix();
+    msg::info << "nnz = " << mat.numberOfNonZero() << ", symmetric = " << mat.isSymmetric() << ", hermitian = " << mat.isHermitian() << msg::endl;
+    mat.save("Mymatrix");
+    mat.saveSpyPlot("Mymatrix");
   }
 
   return 0;
