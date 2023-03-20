@@ -136,6 +136,8 @@ namespace D3 {
     gmshDdm->userDefinedParameter(wavenumberPlot, "wavenumber");
     std::string mesh = "";
     gmshDdm->userDefinedParameter(mesh, "mesh");
+    std::string inputPath = "../";
+    gmshDdm->userDefinedParameter(inputPath, "inputPath");
     std::string outputPath = "";
     gmshDdm->userDefinedParameter(outputPath, "outputPath");
     bool saveMesh = false;
@@ -469,7 +471,7 @@ namespace D3 {
         }
       }
     }
-    
+
     std::vector< int > sourcesDom;
     for(unsigned int i = 0; i < nDomX-1; ++i) {
       for(unsigned int j = 0; j < nDomY-1; ++j) {
@@ -525,7 +527,7 @@ namespace D3 {
     else if (benchmark == "salt") {
       const double freq = 2.;
       // Read the velocity map
-      std::ifstream file("../salt.dat", std::ios::binary);
+      std::ifstream file(inputPath + "salt.dat", std::ios::binary);
 
       unsigned int Nx = 0, Ny = 0, Nz = 0;
       file.read((char *) &Nx, sizeof(unsigned int));
@@ -544,7 +546,7 @@ namespace D3 {
       for(unsigned int i = 0; i < Nz; ++i) {
         z[i] += 4180.;
       }
-      
+
       // Hack to avoid problem at the boundaries
       x[0] -= 1e-3;
       y[0] -= 1e-3;
@@ -556,7 +558,7 @@ namespace D3 {
       data.resize(Nx, std::vector< std::vector< std::complex< double > > >(Ny, std::vector< std::complex< double > >(Nz)));
       std::vector< double > dataRaw(Nx * Ny * Nz);
       file.read((char *) &dataRaw[0], Nx * Ny * Nz * sizeof(double));
-      
+
       for(unsigned int k = 0; k < Nz; ++k) {
         for(unsigned int j = 0; j < Ny; ++j) {
           for(unsigned int i = 0; i < Nx; ++i) {
@@ -565,7 +567,7 @@ namespace D3 {
         }
       }
       file.close();
-      
+
       const double min = *std::min_element(dataRaw.begin(), dataRaw.end());
       const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
       if(gmshddm::mpi::getMPIRank() == 0) {
@@ -580,12 +582,12 @@ namespace D3 {
 //          gmshfem::post::save(kappaS, omega(k), "kS_" + std::to_string(k), "msh");
         }
       }
-      
+
       // tensor C
       gmshfem::function::ScalarFunction< std::complex< double > > p1 = 1./(kappaP*kappaP);
       gmshfem::function::ScalarFunction< std::complex< double > > p2 = 1./(kappaS*kappaS);
       gmshfem::function::ScalarFunction< std::complex< double > > p3 = 1./(kappaP*kappaP) - 2./(kappaS*kappaS);
-      
+
       gmshfem::function::TensorFunction< std::complex< double > > Cxx = gmshfem::function::tensor< std::complex< double > >(p1, 0., 0.,  0., p3, 0.,  0., 0., p3);
       gmshfem::function::TensorFunction< std::complex< double > > Cyy = gmshfem::function::tensor< std::complex< double > >(p3, 0., 0.,  0., p1, 0.,  0., 0., p3);
       gmshfem::function::TensorFunction< std::complex< double > > Czz = gmshfem::function::tensor< std::complex< double > >(p3, 0., 0.,  0., p3, 0.,  0., 0., p1);
@@ -595,7 +597,7 @@ namespace D3 {
       gmshfem::function::TensorFunction< std::complex< double > > Czx = Cxz;
       gmshfem::function::TensorFunction< std::complex< double > > Cyz = gmshfem::function::tensor< std::complex< double > >(0., 0., 0.,  0., 0., p2,  0., p2, 0.);
       gmshfem::function::TensorFunction< std::complex< double > > Czy = Cyz;
-      
+
       C = gmshfem::function::tensor< std::complex< double >, 4 >(Cxx, Cxy, Cxz,  Cyx, Cyy, Cyz,  Czx, Czy, Czz);
     }
 
@@ -678,11 +680,11 @@ namespace D3 {
     }
 
     gmshddm::problem::Formulation< std::complex< double > > formulation("NavierDDMScattering", topology);
-    
+
     const int faceNeighbor[6] = {
       2, 3, 0, 1, 5, 4
     };
-    
+
     const int edgeNeighbor[12][2] = {
       // Down
       {8, 2},
@@ -700,7 +702,7 @@ namespace D3 {
       {2, 8},
       {3, 9}
     };
-    
+
     const int cornerNeighbor[8][3] = {
       // Down
       {3, 1, 4},
@@ -717,42 +719,42 @@ namespace D3 {
     for(unsigned int b = 0; b < 6; ++b) {
       formulation.addInterfaceField(*gContinuous[b], *gContinuous[faceNeighbor[b]]);
     }
-    
+
     for(unsigned int e = 0; e < 12; ++e) {
       if(e >= 4 && e < 8) {
         formulation.addInterfaceField(*gEdgePmlContinuous[e].first, *gEdgePmlContinuous[edgeNeighbor[e][0]].second);
         formulation.addInterfaceField(*gEdgePmlContinuous[e].second, *gEdgePmlContinuous[edgeNeighbor[e][1]].first);
-        
+
         formulation.addInterfaceField(*gSymEdgePmlContinuous[e].first, *gSymEdgePmlContinuous[edgeNeighbor[e][0]].second);
         formulation.addInterfaceField(*gSymEdgePmlContinuous[e].second, *gSymEdgePmlContinuous[edgeNeighbor[e][1]].first);
       }
       else {
         formulation.addInterfaceField(*gEdgePmlContinuous[e].first, *gEdgePmlContinuous[edgeNeighbor[e][0]].first);
         formulation.addInterfaceField(*gEdgePmlContinuous[e].second, *gEdgePmlContinuous[edgeNeighbor[e][1]].second);
-        
+
         formulation.addInterfaceField(*gSymEdgePmlContinuous[e].first, *gSymEdgePmlContinuous[edgeNeighbor[e][0]].first);
         formulation.addInterfaceField(*gSymEdgePmlContinuous[e].second, *gSymEdgePmlContinuous[edgeNeighbor[e][1]].second);
       }
     }
-    
+
     for(unsigned int c = 0; c < 8; ++c) {
       formulation.addInterfaceField(*std::get<0>(gCornerPmlContinuous[c]), *std::get<1>(gCornerPmlContinuous[cornerNeighbor[c][0]]));
       formulation.addInterfaceField(*std::get<1>(gCornerPmlContinuous[c]), *std::get<0>(gCornerPmlContinuous[cornerNeighbor[c][1]]));
       formulation.addInterfaceField(*std::get<2>(gCornerPmlContinuous[c]), *std::get<2>(gCornerPmlContinuous[cornerNeighbor[c][2]]));
-    
+
       formulation.addInterfaceField(*std::get<0>(gSymCornerPmlContinuous[0][c]), *std::get<1>(gSymCornerPmlContinuous[0][cornerNeighbor[c][0]]));
       formulation.addInterfaceField(*std::get<1>(gSymCornerPmlContinuous[0][c]), *std::get<0>(gSymCornerPmlContinuous[0][cornerNeighbor[c][1]]));
       formulation.addInterfaceField(*std::get<2>(gSymCornerPmlContinuous[0][c]), *std::get<2>(gSymCornerPmlContinuous[0][cornerNeighbor[c][2]]));
-      
+
       formulation.addInterfaceField(*std::get<0>(gSymCornerPmlContinuous[1][c]), *std::get<1>(gSymCornerPmlContinuous[1][cornerNeighbor[c][0]]));
       formulation.addInterfaceField(*std::get<1>(gSymCornerPmlContinuous[1][c]), *std::get<0>(gSymCornerPmlContinuous[1][cornerNeighbor[c][1]]));
       formulation.addInterfaceField(*std::get<2>(gSymCornerPmlContinuous[1][c]), *std::get<2>(gSymCornerPmlContinuous[1][cornerNeighbor[c][2]]));
-      
+
       formulation.addInterfaceField(*std::get<0>(gSymSymCornerPmlContinuous[c]), *std::get<1>(gSymSymCornerPmlContinuous[cornerNeighbor[c][0]]));
       formulation.addInterfaceField(*std::get<1>(gSymSymCornerPmlContinuous[c]), *std::get<0>(gSymSymCornerPmlContinuous[cornerNeighbor[c][1]]));
       formulation.addInterfaceField(*std::get<2>(gSymSymCornerPmlContinuous[c]), *std::get<2>(gSymSymCornerPmlContinuous[cornerNeighbor[c][2]]));
     }
-    
+
     if(benchmark == "scattering") {
       u(scatterPosX * nDomY + scatterPosY).addConstraint(gamma, gmshfem::function::vector< std::complex< double > >(1., 0., 0.));
     }
@@ -1426,7 +1428,7 @@ namespace D3 {
               gmshfem::post::save(xComp(u(index)), omega(index), "ux_" + std::to_string(index), "pos", outputPath);
               gmshfem::post::save(yComp(u(index)), omega(index), "uy_" + std::to_string(index), "pos", outputPath);
               gmshfem::post::save(zComp(u(index)), omega(index), "uz_" + std::to_string(index), "pos", outputPath);
-              
+
               //gmshfem::post::save(tr(grad(u(index))), omega(index), "uP_" + std::to_string(index), "msh");
             }
           }
