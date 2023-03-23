@@ -117,6 +117,7 @@ if(HAVE_WALL)
 endif()
 
 opt(MPI "Enable MPI" OFF)
+opt(OPENMP "Enable OpenMP" ON)
 opt(SYSTEM_CONTRIB "Use system versions of contrib libraries, when possible" OFF)
 
 #----------------------------------
@@ -311,10 +312,29 @@ endif()
 
 # OpenMP
 
-find_package(OpenMP)
-if(OPENMP_FOUND)
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
-  set_config_option("OpenMP" HAVE_OPENMP)
+if(ENABLE_OPENMP)
+  find_package(OpenMP)
+  if(OPENMP_FOUND)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
+  endif()
+
+  if(APPLE AND EXISTS "/usr/local/opt/libomp")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/usr/local/opt/libomp/include")
+    list(APPEND EXTRA_LIBS "-L/usr/local/opt/libomp/lib -lomp")
+    set_config_option("OpenMP[Homebrew]" HAVE_OPENMP)
+  elseif(APPLE AND EXISTS "/opt/local/lib/libomp")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/local/include/libomp")
+    list(APPEND EXTRA_LIBS "-L/opt/local/lib/libomp -lomp")
+    set_config_option("OpenMP[MacPorts]" HAVE_OPENMP)
+  elseif(APPLE AND EXISTS "/opt/homebrew/opt/libomp")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/homebrew/opt/libomp/include")
+    list(APPEND EXTRA_LIBS "-L/opt/homebrew/opt/libomp/lib -lomp")
+    set_config_option("OpenMP[Homebrew]" HAVE_OPENMP)
+  else()
+    if(OPENMP_FOUND)
+      set_config_option("OpenMP" HAVE_OPENMP)
+    endif()
+  endif()
 endif()
 
 if(APPLE AND EXISTS "/usr/local/opt/libomp")
