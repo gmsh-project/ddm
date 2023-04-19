@@ -117,6 +117,8 @@ void mesh() {
   gmsh::model::add("freeSpace");
   namespace gmodel = gmsh::model;
 
+  double x_src{0.4}, y_src{0.4};
+
   const unsigned nX = 2;
   const unsigned nY = 1;
   std::vector<std::vector<int>> points(nX + 1);
@@ -165,10 +167,17 @@ void mesh() {
     }
   }
 
-  gmsh::model::geo::synchronize();
-
+  // Create source
+  int source = gmodel::geo::addPoint(x_src, y_src, 0, lc);
+  int i_source = int(x_src / dx);
+  int j_source = int(y_src / dy);
+  gmodel::geo::synchronize();
+  gmodel::mesh::embed(0, {source}, 2, curvedLoops[i_source][j_source]);
+  gmodel::geo::synchronize();
 
   /* Define physical entities */
+
+  
 
   // Domains
   std::vector<int> omegaAll;
@@ -200,32 +209,37 @@ void mesh() {
   int gammaOutIdx = gmodel::addPhysicalGroup(1, gammaOut, -1);
   gmodel::setPhysicalName(1, gammaOutIdx, "gammaOut");
 
-  gmsh::model::mesh::generate();
+  // Src
+  int srcEntity = gmodel::addPhysicalGroup(0, {source});
+  gmodel::setPhysicalName(0, srcEntity, "source");
+
+  gmodel::geo::synchronize();
+  gmodel::mesh::generate();
 
 }
 
 int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
-
+  std::complex<double> im(0, 1);
 
   mesh();
-  gmsh::write("tmp.msh");
 
-  save(x<double>()*x<double>() + y<double>(), Domain("omega"), "test");
 
-  gmshfem::problem::Formulation< double > formulation("poissonDirichlet");
+  gmshfem::problem::Formulation< std::complex<double> > formulation("helmholtz");
 
   // II. Define physical regions (dim, tag).
   Domain omega("omega");
   Domain gamma("gammaOut");
-  Field< double, Form::Form0 > v("v", omega, FunctionSpaceTypeForm0::HierarchicalH1, 2);
-  // Apply Dirichlet BC.
-  v.addConstraint(gamma, -x<double>()*x<double>() - y<double>()); // Apply 1 on gammaSmall
+  Domain source("source");
+  Field< std::complex<double>, Form::Form0 > v("v", omega, FunctionSpaceTypeForm0::HierarchicalH1, 2);
 
   // IV. Write the corresponding weak formulation terms by terms.
   formulation.integral(grad(dof(v)), grad(tf(v)), omega, "Gauss6");
-  formulation.integral(-2., tf(v), omega, "Gauss6");
+  double k = 2 * 3.1415 / 0.25;
+  formulation.integral(-k*k*dof(v), tf(v), omega, "Gauss6");
+  formulation.integral(-1., tf(v), source, "Gauss6");
+  formulation.integral(im * k * dof(v), tf(v), gamma, "Gauss6");
 
   // Prepro
   formulation.pre();
