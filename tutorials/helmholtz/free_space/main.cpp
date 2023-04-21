@@ -113,14 +113,14 @@ void waveGuideOneDomain(const double l, const double L, const double lc) {
   gmsh::write("test.msh");
 }
 
-void mesh() {
+/**
+ * Returns ID of the domain containing the source
+*/
+int mesh(double L, double H, double x_src = 0.4, double y_src = 0.4, unsigned nX = 2, unsigned nY = 2) {
   gmsh::model::add("freeSpace");
   namespace gmodel = gmsh::model;
 
-  double x_src{0.4}, y_src{0.4};
 
-  const unsigned nX = 2;
-  const unsigned nY = 1;
   std::vector<std::vector<int>> points(nX + 1);
   std::vector<std::vector<int>> edgesH(nX);
   std::vector<std::vector<int>> edgesV(nX+1);
@@ -129,8 +129,6 @@ void mesh() {
   for (unsigned i = 0; i <= nX; ++i)
     points[i].resize(nY + 1);
 
-  const double L = 1.0;
-  const double H = 1.0;
   const double lc = (L / 50);
   const double dx = L / nX;
   const double dy = H / nY;
@@ -227,12 +225,23 @@ void mesh() {
     }
   }
 
+  // Points
+  for (unsigned i = 0; i <= nX; ++i) {
+    for (unsigned j = 0; j <= nY; ++j) {
+      int VIJ = gmodel::addPhysicalGroup(1, {points[i][j]}, -1);
+      gmodel::setPhysicalName(1, VIJ, "point_" + std::to_string(i) + "_" + std::to_string(j));
+      //gmshfem::msg::print << "edge_v_" + std::to_string(i) + "_" + std::to_string(j) << gmshfem::msg::endl;
+    }
+  }
+
   // Src
   int srcEntity = gmodel::addPhysicalGroup(0, {source});
   gmodel::setPhysicalName(0, srcEntity, "source");
 
   gmodel::geo::synchronize();
   gmodel::mesh::generate();
+
+  return i_source + j_source * nX;
 
 }
 
@@ -242,47 +251,33 @@ int main(int argc, char **argv)
   constexpr std::complex<double> im(0, 1);
   constexpr double pi = 3.14159265359;
 
-  mesh();
-
-/*
-  gmshfem::problem::Formulation< std::complex<double> > formulation("helmholtz");
-
-  // II. Define physical regions (dim, tag).
-  Domain omega("omega");
-  Domain gamma("gammaOut");
-  Domain source("source");
-  Field< std::complex<double>, Form::Form0 > v("v", omega, FunctionSpaceTypeForm0::HierarchicalH1, 2);
-
-  // IV. Write the corresponding weak formulation terms by terms.
-  formulation.integral(grad(dof(v)), grad(tf(v)), omega, "Gauss6");
-  double k = 2 * pi / 0.25;
-  formulation.integral(-k*k*dof(v), tf(v), omega, "Gauss6");
-  formulation.integral(-1., tf(v), source, "Gauss6");
-  formulation.integral(im * k * dof(v), tf(v), gamma, "Gauss6");
-
-  // Prepro
-  formulation.pre();
-
-  // Pro
-  formulation.assemble();
-  formulation.solve();
-
-  save(v, omega, "poisson");
-
-
-
-  return 0;
-*/
-
   int order = 2;
   gmshDdm.userDefinedParameter(order, "order");
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
+  // Output parameters
+  bool save_field{true};
+  gmshDdm.userDefinedParameter(save_field, "save_field");
+
+
   auto nX = 2;
-  auto nY = 1;
+  auto nY = 2;
+  gmshDdm.userDefinedParameter(nX, "nX");
+  gmshDdm.userDefinedParameter(nY, "nY");
+
+  double x_source{0.27}, y_source{0.28};
+  double L{1}, H{1};
+  gmshDdm.userDefinedParameter(x_source, "x_source");
+  gmshDdm.userDefinedParameter(y_source, "y_source");
+  gmshDdm.userDefinedParameter(L, "L");
+  gmshDdm.userDefinedParameter(H, "H");
+
+  int d_source = mesh(1., 1.0, 0.27, 0.28, nX, nY);
   auto nDom = nX * nY;
-  double k = 2 * pi / 0.25;
+  double kr = 1;
+  gmshDdm.userDefinedParameter(kr, "kr");
+  double k = 2 * pi * kr;
 
 
   // Define domain
@@ -291,6 +286,7 @@ int main(int argc, char **argv)
   Interface sigma(nDom);
 
   #define OMEGA(i,j) "omega_" + std::to_string((i)) + "_" + std::to_string((j))
+  #define POINT(i,j) "point_" + std::to_string((i)) + "_" + std::to_string((j))
   #define EDGE_H(i,j) "edge_h_" + std::to_string((i)) + "_" + std::to_string((j))
   #define EDGE_V(i,j) "edge_v_" + std::to_string((i)) + "_" + std::to_string((j))
 
@@ -301,17 +297,17 @@ int main(int argc, char **argv)
 
       // Left border / interface
       if(i == 0) {
-        gammaOut(d) |= Domain(EDGE_V(0, j));
+        gammaOut(d) |= Domain(EDGE_V(i, j));
       }
       else {
-        sigma(d, d - nX) =  Domain(EDGE_V(0, j));
+        sigma(d, d - 1) =  Domain(EDGE_V(i, j));
       }
       // Right border / interface
       if(i == nX - 1) {
         gammaOut(d) |= Domain(EDGE_V(i + 1, j));
       }
       else {
-        sigma(d, d + nX) =  Domain(EDGE_V(i + 1, j));
+        sigma(d, d + 1) =  Domain(EDGE_V(i + 1, j));
       }
       // Bottom border / interface
       if(j == 0) {
@@ -343,19 +339,7 @@ int main(int argc, char **argv)
         if (j != nY-1) topology[d].push_back(d+nX);
     }
   }
- 
-  for (int d = 0; d < nDom; ++d) {
-    gmshfem::msg::print << "For domain " << d << " : " << gmshfem::msg::endl;
-    gmshfem::msg::indent();
 
-    for (int dd : topology[d])
-    {
-          gmshfem::msg::print << dd << gmshfem::msg::endl;
-
-    }
-
-    gmshfem::msg::unindent();
-  }
 
   // Create DDM formulation
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
@@ -366,21 +350,12 @@ int main(int argc, char **argv)
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
 
-  /*for(unsigned int i = 0; i < nDom; ++i) {
-    u(i).addConstraint(border(i), 0.);
-  }
-  u(0).addConstraint(gammaDir(0), sin< std::complex< double > >(pi * y< std::complex< double > >() / l));
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  for(unsigned int i = 0; i < nDom; ++i) {
-    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-      const unsigned int j = topology[i][jj];
-      g(i, j).addConstraint(corner, 0.);
-    }
-  }*/
 
 
 
-  double noise_factor = 1;
+  
+  // Source
+  formulation(d_source).integral(formulation.physicalSource(-1), tf(u(d_source)), Domain("source"), gauss);
 
   // Add terms to the formulation
   for(unsigned int i = 0; i < nDom; ++i) {
@@ -399,6 +374,7 @@ int main(int argc, char **argv)
     // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
+      gmshfem::msg::print << i << ", " << j << gmshfem::msg::endl;
       formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i, j).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i, j).integral(2. * im * k * u(i), tf(g(i, j)), sigma(i, j), gauss);
@@ -407,19 +383,25 @@ int main(int argc, char **argv)
 
   // Solve the DDM formulation
   formulation.pre();
-  int iterMax = 1000;
-  gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve("gmres", 1e-6, iterMax);
 
-  for(unsigned int i = 0; i < nDom; ++i) {
-    if(isItMySubdomain(i)) {
-      save(u(i), omega(i), "u_" + std::to_string(i));
+  int iterMax = 1000;
+  std::string solver = "gmres";
+  gmshDdm.userDefinedParameter(solver, "solver");
+  gmshDdm.userDefinedParameter(iterMax, "iter");
+  formulation.solve(solver, 1e-6, iterMax);
+  if (save_field) {
+    for(unsigned int i = 0; i < nDom; ++i) {
+      if(isItMySubdomain(i)) {
+        save(u(i), omega(i), "u_" + std::to_string(i));
+      }
     }
   }
-/*
+  
+
   bool save_matrix = false;
   gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
-  std::string mat_name{"matrix"}, vec_name{"rhs"};
+  std::string suffix = std::to_string(kr) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
+  std::string mat_name{"matrix_kr_" + suffix}, vec_name{"rhs_kr_" + suffix};
   gmshDdm.userDefinedParameter(vec_name, "save_rhs");
   gmshDdm.userDefinedParameter(mat_name, "save_matrix");
   if (save_matrix) {
@@ -428,7 +410,7 @@ int main(int argc, char **argv)
     mat.save(mat_name);
     //mat.saveSpyPlot(mat_name);
     formulation.getRHS().save(vec_name);
-  }*/
+  }
 
   return 0;
 }
