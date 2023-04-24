@@ -1056,14 +1056,7 @@ namespace gmshddm
         }
       }
 
-      const PetscScalar *petscArray;
-      PetscInt petscArraySize;
-      VecGetArrayRead(Y, &petscArray);
-      VecGetSize(Y, &petscArraySize);
-      const T_Scalar *array = PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
-      _fillG(array);
-      PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
-      VecRestoreArrayRead(Y, &petscArray);
+      _fromPetscToInterfaceFields(Y);
 
       // SolveVolumePDE:
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -1234,6 +1227,19 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation<T_Scalar>::_fromPetscToInterfaceFields(Vec G)
+    {
+      const PetscScalar *petscArray;
+      PetscInt petscArraySize;
+      VecGetArrayRead(G, &petscArray);
+      VecGetSize(G, &petscArraySize);
+      const T_Scalar *array = PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
+      _fillG(array);
+      PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
+      VecRestoreArrayRead(G, &petscArray);
+    }
+
+    template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA)
     {
       PetscFunctionBegin;
@@ -1244,14 +1250,7 @@ namespace gmshddm
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
-      const PetscScalar *petscArray;
-      PetscInt petscArraySize;
-      VecGetArrayRead(X, &petscArray);
-      VecGetSize(X, &petscArraySize);
-      const T_Scalar *array = Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
-      formulation->_fillG(array);
-      Formulation< T_Scalar >::template PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
-      VecRestoreArrayRead(X, &petscArray);
+      formulation->_fromPetscToInterfaceFields(X);
 
       // SolveVolumePDE
       for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
@@ -1319,6 +1318,7 @@ namespace gmshddm
 
       PetscFunctionReturn(0);
     }
+
 
     template class Formulation< std::complex< double > >;
     template class Formulation< std::complex< float > >;
