@@ -23,9 +23,13 @@ using namespace gmshfem::post;
 /**
  * Returns ID of the domain containing the source
 */
-int mesh(double L, double H, double x_src = 0.4, double y_src = 0.4, unsigned nX = 2, unsigned nY = 2) {
+int mesh(double L, double H, double x0 = 0, double y0 = 0, double x_src = 0.4, double y_src = 0.4, unsigned nX = 2, unsigned nY = 2, double lc = 0.1) {
   gmsh::model::add("freeSpace");
   namespace gmodel = gmsh::model;
+
+  if (x_src < x0 || y_src < y0 || x_src > (x0 + L) || y_src > (y0 + H)) {
+    throw gmshfem::common::Exception("Invalid source location.");
+  }
 
 
   std::vector<std::vector<int>> points(nX + 1);
@@ -36,14 +40,13 @@ int mesh(double L, double H, double x_src = 0.4, double y_src = 0.4, unsigned nX
   for (unsigned i = 0; i <= nX; ++i)
     points[i].resize(nY + 1);
 
-  const double lc = (L / 50);
   const double dx = L / nX;
   const double dy = H / nY;
 
   // Create all points
   for (unsigned i = 0; i <= nX; ++i) {
     for (unsigned j = 0; j <= nY; ++j) {
-      points[i][j] = gmodel::geo::addPoint(i * dx, j * dy, 0.0, lc);
+      points[i][j] = gmodel::geo::addPoint(x0 + i * dx, y0 + j * dy, 0.0, lc);
     }
   }
 
@@ -165,7 +168,9 @@ int main(int argc, char **argv)
 
   // Output parameters
   bool save_field{true};
+  bool mustSolve{true};
   gmshDdm.userDefinedParameter(save_field, "save_field");
+  gmshDdm.userDefinedParameter(mustSolve, "mustSolve");
 
 
   auto nX = 2;
@@ -180,13 +185,31 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(H, "H");
 
-  int d_source = mesh(1., 1.0, 0.27, 0.28, nX, nY);
+  double lc = 0.02;
+  gmshDdm.userDefinedParameter(lc, "lc");
+
+  //int d_source = mesh(L, H, 0.0, 0.0, x_source, y_source, nX, nY, lc);
+  //int d_source = mesh(9.15, 2.9-0.072, 0.0, 2.9-2.9, 4.0, 2.9-1.0, nX, nY, lc);
+  // TODO : Weird behavior for negative y-axis
+  int d_source = mesh(9.15, 2.9-0.072, 0.0, 0, 4.0, 1.0, nX, nY, lc);
+
+  // Load marmousi
+  int model_id = 0;
+  gmshDdm.userDefinedParameter(model_id, "model_id");
+  gmsh::merge("model_" + std::to_string(model_id) + ".pos");
+  std::vector<int> tags;
+  gmsh::view::getTags(tags);
+  auto view = tags.back();
+  ScalarFunction<std::complex<double>> model = probeScalarView<std::complex<double>>(view);
+  save(sqrt(model), Domain("omega"), "initial_slowness", "msh");
+
+
   auto nDom = nX * nY;
   double kr = 1;
   gmshDdm.userDefinedParameter(kr, "kr");
-  double k = 2 * pi * kr;
-
-
+  //double k = 2 * pi * kr;
+  double f = 6.5;
+  auto k = 2 * pi * f * sqrt(model);
   // Define domain
   Subdomain omega(nDom);
   Subdomain gammaOut(nDom);
@@ -252,7 +275,7 @@ int main(int argc, char **argv)
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
 
   // Create fields
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut| sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
@@ -291,24 +314,29 @@ int main(int argc, char **argv)
   // Solve the DDM formulation
   formulation.pre();
 
-  int iterMax = 1000;
-  std::string solver = "gmres";
-  gmshDdm.userDefinedParameter(solver, "solver");
-  gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve(solver, 1e-6, iterMax);
-  if (save_field) {
-    for(unsigned int i = 0; i < nDom; ++i) {
-      if(isItMySubdomain(i)) {
-        save(u(i), omega(i), "u_" + std::to_string(i));
+  if(mustSolve) {
+    int iterMax = 1000;
+    std::string solver = "gmres";
+    gmshDdm.userDefinedParameter(solver, "solver");
+    gmshDdm.userDefinedParameter(iterMax, "iter");
+    formulation.solve(solver, 1e-6, iterMax);
+    gmshfem::msg::print << "Save field:" << save_field << gmshfem::msg::endl;
+    if(save_field) {
+      for(unsigned int i = 0; i < nDom; ++i) {
+        if(isItMySubdomain(i)) {
+          //save(u(i), omega(i), "u_" + std::to_string(i));
+        }
       }
     }
+
+    u.buildUnifiedField("u_iter_" + std::to_string(iterMax));
   }
-  
+
 
   bool save_matrix = false;
   gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
-  std::string suffix = std::to_string(kr) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
-  std::string mat_name{"matrix_kr_" + suffix}, vec_name{"rhs_kr_" + suffix};
+  std::string suffix = std::to_string(f) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
+  std::string mat_name{"matrix_marmousi_mod_" + std::to_string(model_id) + "_" + suffix}, vec_name{"rhs_marmousi_mod_" + std::to_string(model_id) +  "_" + suffix};
   gmshDdm.userDefinedParameter(vec_name, "save_rhs");
   gmshDdm.userDefinedParameter(mat_name, "save_matrix");
   if (save_matrix) {
