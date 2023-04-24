@@ -44,8 +44,7 @@ namespace gmshddm
       const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i) const;
       gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i);
 
-      gmshfem::function::PiecewiseFunction< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value > buildUnifiedField() const;
-      gmshfem::domain::Domain getLocalDomain() const;
+      void buildUnifiedField(const std::string path);
     };
 
 

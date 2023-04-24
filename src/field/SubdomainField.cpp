@@ -129,6 +129,31 @@ namespace gmshddm
     }
 
 
+  // Only for gmshfem::field::FunctionSpaceTypeForm1
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    void SubdomainField< T_Scalar, T_Form >::buildUnifiedField(const std::string path)
+    {
+      //throw gmshfem::common::Exception("Can't export unified Field for For other than form 0");
+      gmshfem::domain::Domain domainTotal;
+      for(const auto &field : _fields) {
+        domainTotal |= field.domain();
+
+      }
+
+      gmshfem::function::ScalarPiecewiseFunction< T_Scalar > pwf;
+      for(const auto &field : _fields) {
+        auto fp = dynamic_cast< const gmshfem::field::Field< T_Scalar, gmshfem::field::Form::Form0 > * >(&field);
+        if(fp) {
+          pwf.addFunction(*fp, fp->domain());
+        }
+        else {
+          throw gmshfem::common::Exception("Can't export unified Field for For other than form 0");
+        }
+      }
+
+      gmshfem::post::save(pwf, domainTotal, path);
+    }
+
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 >;
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form1 >;
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form2 >;
