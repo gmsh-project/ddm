@@ -167,9 +167,9 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
   // Output parameters
-  bool save_field{true};
+  bool saveField{true};
   bool mustSolve{true};
-  gmshDdm.userDefinedParameter(save_field, "save_field");
+  gmshDdm.userDefinedParameter(saveField, "saveField");
   gmshDdm.userDefinedParameter(mustSolve, "mustSolve");
 
 
@@ -193,9 +193,11 @@ int main(int argc, char **argv)
   // TODO : Weird behavior for negative y-axis
   int d_source = mesh(9.15, 2.9-0.072, 0.0, 0, 4.0, 1.0, nX, nY, lc);
 
-  // Load marmousi
-  int model_id = 0;
-  gmshDdm.userDefinedParameter(model_id, "model_id");
+  // Load model
+  // TODO: analytical configuration of free space
+
+  std::string model_path = "model_0.pos";
+  gmshDdm.userDefinedParameter(model_path, "model_path");
   gmsh::merge("model_" + std::to_string(model_id) + ".pos");
   std::vector<int> tags;
   gmsh::view::getTags(tags);
@@ -206,9 +208,11 @@ int main(int argc, char **argv)
 
   auto nDom = nX * nY;
   double kr = 1;
+  double f = 3;
+
   gmshDdm.userDefinedParameter(kr, "kr");
-  //double k = 2 * pi * kr;
-  double f = 6.5;
+  gmshDdm.userDefinedParameter(f, "f");
+  // k = omega * slowness
   auto k = 2 * pi * f * sqrt(model);
   // Define domain
   Subdomain omega(nDom);
@@ -320,11 +324,11 @@ int main(int argc, char **argv)
     gmshDdm.userDefinedParameter(solver, "solver");
     gmshDdm.userDefinedParameter(iterMax, "iter");
     formulation.solve(solver, 1e-6, iterMax);
-    gmshfem::msg::print << "Save field:" << save_field << gmshfem::msg::endl;
-    if(save_field) {
+    gmshfem::msg::print << "Save field:" << saveField << gmshfem::msg::endl;
+    if(saveField) {
       for(unsigned int i = 0; i < nDom; ++i) {
         if(isItMySubdomain(i)) {
-          //save(u(i), omega(i), "u_" + std::to_string(i));
+          save(u(i), omega(i), "u_" + std::to_string(i));
         }
       }
     }
