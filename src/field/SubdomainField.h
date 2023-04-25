@@ -43,6 +43,8 @@ namespace gmshddm
 
       const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i) const;
       gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i);
+
+      void buildUnifiedField(const std::string path);
     };
 
 
