@@ -20,6 +20,13 @@ using namespace gmshfem::field;
 using namespace gmshfem::function;
 using namespace gmshfem::post;
 
+#include <cstring>
+static std::string freqToStr(double f) {
+  char buffer[100];
+  sprintf(buffer, "%.2f", f);
+  return std::string(buffer);
+}
+
 /**
  * Returns ID of the domain containing the source
 */
@@ -191,26 +198,25 @@ int main(int argc, char **argv)
   //int d_source = mesh(L, H, 0.0, 0.0, x_source, y_source, nX, nY, lc);
   //int d_source = mesh(9.15, 2.9-0.072, 0.0, 2.9-2.9, 4.0, 2.9-1.0, nX, nY, lc);
   // TODO : Weird behavior for negative y-axis
-  int d_source = mesh(9.15, 2.9-0.072, 0.0, 0, 4.0, 1.0, nX, nY, lc);
-
+  //int d_source = mesh(9.15, 2.9-0.072, 0.0, 0, 4.0, 1.0, nX, nY, lc);
+  int d_source = mesh(1, 1, 0.0, 0, 0.17, 0.47, nX, nY, lc);
   // Load model
   // TODO: analytical configuration of free space
 
   std::string model_path = "model_0.pos";
   gmshDdm.userDefinedParameter(model_path, "model_path");
-  gmsh::merge("model_" + std::to_string(model_id) + ".pos");
+  auto model_name = model_path.substr(0, model_path.size() - 4);
+  msg::info << "Model name is " << model_name << gmshfem::msg::endl;
+  gmsh::merge(model_path);
   std::vector<int> tags;
   gmsh::view::getTags(tags);
   auto view = tags.back();
   ScalarFunction<std::complex<double>> model = probeScalarView<std::complex<double>>(view);
   save(sqrt(model), Domain("omega"), "initial_slowness", "msh");
 
-
   auto nDom = nX * nY;
-  double kr = 1;
   double f = 3;
 
-  gmshDdm.userDefinedParameter(kr, "kr");
   gmshDdm.userDefinedParameter(f, "f");
   // k = omega * slowness
   auto k = 2 * pi * f * sqrt(model);
@@ -333,21 +339,20 @@ int main(int argc, char **argv)
       }
     }
 
-    u.buildUnifiedField("u_iter_" + std::to_string(iterMax));
+    //u.buildUnifiedField("u_iter_" + std::to_string(iterMax));
   }
 
 
   bool save_matrix = false;
   gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
-  std::string suffix = std::to_string(f) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
-  std::string mat_name{"matrix_marmousi_mod_" + std::to_string(model_id) + "_" + suffix}, vec_name{"rhs_marmousi_mod_" + std::to_string(model_id) +  "_" + suffix};
+  std::string suffix = model_name + "_" + freqToStr(f) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
+  std::string mat_name{"matrix_" + suffix}, vec_name{"rhs_" + suffix};
   gmshDdm.userDefinedParameter(vec_name, "save_rhs");
   gmshDdm.userDefinedParameter(mat_name, "save_matrix");
   if (save_matrix) {
     auto mat = formulation.computeMatrix();
     msg::info << "nnz = " << mat.numberOfNonZero() << ", symmetric = " << mat.isSymmetric() << ", hermitian = " << mat.isHermitian() << msg::endl;
     mat.save(mat_name);
-    //mat.saveSpyPlot(mat_name);
     formulation.getRHS().save(vec_name);
   }
 
