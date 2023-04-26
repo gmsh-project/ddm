@@ -206,6 +206,7 @@ int main(int argc, char **argv)
   std::string model_path = "model_0.pos";
   gmshDdm.userDefinedParameter(model_path, "model_path");
   auto model_name = model_path.substr(0, model_path.size() - 4);
+  gmshDdm.userDefinedParameter(model_name, "model_name");
   msg::info << "Model name is " << model_name << gmshfem::msg::endl;
   gmsh::merge(model_path);
   std::vector<int> tags;
