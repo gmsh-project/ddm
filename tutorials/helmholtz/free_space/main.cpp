@@ -21,23 +21,66 @@ using namespace gmshfem::function;
 using namespace gmshfem::post;
 
 #include <cstring>
+#include <fstream>
+#include <sstream>
+
 static std::string freqToStr(double f) {
   char buffer[100];
   sprintf(buffer, "%.2f", f);
   return std::string(buffer);
 }
 
+struct sourcePosition{
+  double x;
+  double y;
+  sourcePosition(double x, double y) : x(x), y(y) {}
+};
+
+std::vector<sourcePosition> readSources(const std::string& path) {
+    std::ifstream inFile(path);
+    std::vector<sourcePosition> positions;
+
+    if (!inFile.is_open()) {
+        throw std::runtime_error("Unable to open file: " + path);
+    }
+
+    std::string line;
+    int lineNumber = 0;
+    while (std::getline(inFile, line)) {
+        lineNumber++;
+        std::istringstream lineStream(line);
+        double x, y;
+        char delimiter;
+
+        if (lineStream >> x >> delimiter >> y && delimiter == ';') {
+            positions.push_back({x, y});
+        } else {
+            throw std::runtime_error("Invalid line format in file: " + path + " at line " + std::to_string(lineNumber));
+        }
+    }
+
+    inFile.close();
+    return positions;
+}
+
+
 /**
- * Returns ID of the domain containing the source
+ * Returns ID of the domains containing the source
 */
-int mesh(double L, double H, double x0 = 0, double y0 = 0, double x_src = 0.4, double y_src = 0.4, unsigned nX = 2, unsigned nY = 2, double lc = 0.1) {
+std::vector<int> mesh(double L, double H, double x0, double y0, const std::vector<sourcePosition>& sourcePositions, unsigned nX = 2, unsigned nY = 2, double lc = 0.1) {
   gmsh::model::add("freeSpace");
+  // Disable warnings for large meshes
+  gmsh::option::setNumber("General.ExpertMode", 1);
+
   namespace gmodel = gmsh::model;
 
-  if (x_src < x0 || y_src < y0 || x_src > (x0 + L) || y_src > (y0 + H)) {
-    throw gmshfem::common::Exception("Invalid source location.");
+  for(unsigned i = 0; i < sourcePositions.size(); ++i) {
+      double x_src = sourcePositions[i].x;
+      double y_src = sourcePositions[i].y;
+        if(x_src < x0 || y_src < y0 || x_src > (x0 + L) || y_src > (y0 + H)) {
+            throw gmshfem::common::Exception("Invalid source location.");
+        }
   }
-
 
   std::vector<std::vector<int>> points(nX + 1);
   std::vector<std::vector<int>> edgesH(nX);
@@ -82,12 +125,19 @@ int mesh(double L, double H, double x0 = 0, double y0 = 0, double x_src = 0.4, d
     }
   }
 
-  // Create source
-  int source = gmodel::geo::addPoint(x_src, y_src, 0, lc);
-  int i_source = int(x_src / dx);
-  int j_source = int(y_src / dy);
-  gmodel::geo::synchronize();
-  gmodel::mesh::embed(0, {source}, 2, curvedLoops[i_source][j_source]);
+  // Create sources. TODO: optimize
+  std::vector<int> sources;
+  std::vector<int> sourcesDomains;
+  for (const auto& pos : sourcePositions) {
+    int source = gmodel::geo::addPoint(pos.x, pos.y, 0, lc);
+    int i_source = int(pos.x / dx);
+    int j_source = int(pos.y / dy);
+    gmodel::geo::synchronize();
+    gmodel::mesh::embed(0, {source}, 2, curvedLoops[i_source][j_source]);
+    sources.push_back(source);
+    sourcesDomains.push_back(i_source + j_source * nX);
+  }
+
   gmodel::geo::synchronize();
 
   /* Define physical entities */
@@ -138,7 +188,6 @@ int mesh(double L, double H, double x0 = 0, double y0 = 0, double x_src = 0.4, d
     for (unsigned j = 0; j < nY; ++j) {
       int VIJ = gmodel::addPhysicalGroup(1, {edgesV[i][j]}, -1);
       gmodel::setPhysicalName(1, VIJ, "edge_v_" + std::to_string(i) + "_" + std::to_string(j));
-      //gmshfem::msg::print << "edge_v_" + std::to_string(i) + "_" + std::to_string(j) << gmshfem::msg::endl;
     }
   }
 
@@ -147,18 +196,20 @@ int mesh(double L, double H, double x0 = 0, double y0 = 0, double x_src = 0.4, d
     for (unsigned j = 0; j <= nY; ++j) {
       int VIJ = gmodel::addPhysicalGroup(1, {points[i][j]}, -1);
       gmodel::setPhysicalName(1, VIJ, "point_" + std::to_string(i) + "_" + std::to_string(j));
-      //gmshfem::msg::print << "edge_v_" + std::to_string(i) + "_" + std::to_string(j) << gmshfem::msg::endl;
     }
   }
 
   // Src
-  int srcEntity = gmodel::addPhysicalGroup(0, {source});
-  gmodel::setPhysicalName(0, srcEntity, "source");
+  for (unsigned srcId = 0; srcId < sources.size(); ++srcId) {
+    int srcEntity = gmodel::addPhysicalGroup(0, {sources[srcId]});
+    gmodel::setPhysicalName(0, srcEntity, "source_" + std::to_string(srcId));
+
+  }
 
   gmodel::geo::synchronize();
   gmodel::mesh::generate();
 
-  return i_source + j_source * nX;
+  return sourcesDomains;
 
 }
 
@@ -185,10 +236,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(nX, "nX");
   gmshDdm.userDefinedParameter(nY, "nY");
 
-  double x_source{0.27}, y_source{0.28};
   double L{1}, H{1};
-  gmshDdm.userDefinedParameter(x_source, "x_source");
-  gmshDdm.userDefinedParameter(y_source, "y_source");
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(H, "H");
 
@@ -198,11 +246,15 @@ int main(int argc, char **argv)
   //int d_source = mesh(L, H, 0.0, 0.0, x_source, y_source, nX, nY, lc);
   //int d_source = mesh(9.15, 2.9-0.072, 0.0, 2.9-2.9, 4.0, 2.9-1.0, nX, nY, lc);
   // TODO : Weird behavior for negative y-axis
-  //int d_source = mesh(9.15, 2.9-0.072, 0.0, 0, 4.0, 1.0, nX, nY, lc);
-  int d_source = mesh(1, 1, 0.0, 0, 0.17, 0.47, nX, nY, lc);
+  std::vector<sourcePosition> sources;
+  // TODO: configurable path
+  sources = readSources("srcs.csv");
+  auto d_source = mesh(9.15, 2.9-0.072, 0.0, 0, sources, nX, nY, lc);
+  //int d_source = mesh(1, 1, 0.0, 0, 0.17, 0.47, nX, nY, lc);
+
+
   // Load model
   // TODO: analytical configuration of free space
-
   std::string model_path = "model_0.pos";
   gmshDdm.userDefinedParameter(model_path, "model_path");
   auto model_name = model_path.substr(0, model_path.size() - 4);
@@ -211,9 +263,9 @@ int main(int argc, char **argv)
   gmsh::merge(model_path);
   std::vector<int> tags;
   gmsh::view::getTags(tags);
+
   auto view = tags.back();
   ScalarFunction<std::complex<double>> model = probeScalarView<std::complex<double>>(view);
-  save(sqrt(model), Domain("omega"), "initial_slowness", "msh");
 
   auto nDom = nX * nY;
   double f = 3;
@@ -292,11 +344,10 @@ int main(int argc, char **argv)
   formulation.addInterfaceField(g);
 
 
-
-
-  
-  // Source
-  formulation(d_source).integral(formulation.physicalSource(-1), tf(u(d_source)), Domain("source"), gauss);
+  // Sources
+  for(unsigned isrc = 0; isrc < sources.size(); ++isrc) {
+    formulation(d_source[isrc]).integral(formulation.physicalSource(-1), tf(u(d_source[isrc])), Domain("source_" + std::to_string(isrc)), gauss);
+  }
 
   // Add terms to the formulation
   for(unsigned int i = 0; i < nDom; ++i) {
@@ -315,7 +366,6 @@ int main(int argc, char **argv)
     // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      gmshfem::msg::print << i << ", " << j << gmshfem::msg::endl;
       formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i, j).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i, j).integral(2. * im * k * u(i), tf(g(i, j)), sigma(i, j), gauss);
@@ -340,7 +390,6 @@ int main(int argc, char **argv)
       }
     }
 
-    //u.buildUnifiedField("u_iter_" + std::to_string(iterMax));
   }
 
 
