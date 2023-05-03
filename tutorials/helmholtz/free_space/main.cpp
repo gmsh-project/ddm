@@ -243,12 +243,18 @@ int main(int argc, char **argv)
   double lc = 0.02;
   gmshDdm.userDefinedParameter(lc, "lc");
 
+  bool save_matrix = false;
+  gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
+
   //int d_source = mesh(L, H, 0.0, 0.0, x_source, y_source, nX, nY, lc);
   //int d_source = mesh(9.15, 2.9-0.072, 0.0, 2.9-2.9, 4.0, 2.9-1.0, nX, nY, lc);
   // TODO : Weird behavior for negative y-axis
   std::vector<sourcePosition> sources;
   // TODO: configurable path
-  sources = readSources("srcs.csv");
+  std::string sourcePath = "srcs.csv";
+  gmshDdm.userDefinedParameter(sourcePath, "sourcePath");
+
+  sources = readSources(sourcePath);
   auto d_source = mesh(9.15, 2.9-0.072, 0.0, 0, sources, nX, nY, lc);
   //int d_source = mesh(1, 1, 0.0, 0, 0.17, 0.47, nX, nY, lc);
 
@@ -343,68 +349,74 @@ int main(int argc, char **argv)
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
 
+  // Add terms common to all RHS
+  for(unsigned int i = 0; i < nDom; ++i) {
+        // VOLUME TERMS
+        formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
+        formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
+        formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaOut(i), gauss);
 
-  // Sources
+        // Artificial source
+        for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
+        formulation(i).integral(formulation.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
+        }
+
+        // INTERFACE TERMS
+        for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
+        formulation(i, j).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
+        formulation(i, j).integral(2. * im * k * u(i), tf(g(i, j)), sigma(i, j), gauss);
+        }
+    }
+
+  // Do everything for each source.
   for(unsigned isrc = 0; isrc < sources.size(); ++isrc) {
     formulation(d_source[isrc]).integral(formulation.physicalSource(-1), tf(u(d_source[isrc])), Domain("source_" + std::to_string(isrc)), gauss);
-  }
+    // Remove previous source
+    if (isrc > 0)
+      formulation(d_source[isrc-1]).integral(formulation.physicalSource(+1), tf(u(d_source[isrc-1])), Domain("source_" + std::to_string(isrc-1)), gauss);
 
-  // Add terms to the formulation
-  for(unsigned int i = 0; i < nDom; ++i) {
-    // VOLUME TERMS
-    formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
-    formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
-    formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaOut(i), gauss);
+    
 
-    // Artificial source
-    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-      const unsigned int j = topology[i][jj];
-      formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-      formulation(i).integral(formulation.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
-    }
+    // Solve the DDM formulation
+    formulation.pre();
 
-    // INTERFACE TERMS
-    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-      const unsigned int j = topology[i][jj];
-      formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i, j).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i, j).integral(2. * im * k * u(i), tf(g(i, j)), sigma(i, j), gauss);
-    }
-  }
-
-  // Solve the DDM formulation
-  formulation.pre();
-
-  if(mustSolve) {
-    int iterMax = 1000;
-    std::string solver = "gmres";
-    gmshDdm.userDefinedParameter(solver, "solver");
-    gmshDdm.userDefinedParameter(iterMax, "iter");
-    formulation.solve(solver, 1e-6, iterMax);
-    gmshfem::msg::print << "Save field:" << saveField << gmshfem::msg::endl;
-    if(saveField) {
-      for(unsigned int i = 0; i < nDom; ++i) {
-        if(isItMySubdomain(i)) {
-          save(u(i), omega(i), "u_" + std::to_string(i));
+    if(mustSolve) {
+        int iterMax = 1000;
+        std::string solver = "gmres";
+        gmshDdm.userDefinedParameter(solver, "solver");
+        gmshDdm.userDefinedParameter(iterMax, "iter");
+        formulation.solve(solver, 1e-6, iterMax);
+        gmshfem::msg::print << "Save field:" << saveField << gmshfem::msg::endl;
+        if(saveField) {
+        for(unsigned int i = 0; i < nDom; ++i) {
+          if(isItMySubdomain(i)) {
+            save(u(i), omega(i), "u_rhs_" + std::to_string(isrc) + "_" + std::to_string(i));
+          }
         }
-      }
+        }
     }
 
+
+    std::string suffix = model_name + "_" + freqToStr(f) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
+    std::string mat_name{"matrix_" + suffix}, vec_name{"rhs_" + std::to_string(isrc) + "_" + suffix};
+    gmshDdm.userDefinedParameter(vec_name, "save_rhs");
+    gmshDdm.userDefinedParameter(mat_name, "save_matrix");
+    if(save_matrix) {
+        // Export all RHS but only one matrix
+        if(isrc == 0) {
+        auto mat = formulation.computeMatrix();
+        msg::info << "nnz = " << mat.numberOfNonZero() << ", symmetric = " << mat.isSymmetric() << ", hermitian = " << mat.isHermitian() << msg::endl;
+        mat.save(mat_name);
+        }
+
+        formulation.getRHS().save(vec_name);
+    }
   }
 
-
-  bool save_matrix = false;
-  gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
-  std::string suffix = model_name + "_" + freqToStr(f) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
-  std::string mat_name{"matrix_" + suffix}, vec_name{"rhs_" + suffix};
-  gmshDdm.userDefinedParameter(vec_name, "save_rhs");
-  gmshDdm.userDefinedParameter(mat_name, "save_matrix");
-  if (save_matrix) {
-    auto mat = formulation.computeMatrix();
-    msg::info << "nnz = " << mat.numberOfNonZero() << ", symmetric = " << mat.isSymmetric() << ", hermitian = " << mat.isHermitian() << msg::endl;
-    mat.save(mat_name);
-    formulation.getRHS().save(vec_name);
-  }
 
   return 0;
 }
