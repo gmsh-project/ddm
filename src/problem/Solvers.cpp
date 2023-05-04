@@ -114,7 +114,7 @@ namespace gmshddm
     // -----------------------
     template< class T_Scalar >
     GCRIterativeSolver< T_Scalar >::GCRIterativeSolver(const unsigned restart, const unsigned reuse, const unsigned reuseSelect, const bool orthodir, const bool reuseSol): 
-    _orthodir(orthodir), _reuseSol(reuseSol), _recomputeAV(), _restart(restart), _reuse(reuse), _reuseSelect(reuseSelect), _iReuse(), _xReuse(), _VReuse(), _AVReuse(), _coeffReuse()
+    _orthodir(orthodir), _reuseSol(reuseSol), _recomputeAV(), _restart(restart), _reuse(reuse), _reuseSelect(reuseSelect), _iReuse(), _x(), _V(), _AV(), _coeff()
     {
       if (_orthodir)
         _solverName = "orthodir with reuse";
@@ -125,27 +125,23 @@ namespace gmshddm
     template< class T_Scalar >
     GCRIterativeSolver< T_Scalar >::~GCRIterativeSolver()
     {
-      if (_xReuse) VecDestroy(&_xReuse);
-      if (_VReuse) VecDestroyVecs(_reuse, &_VReuse);
-      if (_AVReuse) VecDestroyVecs(_reuse, &_AVReuse);
-      if (_coeffReuse) PetscFree(_coeffReuse);
+      if (_x) VecDestroy(&_x);
+      if (_V) VecDestroyVecs(_reuse + _restart, &_V);
+      if (_AV) VecDestroyVecs(_reuse + _restart, &_AV);
+      if (_coeff) PetscFree(_coeff);
     }
     
     template< class T_Scalar >
     void GCRIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
     {
       PetscScalar Av_dot_r, *val;
-      PetscReal   norm_r, norm_Av, *coeff = 0ULL;
+      PetscReal   norm_r, norm_Av;
       PetscInt    it = 0;
       unsigned    nReuse = std::min(_iReuse, _reuse);
-      Vec         v, *V, Av, *AV, r;
+      Vec         v, Av, r;
 
-      PetscMalloc1(std::max(_restart, _reuse), &val);
-      if (_reuse && (_reuseSelect == 2 ||_reuseSelect == 3))
-        PetscMalloc1(_restart, &coeff);
+      PetscMalloc1(_reuse + _restart, &val);
       VecDuplicate(RHS, &r);
-      VecDuplicateVecs(RHS, _restart, &V);
-      VecDuplicateVecs(RHS, _restart, &AV);
 
       this->_clearIterationOperations();
 
@@ -160,8 +156,8 @@ namespace gmshddm
        *  Reuse solution
        */ 
       if (_reuseSol) {
-        if (_xReuse) {
-          VecCopy(_xReuse, Y);
+        if (_x) {
+          VecCopy(_x, Y);
           VecCopy(Y, X);
 
           // Residual
@@ -171,7 +167,7 @@ namespace gmshddm
           this->_runIterationOperations(it, norm_r);
         } 
         else
-          VecDuplicate(X, &_xReuse);
+          VecDuplicate(X, &_x);
       }
 
 
@@ -183,44 +179,42 @@ namespace gmshddm
 
           if (_recomputeAV) {
             for (unsigned i = 0; i < nReuse; ++i) {
-              MatVectProductI_A< T_Scalar >(A, _VReuse[i], _AVReuse[i]);
+              MatVectProductI_A< T_Scalar >(A, _V[i], _AV[i]);
 
-              // Reorthogonalization
-              VecMDot(_AVReuse[i], i, _AVReuse, val);
+              // A-orthogonalization w.r.t. other directions
+              VecMDot(_AV[i], i, _AV, val);
               for (unsigned j = 0; j < i; ++j) val[j] = -val[j];
-              VecMAXPY(_VReuse[i], i, val, _VReuse);
-              VecMAXPY(_AVReuse[i], i, val, _AVReuse);
+              VecMAXPY(_V[i], i, val, _V);
+              VecMAXPY(_AV[i], i, val, _AV);
 
-              VecNorm(_AVReuse[i], NORM_2, &norm_Av);
-              VecScale(_VReuse[i], 1.0 / norm_Av);
-              VecScale(_AVReuse[i], 1.0 / norm_Av);
+              VecNorm(_AV[i], NORM_2, &norm_Av);
+              VecScale(_V[i], 1.0 / norm_Av);
+              VecScale(_AV[i], 1.0 / norm_Av);
             }
             _recomputeAV = false;
           }
 
 
           // Update solution and residual
-          VecMDot(r, nReuse, _AVReuse, val);
-          VecMAXPY(Y, nReuse, val, _VReuse);
+          VecMDot(r, nReuse, _AV, val);
+          VecMAXPY(Y, nReuse, val, _V);
           VecCopy(Y, X);
           for (unsigned i = 0; i < nReuse; ++i) val[i] = - val[i];
-          VecMAXPY(r, nReuse, val, _AVReuse);
+          VecMAXPY(r, nReuse, val, _AV);
+          VecNorm(r, NORM_2, &norm_r);
+          this->_runIterationOperations(it, norm_r);
 
 
           // coeff for reuseSelect
-          if (_reuse && (_reuseSelect == 2 ||_reuseSelect == 3))
-            for (unsigned i = 0; i < nReuse; ++i) _coeffReuse[i] = abs(val[i]);
-
-
-          VecNorm(r, NORM_2, &norm_r);
-          this->_runIterationOperations(it, norm_r);
+          if (_reuse && (_reuseSelect == 2 || _reuseSelect == 3))
+            for (unsigned i = 0; i < nReuse; ++i) _coeff[i] = abs(val[i]);
 
         }
         else {
           if (_reuse && (_reuseSelect == 2 ||_reuseSelect == 3))
-            PetscCalloc1(_reuse, &_coeffReuse);
-          VecDuplicateVecs(RHS, _reuse, &_VReuse);
-          VecDuplicateVecs(RHS, _reuse, &_AVReuse);
+            PetscCalloc1(_reuse + _restart, &_coeff);
+          VecDuplicateVecs(RHS, _reuse + _restart, &_V);
+          VecDuplicateVecs(RHS, _reuse + _restart, &_AV);
         }
       }
 
@@ -231,33 +225,29 @@ namespace gmshddm
       while(this->_relativeResidual.back() > relTol && it < maxIter) {
         Av = r;
 
-        unsigned n;
-        for(n = 0; n < _restart; ) {
+        unsigned n = 0, nTot = nReuse;
+        for( ; n < _restart; ++n, ++nTot) {
+
+          // Convergence criterion
+          if (this->_relativeResidual.back() <= relTol || it >= maxIter)
+            break;
+
 
           // Find new direction
-          v = V[n];
+          v = _V[nTot];
           if (_orthodir)
             VecCopy(Av, v);
           else
             VecCopy(r, v);
-          Av = AV[n];
+          Av = _AV[nTot];
           MatVectProductI_A< T_Scalar >(A, v, Av);
 
 
           // A-orthogonalize w.r.t. other directions
-          VecMDot(Av, n, AV, val);
-          for (unsigned j = 0; j < n; ++j) val[j] = - val[j];
-          VecMAXPY(v, n, val, V);
-          VecMAXPY(Av, n, val, AV);
-
-
-          // A-orthogonalize w.r.t. reuse directions
-          if (nReuse) {
-            VecMDot(Av, nReuse, _AVReuse, val);
-            for (unsigned j = 0; j < nReuse; ++j) val[j] = -val[j];
-            VecMAXPY(v, nReuse, val, _VReuse);
-            VecMAXPY(Av, nReuse, val, _AVReuse);
-          }
+          VecMDot(Av, nTot, _AV, val);
+          for (unsigned j = 0; j < nTot; ++j) val[j] = -val[j];
+          VecMAXPY(v, nTot, val, _V);
+          VecMAXPY(Av, nTot, val, _AV);
 
 
           // Update solution and residual
@@ -272,18 +262,13 @@ namespace gmshddm
           VecCopy(Y, X);
           VecAXPY(r, -Av_dot_r, Av);
           VecNorm(r, NORM_2, &norm_r);
+          ++it;
+          this->_runIterationOperations(it, norm_r);
 
 
           // coeff for reuseSelect
-          if (_reuse && (_reuseSelect == 2 ||_reuseSelect == 3))
-            coeff[n] = abs(Av_dot_r);
-
-
-          // Convergence criterion
-          ++it; ++n;
-          this->_runIterationOperations(it, norm_r);
-          if (this->_relativeResidual.back() <= relTol || it >= maxIter)
-            break;
+          if (_reuse && (_reuseSelect == 2 || _reuseSelect == 3))
+            _coeff[nTot] = abs(Av_dot_r);
 
         }
 
@@ -294,24 +279,22 @@ namespace gmshddm
           // Largest coeff (2) or Smallest coeff (3)
           if (_reuseSelect == 2 || _reuseSelect == 3) {
 
-            for (unsigned i = 0; i < n; ++i) {
+            for (unsigned i = _reuse; i < nTot; ++i) {
 
               unsigned jExtreme = _reuse - 1;
               for (unsigned j = jExtreme; j-- > 0; ) {
-                if ( (_reuseSelect == 2 && _coeffReuse[j] < _coeffReuse[jExtreme]) ||
-                     (_reuseSelect == 3 && _coeffReuse[j] > _coeffReuse[jExtreme]) ||
-                     _coeffReuse[j] == 0 ) {
+                if ( (_reuseSelect == 2 && _coeff[j] < _coeff[jExtreme]) ||
+                     (_reuseSelect == 3 && _coeff[j] > _coeff[jExtreme]) ) {
                   jExtreme = j;
                 }
               }
 
-              while (i < n) {
-                if ( (_reuseSelect == 2 && coeff[i] > _coeffReuse[jExtreme]) ||
-                     (_reuseSelect == 3 && coeff[i] < _coeffReuse[jExtreme]) ||
-                     _coeffReuse[jExtreme] == 0 ) {
-                  VecCopy(V[i], _VReuse[jExtreme]);
-                  VecCopy(AV[i], _AVReuse[jExtreme]);
-                  _coeffReuse[jExtreme] = coeff[i];
+              while (i < nTot) {
+                if ( (_reuseSelect == 2 && _coeff[i] > _coeff[jExtreme]) ||
+                     (_reuseSelect == 3 && _coeff[i] < _coeff[jExtreme]) ) {
+                  VecCopy(_V[i], _V[jExtreme]);
+                  VecCopy(_AV[i], _AV[jExtreme]);
+                  _coeff[jExtreme] = _coeff[i];
                   break;
                 }
                 ++i;
@@ -323,21 +306,15 @@ namespace gmshddm
 
           // Earliest
           else if (_reuseSelect == 1) {
-            for (unsigned i = 0; i < n; ++i) {
-              if (i >= _reuse - nReuse)
-                break;
-
-              VecCopy(V[i], _VReuse[nReuse + i]);
-              VecCopy(AV[i], _AVReuse[nReuse + i]);
-            }
+            // Nothing to do
           }
 
 
           // Latest
           else {
             for(unsigned i = 0; i < n; ++i) {
-              VecCopy(V[i], _VReuse[(_iReuse + i) % _reuse]);
-              VecCopy(AV[i], _AVReuse[(_iReuse + i) % _reuse]);
+              VecCopy(_V[nReuse + i], _V[(_iReuse + i) % _reuse]);
+              VecCopy(_AV[nReuse + i], _AV[(_iReuse + i) % _reuse]);
               }
           }
 
@@ -348,15 +325,12 @@ namespace gmshddm
 
       }
 
-      if (_reuseSol)
-        VecCopy(X, _xReuse);
 
+      if (_reuseSol)
+        VecCopy(X, _x);
 
       PetscFree(val);
-      if (coeff) PetscFree(coeff);
       VecDestroy(&r);
-      VecDestroyVecs(_restart, &V);
-      VecDestroyVecs(_restart, &AV);
     }
 
     template< class T_Scalar >

@@ -86,8 +86,8 @@ namespace gmshddm
       std::string _solverName;
       bool        _orthodir, _reuseSol, _recomputeAV;
       unsigned    _restart, _reuse, _reuseSelect, _iReuse;
-      Vec         _xReuse, *_VReuse, *_AVReuse;
-      PetscReal   *_coeffReuse;
+      Vec         _x, *_V, *_AV;
+      PetscReal   *_coeff;
     };
 
     template< class T_Scalar >
