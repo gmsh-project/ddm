@@ -16,13 +16,17 @@
 #include <unordered_map>
 #include <vector>
 
+#ifdef HAVE_PETSC
+#include <petsc.h>
+#endif
+
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
 typedef struct _p_KSP *KSP;
 
+
 namespace gmshddm
 {
-
 
   namespace problem
   {
@@ -54,6 +58,7 @@ namespace gmshddm
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _absoluteResidual;
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _relativeResidual;
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
+      void _clearIterationOperations();
     };
 
     template< class T_Scalar >
@@ -63,6 +68,24 @@ namespace gmshddm
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100) override;
       virtual std::string solverName() const override;
       virtual ProductType productType() const override;
+    };
+
+    template< class T_Scalar >
+    class GCRIterativeSolver : public AbstractIterativeSolver< T_Scalar >
+    {
+     public:
+      GCRIterativeSolver(const unsigned restart = 30, const unsigned reuse = 0, const unsigned reuseSelect = 0, const bool orthodir = false, const bool reuseSol = false);
+      ~GCRIterativeSolver() override;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100);
+      virtual std::string solverName() const override;
+      virtual ProductType productType() const override;
+
+     private:
+      std::string _solverName;
+      bool        _orthodir, _reuseSol, _recomputeAVReuse;
+      unsigned    _restart, _reuse, _reuseSelect, _iReuse;
+      Vec         _xReuse, *_VReuse, *_AVReuse;
+      PetscReal   *_coeffReuse;
     };
 
     template< class T_Scalar >
