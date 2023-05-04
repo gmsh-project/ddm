@@ -114,7 +114,7 @@ namespace gmshddm
     // -----------------------
     template< class T_Scalar >
     GCRIterativeSolver< T_Scalar >::GCRIterativeSolver(const unsigned restart, const unsigned reuse, const unsigned reuseSelect, const bool orthodir, const bool reuseSol): 
-    _orthodir(orthodir), _reuseSol(reuseSol), _recomputeAV(false), _restart(restart), _reuse(reuse), _reuseSelect(reuseSelect), _iReuse(0), _xReuse(), _VReuse(), _AVReuse(), _coeffReuse()
+    _orthodir(orthodir), _reuseSol(reuseSol), _recomputeAV(), _restart(restart), _reuse(reuse), _reuseSelect(reuseSelect), _iReuse(), _xReuse(), _VReuse(), _AVReuse(), _coeffReuse()
     {
       if (_orthodir)
         _solverName = "orthodir with reuse";
@@ -135,12 +135,12 @@ namespace gmshddm
     void GCRIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
     {
       PetscScalar Av_dot_r, *val;
-      PetscReal   norm_r, norm_Av, *coeff;
+      PetscReal   norm_r, norm_Av, *coeff = 0ULL;
       PetscInt    it = 0;
       unsigned    nReuse = std::min(_iReuse, _reuse);
       Vec         v, *V, Av, *AV, r;
 
-      PetscMalloc1(std::max(_restart, nReuse), &val);
+      PetscMalloc1(std::max(_restart, _reuse), &val);
       if (_reuse && (_reuseSelect == 2 ||_reuseSelect == 3))
         PetscMalloc1(_restart, &coeff);
       VecDuplicate(RHS, &r);
@@ -353,6 +353,7 @@ namespace gmshddm
 
 
       PetscFree(val);
+      if (coeff) PetscFree(coeff);
       VecDestroy(&r);
       VecDestroyVecs(_restart, &V);
       VecDestroyVecs(_restart, &AV);
