@@ -43,6 +43,7 @@ namespace gmshddm
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) = 0;
       virtual std::string solverName() const = 0;
       virtual ProductType productType() const = 0;
+      virtual void recomputeAV() {};
 
       std::vector< gmshfem::scalar::Precision< T_Scalar > > absoluteResidual() const
       {
@@ -79,10 +80,11 @@ namespace gmshddm
       virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100);
       virtual std::string solverName() const override;
       virtual ProductType productType() const override;
+      virtual void recomputeAV() override;
 
      private:
       std::string _solverName;
-      bool        _orthodir, _reuseSol, _recomputeAVReuse;
+      bool        _orthodir, _reuseSol, _recomputeAV;
       unsigned    _restart, _reuse, _reuseSelect, _iReuse;
       Vec         _xReuse, *_VReuse, *_AVReuse;
       PetscReal   *_coeffReuse;

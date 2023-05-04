@@ -114,7 +114,7 @@ namespace gmshddm
     // -----------------------
     template< class T_Scalar >
     GCRIterativeSolver< T_Scalar >::GCRIterativeSolver(const unsigned restart, const unsigned reuse, const unsigned reuseSelect, const bool orthodir, const bool reuseSol): 
-    _orthodir(orthodir), _reuseSol(reuseSol), _recomputeAVReuse(false), _restart(restart), _reuse(reuse), _reuseSelect(reuseSelect), _iReuse(0), _xReuse(), _VReuse(), _AVReuse(), _coeffReuse() 
+    _orthodir(orthodir), _reuseSol(reuseSol), _recomputeAV(false), _restart(restart), _reuse(reuse), _reuseSelect(reuseSelect), _iReuse(0), _xReuse(), _VReuse(), _AVReuse(), _coeffReuse()
     {
       if (_orthodir)
         _solverName = "orthodir with reuse";
@@ -140,7 +140,7 @@ namespace gmshddm
       unsigned    nReuse = std::min(_iReuse, _reuse);
       Vec         v, *V, Av, *AV, r;
 
-      PetscMalloc1(std::max(_restart, _reuse), &val);
+      PetscMalloc1(std::max(_restart, nReuse), &val);
       if (_reuse && (_reuseSelect == 2 ||_reuseSelect == 3))
         PetscMalloc1(_restart, &coeff);
       VecDuplicate(RHS, &r);
@@ -181,7 +181,7 @@ namespace gmshddm
       if(_reuse) {
         if (nReuse) {
 
-          if (_recomputeAVReuse) {
+          if (_recomputeAV) {
             for (unsigned i = 0; i < nReuse; ++i) {
               MatVectProductI_A< T_Scalar >(A, _VReuse[i], _AVReuse[i]);
 
@@ -190,7 +190,12 @@ namespace gmshddm
               for (unsigned j = 0; j < i; ++j) val[j] = -val[j];
               VecMAXPY(_VReuse[i], i, val, _VReuse);
               VecMAXPY(_AVReuse[i], i, val, _AVReuse);
+
+              VecNorm(_AVReuse[i], NORM_2, &norm_Av);
+              VecScale(_VReuse[i], 1.0 / norm_Av);
+              VecScale(_AVReuse[i], 1.0 / norm_Av);
             }
+            _recomputeAV = false;
           }
 
 
@@ -363,6 +368,12 @@ namespace gmshddm
     ProductType GCRIterativeSolver< T_Scalar >::productType() const
     {
       return ProductType::I_A;
+    }
+
+    template< class T_Scalar >
+    void GCRIterativeSolver< T_Scalar >::recomputeAV()
+    {
+      _recomputeAV = true;
     }
 
 
