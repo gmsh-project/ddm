@@ -223,15 +223,16 @@ namespace gmshddm
        *  Solve
        */
       while(this->_relativeResidual.back() > relTol && it < maxIter) {
+        // Residual
+        if (it) {
+          MatVectProductI_A< T_Scalar >(A, X, r);
+          VecAYPX(r, -1.0, RHS);
+          VecNorm(r, NORM_2, &norm_r);
+        }
         Av = r;
 
         unsigned n = 0, nTot = nReuse;
         for( ; n < _restart; ++n, ++nTot) {
-
-          // Convergence criterion
-          if (this->_relativeResidual.back() <= relTol || it >= maxIter)
-            break;
-
 
           // Find new direction
           v = _V[nTot];
@@ -269,6 +270,11 @@ namespace gmshddm
           // coeff for reuseSelect
           if (_reuse && (_reuseSelect == 2 || _reuseSelect == 3))
             _coeff[nTot] = abs(Av_dot_r);
+
+
+          // Convergence criterion
+          if (this->_relativeResidual.back() <= relTol || it >= maxIter)
+            break;
 
         }
 
