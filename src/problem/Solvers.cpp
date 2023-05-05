@@ -164,8 +164,10 @@ namespace gmshddm
           MatVectProductI_A< T_Scalar >(A, X, r);
           VecAYPX(r, -1.0, RHS);
           VecNorm(r, NORM_2, &norm_r);
-          this->_runIterationOperations(it, norm_r);
-        } 
+          if(mpi::getMPIRank() == 0) {
+            gmshfem::msg::info << " - Reuse sol  " << ": absolute residual = " << norm_r << ", relative residual = " << norm_r / AbstractIterativeSolver<T_Scalar>::_absoluteResidual[0] << gmshfem::msg::endl;
+          }
+        }
         else
           VecDuplicate(X, &_x);
       }
@@ -202,7 +204,9 @@ namespace gmshddm
           for (unsigned i = 0; i < nReuse; ++i) val[i] = - val[i];
           VecMAXPY(r, nReuse, val, _AV);
           VecNorm(r, NORM_2, &norm_r);
-          this->_runIterationOperations(it, norm_r);
+          if(mpi::getMPIRank() == 0) {
+            gmshfem::msg::info << " - Reuse dir  : absolute residual = " << norm_r << ", relative residual = " << norm_r / AbstractIterativeSolver<T_Scalar>::_absoluteResidual[0] << gmshfem::msg::endl;
+          }
 
 
           // coeff for reuseSelect
