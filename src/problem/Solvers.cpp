@@ -212,7 +212,7 @@ namespace gmshddm
         }
         else {
           if (_reuse && (_reuseSelect == 2 ||_reuseSelect == 3))
-            PetscCalloc1(_reuse + _restart, &_coeff);
+            PetscMalloc1(_reuse + _restart, &_coeff);
           VecDuplicateVecs(RHS, _reuse + _restart, &_V);
           VecDuplicateVecs(RHS, _reuse + _restart, &_AV);
         }
@@ -287,8 +287,8 @@ namespace gmshddm
 
             for (unsigned i = _reuse; i < nTot; ++i) {
 
-              unsigned jExtreme = _reuse - 1;
-              for (unsigned j = jExtreme; j-- > 0; ) {
+              unsigned jExtreme = 0;
+              for (unsigned j = 1; j < _reuse; ++j) {
                 if ( (_reuseSelect == 2 && _coeff[j] < _coeff[jExtreme]) ||
                      (_reuseSelect == 3 && _coeff[j] > _coeff[jExtreme]) ) {
                   jExtreme = j;
