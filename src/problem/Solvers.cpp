@@ -137,7 +137,7 @@ namespace gmshddm
       PetscScalar Av_dot_r, *val;
       PetscReal   norm_r, norm_Av;
       PetscInt    it = 0;
-      unsigned    nReuse = std::min(_iReuse, _reuse);
+      unsigned    n, nTot, nReuse = std::min(_iReuse, _reuse);
       Vec         v, Av, r;
 
       PetscMalloc1(_reuse + _restart, &val);
@@ -231,8 +231,8 @@ namespace gmshddm
         }
         Av = r;
 
-        unsigned n = 0, nTot = nReuse;
-        for( ; n < _restart; ++n, ++nTot) {
+
+        for(n = 0, nTot = nReuse ; n < _restart; ++n, ++nTot) {
 
           // Find new direction
           v = _V[nTot];
