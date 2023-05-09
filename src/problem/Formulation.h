@@ -33,7 +33,6 @@ namespace gmshddm
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA);
     
-
     template< class T_Scalar >
     class AbstractIterativeSolver;
 
@@ -59,6 +58,7 @@ namespace gmshddm
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
       void _fillG(const T_Scalar *array);
+      void _fromPetscToInterfaceFields(Vec g);
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
