@@ -6,7 +6,10 @@
 #include "SubdomainField.h"
 
 #include <gmshfem/Exception.h>
+#include <gmshfem/Post.h>
 #include <string>
+#include "MPIInterface.h"
+
 
 namespace gmshddm
 {
@@ -92,6 +95,37 @@ namespace gmshddm
       }
 
       return _fields[i];
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    gmshfem::domain::Domain SubdomainField< T_Scalar, T_Form >::getLocalDomain() const
+    {
+
+      gmshfem::domain::Domain domainTotal;
+      for(unsigned i = 0; i < _fields.size(); ++i) {
+        if(gmshddm::mpi::isItMySubdomain(i)) {
+          const auto &field = _fields[i];
+          domainTotal |= field.domain();
+        }
+      }
+
+      return domainTotal;
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    gmshfem::function::PiecewiseFunction< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value > SubdomainField< T_Scalar, T_Form >::buildUnifiedField() const
+    {
+
+      decltype(buildUnifiedField()) piecewiseFunc;
+
+      for(unsigned i = 0; i < _fields.size(); ++i) {
+        if(gmshddm::mpi::isItMySubdomain(i)) {
+          const auto &field = _fields[i];
+          piecewiseFunc.addFunction(field, field.domain());
+        }
+      }
+
+      return piecewiseFunc;
     }
 
 
