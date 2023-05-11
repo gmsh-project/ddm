@@ -252,24 +252,13 @@ int main(int argc, char **argv)
   bool save_matrix = false;
   gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
 
-  //int d_source = mesh(L, H, 0.0, 0.0, x_source, y_source, nX, nY, lc);
-  //int d_source = mesh(9.15, 2.9-0.072, 0.0, 2.9-2.9, 4.0, 2.9-1.0, nX, nY, lc);
-  // TODO : Weird behavior for negative y-axis
+  // TODO : Weird behavior for negative y-axis -> Unsupported x0, y0
   std::vector<sourcePosition> sources;
-  // TODO: configurable path
   std::string sourcePath = "srcs.csv";
   gmshDdm.userDefinedParameter(sourcePath, "sourcePath");
-
   sources = readSources(sourcePath);
   auto d_source = mesh(L, H, 0.0, 0, sources, nX, nY, lc);
-  //int d_source = mesh(1, 1, 0.0, 0, 0.17, 0.47, nX, nY, lc);
 
-    
-
-
-
-  // Load model
-  // TODO: analytical configuration of free space
 
   // Configure wavenumber. If no model is given, assume homogenuous velocity of 1
   // (i.e. k = 2 * pi * f)
