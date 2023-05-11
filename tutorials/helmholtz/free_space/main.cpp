@@ -232,10 +232,8 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
   // Output parameters
-  bool saveField{true};
   bool mustSolve{true};
-  gmshDdm.userDefinedParameter(saveField, "saveField");
-  gmshDdm.userDefinedParameter(mustSolve, "mustSolve");
+  gmshDdm.userDefinedParameter(mustSolve, "noSolve");
 
 
   auto nX = 2;
@@ -401,14 +399,12 @@ int main(int argc, char **argv)
         gmshDdm.userDefinedParameter(solver, "solver");
         gmshDdm.userDefinedParameter(iterMax, "iter");
         formulation.solve(solver, 1e-6, iterMax);
-        gmshfem::msg::print << "Save field:" << saveField << gmshfem::msg::endl;
-        if(saveField) {
         for(unsigned int i = 0; i < nDom; ++i) {
           if(isItMySubdomain(i)) {
             save(u(i), omega(i), "u_rhs_" + std::to_string(isrc) + "_" + std::to_string(i));
           }
         }
-        }
+        
     }
 
 
