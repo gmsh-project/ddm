@@ -220,13 +220,14 @@ int main(int argc, char **argv)
   constexpr double pi = 3.14159265359;
 
   int order = 2;
+  gmshDdm.userDefinedParameter(order, "order");
   double f = 2;
+  gmshDdm.userDefinedParameter(f, "f");
+
   double lc = (1. / f) / 10;
 
 
-  gmshDdm.userDefinedParameter(order, "order");
   gmshDdm.userDefinedParameter(lc, "lc");
-  gmshDdm.userDefinedParameter(f, "f");
 
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
