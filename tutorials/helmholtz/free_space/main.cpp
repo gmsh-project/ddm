@@ -261,7 +261,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(sourcePath, "sourcePath");
 
   sources = readSources(sourcePath);
-  auto d_source = mesh(9.15, 2.9-0.072, 0.0, 0, sources, nX, nY, lc);
+  auto d_source = mesh(L, H, 0.0, 0, sources, nX, nY, lc);
   //int d_source = mesh(1, 1, 0.0, 0, 0.17, 0.47, nX, nY, lc);
 
     
