@@ -425,8 +425,6 @@ int main(int argc, char **argv)
 
     std::string suffix = model_name + "_" + freqToStr(f) + "_" + std::to_string(nX) + "_" + std::to_string(nY);
     std::string mat_name{"matrix_" + suffix}, vec_name{"rhs_" + std::to_string(isrc) + "_" + suffix};
-    gmshDdm.userDefinedParameter(vec_name, "save_rhs");
-    gmshDdm.userDefinedParameter(mat_name, "save_matrix");
     if(save_matrix) {
         // Export all RHS but only one matrix
         if(isrc == 0) {
