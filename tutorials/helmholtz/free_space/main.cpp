@@ -220,7 +220,14 @@ int main(int argc, char **argv)
   constexpr double pi = 3.14159265359;
 
   int order = 2;
+  double f = 2;
+  double lc = (1. / f) / 10;
+
+
   gmshDdm.userDefinedParameter(order, "order");
+  gmshDdm.userDefinedParameter(lc, "lc");
+  gmshDdm.userDefinedParameter(f, "f");
+
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
 
@@ -240,8 +247,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(H, "H");
 
-  double lc = 0.02;
-  gmshDdm.userDefinedParameter(lc, "lc");
+  
 
   bool save_matrix = false;
   gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
@@ -258,27 +264,43 @@ int main(int argc, char **argv)
   auto d_source = mesh(9.15, 2.9-0.072, 0.0, 0, sources, nX, nY, lc);
   //int d_source = mesh(1, 1, 0.0, 0, 0.17, 0.47, nX, nY, lc);
 
+    
+
+
 
   // Load model
   // TODO: analytical configuration of free space
-  std::string model_path = "model_0.pos";
+
+  // Configure wavenumber. If no model is given, assume homogenuous velocity of 1
+  // (i.e. k = 2 * pi * f)
+  // If a model is given, it is assumed to be a squared slowness.
+  gmshfem::function::Function<std::complex<double>, gmshfem::Degree::Degree0> k;
+
+  std::string model_path = "";
+  std::string model_name;
   gmshDdm.userDefinedParameter(model_path, "model_path");
-  auto model_name = model_path.substr(0, model_path.size() - 4);
+  if (model_path != "") {
+    model_name = model_path.substr(0, model_path.size() - 4);
+    gmsh::merge(model_path);
+    std::vector<int> tags;
+    gmsh::view::getTags(tags);
+
+    auto view = tags.back();
+    ScalarFunction<std::complex<double>> model = probeScalarView<std::complex<double>>(view);
+    // k = omega * slowness
+    k = 2 * pi * f * sqrt(model);
+  }
+  else {
+    // Unit velocity
+    k = 2 * pi * f;
+    model_name = "free_space";
+  }
+  
   gmshDdm.userDefinedParameter(model_name, "model_name");
   msg::info << "Model name is " << model_name << gmshfem::msg::endl;
-  gmsh::merge(model_path);
-  std::vector<int> tags;
-  gmsh::view::getTags(tags);
-
-  auto view = tags.back();
-  ScalarFunction<std::complex<double>> model = probeScalarView<std::complex<double>>(view);
+  
 
   auto nDom = nX * nY;
-  double f = 3;
-
-  gmshDdm.userDefinedParameter(f, "f");
-  // k = omega * slowness
-  auto k = 2 * pi * f * sqrt(model);
   // Define domain
   Subdomain omega(nDom);
   Subdomain gammaOut(nDom);
