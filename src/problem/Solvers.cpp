@@ -287,6 +287,7 @@ namespace gmshddm
             }
             else if (4 <= _reuseSelect && _reuseSelect <= 5) {
               _coeff[nTot] = (_coeff[nTot] - norm_r ) / _coeff[nTot];
+              _coeff[nTot] *= _coeff[nTot];
             }
           }
 
