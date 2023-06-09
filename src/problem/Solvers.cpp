@@ -230,7 +230,7 @@ namespace gmshddm
       /*
        *  Solve
        */
-      while(this->_relativeResidual.back() > relTol && it < maxIter) {
+      do {
         // Residual
         if (it) {
           MatVectProductI_A< T_Scalar >(A, X, r);
@@ -243,7 +243,7 @@ namespace gmshddm
         for(n = 0, nTot = nReuse ; n < _restart; ++n, ++nTot) {
 
           // Convergence criterion
-          if (this->_relativeResidual.back() <= relTol || it >= maxIter)
+          if (norm_r/this->_absoluteResidual[0] <= relTol || it >= maxIter)
             break;
 
 
@@ -360,7 +360,7 @@ namespace gmshddm
         }
 
 
-      }
+      } while(norm_r/this->_absoluteResidual[0] > relTol && it < maxIter);
 
 
       if (_reuseSol)
