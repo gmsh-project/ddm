@@ -308,7 +308,7 @@ namespace gmshddm
               _coeff[i] = norm_Av * ( 1 - PetscSqrtReal(1 - _coeff[i]) );
             }
           }
-          --nTot;
+          if (nTot > _reuse) --nTot;
         }
 
 
