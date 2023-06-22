@@ -60,6 +60,13 @@ namespace gmshddm
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
 
+      void _preProVolume();
+      void _infoNumberOfDofs() const;
+      void _assembleAllVolume();
+      void _solveAllVolume();
+      void _assembleAndSolveSurface();
+      void _extractRHS();
+
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
