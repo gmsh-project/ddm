@@ -403,13 +403,7 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
 
       // Pre-process the problem for all subdomains to get the dofs from the neighbours
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          _volume[idom]->pre();
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
-      }
+      _preProVolume();
 
       if(MPI_Size == 1) {
         for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
@@ -802,86 +796,28 @@ namespace gmshddm
 
       MPI_Barrier(PETSC_COMM_WORLD);
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - Subdomain " << idom << ":" << gmshfem::msg::endl;
-          gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
-          unsigned long long totalInterfaceSize = 0;
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            totalInterfaceSize += it->second->getNumberOfUnknownDof();
-          }
-          gmshfem::msg::info << "  * Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << "   · Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
-          }
-        }
-      }
+      _infoNumberOfDofs();
+
       s_printResources("DDM pre-processing before volume assembly");
 
       // Assemble locally on each processor
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - Assembling " << _volume[idom]->name() << gmshfem::msg::endl;
-          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          _volume[idom]->assemble();
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          if(gmshddm::common::Options::instance()->memory) {
-            gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
-          }
-        }
-      }
+      _assembleAllVolume();
 
       MPI_Barrier(PETSC_COMM_WORLD);
       s_printResources("DDM pre-processing before volume solve");
 
       // solve locally on each processor
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
-          if(gmshddm::common::Options::instance()->memory) {
-            gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
-          }
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          _volume[idom]->solve();
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
-      }
+      _solveAllVolume();
 
       MPI_Barrier(PETSC_COMM_WORLD);
       s_printResources("DDM pre-processing before surface assembly and solve");
 
-      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << " - Assembling and solving " << it->second->name() << gmshfem::msg::endl;
-            gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            it->second->assemble();
-            it->second->solve();
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          }
-        }
-      }
+      _assembleAndSolveSurface();
 
       MPI_Barrier(PETSC_COMM_WORLD);
 
       // get the local interface unknowns for each processor
-      _rhs.clear();
-      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-              if((*itField->first).isDefined(idom, it->first)) {
-                gmshfem::algebra::Vector< T_Scalar > g_ij;
-                (*itField->first)(idom, it->first).getUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
-                // concatenate the local unknowns g_ij of the current process and set it in the rhs for the iterative solver
-                _rhs.concatenate(g_ij);
-              }
-            }
-          }
-        }
-      }
+      _extractRHS();
 
       MPI_Barrier(PETSC_COMM_WORLD);
 
@@ -1238,6 +1174,121 @@ namespace gmshddm
       PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(G, &petscArray);
     }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_preProVolume()
+    {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          _volume[idom]->pre();
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_infoNumberOfDofs() const
+    {
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::msg::info << " - Subdomain " << idom << ":" << gmshfem::msg::endl;
+          gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
+          unsigned long long totalInterfaceSize = 0;
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            totalInterfaceSize += it->second->getNumberOfUnknownDof();
+          }
+          gmshfem::msg::info << "  * Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            gmshfem::msg::info << "   · Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
+          }
+        }
+      }
+    }
+
+    
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_assembleAllVolume()
+    {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::msg::info << " - Assembling " << _volume[idom]->name() << gmshfem::msg::endl;
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          _volume[idom]->assemble();
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          if(gmshddm::common::Options::instance()->memory) {
+            gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
+          }
+        }
+      }
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_solveAllVolume()
+    {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
+          if(gmshddm::common::Options::instance()->memory) {
+            gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
+          }
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          _volume[idom]->solve();
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_assembleAndSolveSurface()
+    {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            gmshfem::msg::info << " - Assembling and solving " << it->second->name() << gmshfem::msg::endl;
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            it->second->assemble();
+            it->second->solve();
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          }
+        }
+      }
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_extractRHS()
+    {
+      _rhs.clear();
+      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+              if((*itField->first).isDefined(idom, it->first)) {
+                gmshfem::algebra::Vector< T_Scalar > g_ij;
+                (*itField->first)(idom, it->first).getUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
+                // concatenate the local unknowns g_ij of the current process and set it in the rhs for the iterative solver
+                _rhs.concatenate(g_ij);
+              }
+            }
+          }
+        }
+      }
+    }
+
 
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA)
