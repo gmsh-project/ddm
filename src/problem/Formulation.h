@@ -53,6 +53,18 @@ namespace gmshddm
       bool _IA;
       std::set< unsigned int > _physicalSourceTerms;
       std::set< unsigned int > _artificialSourceTerms;
+      std::vector< std::set< unsigned int > > _numberedPhysicalSourceTerms;
+      std::vector< bool > _activeShots;
+
+
+      enum class sourceStatus {
+        ACTIVE,
+        INACTIVE,
+        NOT_IN_NUMBERED_TERMS
+      };
+      sourceStatus indexStatusInShots(unsigned id) const;
+
+      
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
@@ -82,6 +94,15 @@ namespace gmshddm
       const gmshfem::function::VectorFunction< T_Scalar > artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
       void artificialSourceTerm(const unsigned int termTag);
       void togglePhysicalAndArtificialSourceTerms();
+
+      // Multi source options
+      void setShotNumber(unsigned N);
+      void enableShot(unsigned i);
+      void disableShot(unsigned i);
+      void toggleShot(unsigned i);
+      bool isShotEnabled(unsigned i) const;
+      void numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag);
+
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping);

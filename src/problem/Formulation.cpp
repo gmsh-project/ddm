@@ -71,6 +71,20 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    typename Formulation< T_Scalar >::sourceStatus Formulation< T_Scalar >::indexStatusInShots(unsigned id) const {
+    for (unsigned i = 0; i < _activeShots.size(); ++i) {
+        if (_numberedPhysicalSourceTerms[i].count(id) > 0) {
+            if (_activeShots[i]) {
+                return sourceStatus::ACTIVE;
+            } else {
+                return sourceStatus::INACTIVE;
+            }
+        }
+    }
+    return sourceStatus::NOT_IN_NUMBERED_TERMS;
+}
+
+    template< class T_Scalar >
     gmshfem::algebra::Vector< T_Scalar > Formulation< T_Scalar >::_sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag)
     {
       auto it = _interfaceMapping.find(fieldTag);
@@ -242,6 +256,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation< T_Scalar >::numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag)
+    {
+      _numberedPhysicalSourceTerms.at(id).insert(termTag);
+    }
+
+    template< class T_Scalar >
     const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
     {
       return commutator(f, &_artificialCommutator);
@@ -265,15 +285,18 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-            if(_physicalSourceTerms.find((*it)->tag()) != _physicalSourceTerms.end()) {
-              if(_physicalCommutator) {
+            unsigned termTag = (*it)->tag();
+            auto termStatus = indexStatusInShots(termTag);
+            if(_physicalSourceTerms.count(termTag) > 0 || termStatus != sourceStatus::NOT_IN_NUMBERED_TERMS) {
+              if(_physicalCommutator && termStatus != sourceStatus::INACTIVE) {
                 (*it)->activate();
               }
               else {
+                // Disable if all physical terms are disabled OR if it's a disabled shot
                 (*it)->deactivate();
               }
             }
-            else if(_artificialSourceTerms.find((*it)->tag()) != _artificialSourceTerms.end()) {
+            else if(_artificialSourceTerms.count(termTag)) {
               if(_artificialCommutator) {
                 (*it)->activate();
               }
@@ -304,6 +327,37 @@ namespace gmshddm
           }
         }
       }
+    }
+
+    template< typename T_Scalar >
+    void Formulation< T_Scalar >::setShotNumber(unsigned N)
+    {
+      _activeShots.resize(N, false);
+      _numberedPhysicalSourceTerms.resize(N);
+    }
+
+    template< typename T_Scalar >
+    void Formulation< T_Scalar >::enableShot(unsigned i)
+    {
+      _activeShots.at(i) = true;
+    }
+
+    template< typename T_Scalar >
+    void Formulation< T_Scalar >::disableShot(unsigned i)
+    {
+      _activeShots.at(i) = false;
+    }
+
+    template< typename T_Scalar >
+    void Formulation< T_Scalar >::toggleShot(unsigned i)
+    {
+      _activeShots.at(i) = !_activeShots.at(i);
+    }
+
+    template< typename T_Scalar >
+    bool Formulation< T_Scalar >::isShotEnabled(unsigned i) const
+    {
+      return _activeShots.at(i);
     }
 
     template< class T_Scalar >
