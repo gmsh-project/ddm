@@ -344,7 +344,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    gmshfem::common::Timer Formulation< T_Scalar >::pre()
+    gmshfem::common::Timer Formulation< T_Scalar >::pre(bool mustAssemble)
     {
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
@@ -798,9 +798,62 @@ namespace gmshddm
 
       _infoNumberOfDofs();
 
-      s_printResources("DDM pre-processing before volume assembly");
+
+      if(mustAssemble) {
+
+        assemble();
+        time.tock();
+        if(MPI_Rank == 0) {
+          gmshfem::msg::info << "Done pre-processing and assembling in " << time << "s" << gmshfem::msg::endl;
+        }
+
+        return time;
+      }
+      else {
+        time.tock();
+        if(MPI_Rank == 0) {
+          gmshfem::msg::info << "Done pre-processing (no assembly) in " << time << "s" << gmshfem::msg::endl;
+        }
+        return time;
+      }
+    }
+
+
+    template< class T_Scalar >
+    gmshfem::common::Timer Formulation< T_Scalar >::assemble()
+    {
+      gmshfem::common::Timer time;
+      time.tick();
+
+
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+  
+      const unsigned int MPI_Rank = mpi::getMPIRank();
+
+      _physicalCommutator = true;
+      _artificialCommutator = false;
+      togglePhysicalAndArtificialSourceTerms();
+
+      // Clear volume
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          // Clear formulation
+          _volume[idom]->setSystemToZero();
+        }
+      }
+
+      for(auto idom = 0ULL; idom < _surface.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
+            gmshfem::msg::info << " - Clearing " << it->second->name() << gmshfem::msg::endl;
+            it->second->setSystemToZero();
+          }
+        }
+      }
 
       // Assemble locally on each processor
+      s_printResources("DDM pre-processing before volume assembly");
       _assembleAllVolume();
 
       MPI_Barrier(PETSC_COMM_WORLD);
@@ -820,12 +873,13 @@ namespace gmshddm
       _extractRHS();
 
       MPI_Barrier(PETSC_COMM_WORLD);
-
+      
       s_printResources("DDM pre-processing end");
 
+      
       time.tock();
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Done pre-processing in " << time << "s" << gmshfem::msg::endl;
+        gmshfem::msg::info << "Done assembling in " << time << "s" << gmshfem::msg::endl;
       }
 
       return time;
