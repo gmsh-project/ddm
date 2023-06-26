@@ -361,6 +361,13 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation< T_Scalar >::disableAllShots()
+    {
+      for (unsigned i = 0; i < _activeShots.size(); ++i)
+        _activeShots.at(i) = false;
+    }
+
+    template< class T_Scalar >
     void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)
     {
       _interfaceFields.insert(std::make_pair(&interfaceField, nullptr));
