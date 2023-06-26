@@ -101,6 +101,7 @@ namespace gmshddm
       void disableShot(unsigned i);
       void toggleShot(unsigned i);
       bool isShotEnabled(unsigned i) const;
+      void disableAllShots();
       void numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag);
 
 
