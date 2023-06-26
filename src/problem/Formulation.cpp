@@ -800,17 +800,22 @@ namespace gmshddm
 
 
       if(mustAssemble) {
-        s_printResources("DDM pre-processing before volume assembly");
 
         assemble();
-      }
+        time.tock();
+        if(MPI_Rank == 0) {
+          gmshfem::msg::info << "Done pre-processing and assembling in " << time << "s" << gmshfem::msg::endl;
+        }
 
-      time.tock();
-      if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Done pre-processing in " << time << "s" << gmshfem::msg::endl;
+        return time;
       }
-
-      return time;
+      else {
+        time.tock();
+        if(MPI_Rank == 0) {
+          gmshfem::msg::info << "Done pre-processing (no assembly) in " << time << "s" << gmshfem::msg::endl;
+        }
+        return time;
+      }
     }
 
 
@@ -819,6 +824,7 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
+
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
@@ -847,6 +853,7 @@ namespace gmshddm
       }
 
       // Assemble locally on each processor
+      s_printResources("DDM pre-processing before volume assembly");
       _assembleAllVolume();
 
       MPI_Barrier(PETSC_COMM_WORLD);
