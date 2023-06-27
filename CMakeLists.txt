@@ -116,6 +116,23 @@ if(HAVE_WALL)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
 endif()
 
+# until Eigen is updated
+check_cxx_compiler_flag("-Wno-unused-but-set-variable" HAVE_UNUSED)
+if(HAVE_UNUSED)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-unused-but-set-variable")
+endif()
+
+# until Boost is updated and we remove all use of sprintf
+check_cxx_compiler_flag("-Wno-deprecated-declarations" HAVE_DEPRECATED)
+if(HAVE_DEPRECATED)
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-deprecated-declarations")
+endif()
+
+# remove "could not create compact unwind" linker warnings on macOS
+if(APPLE)
+  set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-no_compact_unwind")
+endif()
+
 opt(MPI "Enable MPI" OFF)
 opt(OPENMP "Enable OpenMP" ON)
 opt(SYSTEM_CONTRIB "Use system versions of contrib libraries, when possible" OFF)
