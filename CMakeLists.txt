@@ -130,7 +130,7 @@ endif()
 
 # remove "could not create compact unwind" linker warnings on macOS
 if(APPLE)
-  set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-no_compact_unwind")
+  set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-no_compact_unwind")
 endif()
 
 opt(MPI "Enable MPI" OFF)
