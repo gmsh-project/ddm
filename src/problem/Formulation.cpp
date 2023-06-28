@@ -886,10 +886,6 @@ namespace gmshddm
       gmshfem::common::Timer time;
       time.tick();
 
-
-      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
-      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
-  
       const unsigned int MPI_Rank = mpi::getMPIRank();
 
       _physicalCommutator = true;

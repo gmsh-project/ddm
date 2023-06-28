@@ -125,7 +125,7 @@ namespace gmshddm
       KSPSetFromOptions(ksp);
       KSPSetOperators(ksp, A, A);
       KSPSetType(ksp, solverBase.c_str());
-      KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, PETSC_NULL);
+      KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, NULL);
       KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
       KSPGetPC(ksp, &pc);
       PCSetType(pc, PCNONE);
