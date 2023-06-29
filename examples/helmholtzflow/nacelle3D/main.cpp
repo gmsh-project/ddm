@@ -32,6 +32,9 @@ int main(int argc, char **argv)
   std::string mesh = "";
   gmshDdm.userDefinedParameter(mesh, "mesh");
 
+  bool meshOnly = false;
+  gmshDdm.userDefinedParameter(meshOnly, "meshOnly");
+
   int nDom = 6;
   gmshDdm.userDefinedParameter(nDom, "nDom");
 
@@ -118,6 +121,7 @@ int main(int argc, char **argv)
       gmsh::option::setNumber("Mesh.ElementOrder", FEMorder);
       gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
       // save all, as partitioning will create some entities without physical groups
+      gmsh::option::setNumber("General.NumThreads", omp::getMaxThreads());
       gmsh::option::setNumber("Mesh.SaveAll", 1);
       gmsh::model::mesh::generate(3);
       gmsh::model::mesh::partition(nDom);
@@ -132,6 +136,8 @@ int main(int argc, char **argv)
   }
 
   barrier();
+  if(meshOnly) return 0;
+
   gmsh::model::add(mesh);
   // read partitioned mesh
   if(getMPISize() == 1) {
