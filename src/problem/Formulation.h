@@ -32,7 +32,7 @@ namespace gmshddm
     int MatVectProductI_A(Mat A, Vec X, Vec Y);
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA);
-    
+
     template< class T_Scalar >
     class AbstractIterativeSolver;
 
@@ -64,7 +64,7 @@ namespace gmshddm
       };
       sourceStatus indexStatusInShots(unsigned id) const;
 
-      
+
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
@@ -129,7 +129,7 @@ namespace gmshddm
       friend int MatVectProductI_A< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int MatVectProductImpl< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
 
-      
+
       // T_Scalar, PetscScalar, T_Interger
       template< class T_Scalar1, class T_Scalar2, class T_Integer >
       struct PetscInterface {
@@ -149,7 +149,7 @@ namespace gmshddm
           delete[] array;
         }
       };
-      
+
     };
 
 

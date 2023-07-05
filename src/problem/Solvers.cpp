@@ -121,7 +121,7 @@ namespace gmshddm
       }
       KSP ksp;
       PC pc;
-      KSPCreate(PETSC_COMM_WORLD, &ksp);
+      KSPCreate(MPI_COMM_WORLD, &ksp);
       KSPSetFromOptions(ksp);
       KSPSetOperators(ksp, A, A);
       KSPSetType(ksp, solverBase.c_str());

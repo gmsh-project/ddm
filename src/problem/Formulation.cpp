@@ -122,7 +122,8 @@ namespace gmshddm
       }
       else {
         std::vector< std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > > > g_ji;
-        std::vector< MPI_Request * > requests;
+        std::vector< MPI_Request > requests;
+        std::vector< MPI_Status > status;
 
         // Send and recv g_ij
         for(auto recv : {true, false}) {
@@ -161,9 +162,10 @@ namespace gmshddm
                     if(recv) {
                       g_ji[currentSubdomain][currentInterface].push_back(new gmshfem::algebra::Vector< T_Scalar >(size));
                       if(size) {
-                        requests.push_back(new MPI_Request);
                         gmshfem::msg::debug << "MPI_Irecv g rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(it->first) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
-                        MPI_Irecv(&(*g_ji[currentSubdomain][currentInterface][currentField])[0], size, MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requests.back());
+                        MPI_Request req;
+                        MPI_Irecv(&((*g_ji[currentSubdomain][currentInterface][currentField])[0]), size, MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, &req);
+                        requests.push_back(req);
                       }
                     }
                     else {
@@ -189,12 +191,14 @@ namespace gmshddm
         }
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait g starting on rank=" << MPI_Rank << gmshfem::msg::endl;
-        for(auto r : requests) {
-          MPI_Wait(r, MPI_STATUS_IGNORE);
-          delete r;
-        }
+        status.resize(requests.size());
+        MPI_Waitall(requests.size(), &requests[0], &status[0]);
+        for(auto s : status)
+          if(s.MPI_ERROR != MPI_SUCCESS)
+            gmshfem::msg::warning << "MPI_WaitAll g status " << s.MPI_ERROR  << gmshfem::msg::endl;
         gmshfem::msg::debug << "MPI_Wait g done on rank=" << MPI_Rank << gmshfem::msg::endl;
-        MPI_Barrier(PETSC_COMM_WORLD);
+
+        MPI_Barrier(MPI_COMM_WORLD);
 
         {
           // assign g_ji
@@ -222,6 +226,8 @@ namespace gmshddm
             }
           }
         }
+
+        MPI_Barrier(MPI_COMM_WORLD);
       }
     }
 
@@ -413,7 +419,7 @@ namespace gmshddm
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
 
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
 
       gmshfem::common::Timer time;
       time.tick();
@@ -509,7 +515,8 @@ namespace gmshddm
         // the meshes match (same entities, same elements and same nodes, with
         // the same tags, and stored in the same order).
 
-        std::vector< MPI_Request * > requests;
+        std::vector< MPI_Request > requests;
+        std::vector< MPI_Status > status;
         std::vector< std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > > > dofKeys;
 
         for(auto recv : {true, false}) {
@@ -544,9 +551,10 @@ namespace gmshddm
                   if(recv) {
                     dofKeys[currentSubdomain][currentInterface][currentField]->resize(dofs.size());
                     if(dofs.size()) {
-                      requests.push_back(new MPI_Request);
                       gmshfem::msg::debug << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(it->first) << " tag=" << tagJI << " size=" << dofs.size() << gmshfem::msg::endl;
-                      MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requests.back());
+                      MPI_Request req;
+                      MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, &req);
+                      requests.push_back(req);
                     }
                   }
                   else {
@@ -578,12 +586,15 @@ namespace gmshddm
         }
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait dofs starting on rank=" << MPI_Rank << gmshfem::msg::endl;
-        for(auto r : requests) {
-          MPI_Wait(r, MPI_STATUS_IGNORE);
-          delete r;
-        }
+        status.resize(requests.size());
+        MPI_Waitall(requests.size(), &requests[0], &status[0]);
+        for(auto s : status)
+          if(s.MPI_ERROR != MPI_SUCCESS)
+            gmshfem::msg::warning << "MPI_WaitAll dofs status " << s.MPI_ERROR  << gmshfem::msg::endl;
+        requests.clear();
+        status.clear();
         gmshfem::msg::debug << "MPI_Wait dofs done on rank=" << MPI_Rank << gmshfem::msg::endl;
-        MPI_Barrier(PETSC_COMM_WORLD);
+        MPI_Barrier(MPI_COMM_WORLD);
 
         // Generate the EdgeTags and FaceTags vectors
         std::vector< std::vector< std::vector< std::vector< unsigned long long > > > > edgeTags, edgeTagsNeighbor, faceTags, faceTagsNeighbor;
@@ -675,7 +686,6 @@ namespace gmshddm
         }
 
         // Send the EdgeTags vectors
-        requests.clear();
         for(auto recv : {true, false}) {
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
@@ -692,9 +702,10 @@ namespace gmshddm
                     const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                     const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
                     if(recv) {
-                      requests.push_back(new MPI_Request);
                       gmshfem::msg::debug << "MPI_Irecv edges rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(it->first) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
-                      MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requests.back());
+                      MPI_Request req;
+                      MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, &req);
+                      requests.push_back(req);
                     }
                     else {
                       gmshfem::msg::debug << "MPI_Send edges rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(it->first) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
@@ -714,15 +725,17 @@ namespace gmshddm
         }
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
-        for(auto r : requests) {
-          MPI_Wait(r, MPI_STATUS_IGNORE);
-          delete r;
-        }
+        status.resize(requests.size());
+        MPI_Waitall(requests.size(), &requests[0], &status[0]);
+        for(auto s : status)
+          if(s.MPI_ERROR != MPI_SUCCESS)
+            gmshfem::msg::warning << "MPI_WaitAll edges status " << s.MPI_ERROR  << gmshfem::msg::endl;
+        requests.clear();
+        status.clear();
         gmshfem::msg::debug << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
-        MPI_Barrier(PETSC_COMM_WORLD);
+        MPI_Barrier(MPI_COMM_WORLD);
 
         // Send the FaceTags vectors
-        requests.clear();
         for(auto recv : {true, false}) {
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
@@ -739,9 +752,10 @@ namespace gmshddm
                     const unsigned int tagIJ = (*itField->first)(idom, it->first).tag();
                     const unsigned int tagJI = (*itField->second)(it->first, idom).tag();
                     if(recv) {
-                      requests.push_back(new MPI_Request);
                       gmshfem::msg::debug << "MPI_Irecv faces rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(it->first) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
-                      MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, requests.back());
+                      MPI_Request req;
+                      MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(it->first), tagJI, MPI_COMM_WORLD, &req);
+                      requests.push_back(req);
                     }
                     else {
                       gmshfem::msg::debug << "MPI_Send faces rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(it->first) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
@@ -761,12 +775,15 @@ namespace gmshddm
         }
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
-        for(auto r : requests) {
-          MPI_Wait(r, MPI_STATUS_IGNORE);
-          delete r;
-        }
+        status.resize(requests.size());
+        MPI_Waitall(requests.size(), &requests[0], &status[0]);
+        for(auto s : status)
+          if(s.MPI_ERROR != MPI_SUCCESS)
+            gmshfem::msg::warning << "MPI_WaitAll faces status " << s.MPI_ERROR  << gmshfem::msg::endl;
+        requests.clear();
+        status.clear();
         gmshfem::msg::debug << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
-        MPI_Barrier(PETSC_COMM_WORLD);
+        MPI_Barrier(MPI_COMM_WORLD);
 
         // Generate the interface mapping
         {
@@ -854,11 +871,9 @@ namespace gmshddm
         MPI_Type_free(&MPI_DOF);
       }
 
-
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
 
       _infoNumberOfDofs();
-
 
       if(mustAssemble) {
 
@@ -913,27 +928,27 @@ namespace gmshddm
       s_printResources("DDM pre-processing before volume assembly");
       _assembleAllVolume();
 
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing before volume solve");
 
       // solve locally on each processor
       _solveAllVolume();
 
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing before surface assembly and solve");
 
       _assembleAndSolveSurface();
 
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
 
       // get the local interface unknowns for each processor
       _extractRHS();
 
-      MPI_Barrier(PETSC_COMM_WORLD);
-      
+      MPI_Barrier(MPI_COMM_WORLD);
+
       s_printResources("DDM pre-processing end");
 
-      
+
       time.tock();
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done assembling in " << time << "s" << gmshfem::msg::endl;
@@ -970,7 +985,7 @@ namespace gmshddm
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
 
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
 
       gmshfem::common::Timer time;
       time.tick();
@@ -993,14 +1008,14 @@ namespace gmshddm
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
-      VecCreateMPI(PETSC_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+      VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
       VecCopy(_rhs.getPetsc(), RHS);
       VecGetSize(RHS, &globSize);
 
       VecDuplicate(RHS, &X); // current iterate
       VecDuplicate(RHS, &Y); // new iterate
 
-      MatCreateShell(PETSC_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
+      MatCreateShell(MPI_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
       switch(solver.productType()) {
           case ProductType::A:
             MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductA< T_Scalar >);
@@ -1126,7 +1141,7 @@ namespace gmshddm
       VecDestroy(&Y);
       VecDestroy(&RHS);
 
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM iterative solver end");
 
       time.tock();
@@ -1153,7 +1168,7 @@ namespace gmshddm
       VecDuplicate(_rhs.getPetsc(), &X);
       VecDuplicate(_rhs.getPetsc(), &Y);
 
-      MatCreateShell(PETSC_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
+      MatCreateShell(MPI_COMM_SELF, _rhs.size(), _rhs.size(), _rhs.size(), _rhs.size(), this, &A);
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductA< T_Scalar >);
 
       _physicalCommutator = false;
@@ -1279,7 +1294,7 @@ namespace gmshddm
       const PetscScalar *petscArray;
       PetscInt petscArraySize;
       VecGetArrayRead(G, &petscArray);
-      VecGetSize(G, &petscArraySize);
+      VecGetLocalSize(G, &petscArraySize);
       const T_Scalar *array = PetscInterface< T_Scalar, PetscScalar, PetscInt >::arrayInterface(petscArray, petscArraySize);
       _fillG(array);
       PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
@@ -1320,7 +1335,7 @@ namespace gmshddm
       }
     }
 
-    
+
     template< class T_Scalar >
     void Formulation< T_Scalar >::_assembleAllVolume()
     {
@@ -1454,7 +1469,7 @@ namespace gmshddm
         }
       }
 
-      MPI_Barrier(PETSC_COMM_WORLD);
+      MPI_Barrier(MPI_COMM_WORLD);
 
       gmshfem::algebra::Vector< T_Scalar > g_local;
       for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
@@ -1474,6 +1489,7 @@ namespace gmshddm
       }
 
       VecCopy(g_local.getPetsc(), Y);
+
       if(IA) {
         VecAYPX(Y, -1., X);
       }

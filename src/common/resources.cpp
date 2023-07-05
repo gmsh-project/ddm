@@ -105,7 +105,7 @@ namespace gmshddm
                                << gmshfem::msg::endl;
           }
         }
-        MPI_Barrier(PETSC_COMM_WORLD);
+        MPI_Barrier(MPI_COMM_WORLD);
       }
       else {
         if(gmshddm::common::Options::instance()->memory) {
