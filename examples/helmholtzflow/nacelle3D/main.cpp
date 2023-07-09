@@ -405,7 +405,7 @@ int main(int argc, char **argv)
 
   // Solve DDM
   double tolerence = 1e-6;
-  int maxIter = 1000;
+  int maxIter = 10000;
   formulation.pre();
   formulation.solve("gmres", tolerence, maxIter, true);
 
