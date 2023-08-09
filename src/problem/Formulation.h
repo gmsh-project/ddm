@@ -79,6 +79,9 @@ namespace gmshddm
       void _assembleAndSolveSurface();
       void _extractRHS();
 
+      void _activateBilinear (const unsigned long long idom);
+      void _deactivateBilinear (const unsigned long long idom);
+
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
