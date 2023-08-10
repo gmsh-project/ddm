@@ -32,6 +32,12 @@ namespace gmshddm
     int MatVectProductI_A(Mat A, Vec X, Vec Y);
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA);
+    template< class T_Scalar >
+    int MatMatProductImpl(Mat A, Mat X, Mat Y, bool IA);
+    template< class T_Scalar >
+    int MatMatProductA(Mat A, Mat X, Mat Y);
+    template< class T_Scalar >
+    int MatMatProductI_A(Mat A, Mat X, Mat Y);
 
     template< class T_Scalar >
     class AbstractIterativeSolver;
@@ -121,6 +127,7 @@ namespace gmshddm
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
       gmshfem::common::Timer solve(AbstractIterativeSolver<T_Scalar> &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrix();
+      gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrixBlock();
 
       void setSolutionIntoInterfaceFields(const std::vector< T_Scalar > &solution);
       const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
@@ -130,7 +137,10 @@ namespace gmshddm
 
       friend int MatVectProductA< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int MatVectProductI_A< T_Scalar >(Mat A, Vec X, Vec Y);
+      friend int MatMatProductI_A< T_Scalar >(Mat A, Mat X, Mat Y);
+      friend int MatMatProductA< T_Scalar >(Mat A, Mat X, Mat Y);
       friend int MatVectProductImpl< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
+      friend int MatMatProductImpl< T_Scalar >(Mat A, Mat X, Mat Y, bool IA);
 
 
       // T_Scalar, PetscScalar, T_Interger
