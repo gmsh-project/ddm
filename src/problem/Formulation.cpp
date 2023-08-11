@@ -268,6 +268,31 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation< T_Scalar >::compareRHSexport()
+    {
+      Vec RHS;
+      Mat BlockRHS;
+      _buildPetscRHS(&RHS);
+      _buildPetscAllRHS(&BlockRHS);
+
+      {
+        PetscViewer viewer;
+        PetscViewerASCIIOpen(PETSC_COMM_WORLD, "output_vec.txt", &viewer);
+        PetscViewerSetFormat(viewer, PETSC_VIEWER_ASCII_DENSE);
+        VecView(RHS, viewer);
+        PetscViewerDestroy(&viewer);
+      }
+
+      {
+        PetscViewer viewer;
+        PetscViewerASCIIOpen(PETSC_COMM_WORLD, "output_block.txt", &viewer);
+        PetscViewerSetFormat(viewer, PETSC_VIEWER_ASCII_DENSE);
+        MatView(BlockRHS, viewer);
+        PetscViewerDestroy(&viewer);
+      }
+    }
+
+    template< class T_Scalar >
     const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
     {
       return commutator(f, &_artificialCommutator);
@@ -340,6 +365,7 @@ namespace gmshddm
     {
       _activeShots.resize(N, false);
       _numberedPhysicalSourceTerms.resize(N);
+      _multi_rhs.resize(N);
     }
 
     template< typename T_Scalar >
@@ -896,7 +922,7 @@ namespace gmshddm
 
 
     template< class T_Scalar >
-    gmshfem::common::Timer Formulation< T_Scalar >::assemble()
+    gmshfem::common::Timer Formulation< T_Scalar >::assemble(int storeID)
     {
       gmshfem::common::Timer time;
       time.tick();
@@ -943,6 +969,12 @@ namespace gmshddm
 
       // get the local interface unknowns for each processor
       _extractRHS();
+      if (storeID > -1) {
+        if (storeID >= _activeShots.size()) {
+          throw gmshfem::common::Exception("Invalid storeID argument to gmshddm::problem::Formulation::assemble()");
+        }
+        _multi_rhs.at(storeID) = _rhs; // Do a copy. Make moving an option ?
+      }
 
       MPI_Barrier(MPI_COMM_WORLD);
 

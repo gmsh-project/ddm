@@ -52,6 +52,7 @@ namespace gmshddm
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
+      std::vector<gmshfem::algebra::Vector< T_Scalar >> _multi_rhs; // For many shots
 
       unsigned int _numberOfIterations;
       bool _physicalCommutator;
@@ -113,6 +114,9 @@ namespace gmshddm
       void disableAllShots();
       void numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag);
 
+      // TMP
+      void compareRHSexport();
+
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping);
@@ -122,7 +126,7 @@ namespace gmshddm
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
 
       gmshfem::common::Timer pre(bool mustAssemble = true);
-      gmshfem::common::Timer assemble();
+      gmshfem::common::Timer assemble(int storeID = -1);
 
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
       gmshfem::common::Timer solve(AbstractIterativeSolver<T_Scalar> &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
