@@ -1433,6 +1433,41 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    gmshfem::algebra::Vector< T_Scalar > Formulation< T_Scalar >::getGlobalRHS()
+    {
+      Vec GlobalRHS;
+      VecScatter ctx;
+      Vec DistributedRHS;
+      _buildPetscRHS(&DistributedRHS);
+
+      // Allocate locally the full vector
+      PetscInt n, N;
+      VecGetLocalSize(DistributedRHS, &n);
+      VecGetSize(DistributedRHS, &N);
+      //VecCreateSeq(PETSC_COMM_SELF, N, &GlobalRHS);
+
+      // Scatter: RHS (distributed) -> GlobalRHS (full copy on each process)
+      VecScatterCreateToAll(DistributedRHS, &ctx, &GlobalRHS);
+      VecScatterBegin(ctx, DistributedRHS, GlobalRHS, INSERT_VALUES, SCATTER_FORWARD);
+      VecScatterEnd(ctx, DistributedRHS, GlobalRHS, INSERT_VALUES, SCATTER_FORWARD);
+
+      // At this point, GlobalRHS on each process contains the entire vector
+      const PetscScalar *petscArray;
+      gmshfem::algebra::Vector<T_Scalar> result(N);
+      PetscInt petscArraySize;
+      VecGetArrayRead(GlobalRHS, &petscArray);
+      for (unsigned i = 0; i < N; ++i) {
+        result[i] = petscArray[i];
+      }
+      VecRestoreArrayRead(GlobalRHS, &petscArray);
+
+      // Clean up
+      VecScatterDestroy(&ctx);
+      VecDestroy(&GlobalRHS);
+      return result;
+    }
+
+    template< class T_Scalar >
     unsigned int Formulation< T_Scalar >::numberOfIterations() const
     {
       return _numberOfIterations;
@@ -1637,12 +1672,14 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
-      if(mpi::getMPIRank() == 0) {
-        gmshfem::msg::info << "Starting to build a block of RHS." << gmshfem::msg::endl;
-      }
 
       auto locSize = _rhs.size();
       auto nRHS = _activeShots.size();
+
+      if(mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Starting to build a block of " << nRHS << "RHS." << gmshfem::msg::endl;
+      }
+
 
       MatCreateDense(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, PETSC_DETERMINE, nRHS, NULL, RHS);
       MatSetUp(*RHS);
