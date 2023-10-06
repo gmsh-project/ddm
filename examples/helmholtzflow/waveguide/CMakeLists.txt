@@ -4,5 +4,5 @@ project(example CXX)
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/../../example.cmake)
 
-add_executable(example main.cpp ${EXTRA_INCS})
+add_executable(example main_multi.cpp ${EXTRA_INCS})
 target_link_libraries(example ${EXTRA_LIBS})

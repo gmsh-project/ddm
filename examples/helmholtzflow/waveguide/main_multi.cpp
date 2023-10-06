@@ -119,19 +119,18 @@ int main(int argc, char **argv)
   std::string wallType = "Neumann";
   gmshDdm.userDefinedParameter(wallType, "wallType");
   // physical parameters
-  double k = 40;
+  double k = 30;
   gmshDdm.userDefinedParameter(k, "k");
 
-  std::vector< unsigned int > modes = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20}; // single mode
-  //std::vector< unsigned int > modes = {3}; // multiple modes modes
-  std::vector< double > A(modes.size(), 1.); // select amplitudes
+  std::vector< unsigned int > modes = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29}; // modes
   int N_modes = modes.size();
+  std::vector< double > A(modes.size(), 1.); // select amplitudes
   msg::info << " There are " << N_modes << " input modes " << msg::endl;
 
   // relative Mach number
-  double M = 0.8;
-  gmshDdm.userDefinedParameter(M, "M");
-  double beta = sqrt(1-M*M);
+  double Mx = 0.7;
+  gmshDdm.userDefinedParameter(Mx, "Mx");
+  double beta = sqrt(1-Mx*Mx);
   double beta2 = beta*beta;
 
   // transmission conditions
@@ -148,13 +147,12 @@ int main(int argc, char **argv)
   int FEMorder = 4;
   gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
   std::string gauss = "Gauss"+std::to_string(2*FEMorder+1);
-  gmshDdm.userDefinedParameter(gauss, "gauss");
 
   // longitudinal speed of sound profile c_0(x)
-  double lc = 2*pi * FEMorder * (1-abs(M)) / k / MinPtsByWl;
+  double lc = 2*pi * FEMorder * (1-abs(Mx)) / k / MinPtsByWl;
   // Build geometry and mesh using gmsh API
   // for the moment all the procs do the meshing
-  const int Npml = 10;
+  const int Npml = 4;
   const double Lpml = Npml*lc;
   waveguide(nDom, H, L, Lpml, lc, 4);
 
@@ -224,10 +222,10 @@ int main(int argc, char **argv)
   // define analytical solution
   Function< std::complex< double >, Degree::Degree0 > *solution = nullptr;
   if(wallType == "Neumann") {
-    solution = new AnalyticalFunction< helmholtz2D::DuctModeSolutionMulti< std::complex< double > > >(k, M, H, A, modes, 0., 0., 0);
+    solution = new AnalyticalFunction< helmholtz2D::DuctModeSolutionMulti< std::complex< double > > >(k, Mx, H, A, modes, 0., 0., 0);
   }
   else if(wallType == "Dirichlet") {
-    solution = new AnalyticalFunction< helmholtz2D::DuctModeSolutionMulti< std::complex< double > > >(k, M, H, A, modes, 0., 0., 1);
+    solution = new AnalyticalFunction< helmholtz2D::DuctModeSolutionMulti< std::complex< double > > >(k, Mx, H, A, modes, 0., 0., 1);
     for(unsigned int i = 0; i < static_cast< unsigned int >(nDom); ++i) {
       u(i).addConstraint(border(i), 0.);
     }
@@ -239,14 +237,14 @@ int main(int argc, char **argv)
     KY[j] = modes[j] * pi / H;
     SIGMA[j] = k * k - beta * beta * KY[j] * KY[j];
     if(SIGMA[j] >= 0) {
-      KX[j] = (1 / (beta * beta)) * (-M * k + sqrt(SIGMA[j]));
+      KX[j] = (1 / (beta * beta)) * (-Mx * k + sqrt(SIGMA[j]));
       msg::info << " Mode " << modes[j] << " is propagative " << msg::endl;
-      if(k > (beta * KY[j]) && k < KY[j] && M > 0) {
+      if(k > (beta * KY[j]) && k < KY[j] && Mx > 0) {
         msg::info << " Mode " << modes[j] << " is inverse upstream ! " << msg::endl;
       }
     }
     else {
-      KX[j] = (1 / (beta * beta)) * (-M * k - im * sqrt(abs(SIGMA[j])));
+      KX[j] = (1 / (beta * beta)) * (-Mx * k - im * sqrt(abs(SIGMA[j])));
       msg::info << " Mode " << modes[j] << " is evanescent " << msg::endl;
     }
     msg::info << " - propagating wavenumber, kx = " << KX[j] << " of mode " << modes[j] << msg::endl;
@@ -278,20 +276,20 @@ int main(int argc, char **argv)
     // weak formulation in the pml domain
     formulation(i).integral( vector< std::complex< double > >(gammaXinv*beta*beta, 0., 0.) * grad(dof(u(i))), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral( vector< std::complex< double > >(0., gammaX, 0.) * grad(dof(u(i))), vector< std::complex< double > >(0., 1., 0.) * grad(tf(u(i))), omega(i), gauss);
-    formulation(i).integral( vector< std::complex< double > >(gammaXinv * im * k0 * M, 0., 0.) * grad(dof(u(i))), tf(u(i)), omega(i), gauss);
-    formulation(i).integral(- gammaXinv * im * k0 * M * dof(u(i)), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
-    formulation(i).integral(-  k0 * k0 * (gammaX - gammaXinv * M * M) / (beta * beta) * dof(u(i)), tf(u(i)), omega(i), gauss);
+    formulation(i).integral( vector< std::complex< double > >(gammaXinv * im * k0 * Mx, 0., 0.) * grad(dof(u(i))), tf(u(i)), omega(i), gauss);
+    formulation(i).integral(- gammaXinv * im * k0 * Mx * dof(u(i)), vector< std::complex< double > >(1., 0., 0.) * grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(-  k0 * k0 * (gammaX - gammaXinv * Mx * Mx) / (beta * beta) * dof(u(i)), tf(u(i)), omega(i), gauss);
 
     // input BC
     formulation(i).integral(formulation.physicalSource(-beta * beta * im * Input_modal_sum), tf(u(i)), gammaDir(i), gauss);
     // Contribution from the mass boundary matrix
-    formulation(i).integral( (-im*k0*M) * dof(u(i)), tf(u(i)), gammaDir(i), gauss);
+    formulation(i).integral( (-im*k0*Mx) * dof(u(i)), tf(u(i)), gammaDir(i), gauss);
 
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       // Artificial source
       formulation(i).integral(formulation.artificialSource( -g(j,i) ), tf(u(i)), sigma(i,j), gauss);
-      formulation(i).integral( (im*k0*M) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+      formulation(i).integral( (im*k0*Mx) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
     }
 
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
@@ -303,8 +301,8 @@ int main(int argc, char **argv)
 
     // Transmission condition
     if ( Transmission == "Taylor0" ) {
-      Si = im * k0 * (exp(im * alpha / 2.) - M) / beta2;
-      Sj = im * k0 * (exp(im * alpha / 2.) + M) / beta2;
+      Si = im * k0 * (exp(im * alpha / 2.) - Mx) / beta2;
+      Sj = im * k0 * (exp(im * alpha / 2.) + Mx) / beta2;
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         formulation(i).integral(beta2 * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
@@ -312,8 +310,8 @@ int main(int argc, char **argv)
       }
     }
     else if ( Transmission == "Taylor2" ) {
-      Si = im * k0 * (cos(alpha / 2.) - M) / beta2;
-      Sj = im * k0 * (cos(alpha / 2.) + M) / beta2;
+      Si = im * k0 * (cos(alpha / 2.) - Mx) / beta2;
+      Sj = im * k0 * (cos(alpha / 2.) + Mx) / beta2;
       dS = im * exp(-im * alpha / 2.0) / (2.0 * k);
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
@@ -324,7 +322,7 @@ int main(int argc, char **argv)
       }
     }
     else if ( Transmission.std::string::find("Pade") != std::string::npos) {
-      int padeOrder = 6;
+      int padeOrder = 8;
       gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
       if ( i == 0 && MPI_Rank == 0 ) {
         msg::info << "Use " << padeOrder << " auxiliary fields "<< msg::endl;
@@ -338,7 +336,7 @@ int main(int argc, char **argv)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         formulation(i).integral( im * k0 * exp2 * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).integral(- (im*M*k0) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+        formulation(i).integral(- (im*Mx*k0) * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
         // interface unknowns
         formulation(i,j).integral(- 2. * (im * k0 * exp2) * u(i), tf(g(i,j)), sigma(i,j), gauss);
 
@@ -390,7 +388,7 @@ int main(int argc, char **argv)
   formulation.pre();
   std::string solver = "gmres";
   double tol = 1e-6;
-  int maxIt = 300;
+  int maxIt = 200;
   gmshDdm.userDefinedParameter(solver,"solver");
   gmshDdm.userDefinedParameter(tol,"tol");
   gmshDdm.userDefinedParameter(maxIt,"maxIt");
@@ -416,14 +414,14 @@ int main(int argc, char **argv)
   // weak formulation in the pml domain
   monodomain.integral( vector< std::complex< double > >(gammaXinv*beta*beta, 0., 0.) * grad(dof(uMono)), vector< std::complex< double > >(1., 0., 0.) * grad(tf(uMono)), omegaMono, gauss);
   monodomain.integral( vector< std::complex< double > >(0., gammaX, 0.) * grad(dof(uMono)), vector< std::complex< double > >(0., 1., 0.) * grad(tf(uMono)), omegaMono, gauss);
-  monodomain.integral( vector< std::complex< double > >(gammaXinv * im * k0 * M, 0., 0.) * grad(dof(uMono)), tf(uMono), omegaMono, gauss);
-  monodomain.integral(- gammaXinv * im * k0 * M * dof(uMono), vector< std::complex< double > >(1., 0., 0.) * grad(tf(uMono)), omegaMono, gauss);
-  monodomain.integral(-  k0 * k0 * (gammaX - gammaXinv * M * M) / (beta * beta) * dof(uMono), tf(uMono), omegaMono, gauss);
+  monodomain.integral( vector< std::complex< double > >(gammaXinv * im * k0 * Mx, 0., 0.) * grad(dof(uMono)), tf(uMono), omegaMono, gauss);
+  monodomain.integral(- gammaXinv * im * k0 * Mx * dof(uMono), vector< std::complex< double > >(1., 0., 0.) * grad(tf(uMono)), omegaMono, gauss);
+  monodomain.integral(-  k0 * k0 * (gammaX - gammaXinv * Mx * Mx) / (beta * beta) * dof(uMono), tf(uMono), omegaMono, gauss);
 
   // input BC
   monodomain.integral(-beta * beta * im * Input_modal_sum, tf(uMono), gammaDirMono, gauss);
   // Contribution from the mass boundary matrix
-  monodomain.integral( (-im*k0*M) * dof(uMono), tf(uMono), gammaDirMono, gauss);
+  monodomain.integral( (-im*k0*Mx) * dof(uMono), tf(uMono), gammaDirMono, gauss);
 
   monodomain.pre();
   monodomain.assemble();
