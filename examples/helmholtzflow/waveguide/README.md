@@ -27,22 +27,26 @@ with `[PARAM]`:
 * `-wallType [x]`, where `[x]` can be `Neumann` or `Dirichlet`
 * `-FEMorder [x]` is the polynomial order of the finite element basis functions
 * `-k [x]` is the freefield wavenumber, $`k > 0`$
-* `-Mx [x]` is the x-component of the vector Mach number, $`-1 < Mx < 1`$. For 
+* `-Mx [x]` is the x-component of the vector Mach number, $`-1 < M_x < 1`$. For 
 * `-Transmission [x]` is the choice of transmission condition, The available choices are `Taylor0`, `Taylor2` and `Pade`. `Pade` is the default.
-* `-alpha [x]` is the branch rotation angle for the transmission condition, $\alpha \in [0, -\pi]$. `$\alpha=-\pi/4$` is the default.
+* `-alpha [x]` is the branch rotation angle for the transmission condition, $\alpha \in [0, -\pi]$. $`\alpha=-\pi/4`$ is the default.
 * `-padeOrder [x]` specify the number of auxiliary function for the `Pade` condition.
 * `-solver [x]` selects the type of iterative solver. `gmres` is the default, `jacobi` can also be used.
 * `-tol [x]` specifies the tolerence of the iterative solver, `1e-6` is used by default.
 * `-maxIt [x]` is the maximum number of iterations allowed, 200 iterations are allowed by default. 
 
-By default 4 subdomains are used for the frequency $`k=30`$, with a mean flow at $`Mx=0.7`$. The finite element order is 4 and the mesh size is chosen in order to have 12 dofs per wavelength.
+By default 4 subdomains are used for the frequency $`k=30`$, with a mean flow at $`M_x=0.7`$. The finite element order is 4 and the mesh size is chosen in order to have 12 dofs per wavelength.
 
 ## Reference
 > To be updated
 
 ## Results reproducibility
 The results from Table 3.1, Section 3.3 can be reproduced thanks to the running commands
-`./example -nDom [x] -Transmission Taylor0 -Mx [x] -alpha 0 -solver [x]`
-`./example -nDom [x] -Transmission Taylor2 -Mx [x] -solver [x]`
-`./example -nDom [x] -Transmission Pade -Mx [x] -solver [x]`
+
+```
+./example -nDom [x] -Transmission Taylor0 -Mx [x] -alpha 0 -solver [x]
+./example -nDom [x] -Transmission Taylor2 -Mx [x] -solver [x]
+./example -nDom [x] -Transmission Pade -Mx [x] -solver [x]
+``` 
+
 where the parameters are `-nDom`, `-Mx` and `-solver` need to be selected according to the required data.
