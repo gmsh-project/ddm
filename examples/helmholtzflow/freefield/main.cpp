@@ -32,7 +32,7 @@ void circlesConcentric(const unsigned int nDom, const double rInf, const double 
   }
   gmsh::model::add("circlesConcentric");
 
-  int tagPoint = gmsh::model::occ::addPoint(xs, ys, 0., lc/3.); // Source point
+  int tagPoint = gmsh::model::occ::addPoint(xs, ys, 0., lc/5.); // Source point
   double Rs = 2. * lc;
   int CircleErr = gmsh::model::occ::addCircle(xs, ys, 0., Rs);
 
@@ -104,16 +104,17 @@ int main(int argc, char **argv)
   unsigned int nDom = 5;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   const double pi = 3.14159265358979323846264338327950288;
+  const std::complex< double > im(0., 1.);
 
   // geometry parameters
-  double r0 = 1.;
-  gmshDdm.userDefinedParameter(r0, "r0");
+  double R = 1.; // Disk radius
+  gmshDdm.userDefinedParameter(R, "R");
   double pointsByWl = 8;
   gmshDdm.userDefinedParameter(pointsByWl, "pointsByWl");
   // physical parameters
   double k = 6 * pi; // free field wavenumber
-  const std::complex< double > im(0., 1.);
-  double M = 0.9; // Mach number
+  gmshDdm.userDefinedParameter(k, "k");
+  double M = 0.8; // Mach number
   gmshDdm.userDefinedParameter(M, "M");
 
   // numerical parameters
@@ -131,28 +132,29 @@ int main(int argc, char **argv)
     FEMorder = 2;
   }
 
-  gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
   std::string gauss = "Gauss" + std::to_string(2 * FEMorder + 1);
-  gmshDdm.userDefinedParameter(gauss, "gauss");
-
-  double lc = (2 * pi * FEMorder * (1 - abs(M))) / (pointsByWl * k);
-  double rPML = r0 + 4. * lc;
+  double lc = (2 * pi * FEMorder * (1 - abs(M))) / (pointsByWl * k); // meshsize
+  int Npml = 6; // number of PML layers
+  double rPML = R + Npml * lc; // PML of width Npml*lc
 
   msg::info << "pointsByWl =  " << (2 * pi * FEMorder * (1 - abs(M))) / (lc * k) << msg::endl;
   // souce point location
   double xs = 0.;
   double ys = 0.;
+  gmshDdm.userDefinedParameter(xs, "xs");
+  gmshDdm.userDefinedParameter(ys, "ys");
 
   std::string Transmission = "Pade"; // transmission condition
   gmshDdm.userDefinedParameter(Transmission, "Transmission");
-  double alpha = -pi/4.;
+  double alpha = -pi/2.;
   gmshDdm.userDefinedParameter(alpha, "alpha");
-  int padeOrder = 4;
+  int padeOrder = 8;
   gmshDdm.userDefinedParameter(padeOrder, "padeOrder");
   msg::info << "use " << Transmission << "transmission condition with rotation branch-cut alpha = " << alpha << " rad" << msg::endl;
 
   // Build geometry and mesh using gmsh API
-  circlesConcentric(nDom, r0, rPML, xs, ys, lc, 1);
+  int ElemOrder = 4;
+  circlesConcentric(nDom, R, rPML, xs, ys, lc, ElemOrder);
 
   // Define domain
   Subdomain omega(nDom);
@@ -198,6 +200,7 @@ int main(int argc, char **argv)
   }
 
   double theta = pi / 4.; // mean flow orientation
+  gmshDdm.userDefinedParameter(theta, "theta");
   msg::info << "Mach number " << M << " theta " << theta << msg::endl;
   double Mx = M * std::cos(theta);
   double My = M * std::sin(theta);
@@ -218,7 +221,7 @@ int main(int argc, char **argv)
   ScalarFunction< std::complex< double > > beta_n = sqrt(1 - Mn * Mn); // Jacobian
 
   // Transmission condition
-  ScalarFunction< std::complex< double > > Si, Sj, Sti, Stj, dS;
+  ScalarFunction< std::complex< double > > Si, Sti, dS;
 
   msg::info << " - FEM basis order = " << FEMorder << "" << msg::endl;
   msg::info << " - Mesh size = " << lc << msg::endl;
@@ -240,12 +243,12 @@ int main(int argc, char **argv)
   double Sigma0 = beta;
   ScalarFunction< std::complex< double > > det_J;
   TensorFunction< std::complex< double > > J_PML_inv_T;
-  const double Wpml = rPML - r0;
+  const double Wpml = rPML - R;
 
   ScalarFunction< std::complex< double > > cosT = x< std::complex< double > >() / r2d< std::complex< double > >();
   ScalarFunction< std::complex< double > > sinT = y< std::complex< double > >() / r2d< std::complex< double > >();
-  ScalarFunction< std::complex< double > > dampingProfileR = Sigma0 * heaviside(abs(r2d< std::complex< double > >()) - r0) / (Wpml - (r2d< std::complex< double > >() - r0));
-  ScalarFunction< std::complex< double > > dampingProfileInt = -Sigma0 * heaviside(abs(r2d< std::complex< double > >()) - r0) * ln((Wpml - (r2d< std::complex< double > >() - r0)) / Wpml);
+  ScalarFunction< std::complex< double > > dampingProfileR = Sigma0 * heaviside(abs(r2d< std::complex< double > >()) - R) / (Wpml - (r2d< std::complex< double > >() - R));
+  ScalarFunction< std::complex< double > > dampingProfileInt = -Sigma0 * heaviside(abs(r2d< std::complex< double > >()) - R) * ln((Wpml - (r2d< std::complex< double > >() - R)) / Wpml);
   ScalarFunction< std::complex< double > > gamma = 1. - im * dampingProfileR / k;
   ScalarFunction< std::complex< double > > gamma_hat = 1. - im * (1. / r2d< std::complex< double > >()) * dampingProfileInt / k;
   det_J = gamma * gamma_hat;
@@ -255,7 +258,11 @@ int main(int argc, char **argv)
   VectorFunction< std::complex< double > > J_PML_inv_T_M = J_PML_inv_T * MM;
   TensorFunction< std::complex< double > > J_PML_Linv = J_PML_inv_T * Linv;
   msg::info << "Use a PML as radiation condition - circular stable formulation" << msg::endl;
-
+  for(unsigned int i = 0; i < nDom; ++i) {
+    if (i == (nDom-1)) {
+      u(i).addConstraint(gammaPml(i), 0.);
+    }
+  }
   for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
     if(i != (nDom - 1)) {
@@ -282,9 +289,6 @@ int main(int argc, char **argv)
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation(i).integral(formulation.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
-      // Contribution from the boundary terms
-      formulation(i).integral((im * k * Mn) * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-      formulation(i).integral(Mn * Mt * tangent< std::complex< double > >() * grad(dof(u(i))), dof(u(i)), sigma(i, j), gauss);
     }
 
     // Interface weak form
@@ -295,21 +299,16 @@ int main(int argc, char **argv)
     }
 
     if(Transmission == "Taylor0") {
-      Si = im * k * (exp(im * alpha / 2.) - Mn); // alpha=0, beta*beta*Si = i*k*(1-Mn)
-      Sti = -Mn * Mt;
-      Sj = im * k * (exp(im * alpha / 2.) + Mn);
+      Si = im * k * exp(im * alpha / 2.); // alpha=0, beta*beta*Si = i*k*(1-Mn)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         formulation(i).integral(Si * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-        formulation(i).integral(Sti * tangent< std::complex< double > >() * grad(dof(u(i))), dof(u(i)), sigma(i, j), gauss);
-        formulation(i, j).integral(-(Si + Sj) * u(i), tf(g(i, j)), sigma(i, j), gauss);
+        formulation(i, j).integral(-2.*Si * u(i), tf(g(i, j)), sigma(i, j), gauss);
       }
     }
     else if(Transmission == "Taylor2") {
-      Si = im * k * (cos(alpha / 2.) - Mn);
-      Sj = im * k * (cos(alpha / 2.) + Mn);
-      Sti = (exp(-im * alpha / 2.) - Mn) * Mt;
-      Stj = (exp(-im * alpha / 2.) + Mn) * Mt;
+      Si = im * k * cos(alpha / 2.);
+      Sti = exp(-im * alpha / 2.)*Mt;
       dS = im * (beta * beta) * exp(-im * alpha / 2.) / (2.0 * k);
 
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
@@ -318,8 +317,8 @@ int main(int argc, char **argv)
         formulation(i).integral(Sti * tangent< std::complex< double > >() * grad(dof(u(i))), dof(u(i)), sigma(i, j), gauss);
         formulation(i).integral(-dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
 
-        formulation(i, j).integral(-(Si + Sj) * u(i), tf(g(i, j)), sigma(i, j), gauss);
-        formulation(i, j).integral(-(Sti + Stj) * tangent< std::complex< double > >() * grad(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+        formulation(i, j).integral(-2.*Si * u(i), tf(g(i, j)), sigma(i, j), gauss);
+        formulation(i, j).integral(-2.*Sti * tangent< std::complex< double > >() * grad(u(i)), tf(g(i, j)), sigma(i, j), gauss);
 
         formulation(i, j).integral(2. * dS * grad(u(i)), grad(tf(g(i, j))), sigma(i, j), gauss);
       }
@@ -333,8 +332,6 @@ int main(int argc, char **argv)
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         formulation(i).integral(im * k * exp2 * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-        formulation(i).integral(-(im * Mn * k) * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-        formulation(i).integral(-Mn * Mt * tangent< std::complex< double > >() * grad(dof(u(i))), tf(u(i)), sigma(i, j), gauss);
         // interface unknowns
         formulation(i, j).integral(-2. * (im * k * exp2) * u(i), tf(g(i, j)), sigma(i, j), gauss);
 
@@ -352,7 +349,7 @@ int main(int argc, char **argv)
           fieldBucket.push_back(phi.back());
         }
 
-        std::complex<double> k_eps = k; //-im*0.6*pow(k,(1/3.))*pow((beta/rDom),2/3.);
+        std::complex<double> k_eps = k;// -im*0.4*pow(k,(1/3.))*pow((beta/R),2/3.);
         // write the augmented weak form
         for(int l = 0; l < padeOrder; ++l) {
           // boundary integral terms relating the auxiliary fields
@@ -377,7 +374,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(solver, "solver");
   double tol = 1e-6;
   gmshDdm.userDefinedParameter(tol, "tol");
-  int maxIt = 200;
+  int maxIt = 400;
   gmshDdm.userDefinedParameter(maxIt, "maxIt");
 
   formulation.pre();
@@ -396,9 +393,8 @@ int main(int argc, char **argv)
   Subdomain omega_err(nDom);
   for(unsigned int i = 0; i < nDom; ++i) {
     omega_err(i) = Domain(2, i + 100);
-    save(+u(i), omega(i), "u_" + std::to_string(i) + Transmission);
-    save(*solution, omega_err(i), "uex_" + std::to_string(i));
-    save(*solution - u(i), omega_err(i), "err_" + std::to_string(i));
+    save(+u(i), omega(i), "u_" + std::to_string(i));
+    //save(*solution - u(i), omega_err(i), "err_" + std::to_string(i));
     std::complex< double > denLocal = integrate(pow(abs(*solution), 2), omega_err(i), gauss);
     std::complex< double > numLocal = integrate(pow(abs(*solution - u(i)), 2), omega_err(i), gauss);
     cum_local_err += sqrt(numLocal.real() / denLocal.real());
@@ -414,14 +410,16 @@ int main(int argc, char **argv)
   bool ComputeMono = false;
   gmshDdm.userDefinedParameter(ComputeMono, "ComputeMono");
   if (ComputeMono) {
-    Domain omegaMono, sourceMono;
+    Domain omegaMono, sourceMono, gammaPmlMono;
     for(unsigned int i = 0; i < nDom; ++i) {
       omegaMono |= omega(i);
       sourceMono = source(0);
+      gammaPmlMono = gammaPml(nDom-1);
     }
-    gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaMono | sourceMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
+    gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaMono | sourceMono | gammaPmlMono, FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
     gmshfem::problem::Formulation< std::complex< double > > monodomain("HelmholtzFlow");
-
+    
+    uMono.addConstraint(gammaPmlMono, 0.);
     // convected Helmholz weak form with PML
     monodomain.integral(det_J * J_PML_Linv * grad(dof(uMono)), J_PML_Linv * grad(tf(uMono)), omegaMono, gauss, term::ProductType::Scalar);
     monodomain.integral(+k * k / (beta * beta) * det_J * J_PML_inv_T_M * dof(uMono), J_PML_inv_T_M * tf(uMono), omegaMono, gauss, term::ProductType::Scalar);
