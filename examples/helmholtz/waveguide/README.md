@@ -9,11 +9,11 @@ Dependency(ies):
 
 The routine `main_layered.cpp` solves a variable coefficients Helmholtz propagation problem in a straight waveguide, governed by the operator
 ```math
-\mathcal{H} = \nabla \cdot (\frac{1}{\rho_0} \nabla) + \frac{\omega^2}{\rho_0 c_0^2} 
+\mathcal{H} = \nabla \cdot \left( \frac{1}{\rho_0} \nabla \right) + \frac{\omega^2}{\rho_0 c_0^2} 
 ```
-where $`\rho_0`$ and $`c_0`$ may represent respectively the density and speed of sound of a mean flow in a flow acoustic context, or any useful spatially varying quantity that is governed by a such a PDE.   
+where $`\rho_0(x,y)`$ and $`c_0(x,y)`$ may represent respectively the density and speed of sound of a mean flow in a flow acoustic context, or any useful spatially varying quantity that is governed by a such a PDE.   
 The propagation occurs in the `x`-direction, while a homogenoeus Neumann or Dirichlet condition is imposed on the upper and lower walls.
-For testing we use a layered profile oriented along the `y`-direction for $`\rho_0`$ and $`c_0`$. 
+For testing we use a layered profile oriented along the `y`-direction for $`\rho_0(y)`$ and $`c_0(y)`$. 
 Different transmission conditions are tested and are compared to the mono-domain solution, that is the solution obtained without domain decomposition. A thick PML is set as outgoing boundary condition in order to damp all possible modes, including grazing modes close to the cut-on frequency.
 By default a cosine function is used as input boundary condition.
 
@@ -39,9 +39,9 @@ with `[PARAM]`:
 * `-tol [x]` specifies the tolerence of the iterative solver, `1e-6` is used by default.
 * `-maxIt [x]` is the maximum number of iterations allowed, 200 iterations are allowed by default. 
 
-For the transmission condition, `Taylor2` and `Pade` are based on the approximation of the usual square-root operator for Helmholtz problems $`k_0 \sqrt{1+\Delta_{\Gamma}/k_0^2}, \; k_0 = \omega/c_0`$, while the conditions `Taylor2Y` and `PadeY` are based on the modified choice 
+For the transmission condition, `Taylor2` and `Pade` are based on the approximation of the usual square-root operator for Helmholtz problems $`\mathcal{S}_{k_0} = k_0 \sqrt{1+\Delta_{\Gamma}/k_0^2}, \; k_0 = \omega/c_0`$, while the conditions `Taylor2Y` and `PadeY` are based on the modified choice 
 ```math
-\omega \sqrt{1+\mathcal{Z}}, \mathcal{Z} = (c_0^{-2} - 1) + \nabla_{\Gamma}(\rho_0^{-1} \nabla_{\Gamma})/\omega^2
+\mathcal{S}_{\omega} = \omega \sqrt{1+\mathcal{Z}}, \mathcal{Z} = (c_0^{-2} - 1) + \nabla_{\Gamma}(\rho_0^{-1} \nabla_{\Gamma})/\omega^2
 ```
 
 ## Reference
