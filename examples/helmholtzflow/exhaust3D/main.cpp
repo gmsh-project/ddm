@@ -395,60 +395,6 @@ int main(int argc, char **argv)
     }
   }
 
-  /* bool ComputeMono = false; // compute monodomain solution for comparison
-  gmshDdm.userDefinedParameter(ComputeMono, "ComputeMono");
-  if (ComputeMono) {
-    gmshfem::field::Field< std::complex< double >, Form::Form0 > uMono("uMono", omegaPhy | omegaPml | omegaPmlBypass | corefaceMono , FunctionSpaceTypeForm0::HierarchicalH1, FEMorder);
-    gmshfem::problem::Formulation< std::complex< double > > monodomain("PierceMono");
-      
-    // convected Helmholz weak form with PML - Lorentz formulation
-    monodomain.integral(rho0inv *  detJ * JPml_Linv*grad(dof(uMono)) , JPml_Linv*grad(tf(uMono)) , omegaPml, gauss, term::ProductType::Scalar);
-    monodomain.integral(rho0inv * k0*k0/(complex(beta*beta)) * detJ * JPml_invT_M * dof(uMono) , JPml_invT_M * tf(uMono), omegaPml, gauss, term::ProductType::Scalar);
-    monodomain.integral(+rho0inv * im*k0/complex(beta)* detJ * JPml_Linv * grad(dof(uMono)), JPml_invT_M * tf(uMono), omegaPml, gauss, term::ProductType::Scalar);
-    monodomain.integral(-rho0inv * im*k0/complex(beta)* detJ * JPml_invT_M * dof(uMono), JPml_Linv * grad(tf(uMono)), omegaPml, gauss, term::ProductType::Scalar);
-    monodomain.integral(-rho0inv * k0*k0/(complex(beta*beta)) * detJ * dof(uMono), tf(uMono), omegaPml, gauss);
-    
-    // weak form Bypass PML - Lorentz formulation
-    monodomain.integral(rho0inv *  detJBypass * JPml_LinvBypass*grad(dof(uMono)) , JPml_LinvBypass*grad(tf(uMono)) , omegaPmlBypass, gauss, term::ProductType::Scalar);
-    monodomain.integral(rho0inv * k0Bypass*k0Bypass/(1-MBypass*MBypass) * detJBypass * JPml_invT_MBypass * dof(uMono) , JPml_invT_MBypass * tf(uMono), omegaPmlBypass, gauss, term::ProductType::Scalar);
-    monodomain.integral(rho0inv * im*k0Bypass/sqrt(1-MBypass*MBypass)* detJBypass * JPml_LinvBypass * grad(dof(uMono)), JPml_invT_MBypass * tf(uMono), omegaPmlBypass, gauss, term::ProductType::Scalar);
-    monodomain.integral(-rho0inv * im*k0Bypass/sqrt(1-MBypass*MBypass)* detJBypass * JPml_invT_MBypass * dof(uMono), JPml_LinvBypass * grad(tf(uMono)), omegaPmlBypass, gauss, term::ProductType::Scalar);
-    monodomain.integral(-rho0inv * k0Bypass*k0Bypass/(1-MBypass*MBypass) * detJBypass * dof(uMono), tf(uMono), omegaPmlBypass, gauss);
-
-    // convected Helmholz weak form
-    monodomain.integral( rho0inv * complex(TFlow) * grad(dof(uMono)), grad(tf(uMono)), omegaPhy, gauss);
-    monodomain.integral(-rho0inv * im * k0 * dof(uMono), complex(MM) * grad(tf(uMono)), omegaPhy, gauss);
-    monodomain.integral(+rho0inv * im * k0 * complex(MM) * grad(dof(uMono)), tf(uMono), omegaPhy, gauss);
-    monodomain.integral(-rho0inv * k0 * k0 * dof(uMono), tf(uMono), omegaPhy, gauss);
-    // source
-    monodomain.integral(-rho0inv * im * (1.) * (1-MCore*MCore), tf(uMono), corefaceMono, gauss);
-    monodomain.integral(rho0inv * im * k0 * abs(MCore) * dof(uMono), tf(uMono), corefaceMono, gauss);
-
-    //monodomain.integral(rho0inv * im * k0 * dof(uMono), tf(uMono), bypassfaceMono, gauss);
-    // monodomain.integral(rho0inv * im * k0 * dof(uMono), tf(uMono), gammaextMono, gauss);
-
-    monodomain.pre();
-    monodomain.assemble();
-    msg::info << "Memory usage " << monodomain.getEstimatedFactorizationMemoryUsage() << msg::endl;
-    monodomain.solve();
-    
-    save(+uMono, omegaPhy | omegaPml | omegaPmlBypass , "uMono");
-    // Monodomain L2 error
-    double local_err;
-    double global_err=0.;
-    for(unsigned int i = 0; i < nDom; ++i) {
-      std::complex< double > denLocal = integrate(pow(abs( uMono ), 2), omega_phy(i) , gauss);
-      std::complex< double > numLocal = integrate(pow(abs(uMono - u(i)), 2), omega_phy(i) , gauss);
-      local_err = sqrt(numLocal.real() / denLocal.real());
-      gmshfem::msg::info << "ddm-monodomain L2 error = " << local_err << " on subdomain " << i << msg::endl;
-      global_err += local_err;
-    }
-    gmshfem::msg::info << "ddm-monodomain global error = " << global_err/nDom  << msg::endl;
-
-    }; // end Monodomain
-  */
-
-
   return 0;
 }
   
