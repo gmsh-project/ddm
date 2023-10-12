@@ -1,26 +1,4 @@
-#include <iostream>
-#include <fstream>
-#include <gmshddm/GmshDdm.h>
-#include <gmshddm/Formulation.h>
-#include <gmshddm/MPIInterface.h>
-#include <gmshfem/Message.h>
-#include <gmsh.h>
 #include "nacelleFunctions.h"
-
-using namespace gmshddm;
-using namespace gmshddm::common;
-using namespace gmshddm::domain;
-using namespace gmshddm::problem;
-using namespace gmshddm::field;
-using namespace gmshddm::mpi;
-
-using namespace gmshfem;
-using namespace gmshfem::problem;
-using namespace gmshfem::domain;
-using namespace gmshfem::field;
-using namespace gmshfem::function;
-using namespace gmshfem::post;
-using namespace gmshfem::equation;
 
 void Nacelle(const double h_near, const double h_far, const double D, const double R, const double L_duct, const double L_pml, const double L_pml_a, const int nDom)
 {
