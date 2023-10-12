@@ -5,6 +5,7 @@
 #include <gmshfem/Message.h>
 #include "mesh3D.h"
 #include "flowPmlfunctions.h"
+#include "resources.h"
 
 using namespace gmshddm;
 using namespace gmshddm::common;
@@ -31,21 +32,22 @@ int main(int argc, char **argv)
   
   // FEM parameters
   int FEMorder = 2;
-  std::string gauss = "Gauss" + std::to_string(2 * FEMorder + 1);
+  gmshDdm.userDefinedParameter(FEMorder, "FEMorder");
+  std::string gauss = "Gauss" + std::to_string(2 * FEMorder + 2);
 
   // ddm parameters
   std::string Transmission = "Taylor2";
-  gmshDdm.userDefinedParameter(Transmission, "TC");
   double alpha = -pi / 2.;
-  gmshDdm.userDefinedParameter(alpha, "alpha");
-  
-  // simulation parameters
-  double freq = 7497/2;
+  double freq = 7497*0.7;
+  gmshDdm.userDefinedParameter(freq, "freq");
 
   // mesh parameters
   double Ly=0.3;
-  double lc=0.02;
-  double lcI=lc/5.;
+  double lc=0.017;
+  double lcI=lc/4.;
+  double meshSizeFactor = 1.0; // mesh size factor
+  gmshDdm.userDefinedParameter(meshSizeFactor, "meshSizeFactor");
+  gmsh::option::setNumber("Mesh.MeshSizeFactor", meshSizeFactor);
 
   // Mean flow parameters on bypass and core duct surfaces (assumed to be constant)
   msg::info << " - Running plane wave case in core duct " << msg::endl;
@@ -66,23 +68,43 @@ int main(int argc, char **argv)
   // meshing parameters
   std::string mesh = "";
   gmshDdm.userDefinedParameter(mesh, "mesh");
+  
+  bool meshOnly = false;
+  gmshDdm.userDefinedParameter(meshOnly, "meshOnly");
 
   unsigned int nDom = 12;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   
   // reading mean flow .pos axisymetric data
   std::string FlowDataPath = "../../exhaust/meanflow/"; // path to the flow files
-  gmsh::open(FlowDataPath + "density_bl.pos");
-  gmsh::open(FlowDataPath + "SpeedOfSound_bl.pos");
-  gmsh::open(FlowDataPath + "ux_bl.pos");
-  gmsh::open(FlowDataPath + "ur_bl.pos");
+  gmsh::open(FlowDataPath + "Density.pos");
+  gmsh::open(FlowDataPath + "SpeedOfSound.pos");
+  gmsh::open(FlowDataPath + "Ux.pos");
+  gmsh::open(FlowDataPath + "Ur.pos");
+
+  float c0Inf = 340.0; float MxInf = 0.45;
+  float pointsByWlYFar = c0Inf*FEMorder / (freq*lc*meshSizeFactor);
+  float pointsByWlXFar = c0Inf*(1-abs(MxInf))*FEMorder / (freq*lc*meshSizeFactor);
+  float pointsByWlBypass = c0Bypass*(1-abs(MBypass))*FEMorder / (freq*lc*meshSizeFactor);
+  float pointsByWlCore = c0Core*(1-abs(MCore))*FEMorder / (freq*lc*meshSizeFactor);
+  if (!getMPIRank()) {
+    msg::info << " - approx. dof density by wavelength (far field Y) = " << pointsByWlYFar << "" << msg::endl;
+    msg::info << " - approx. dof density by wavelength (far field X) = " << pointsByWlXFar << "" << msg::endl;
+    msg::info << " - approx. dof density by wavelength (bypass) = " << pointsByWlBypass << "" << msg::endl;
+    msg::info << " - approx. dof density by wavelength (core) = " << pointsByWlCore << "" << msg::endl;
+    if(pointsByWlXFar < 6 || pointsByWlYFar < 6 || pointsByWlBypass < 6 || pointsByWlCore < 6) {
+      msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
+    }
+  }
 
   gmsh::option::setNumber("Mesh.Binary", 1);
+  // std::string meshpath="../Turnex_2f_N"+std::to_string(nDom)+"/";
   if(mesh.empty()) {
     if(!getMPIRank()) {
       meshExhaust3D(Ly, lc, lcI, FEMorder, true, true);
       gmsh::option::setNumber("Mesh.ElementOrder", FEMorder);
       gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
+      gmsh::option::setNumber("General.NumThreads", omp::getMaxThreads());
       // save all, as partitioning will create some entities without physical groups
       gmsh::option::setNumber("Mesh.SaveAll", 1);
       gmsh::model::mesh::generate(3);
@@ -95,10 +117,10 @@ int main(int argc, char **argv)
       gmsh::write("turnex3D.msh");
     }
     mesh = "turnex3D";
-    exit(1);
   }
-
+ 
   barrier();
+  if(meshOnly) return 0;
   gmsh::model::add(mesh);
 
   // read partitioned mesh
@@ -140,33 +162,34 @@ int main(int argc, char **argv)
   Domain omegaFlow;
   for(unsigned int i = 0; i < nDom; ++i) {
     if (mpi::isItMySubdomain(i)) {
-      omegaFlow |= omega_phy(i) | omega_pml(i);// | omega_pml_bypass(i) | omega_pml_core(i);
+      omegaFlow |= omega_phy(i) | omega_pml(i) | omega_pml_bypass(i) | omega_pml_core(i);
     }
   }
 
   // linear mean flow data interpolation on the mesh
-  Field< double, Form::Form0 > rho0d("rho0d", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
-  Field< double, Form::Form0 > c0("c0", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
-  Field< double, Form::Form0 > Vx("Vx", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
-  Field< double, Form::Form0 > Vy("Vy", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
-  Field< double, Form::Form0 > Vz("Vz", omegaFlow, FunctionSpaceTypeForm0::Lagrange);
+  Field< double, Form::Form0 > rho0d("rho0d", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1,1); 
+  Field< double, Form::Form0 > c0("c0", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1,1);
+  Field< double, Form::Form0 > Vx("Vx", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1,1);
+  Field< double, Form::Form0 > Vy("Vy", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1,1);
+  Field< double, Form::Form0 > Vz("Vz", omegaFlow, FunctionSpaceTypeForm0::HierarchicalH1,1);
   InterpolateMeanFlow(nDom, omegaFlow, rho0d, c0, Vx, Vy, Vz);
+  
+  using gmshddm::common::s_printResources;
+  s_printResources("After interpolation of mean flow", true);
 
   ScalarFunction<double> Mx = Vx/c0;
   ScalarFunction<double> My = Vy/c0;
   ScalarFunction<double> Mz = Vz/c0;
 
   // check mean flow data
-  bool saveFlow = true;
+  bool saveFlow = false;
   if (saveFlow) {
     for(unsigned int i = 0; i < nDom; ++i) {
       if (mpi::isItMySubdomain(i)) {
-        //save(c0, omegaFlow, "c0_"+ std::to_string(i + 1), "pos");
         save(Mx, omegaFlow, "Mx_"+ std::to_string(i + 1), "pos");
       }
     }
   }
-  //gmsh::plugin::run("Smooth");
   
   // Mach field complex valued functions for acoustic formulation
   VectorFunction< double > MM = vector< double > (Mx,My,Mz);
@@ -178,18 +201,6 @@ int main(int argc, char **argv)
 
   ScalarFunction< std::complex< double > > k0 = 2*pi*freq/complex(c0);
   ScalarFunction< std::complex< double > > rho0inv = 1./complex(rho0d);
-
-  float pointsByWlFar = 340.0*FEMorder / (freq*lc);
-  float pointsByWlBypass = c0Bypass*(1-abs(MBypass))*FEMorder / (freq*lc);
-  float pointsByWlCore = c0Core*(1-abs(MCore))*FEMorder / (freq*lc);
-  if (!getMPIRank()) {
-    msg::info << " - approx. dof density by wavelength (far field) = " << pointsByWlFar << "" << msg::endl;
-    msg::info << " - approx. dof density by wavelength (bypass) = " << pointsByWlBypass << "" << msg::endl;
-    msg::info << " - approx. dof density by wavelength (core) = " << pointsByWlCore << "" << msg::endl;
-    if(pointsByWlFar < 6 || pointsByWlBypass < 6 || pointsByWlCore < 6) {
-      msg::warning << " - less than 6 dofs per wavelength !" << msg::endl;
-    }
-  }
   
   // exterior PML parameters
   TensorFunction< double > Linv;
@@ -222,8 +233,8 @@ int main(int argc, char **argv)
   
   // source - simple plane wave e^-(i*k_x*x)
   double kxCore = k0Core/(1+MCore);
-  ScalarFunction< std::complex<double> > psi = exp(-im*kxCore*x<std::complex<double>>());
-  VectorFunction< std::complex<double> > grad_psi = vector< std::complex<double> > (-im*kxCore*psi, 0., 0.);
+  ScalarFunction< std::complex<double> > psi = -rho0Core*exp(-im*kxCore*(x<std::complex<double>>()-xCorePML) );
+  VectorFunction< std::complex<double> > grad_psi = -rho0Core*vector< std::complex<double> > (-im*kxCore*psi, 0., 0.);
 
   gmshddm::problem::Formulation< std::complex< double > > formulation("Pierce", topology);
   // Create fields
@@ -232,108 +243,108 @@ int main(int argc, char **argv)
   formulation.addInterfaceField(g);
   
   // DDM transmission conditions
-  ScalarFunction< std::complex< double > > Si=0., Sj=0., Sti=0., Stj=0., dS=0.;
+  ScalarFunction< std::complex< double > > Si=0., Sti=0., dS=0.;
   if ( Transmission == "Taylor0" ) {
     if (!getMPIRank())
       msg::info << " - Use Sommerfeld transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im*k0*exp(im*alpha/2.); // if alpha=0, we get beta*beta*Si = i*k*(1-Mn)
-    Sj = im*k0*exp(im*alpha/2.);
-    Sti = 0.;
-    Stj = 0.;
-    dS = 0.;
   }
   else if ( Transmission == "Taylor2" ) {
     if (!getMPIRank())
       msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im*k0*cos(alpha/2.) ;
-    Sj = im*k0*cos(alpha/2.) ;
     Sti = exp(-im*alpha/2.) * Mt ; 
-    Stj = exp(-im*alpha/2.) * Mt ;
     dS = im*(complex(beta)*complex(beta))*exp(-im*alpha/2.) / (2.0*k0);
   }
+  
+  s_printResources("After definition of functions", true);
 
   // DDM variational formulation - Pierce operator
   for(unsigned int i = 0; i < nDom; ++i) {
-    // weak form exterior PML - Lorentz formulation
-    formulation(i).integral(rho0inv *  detJ * JPml_Linv*grad(dof(u(i))) , JPml_Linv*grad(tf(u(i))) , omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(rho0inv * k0*k0/(complex(beta*beta)) * detJ * JPml_invT_M * dof(u(i)) , JPml_invT_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(rho0inv * im*k0/complex(beta)* detJ * JPml_Linv * grad(dof(u(i))), JPml_invT_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-rho0inv * im*k0/complex(beta)* detJ * JPml_invT_M * dof(u(i)), JPml_Linv * grad(tf(u(i))), omega_pml(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-rho0inv * k0*k0/(complex(beta*beta)) * detJ * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
-    
-    // weak form Bypass PML - Lorentz formulation
-    formulation(i).integral((1./rho0Bypass) *  detJBypass * JPml_LinvBypass*grad(dof(u(i))) , JPml_LinvBypass*grad(tf(u(i))) , omega_pml_bypass(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral((1./rho0Bypass) * k0Bypass*k0Bypass/(1-MBypass*MBypass) * detJBypass * JPml_invT_MBypass * dof(u(i)) , JPml_invT_MBypass * tf(u(i)), omega_pml_bypass(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral((1./rho0Bypass) * im*k0Bypass/sqrt(1-MBypass*MBypass)* detJBypass * JPml_LinvBypass * grad(dof(u(i))), JPml_invT_MBypass * tf(u(i)), omega_pml_bypass(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-(1./rho0Bypass) * im*k0Bypass/sqrt(1-MBypass*MBypass)* detJBypass * JPml_invT_MBypass * dof(u(i)), JPml_LinvBypass * grad(tf(u(i))), omega_pml_bypass(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-(1./rho0Bypass) * k0Bypass*k0Bypass/(1-MBypass*MBypass) * detJBypass * dof(u(i)), tf(u(i)), omega_pml_bypass(i), gauss);
+    if (mpi::isItMySubdomain(i)) {
+      // weak form exterior PML - Lorentz formulation
+      formulation(i).integral(rho0inv *  detJ * JPml_Linv*grad(dof(u(i))) , JPml_Linv*grad(tf(u(i))) , omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(rho0inv * k0*k0/(complex(beta*beta)) * detJ * JPml_invT_M * dof(u(i)) , JPml_invT_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(rho0inv * im*k0/complex(beta)* detJ * JPml_Linv * grad(dof(u(i))), JPml_invT_M * tf(u(i)), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-rho0inv * im*k0/complex(beta)* detJ * JPml_invT_M * dof(u(i)), JPml_Linv * grad(tf(u(i))), omega_pml(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-rho0inv * k0*k0/(complex(beta*beta)) * detJ * dof(u(i)), tf(u(i)), omega_pml(i), gauss);
+      
+      // weak form Bypass PML - Lorentz formulation
+      formulation(i).integral((1./rho0Bypass) *  detJBypass * JPml_LinvBypass*grad(dof(u(i))) , JPml_LinvBypass*grad(tf(u(i))) , omega_pml_bypass(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral((1./rho0Bypass) * k0Bypass*k0Bypass/(1-MBypass*MBypass) * detJBypass * JPml_invT_MBypass * dof(u(i)) , JPml_invT_MBypass * tf(u(i)), omega_pml_bypass(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral((1./rho0Bypass) * im*k0Bypass/sqrt(1-MBypass*MBypass)* detJBypass * JPml_LinvBypass * grad(dof(u(i))), JPml_invT_MBypass * tf(u(i)), omega_pml_bypass(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-(1./rho0Bypass) * im*k0Bypass/sqrt(1-MBypass*MBypass)* detJBypass * JPml_invT_MBypass * dof(u(i)), JPml_LinvBypass * grad(tf(u(i))), omega_pml_bypass(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-(1./rho0Bypass) * k0Bypass*k0Bypass/(1-MBypass*MBypass) * detJBypass * dof(u(i)), tf(u(i)), omega_pml_bypass(i), gauss);
 
-    // weak form physical domain
-    formulation(i).integral( rho0inv * complex(TFlow) * grad(dof(u(i))), grad(tf(u(i))), omega_phy(i), gauss);
-    formulation(i).integral(-rho0inv * im * k0 * dof(u(i)), complex(MM) * grad(tf(u(i))), omega_phy(i), gauss);
-    formulation(i).integral(+rho0inv * im * k0 * complex(MM) * grad(dof(u(i))), tf(u(i)), omega_phy(i), gauss);
-    formulation(i).integral(-rho0inv * k0 * k0 * dof(u(i)), tf(u(i)), omega_phy(i), gauss);
-    
-    // Input plane wave core - classical way
-    // formulation.physicalSourceTerm(formulation(i).integral(-rho0inv * im * (1.) * (1-MCore*MCore), tf(u(i)), coreface(i), gauss));
-    // formulation(i).integral(rho0inv * im * k0 * abs(MCore) * dof(u(i)), tf(u(i)), coreface(i), gauss);
+      // weak form physical domain
+      formulation(i).integral( rho0inv * complex(TFlow) * grad(dof(u(i))), grad(tf(u(i))), omega_phy(i), gauss);
+      formulation(i).integral(-rho0inv * im * k0 * dof(u(i)), complex(MM) * grad(tf(u(i))), omega_phy(i), gauss);
+      formulation(i).integral(+rho0inv * im * k0 * complex(MM) * grad(dof(u(i))), tf(u(i)), omega_phy(i), gauss);
+      formulation(i).integral(-rho0inv * k0 * k0 * dof(u(i)), tf(u(i)), omega_phy(i), gauss);
+      
+      // Input plane wave core - classical way
+      // formulation.physicalSourceTerm(formulation(i).integral(-rho0inv * im * (1.) * (1-MCore*MCore), tf(u(i)), coreface(i), gauss));
+      // formulation(i).integral(rho0inv * im * k0 * abs(MCore) * dof(u(i)), tf(u(i)), coreface(i), gauss);
 
-    // source core
-    // Active PML - Lorentz formulation 
-    formulation(i).integral(+(1./rho0Core) * detJCore * JPml_LinvCore*grad(dof(u(i))) , JPml_LinvCore*grad(tf(u(i))) , omega_pml_core(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(+(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * JPml_invT_MCore * dof(u(i)) , JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(+(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_LinvCore * grad(dof(u(i))), JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_invT_MCore * dof(u(i)), JPml_LinvCore * grad(tf(u(i))), omega_pml_core(i), gauss, term::ProductType::Scalar);
-    formulation(i).integral(-(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * dof(u(i)), tf(u(i)), omega_pml_core(i), gauss);
-    // Active PML - incident field
-    formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * detJCore * JPml_LinvCore * grad_psi, JPml_LinvCore*grad(tf(u(i))) , omega_pml_core(i), gauss, term::ProductType::Scalar));
-    formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * JPml_invT_MCore * psi, JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar));
-    formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_LinvCore * grad_psi, JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar));
-    formulation.physicalSourceTerm(formulation(i).integral(+(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_invT_MCore * psi, JPml_LinvCore * grad(tf(u(i))), omega_pml_core(i), gauss, term::ProductType::Scalar));
-    formulation.physicalSourceTerm(formulation(i).integral(+(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * psi, tf(u(i)), omega_pml_core(i), gauss));
-    // Flux term
-    formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * im * kxCore * (1-MCore*MCore) * psi, tf(u(i)), coreface(i), gauss));
-    formulation.physicalSourceTerm(formulation(i).integral((1./rho0Core) * im * k0Core * MCore * psi, tf(u(i)), coreface(i), gauss));
+      // source core
+      // Active PML - Lorentz formulation 
+      formulation(i).integral(+(1./rho0Core) * detJCore * JPml_LinvCore*grad(dof(u(i))) , JPml_LinvCore*grad(tf(u(i))) , omega_pml_core(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * JPml_invT_MCore * dof(u(i)) , JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(+(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_LinvCore * grad(dof(u(i))), JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_invT_MCore * dof(u(i)), JPml_LinvCore * grad(tf(u(i))), omega_pml_core(i), gauss, term::ProductType::Scalar);
+      formulation(i).integral(-(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * dof(u(i)), tf(u(i)), omega_pml_core(i), gauss);
+      // Active PML - incident field
+      formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * detJCore * JPml_LinvCore * grad_psi, JPml_LinvCore*grad(tf(u(i))) , omega_pml_core(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * JPml_invT_MCore * psi, JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_LinvCore * grad_psi, JPml_invT_MCore * tf(u(i)), omega_pml_core(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSourceTerm(formulation(i).integral(+(1./rho0Core) * im*k0Core/sqrt(1-MCore*MCore)* detJCore * JPml_invT_MCore * psi, JPml_LinvCore * grad(tf(u(i))), omega_pml_core(i), gauss, term::ProductType::Scalar));
+      formulation.physicalSourceTerm(formulation(i).integral(+(1./rho0Core) * k0Core*k0Core/(1-MCore*MCore) * detJCore * psi, tf(u(i)), omega_pml_core(i), gauss));
+      // Flux term
+      formulation.physicalSourceTerm(formulation(i).integral(-(1./rho0Core) * im * kxCore * (1-MCore*MCore) * psi, tf(u(i)), coreface(i), gauss));
+      formulation.physicalSourceTerm(formulation(i).integral((1./rho0Core) * im * k0Core * MCore * psi, tf(u(i)), coreface(i), gauss));
 
-    // Sommerfeld bypass
-    //formulation(i).integral(rho0inv * im * k0 * dof(u(i)), tf(u(i)), bypassface(i), gauss);
+      // Sommerfeld bypass
+      //formulation(i).integral(rho0inv * im * k0 * dof(u(i)), tf(u(i)), bypassface(i), gauss);
 
-    // Sommerfeld ext
-    //formulation(i).integral(rho0inv * im * k0 * dof(u(i)), tf(u(i)), gammaext(i), gauss);
-
-    // Artificial source
-    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-      const unsigned int j = topology[i][jj];
-      if(!sigma(i,j).isEmpty()) {
-        formulation.artificialSourceTerm(formulation(i).integral(-g(j,i), tf(u(i)), sigma(i,j), gauss));
-        // Transmission conditions terms
-        formulation(i).integral(rho0inv * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-        formulation(i).integral(rho0inv * Sti * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
-        formulation(i).integral(-rho0inv * dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
+      // Sommerfeld ext
+      //formulation(i).integral(rho0inv * im * k0 * dof(u(i)), tf(u(i)), gammaext(i), gauss);
+      
+      // Artificial source
+      for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        if(!sigma(i,j).isEmpty()) {
+          formulation.artificialSourceTerm(formulation(i).integral(-g(j,i), tf(u(i)), sigma(i,j), gauss));
+          // Transmission conditions terms
+          formulation(i).integral(rho0inv * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
+          formulation(i).integral(rho0inv * Sti * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
+          formulation(i).integral(-rho0inv * dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
+        }
       }
-    }
-    // Interface terms
-    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-      const unsigned int j = topology[i][jj];
-      if(!sigma(i,j).isEmpty()) {
-        formulation(i,j).integral(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
-        formulation.artificialSourceTerm(formulation(i,j).integral(g(j,i), tf(g(i,j)), sigma(i,j), gauss));
-        // Transmission conditions terms
-        formulation(i,j).integral(-rho0inv * (Si+Sj) * u(i) , tf(g(i,j)), sigma(i,j), gauss);
-        formulation(i,j).integral(-rho0inv * (Sti+Stj) * tangent< std::complex< double > >() * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
-        formulation(i,j).integral( 2.*rho0inv * dS * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
+      // Interface terms
+      for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        if(!sigma(i,j).isEmpty()) {
+          formulation(i,j).integral(dof(g(i,j)), tf(g(i,j)), sigma(i,j), gauss);
+          formulation.artificialSourceTerm(formulation(i,j).integral(g(j,i), tf(g(i,j)), sigma(i,j), gauss));
+          // Transmission conditions terms
+          formulation(i,j).integral(-rho0inv * 2.* Si * u(i) , tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral(-rho0inv * 2.* Sti * tangent< std::complex< double > >() * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral( rho0inv * 2.* dS * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
+        }
       }
     }
   }
 
+  s_printResources("After definition of formulations", true);
   // solve DDM problem
   std::string solver = "gmres";
   gmshDdm.userDefinedParameter(solver, "solver");
   double tol = 1e-6;
   gmshDdm.userDefinedParameter(tol, "tol");
-  int maxIt = 150;
+  int maxIt = 5000;
   gmshDdm.userDefinedParameter(maxIt, "maxIt");
 
+  
   formulation.pre();
   formulation.solve(solver, tol, maxIt, true);
    

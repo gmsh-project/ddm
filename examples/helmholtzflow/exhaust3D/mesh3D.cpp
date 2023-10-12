@@ -2,15 +2,13 @@
 
 void meshExhaust3D(const double Ly, const double lc, const double lcI, const int MeshElemOrder, bool ActivePMLCore, bool ActivePMLByPass)
 {
-  //gmsh::initialize();
-  
   gmsh::model::add("geometry");
   namespace factory = gmsh::model::occ;
 
   double lcPML = lc;
   double Rpml = Ly/10.;
   double Lx = 0.5;
-  double lcTip = lc/5.;
+  double lcTip = lc/4.;
   gmsh::merge("../../exhaust/geometry/TURNEX_countour_points.geo");
 
   std::vector<std::pair<int, int> > entities_c;
@@ -208,21 +206,11 @@ void meshExhaust3D(const double Ly, const double lc, const double lcI, const int
   
   int core = gmsh::model::addPhysicalGroup(2, {17});//14 no pml, 15 pml, 16 bypass pml
   gmsh::model::setPhysicalName(2, core, "core_surf");
-  
-  //factory::synchronize();
+
   //int gam_ext = gmsh::model::addPhysicalGroup(2, {18,19,20}); // no pml 2,3,4
   //gmsh::model::setPhysicalName(2, gam_ext, "gamma_ext");
-
-  // Trying options
-  gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 20);
-  //gmsh::option::setNumber("Mesh.MeshSizeExtendFromBoundary", 0);
-  gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 1);
-  gmsh::option::setNumber("Mesh.Algorithm", 6);
-  gmsh::option::setNumber("Mesh.Algorithm3D", 10);
-  //gmsh::option::setNumber("Mesh.AngleToleranceFacetOverlap", 1e-6);
-  gmsh::option::setNumber("Mesh.MeshSizeMax", lc);
-  gmsh::option::setNumber("Mesh.MeshSizeMin", lc/10);
-
+  
+  factory::synchronize();
   // Attractor around the tips
   std::vector<double> pList;
   int nodesToPropagate = 4;
@@ -244,15 +232,15 @@ void meshExhaust3D(const double Ly, const double lc, const double lcI, const int
   gmsh::model::mesh::field::add("Min", 7);
   gmsh::model::mesh::field::setNumbers(7, "FieldsList", {2});
   gmsh::model::mesh::field::setAsBackgroundMesh(7);
-  
-  //gmsh::option::setNumber("Mesh.ElementOrder", MeshElemOrder);
-  //gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
-  //gmsh::model::mesh::generate(3);
 
-  //gmsh::write("turnex3DTest.msh");
-  //exit(1);
-  
-  //gmsh::finalize();
+  // options
+  gmsh::option::setNumber("General.Terminal", 1);
+  gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", 20);
+  gmsh::option::setNumber("Mesh.MeshSizeFromPoints", 1);
+  gmsh::option::setNumber("Mesh.Algorithm", 6);
+  gmsh::option::setNumber("Mesh.Algorithm3D", 10);
+  gmsh::option::setNumber("Mesh.MeshSizeMax", lc);
+  gmsh::option::setNumber("Mesh.MeshSizeMin", lc/10);
 }
 
 

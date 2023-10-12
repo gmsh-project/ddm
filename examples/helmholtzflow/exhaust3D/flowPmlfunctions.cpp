@@ -1,4 +1,4 @@
-#include "flowPmlFunctions.h"
+#include "flowPmlfunctions.h"
 
 void InterpolateMeanFlow(int nDom, Domain omegaFlow, Field< double, Form::Form0 > &rho0, Field< double, Form::Form0 > &c0, Field< double, Form::Form0 > &Vx, Field< double, Form::Form0 > &Vy, Field< double, Form::Form0 > &Vz)
 {
