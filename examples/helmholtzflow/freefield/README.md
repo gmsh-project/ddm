@@ -3,7 +3,7 @@
 Dependency(ies):
 * GmshDDM : v 1.0.0
 * GmshFEM : v 1.0.0
-* Gmsh : v 4.8.2
+* Gmsh
 
 ## Problem description
 
@@ -12,8 +12,8 @@ The domain uses a perfectly matched layer as outgoing boundary condition.
 The routine `main.cpp` uses a circle concentric decomposition, while the routine `main_metis.cpp` calls the automatic partitioner metis for the partitioning.
 Different transmission conditions are tested, and are compared to the analytical and mono-domain solution, that is the solution obtained without domain decomposition.
 
-## Installation and usage 
-Simply run 
+## Installation and usage
+Simply run
 
 ```
   mkdir build && cd build
@@ -28,13 +28,13 @@ with `[PARAM]`:
 * `-M [x]` is the mean flow Mach number, $`0 < M < 1`$
 * `-theta [x]` is the mean flow angle orientation, $`\theta \in [0, 2\pi]`$
 * `-xs [x]` and `-ys [x]` specify the point source location
-* `pointsByWl [x]` is the number of dofs for the shortest wavelength 
+* `pointsByWl [x]` is the number of dofs for the shortest wavelength
 * `-Transmission [x]` is the choice of transmission condition, The available choices are `Taylor0`, `Taylor2` and `Pade`.
 * `-padeOrder [x]` specifies the number of auxiliary function and branch rotation angle for the `Pade` transmission condition.
 * `-alpha [x]` is the branch rotation angle for the transmission conditions, $`\alpha \in [0, -\pi]`$. $`\alpha = -\pi/2`$ is the default.
 * `-solver [x]` selects the type of iterative solver. `gmres` is the default.
 * `-tol [x]` specifies the tolerence of the iterative solver, `1e-6` is used by default.
-* `-maxIt [x]` is the maximum number of iterations allowed, 400 iterations are allowed by default. 
+* `-maxIt [x]` is the maximum number of iterations allowed, 400 iterations are allowed by default.
 * `-ComputeMono [x]` is a boolean that allows to compute the mono-domain solution.
 
 By default a circular domain with a Padé condition is used with 5 circle-concentric subdomains, for a centered source around the origin at the frequency $k=6\pi$, with a mean flow at $M=0.8$ oriented at $\theta=\pi/4$.
@@ -45,7 +45,7 @@ By default a circular domain with a Padé condition is used with 5 circle-concen
 
 ## Results reproducibility
 The results from Figure 3.3, Section 3.3 can be reproduced thanks to
-* running `runTests.sh` for the residual history, 
+* running `runTests.sh` for the residual history,
 * running  `runMscal.sh` for the number of iterations a function of the Mach number.
 
 Figure 3.3 (a) can be visualized by opening the solutions `u_i.msh` for each subdomain, after running the command

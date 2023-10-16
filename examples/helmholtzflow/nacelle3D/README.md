@@ -3,7 +3,7 @@
 Dependency(ies):
 * GmshDDM : v 1.0.0
 * GmshFEM : v 1.0.0
-* Gmsh : v 4.8.2
+* Gmsh
 
 Specific requirements:
 * Gmsh must be compiled with OpenCascade
