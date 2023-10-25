@@ -38,7 +38,7 @@ with `[PARAM]`:
 By default 4 subdomains are used for the frequency $`k=30`$, with a mean flow at $`M_x=0.7`$. The finite element order is 4 and the mesh size is chosen in order to have 12 dofs per wavelength.
 
 ## Reference
-> To be updated
+> P. Marchner, H. Bériot, S. Le Bras, X. Antoine and C. Geuzaine. A domain decomposition solver for large scale time-harmonic flow acoustics problems. (2023), Preprint [HAL-04254633](https://hal.science/hal-04254633).
 
 ## Results reproducibility
 The results from Table 3.1, Section 3.3 can be reproduced thanks to the running commands

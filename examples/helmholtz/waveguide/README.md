@@ -45,7 +45,7 @@ For the transmission condition, `Taylor2` and `Pade` are based on the approximat
 ```
 
 ## Reference
-> To be updated
+> P. Marchner, H. Bériot, S. Le Bras, X. Antoine and C. Geuzaine. A domain decomposition solver for large scale time-harmonic flow acoustics problems. (2023), Preprint [HAL-04254633](https://hal.science/hal-04254633).
 
 ## Results reproducibility
 The data from Figure 3.2, Section 3.3 can be reproduced thanks to the script `runTests.sh`.

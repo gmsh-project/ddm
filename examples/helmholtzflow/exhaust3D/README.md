@@ -38,4 +38,4 @@ The parameter `-meshSizeFactor` can be used to adjust the global mesh refinement
 DDM transmission conditions are set up by default to be second order Taylor conditions with the rotation branch-cut set to $`\alpha=-\pi/2`$.
 
 ## References
-> To be updated
+> P. Marchner, H. Bériot, S. Le Bras, X. Antoine and C. Geuzaine. A domain decomposition solver for large scale time-harmonic flow acoustics problems. (2023), Preprint [HAL-04254633](https://hal.science/hal-04254633).

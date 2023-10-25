@@ -41,7 +41,7 @@ By default a circular domain with a Padé condition is used with 5 circle-concen
 
 
 ## Reference
-> To be updated
+> P. Marchner, H. Bériot, S. Le Bras, X. Antoine and C. Geuzaine. A domain decomposition solver for large scale time-harmonic flow acoustics problems. (2023), Preprint [HAL-04254633](https://hal.science/hal-04254633).
 
 ## Results reproducibility
 The results from Figure 3.3, Section 3.3 can be reproduced thanks to

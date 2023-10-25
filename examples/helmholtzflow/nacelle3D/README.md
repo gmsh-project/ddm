@@ -48,9 +48,9 @@ DDM transmission conditions are set up by default to be second order Taylor cond
 By default the `bpf_ratio` is 0.5 and the mode number `m` is 6.
 
 ## References
-> Marchner, Philippe. "Non-reflecting boundary conditions and domain decomposition methods for industrial flow acoustics." PhD thesis, Universités de Lorraine et Liège, 2022.  
+> P. Marchner, H. Bériot, S. Le Bras, X. Antoine and C. Geuzaine. A domain decomposition solver for large scale time-harmonic flow acoustics problems. (2023), Preprint [HAL-04254633](https://hal.science/hal-04254633).
 
-> To be updated
+> Marchner, Philippe. "Non-reflecting boundary conditions and domain decomposition methods for industrial flow acoustics." PhD thesis, Universités de Lorraine et Liège, 2022.  
 
 ## Results reproducibility
 The data from Figure 4.3 for the intake problem can be reproduced by running the domain decomposition problem with the corresponding number of subdomains.
