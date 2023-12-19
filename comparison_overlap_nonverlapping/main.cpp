@@ -12,6 +12,10 @@
 #include <thread>
 
 #include <gmshddm/GmshDdm.h>
+#include <gmshddm/Formulation.h>
+#include <gmshddm/SubdomainField.h>
+#include <gmshddm/InterfaceField.h>
+#include <gmshddm/Solvers.h>
 
 using namespace gmshfem;
 using namespace gmshfem::common;
@@ -351,6 +355,24 @@ void genMesh(double L, double H, unsigned nx, unsigned ny, double lc, unsigned o
       gmsh::model::addPhysicalGroup(2, overlap, 2 + 100 * (i + j * nx));
       gmsh::model::addPhysicalGroup(1, boundary, 3 + 100 * (i + j * nx));
 
+      // Edges of subdomains
+      #define BOTTOM 4
+      #define RIGHT 5
+      #define TOP 6
+      #define LEFT 7
+
+      std::vector<int> bottomBnd, rightBnd, topBnd, leftBnd;
+      bottomBnd = {lines[i][j].outer[0], lines[i][j].cornerLines[0],lines[i][j].cornerLines[4]};
+      rightBnd = {lines[i][j].outer[1], lines[i][j].cornerLines[5],lines[i][j].cornerLines[9]};
+      topBnd = {lines[i][j].outer[2], lines[i][j].cornerLines[10],lines[i][j].cornerLines[14]};
+      leftBnd = {lines[i][j].outer[3], lines[i][j].cornerLines[15],lines[i][j].cornerLines[3]};
+
+      gmsh::model::addPhysicalGroup(1, bottomBnd, BOTTOM + 100 * (i + j * nx));
+      gmsh::model::addPhysicalGroup(1, rightBnd, RIGHT + 100 * (i + j * nx));
+      gmsh::model::addPhysicalGroup(1, topBnd, TOP + 100 * (i + j * nx));
+      gmsh::model::addPhysicalGroup(1, leftBnd, LEFT + 100 * (i + j * nx));
+
+
       /*gmsh::model::addPhysicalGroup(2, {3}, 2, "overlap");
       gmsh::model::addPhysicalGroup(1, {l110}, 1, "gammaLat");
       gmsh::model::addPhysicalGroup(1, {l89, l910}, 2, "gammaTop");
@@ -443,13 +465,6 @@ int main(int argc, char **argv)
   formulation.setMonitor(std::move(monitor));
   formulation.solveDistributed(system::DISTRIBUTED_SOLVE_TYPE::ORAS, false);
 
-  //gmsh::open("v_full.msh");
-  // gmsh::fltk::run();
-  //std::vector< int > tags;
-  //gmsh::view::getTags(tags);
-  //auto solution = function::probeScalarView< std::complex< double > >(tags.back(), 0);
-  //auto error1 = real(integrate((v - solution) * conj(v - solution), omega, "Gauss6"));
-  //msg::print << "L2 absolute error in domain " << MPI_Rank << " : " << error1 << msg::endl;
   save(v, omega, "v_" + std::to_string(MPI_Rank));
   save(v - v_backup, omega, "delta_" + std::to_string(MPI_Rank));
   auto vnorm = real(integrate((v)*conj(v), omega, "Gauss6"));
@@ -461,12 +476,110 @@ int main(int argc, char **argv)
   if(MPI_Rank == 0)
     msg::print << "L2 absolute error in domain (total)): " << err_tot << " and sol has norm " << v_tot << " so rel error is " << err_tot / v_tot << msg::endl;
 
+  /**
+   * GmshDDM part (Non overlapping susbtructured)
+   * 
+   * 
+   * */
 
-  //save(v - solution, omega, "err_" + std::to_string(MPI_Rank));
-  /*
-    if(error1 > 1e-2) {
-    throw common::Exception("Error above tolerance : " + std::to_string(error1));
-  }*/
+  gmshddm::domain::Subdomain omegaDDM(nx * ny);
+  gmshddm::domain::Subdomain gammaDDM(nx * ny);
+  gmshddm::domain::Interface sigma(nx * ny);
+
+   // Define topology
+  std::vector< std::vector< unsigned int > > topology(nx * ny);
+  for(unsigned int i = 0; i < nx; ++i) {
+    for (unsigned int j = 0; j < ny; ++j) {
+        unsigned int d = i + nx * j;
+        if (i != 0) topology[d].push_back(d-1);
+        if (i != nx-1) topology[d].push_back(d+1);
+        if (j != 0) topology[d].push_back(d-nx);
+        if (j != ny-1) topology[d].push_back(d+nx);
+    }
+  }
+
+  // Populate subdomains and interface fields
+  for(int i = 0; i < nx; ++i) {
+    for (int j = 0; j < ny; ++j) {
+      int d = i + nx * j;
+      omegaDDM(d) = Domain(2, 1 + 100 * d);
+
+      // Left border / interface
+      if(i == 0) {
+        gammaDDM(d) |= Domain(1, 100*d + LEFT);
+      }
+      else {
+        sigma(d, d - 1) =  Domain(1, 100*d + LEFT);
+      }
+      // Right border / interface
+      if(i == nx - 1) {
+        gammaDDM(d) |= Domain(1, 100*d + RIGHT);
+      }
+      else {
+        sigma(d, d + 1) =  Domain(1, 100*d + RIGHT);
+      }
+      // Bottom border / interface
+      if(j == 0) {
+        gammaDDM(d) |= Domain(1, 100*d + BOTTOM);
+      }
+      else {
+        sigma(d, d - nx) =  Domain(1, 100*d + BOTTOM);
+      }
+      // Top border / interface
+      if(j == ny - 1) {
+        gammaDDM(d) |=Domain(1, 100*d + TOP);
+      }
+      else {
+        sigma(d, d + nx) =  Domain(1, 100*d + TOP);
+      }
+
+      
+    }
+  }
+
+  // Create DDM formulation
+  gmshddm::problem::Formulation< std::complex< double > > formulationDDM("Helmholtz", topology);
+
+  // Create fields
+  gmshddm::field::SubdomainField< std::complex< double >, Form::Form0 > u("u", omegaDDM | gammaDDM, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshddm::field::InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  // Tell to the formulation that g is field that have to be exchanged between subdomains
+  formulationDDM.addInterfaceField(g);
+
+  std::string gauss = "Gauss6";
+  // Add terms common to all RHS
+  for(unsigned int i = 0; i < nx*ny; ++i) {
+        // VOLUME TERMS
+        formulationDDM(i).integral(grad(dof(u(i))), grad(tf(u(i))), omegaDDM(i), gauss);
+        formulationDDM(i).integral(-k * k * dof(u(i)), tf(u(i)), omegaDDM(i), gauss);
+        formulationDDM(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaDDM(i), gauss);
+
+        // Artificial source
+        for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        formulationDDM(i).integral(-im * k * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
+        formulationDDM(i).integral(formulationDDM.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
+        }
+
+        // INTERFACE TERMS
+        for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        formulationDDM(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
+        formulationDDM(i, j).integral(formulationDDM.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
+        formulationDDM(i, j).integral(2. * im * k * u(i), tf(g(i, j)), sigma(i, j), gauss);
+        }
+  }
+
+  int domWithSrc = 0;
+  formulationDDM(domWithSrc).integral(formulationDDM.physicalSource(-1), tf(u(domWithSrc)), src, gauss);
+
+  formulationDDM.pre(false);
+  formulationDDM.assemble();
+
+  auto solver = gmshddm::problem::KSPIterativeSolver<std::complex<double>>("gmres");
+  formulationDDM.solve(solver, 1e-6, 100);
+
+  save(u.buildUnifiedField(), u.getLocalDomain(), "u_rank_" + std::to_string(MPI_Rank));
 
   return 0;
 }
