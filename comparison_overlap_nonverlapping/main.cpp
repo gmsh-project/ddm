@@ -39,11 +39,11 @@ private:
   std::unique_ptr<CSVio> file;
 
 public:
-  MonitorL2Error(Domain dom, DistributedField<std::complex<double>, Form::Form0> &field, DistributedField<std::complex<double>, Form::Form0> &UnknownField, Formulation<std::complex<double>> &form) : dom(dom), field(field), UnknownField(UnknownField), formulation(form)
+  MonitorL2Error(const std::string& name, Domain dom, DistributedField<std::complex<double>, Form::Form0> &field, DistributedField<std::complex<double>, Form::Form0> &UnknownField, Formulation<std::complex<double>> &form) : dom(dom), field(field), UnknownField(UnknownField), formulation(form)
   {
     auto rank = gmshfem::common::GmshFem::getMPIRank();
     if (rank == 0)
-      file = std::make_unique<CSVio>("l2_error_oras");
+      file = std::make_unique<CSVio>("l2_error_" + name);
     // COMPUTE SOL NORM, REDUCE, IN CALLBACK: set values into field
     normSol = gmshfem::common::GmshFem::reductionSum(real(integrate((field)*conj(field), dom, "Gauss6")));
     if (rank == 0)
@@ -101,14 +101,14 @@ private:
   std::unique_ptr<CSVio> file;
 
 public:
-  MonitorL2ErrorDDM(Domain dom, DistributedField<std::complex<double>, Form::Form0> &field, Field<std::complex<double>, Form::Form0> &UnknownField, gmshddm::problem::Formulation<std::complex<double>> &form) : dom(dom), field(field), UnknownField(UnknownField), formulation(form)
+  MonitorL2ErrorDDM(const std::string& name, Domain dom, DistributedField<std::complex<double>, Form::Form0> &field, Field<std::complex<double>, Form::Form0> &UnknownField, gmshddm::problem::Formulation<std::complex<double>> &form) : dom(dom), field(field), UnknownField(UnknownField), formulation(form)
   {
     // COMPUTE SOL NORM, REDUCE, IN CALLBACK: set values into field
     normSol = gmshfem::common::GmshFem::reductionSum(real(integrate((field)*conj(field), dom, "Gauss6")));
     if (gmshfem::common::GmshFem::getMPIRank() == 0)
     {
       msg::info << "Initalize L2 monitor with " << normSol << msg::endl;
-      file = std::make_unique<CSVio>("l2_error_schur_khi_1.5");
+      file = std::make_unique<CSVio>("l2_error_" + name);
       *file << 1.0 << csv::endl;
     }
   }
@@ -676,8 +676,7 @@ int main(int argc, char **argv)
 
   formulation.integral(grad(dof(v)), grad(tf(v)), v.domain(), "Gauss6");
   formulation.integral(-k2Complex * dof(v), tf(v), v.domain(), "Gauss6");
-  formulation.integral((im * k) * dof(v), tf(v), boundary, "Gauss6");
-  // formulation.integral(-im * 0.5/k * grad(dof(v)), grad(tf(v)), boundary, "Gauss6");
+  formulation.integral((im) * k * dof(v), tf(v), boundary, "Gauss6");
   if (iDom == 0 && jDom == 0)
     formulation.integral(-1, tf(v), src, "Gauss6");
 
@@ -686,7 +685,7 @@ int main(int argc, char **argv)
   formulation.assemble();
   formulation.solveDistributed(system::DISTRIBUTED_SOLVE_TYPE::DIRECT, false);
   decltype(v) v_backup = v;
-  std::unique_ptr<system::AbstractMonitor> monitor = std::make_unique<MonitorL2Error>(omega, v_backup, v, formulation);
+  std::unique_ptr<system::AbstractMonitor> monitor = std::make_unique<MonitorL2Error>("oras", omega, v_backup, v, formulation);
   formulation.setMonitor(std::move(monitor));
   formulation.solveDistributed(system::DISTRIBUTED_SOLVE_TYPE::ORAS, false);
 
@@ -793,7 +792,10 @@ int main(int argc, char **argv)
 
     double khi = 0.25;
     gmshDdm.userDefinedParameter(khi, "khi");
-    std::complex<double> S = -k * (im + khi);
+    std::complex<double> S = k * (im + khi), dS = -im / (2*k);
+    //std::complex<double> S = k * im * cos(khi / 2);
+    //std::complex<double> dS = -im / (2*k) * exp(-im * khi / 2);
+
     for (unsigned int i = 0; i < nx * ny; ++i)
     {
       // VOLUME TERMS
@@ -805,7 +807,8 @@ int main(int argc, char **argv)
       for (unsigned int jj = 0; jj < topology[i].size(); ++jj)
       {
         const unsigned int j = topology[i][jj];
-        formulationDDM(i).integral(-S * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
+        formulationDDM(i).integral(S * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
+        formulationDDM(i).integral(-dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
         formulationDDM(i).integral(formulationDDM.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
       }
 
@@ -815,7 +818,9 @@ int main(int argc, char **argv)
         const unsigned int j = topology[i][jj];
         formulationDDM(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
         formulationDDM(i, j).integral(formulationDDM.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
-        formulationDDM(i, j).integral(2 * S * u(i), tf(g(i, j)), sigma(i, j), gauss);
+        formulationDDM(i, j).integral(-2 * S * u(i), tf(g(i, j)), sigma(i, j), gauss);
+        formulationDDM(i, j).integral(2 * dS * grad(u(i)), grad(tf(g(i, j))), sigma(i, j), gauss);
+
       }
     }
 
@@ -826,7 +831,7 @@ int main(int argc, char **argv)
     formulationDDM.assemble();
 
     auto solver = gmshddm::problem::KSPIterativeSolver<std::complex<double>>("gmres");
-    monitor = std::make_unique<MonitorL2ErrorDDM>(omega, v_backup, u(MPI_Rank), formulationDDM);
+    monitor = std::make_unique<MonitorL2ErrorDDM>("schur_khi_" + std::to_string(khi), omega, v_backup, u(MPI_Rank), formulationDDM);
     solver.setMonitor(std::move(monitor));
     formulationDDM.solve(solver, 1e-9, 1000);
 
