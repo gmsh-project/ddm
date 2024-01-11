@@ -77,6 +77,7 @@ namespace gmshddm
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
+      void _fromPetscToFullSolution(Vec g, bool sameMatrixWithArtificialAndPhysicalSources);
 
       void _preProVolume();
       void _infoNumberOfDofs() const;

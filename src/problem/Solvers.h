@@ -13,6 +13,7 @@
 #include "SubdomainField.h"
 
 #include <gmshfem/Formulation.h>
+#include <gmshfem/SolverMonitor.h>
 #include <unordered_map>
 #include <vector>
 
@@ -75,9 +76,10 @@ namespace gmshddm
       virtual std::string solverName() const override;
       virtual ProductType productType() const override;
 
-
+      void setMonitor(std::unique_ptr<gmshfem::system::AbstractMonitor>&& ptr);
      private:
       std::string _solverName;
+      std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
 
       // T_Scalar, PetscScalar, T_Interger
       template< class T_Scalar1, class T_Scalar2, class T_Integer >

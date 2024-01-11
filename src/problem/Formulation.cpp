@@ -1068,6 +1068,9 @@ namespace gmshddm
         return time;
       }
 
+
+      _fromPetscToFullSolution(Y, sameMatrixWithArtificialAndPhysicalSources);
+      /*
       _physicalCommutator = true;
       _artificialCommutator = true;
       togglePhysicalAndArtificialSourceTerms();
@@ -1105,7 +1108,7 @@ namespace gmshddm
           }
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
-      }
+      }*/
 
       MatDestroy(&A);
       VecDestroy(&X);
@@ -1442,6 +1445,52 @@ namespace gmshddm
       _fillG(array);
       PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(G, &petscArray);
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_fromPetscToFullSolution(Vec Y, bool sameMatrixWithArtificialAndPhysicalSources)
+    {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      _physicalCommutator = true;
+      _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
+
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _volume[idom]->setRHSToZero();
+          }
+          else {
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
+
+      _fromPetscToInterfaceFields(Y);
+
+      // SolveVolumePDE:
+      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(!sameMatrixWithArtificialAndPhysicalSources) {
+            _activateBilinear(idom);
+          }
+          _volume[idom]->assemble();
+          _volume[idom]->solve(true);
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _activateBilinear(idom);
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
     }
 
     template< class T_Scalar >

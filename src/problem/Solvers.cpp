@@ -126,6 +126,10 @@ namespace gmshddm
       KSPSetOperators(ksp, A, A);
       KSPSetType(ksp, solverBase.c_str());
       KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, NULL);
+       if (_monitor) {
+        KSPMonitorSet(ksp, [](KSP ksp, PetscInt it, PetscReal rn, void * ctx)
+        {gmshfem::system::AbstractMonitor* monitor= static_cast<gmshfem::system::AbstractMonitor*> (ctx); return monitor->Monitor(ksp, it, rn);},  _monitor.get(), nullptr);
+      }
       KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
       KSPGetPC(ksp, &pc);
       PCSetType(pc, PCNONE);
@@ -152,6 +156,12 @@ namespace gmshddm
     ProductType KSPIterativeSolver< T_Scalar >::productType() const
     {
       return ProductType::I_A;
+    }
+
+    template< class T_Scalar >
+    void KSPIterativeSolver< T_Scalar >::setMonitor(std::unique_ptr< gmshfem::system::AbstractMonitor > &&ptr)
+    {
+      this->_monitor = std::move(ptr);
     }
 
 
