@@ -493,6 +493,9 @@ namespace D3 {
     else if (benchmark == "salt") {
       // Read the velocity map
       std::ifstream file("../salt.dat", std::ios::binary);
+      if (!file) {
+        throw gmshfem::common::Exception("File not found: ../salt.dat. Maybe you forgot extracting salt.tar.gz?");
+      }
 
       unsigned int Nx = 0, Ny = 0, Nz = 0;
       file.read((char *) &Nx, sizeof(unsigned int));
