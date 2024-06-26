@@ -60,7 +60,7 @@ namespace gmshddm
     template< class T_Scalar >
     Formulation< T_Scalar >::~Formulation()
     {
-      for(auto i = 0ULL; i < _volume.size(); ++i) {
+      for(auto i = 0ULL; i < size(); ++i) {
         delete _volume[i];
       }
       for(auto i = 0ULL; i < _surface.size(); ++i) {
@@ -107,7 +107,7 @@ namespace gmshddm
       const unsigned int MPI_Size = mpi::getMPISize();
       if(MPI_Size == 1) {
         unsigned int pos = 0;
-        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        for(auto idom = 0ULL; idom < size(); ++idom) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
               if((*itField->first).isDefined(idom, it->first)) {
@@ -131,7 +131,7 @@ namespace gmshddm
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
           unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               if(recv) {
                 g_ji.push_back(std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > >());
@@ -205,7 +205,7 @@ namespace gmshddm
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
           unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
                 if(mpi::isItMySubdomain(it->first)) continue;
@@ -288,7 +288,7 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
     {
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
             unsigned termTag = (*it)->tag();
@@ -434,7 +434,7 @@ namespace gmshddm
 
       // Build interface field mapping
       if(MPI_Size != 1) {
-        const unsigned int nDom = _volume.size();
+        const unsigned int nDom = size();
         for(auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
           if(it->second == nullptr) {
             for(auto i = 0U; i < nDom; ++i) {
@@ -473,7 +473,7 @@ namespace gmshddm
       _preProVolume();
 
       if(MPI_Size == 1) {
-        for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+        for(auto idom = 0ULL; idom < size(); ++idom) {
           for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
             gmshfem::common::Options::instance()->verbose = innerVerbosity;
             it->second->pre();
@@ -523,7 +523,7 @@ namespace gmshddm
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
           unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               if(recv) {
                 dofKeys.push_back(std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > >());
@@ -606,7 +606,7 @@ namespace gmshddm
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
           unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               edgeTags.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
               edgeTagsNeighbor.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
@@ -690,7 +690,7 @@ namespace gmshddm
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
           unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
                 if(mpi::isItMySubdomain(it->first)) continue;
@@ -740,7 +740,7 @@ namespace gmshddm
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
           unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
                 if(mpi::isItMySubdomain(it->first)) continue;
@@ -790,7 +790,7 @@ namespace gmshddm
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
           unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
                 if(mpi::isItMySubdomain(it->first)) continue;
@@ -908,7 +908,7 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
 
       // Clear volume
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           // Clear formulation
           _volume[idom]->setSystemToZero();
@@ -1033,7 +1033,7 @@ namespace gmshddm
 
 
       // Assemble the volumic systems for each subdomain
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
@@ -1072,7 +1072,7 @@ namespace gmshddm
       _artificialCommutator = true;
       togglePhysicalAndArtificialSourceTerms();
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
@@ -1092,7 +1092,7 @@ namespace gmshddm
       _fromPetscToInterfaceFields(Y);
 
       // SolveVolumePDE:
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(!sameMatrixWithArtificialAndPhysicalSources) {
@@ -1162,7 +1162,7 @@ namespace gmshddm
 
   
       // Compute sub matrices then disable bilinear terms (to assemble only RHS)
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -1237,7 +1237,7 @@ namespace gmshddm
         VecAssemblyEnd(X);
       }
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         _activateBilinear(idom);
       }
 
@@ -1314,7 +1314,7 @@ namespace gmshddm
 
   
       // Compute sub matrices then disable bilinear terms (to assemble only RHS)
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -1374,7 +1374,7 @@ namespace gmshddm
       }
       
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         _activateBilinear(idom);
       }
 
@@ -1450,7 +1450,7 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->pre();
@@ -1462,7 +1462,7 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_infoNumberOfDofs() const
     {
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << " - Subdomain " << idom << ":" << gmshfem::msg::endl;
           gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
@@ -1485,7 +1485,7 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << " - Assembling " << _volume[idom]->name() << gmshfem::msg::endl;
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
@@ -1506,7 +1506,7 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      for(auto idom = 0ULL; idom < _volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
           if(gmshddm::common::Options::instance()->memory) {
@@ -1607,7 +1607,7 @@ namespace gmshddm
       formulation->_fromPetscToInterfaceFields(X);
 
       // SolveVolumePDE
-      for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           formulation->_volume[idom]->setRHSToZero();
@@ -1616,7 +1616,7 @@ namespace gmshddm
         }
       }
 
-      for(auto idom = 0ULL; idom < formulation->_volume.size(); ++idom) {
+      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           formulation->_volume[idom]->solve(true);
