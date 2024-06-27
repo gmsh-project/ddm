@@ -52,7 +52,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
       _name(name), _volume(volume), _surface(surface), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
     }
@@ -1465,16 +1465,30 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << " - Subdomain " << idom << ":" << gmshfem::msg::endl;
-          gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
           unsigned long long totalInterfaceSize = 0;
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            totalInterfaceSize += it->second->getNumberOfUnknownDof();
+            std::map< unsigned int, unsigned long long > interfaceSize;
+
+          for (auto& interfaceField: _interfaceFields) {
+            for (unsigned int j : interfaceField.first->neighbors(idom)) {
+              interfaceSize[j] += (*interfaceField.first)(idom, j).numberOfUnknownDofs();
+            }
           }
+
+          for (auto& pair: interfaceSize) {
+            totalInterfaceSize += pair.second;
+          }
+
+          // Inner volume = size of the formulation - size of the interfaces
+          gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() - totalInterfaceSize << " dofs" << gmshfem::msg::endl;
           gmshfem::msg::info << "  * Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
-          for(auto it = _surface[idom].begin(); it != _surface[idom].end(); ++it) {
-            gmshfem::msg::info << "   · Interface 'g(" << idom << ", " << it->first << ")' size: " << it->second->getNumberOfUnknownDof() << " dofs" << gmshfem::msg::endl;
+          for (auto& pair: interfaceSize) {
+            gmshfem::msg::info << "   · Interface 'g(" << idom << ", " << pair.first << ")' size: " << pair.second << " dofs" << gmshfem::msg::endl;
           }
         }
+      }
+
+      for (auto& pair: this->_interfaceFields) {
+        gmshfem::msg::print << (*pair.first)(0,1).name() << gmshfem::msg::endl;
       }
     }
 

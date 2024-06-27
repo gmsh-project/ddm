@@ -13,6 +13,7 @@
 
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
+#include <map>
 #include <vector>
 
 typedef struct _p_Mat *Mat;
@@ -48,7 +49,7 @@ namespace gmshddm
      private:
       const std::string _name;
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
-      std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
+      std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
@@ -90,7 +91,7 @@ namespace gmshddm
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
-      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::unordered_map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
+      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
       ~Formulation();
 
       unsigned int size() const;
