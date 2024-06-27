@@ -1580,13 +1580,6 @@ namespace gmshddm
           formulation->activate();
         }
       }
-      for(auto formulation : _surface[idom]) {
-        for(auto term : *formulation.second) {
-          if(term->isBilinear()) {
-            term->activate();
-          }
-        }
-      }
     }
 
     template< class T_Scalar >
@@ -1595,13 +1588,6 @@ namespace gmshddm
       for(auto formulation : *_volume[idom]) {
         if(formulation->isBilinear()) {
           formulation->deactivate();
-        }
-      }
-      for(auto formulation : _surface[idom]) {
-        for(auto term : *formulation.second) {
-          if(term->isBilinear()) {
-            term->deactivate();
-          }
         }
       }
     }
@@ -1638,55 +1624,34 @@ namespace gmshddm
         }
       }
 
-      // SolveSurfacePDE
-      for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-            gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            it->second->setRHSToZero();
-            it->second->assemble();
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          }
-        }
-      }
-
-      for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-            gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            it->second->solve(true);
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          }
-        }
-      }
-
       MPI_Barrier(MPI_COMM_WORLD);
 
+
       gmshfem::algebra::Vector< T_Scalar > g_local;
-      for(auto idom = 0ULL; idom < formulation->_surface.size(); ++idom) {
+      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          for(auto it = formulation->_surface[idom].begin(); it != formulation->_surface[idom].end(); ++it) {
-            for(auto itField = formulation->_interfaceFields.begin(); itField != formulation->_interfaceFields.end(); ++itField) {
-              if((*itField->first).isDefined(idom, it->first)) {
-                gmshfem::algebra::Vector< T_Scalar > g_ij;
-                // get the solved g_ij
-                (*itField->first)(idom, it->first).getUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
-                // concatenate to get one vector per process
-                g_local.concatenate(g_ij);
+
+          for(auto itField = formulation->_interfaceFields.begin(); itField != formulation->_interfaceFields.end(); ++itField) {
+            for(unsigned int j : itField->first->neighbors(idom)) {
+              if(!(*itField->first).isDefined(idom, j)) {
+                throw gmshfem::common::Exception("Field not defined :" + std::to_string(idom) + ", " + std::to_string(j) + " for " + itField->first->name());
               }
+              auto &field = (*itField->first)(idom, j);
+              gmshfem::algebra::Vector< T_Scalar > g_ij;
+              field.getUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
+              g_local.concatenate(g_ij);
             }
           }
         }
       }
+        VecCopy(g_local.getPetsc(), Y);
 
-      VecCopy(g_local.getPetsc(), Y);
+        if(IA) {
+          VecAYPX(Y, -1., X);
+        }
 
-      if(IA) {
-        VecAYPX(Y, -1., X);
+        PetscFunctionReturn(0);
       }
-
-      PetscFunctionReturn(0);
-    }
 
     template< class T_Scalar >
     int MatMatProductImpl(Mat A, Mat X, Mat Y, bool IA)
