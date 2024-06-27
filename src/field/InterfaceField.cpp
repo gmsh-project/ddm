@@ -92,6 +92,16 @@ namespace gmshddm
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
+    std::vector< unsigned int > InterfaceField< T_Scalar, T_Form >::neighbors(unsigned int i) const
+    {
+     std::vector< unsigned int > ret;
+      for(auto it = _fields[i].begin(); it != _fields[i].end(); ++it) {
+        ret.push_back(it->first);
+      }
+      return ret;
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
     bool InterfaceField< T_Scalar, T_Form >::isDefined(const unsigned int i, const unsigned int j) const
     {
       auto it = _fields[i].find(j);

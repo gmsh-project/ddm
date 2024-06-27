@@ -31,6 +31,7 @@ namespace gmshddm
       InterfaceFieldInterface(const std::string &name = "");
       virtual ~InterfaceFieldInterface();
 
+      virtual std::vector< unsigned int > neighbors(unsigned int i) const = 0;
       virtual bool isDefined(const unsigned int i, const unsigned int j) const = 0;
       virtual const gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) const = 0;
       virtual gmshfem::field::FieldInterface< T_Scalar > &operator()(const unsigned int i, const unsigned int j) = 0;

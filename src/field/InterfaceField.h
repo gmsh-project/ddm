@@ -40,7 +40,7 @@ namespace gmshddm
       InterfaceField &operator=(const InterfaceField< T_Scalar, T_Form > &other);
 
       gmshfem::field::Form form() const;
-
+      std::vector< unsigned int > neighbors(unsigned int i) const override;
       bool isDefined(const unsigned int i, const unsigned int j) const override;
       const gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j) const override;
       gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i, const unsigned int j) override;
