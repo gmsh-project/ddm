@@ -69,19 +69,6 @@ namespace gmshddm
       }
     }
 
-    template< class T_Scalar >
-    typename Formulation< T_Scalar >::sourceStatus Formulation< T_Scalar >::indexStatusInShots(unsigned id) const {
-    for (unsigned i = 0; i < _activeShots.size(); ++i) {
-        if (_numberedPhysicalSourceTerms[i].count(id) > 0) {
-            if (_activeShots[i]) {
-                return sourceStatus::ACTIVE;
-            } else {
-                return sourceStatus::INACTIVE;
-            }
-        }
-    }
-    return sourceStatus::NOT_IN_NUMBERED_TERMS;
-}
 
     template< class T_Scalar >
     gmshfem::algebra::Vector< T_Scalar > Formulation< T_Scalar >::_sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag)
@@ -294,9 +281,8 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
             unsigned termTag = (*it)->tag();
-            auto termStatus = indexStatusInShots(termTag);
-            if(_physicalSourceTerms.count(termTag) > 0 || termStatus != sourceStatus::NOT_IN_NUMBERED_TERMS) {
-              if(_physicalCommutator && termStatus != sourceStatus::INACTIVE) {
+            if(_physicalSourceTerms.count(termTag) > 0) {
+              if(_physicalCommutator) {
                 (*it)->activate();
               }
               else {

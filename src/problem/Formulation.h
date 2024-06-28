@@ -64,15 +64,6 @@ namespace gmshddm
       std::vector< bool > _activeShots;
 
 
-      enum class sourceStatus {
-        ACTIVE,
-        INACTIVE,
-        NOT_IN_NUMBERED_TERMS
-      };
-      sourceStatus indexStatusInShots(unsigned id) const;
-
-
-
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
