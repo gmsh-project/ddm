@@ -49,7 +49,7 @@ namespace gmshddm
      private:
       const std::string _name;
       std::vector< gmshfem::problem::Formulation< T_Scalar > * > _volume;
-      std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > _surface;
+      std::vector<std::set<unsigned int>> _topology;
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       gmshfem::algebra::Vector< T_Scalar > _rhs;
