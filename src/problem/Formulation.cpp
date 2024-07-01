@@ -863,6 +863,10 @@ namespace gmshddm
       time.tick();
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
+      PetscLogEvent assembly_mat, compute_rhs, extract;
+      PetscLogEventRegister("DDM: Assembly Mat", 0, &assembly_mat);
+      PetscLogEventRegister("DDM: Factorize & Compute RHS", 0, &compute_rhs);
+      PetscLogEventRegister("DDM: Extract RHS", 0, &extract);
 
       _physicalCommutator = true;
       _artificialCommutator = false;
@@ -879,13 +883,17 @@ namespace gmshddm
 
       // Assemble locally on each processor
       s_printResources("DDM pre-processing before volume assembly");
+      PetscLogEventBegin(assembly_mat, 0, 0, 0, 0);
       _assembleAllVolume();
+      PetscLogEventEnd(assembly_mat, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing before volume solve");
 
       // solve locally on each processor
+      PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
       _solveAllVolume();
+      PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing before surface assembly and solve");
@@ -895,7 +903,9 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
 
       // get the local interface unknowns for each processor
+      PetscLogEventBegin(extract, 0, 0, 0, 0);
       _extractRHS();
+      PetscLogEventEnd(extract, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
 
@@ -1534,15 +1544,25 @@ namespace gmshddm
     {
       PetscFunctionBegin;
 
+      PetscLogEvent assembly, solve, communication;
+      PetscLogEvent fillG;
+      PetscLogEventRegister("DDM MVP: RHS Assembly", 0, &assembly);
+      PetscLogEventRegister("DDM MVP: Local Solve", 0, &solve);
+      PetscLogEventRegister("DDM MVP: Copying", 0, &communication);
+      PetscLogEventRegister("DDM MVP: Fill G", 0, &fillG);
+
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
       Formulation< T_Scalar > *formulation;
       MatShellGetContext(A, (void **)&formulation);
 
+      PetscLogEventBegin(fillG, 0, 0, 0, 0);
       formulation->_fromPetscToInterfaceFields(X);
+      PetscLogEventEnd(fillG, 0, 0, 0, 0);
 
       // SolveVolumePDE
+      PetscLogEventBegin(assembly, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -1551,7 +1571,9 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
+      PetscLogEventEnd(assembly, 0, 0, 0, 0);
 
+      PetscLogEventBegin(solve, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -1559,10 +1581,11 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
+      PetscLogEventEnd(solve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-
+      PetscLogEventBegin(communication, 0, 0, 0, 0);
       gmshfem::algebra::Vector< T_Scalar > g_local;
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -1580,13 +1603,14 @@ namespace gmshddm
           }
         }
       }
-        VecCopy(g_local.getPetsc(), Y);
+      VecCopy(g_local.getPetsc(), Y);
 
-        if(IA) {
-          VecAYPX(Y, -1., X);
-        }
+      if(IA) {
+        VecAYPX(Y, -1., X);
+      }
+      PetscLogEventEnd(communication, 0, 0, 0, 0);
 
-        PetscFunctionReturn(0);
+      PetscFunctionReturn(0);
       }
 
     template< class T_Scalar >
