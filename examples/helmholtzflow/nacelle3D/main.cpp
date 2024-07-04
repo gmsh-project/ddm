@@ -391,7 +391,7 @@ int main(int argc, char **argv)
           formulation.artificialSourceTerm(formulation(i,j).integral(g(j,i), tf(g(i,j)), sigma(i,j), gauss));
           // Transmission conditions terms
           formulation(i,j).integral(- 2.* rho0 * Si * u(i) , tf(g(i,j)), sigma(i,j), gauss);
-          formulation(i,j).integral(- 2.* rho0 * Sti * tangent< std::complex< double > >() * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral(- 2.* rho0 * Sti * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
           formulation(i,j).integral( 2. *rho0 * dS * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
 	  if ( Transmission == "Taylor2-new" ) {
             formulation(i,j).integral( - rho0 * (im*exp(-im*alpha/2.)/k0) * MM * grad( u(i) ), MM * grad( tf(g(i,j)) ), sigma(i,j), gauss);
