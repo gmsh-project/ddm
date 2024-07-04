@@ -9,7 +9,7 @@ void meshExhaust3D(const double Ly, const double lc, const double lcI, const int
   double Rpml = Ly/10.;
   double Lx = 0.5;
   double lcTip = lc/4.;
-  gmsh::merge("../../exhaust/geometry/TURNEX_countour_points.geo");
+  gmsh::merge("../TURNEX_countour_points.geo");
 
   std::vector<std::pair<int, int> > entities_c;
   for(int i = 100; i <= 1315; i++) entities_c.push_back(std::make_pair(0,i));
@@ -19,7 +19,7 @@ void meshExhaust3D(const double Ly, const double lc, const double lcI, const int
   gmsh::model::getValue(0, BackScatteringPoint, {}, coord);
   std::cout << "x : " << coord[0] << "y : " << coord[1] << "z : " << coord[2];
 
-  gmsh::merge("../../exhaust/geometry/TURNEX_interface_points.geo");
+  gmsh::merge("../TURNEX_interface_points.geo");
   std::vector<std::pair<int, int> > entities_i;
   for(int i = 2001; i <= 2156; i++) entities_i.push_back(std::make_pair(0,i));
 

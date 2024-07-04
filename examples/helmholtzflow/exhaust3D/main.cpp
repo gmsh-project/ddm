@@ -37,6 +37,7 @@ int main(int argc, char **argv)
 
   // ddm parameters
   std::string Transmission = "Taylor2";
+  gmshDdm.userDefinedParameter(Transmission, "TC");
   double alpha = -pi / 2.;
   double freq = 7497*0.7;
   gmshDdm.userDefinedParameter(freq, "freq");
@@ -76,11 +77,11 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(nDom, "nDom");
   
   // reading mean flow .pos axisymetric data
-  std::string FlowDataPath = "../../exhaust/meanflow/"; // path to the flow files
-  gmsh::open(FlowDataPath + "Density.pos");
-  gmsh::open(FlowDataPath + "SpeedOfSound.pos");
-  gmsh::open(FlowDataPath + "Ux.pos");
-  gmsh::open(FlowDataPath + "Ur.pos");
+  std::string FlowDataPath = "../"; // path to the flow files
+  gmsh::open(FlowDataPath + "rho0_TURNEX.pos");
+  gmsh::open(FlowDataPath + "c0_TURNEX.pos");
+  gmsh::open(FlowDataPath + "ux_TURNEX.pos");
+  gmsh::open(FlowDataPath + "ur_TURNEX.pos");
 
   float c0Inf = 340.0; float MxInf = 0.45;
   float pointsByWlYFar = c0Inf*FEMorder / (freq*lc*meshSizeFactor);
@@ -196,7 +197,8 @@ int main(int argc, char **argv)
   VectorFunction< double > VV = vector< double > (Vx,Vy,Vz);
   ScalarFunction< double > beta = sqrt(1 - pow(norm( vector< double > (Mx,My,Mz) ), 2) );
   ScalarFunction< std::complex<double> > Mn = complex( MM*normal< double >() );
-  ScalarFunction< std::complex<double> > Mt = complex( MM*tangent< double >() );
+  ScalarFunction< std::complex<double> > betan = sqrt(1 - pow(Mn, 2) );
+  // ScalarFunction< std::complex<double> > Mt = complex( MM*tangent< double >() );
   TensorFunction< double > TFlow = tensor< double > (1-Mx*Mx, -Mx*My, -Mx*Mz, -Mx*My, 1-My*My, -My*Mz, -Mx*Mz, -My*Mz, 1-Mz*Mz);
 
   ScalarFunction< std::complex< double > > k0 = 2*pi*freq/complex(c0);
@@ -243,7 +245,8 @@ int main(int argc, char **argv)
   formulation.addInterfaceField(g);
   
   // DDM transmission conditions
-  ScalarFunction< std::complex< double > > Si=0., Sti=0., dS=0.;
+  ScalarFunction< std::complex< double > > Si=0., dS=0.;
+  VectorFunction< std::complex< double > > Sti=vector<std::complex<double>>(0.,0.,0.);
   if ( Transmission == "Taylor0" ) {
     if (!getMPIRank())
       msg::info << " - Use Sommerfeld transmission condition with rotation angle = " << alpha << "" << msg::endl;
@@ -253,10 +256,16 @@ int main(int argc, char **argv)
     if (!getMPIRank())
       msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
     Si = im*k0*cos(alpha/2.) ;
-    Sti = exp(-im*alpha/2.) * Mt ; 
+    Sti = exp(-im*alpha/2.) * complex(MM) ; 
     dS = im*(complex(beta)*complex(beta))*exp(-im*alpha/2.) / (2.0*k0);
   }
-  
+  else if ( Transmission == "Taylor2-new" ) {
+    if (!getMPIRank())
+      msg::info << " - Use second order transmission condition with rotation angle = " << alpha << "" << msg::endl;
+    Si = im*k0*cos(alpha/2.) ;
+    Sti = exp(-im*alpha/2.) * complex(MM) ; 
+    dS = im*(betan*betan)*exp(-im*alpha/2.) / (2.0*k0);
+  }
   s_printResources("After definition of functions", true);
 
   // DDM variational formulation - Pierce operator
@@ -316,8 +325,11 @@ int main(int argc, char **argv)
           formulation.artificialSourceTerm(formulation(i).integral(-g(j,i), tf(u(i)), sigma(i,j), gauss));
           // Transmission conditions terms
           formulation(i).integral(rho0inv * Si * dof(u(i)), tf(u(i)), sigma(i,j), gauss);
-          formulation(i).integral(rho0inv * Sti * tangent< std::complex< double > >() * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
+          formulation(i).integral(rho0inv * Sti * grad( dof(u(i)) ), dof(u(i)), sigma(i,j), gauss);
           formulation(i).integral(-rho0inv * dS * grad( dof(u(i)) ), grad( tf(u(i)) ), sigma(i,j), gauss);
+	  if ( Transmission == "Taylor2-new" ) {
+            formulation(i).integral(rho0inv * im * exp(-im*alpha/2.) / (2.0*k0) * complex(MM) * grad( dof(u(i)) ), complex(MM) * grad( tf(u(i)) ), sigma(i,j), gauss);
+	  }
         }
       }
       // Interface terms
@@ -328,8 +340,11 @@ int main(int argc, char **argv)
           formulation.artificialSourceTerm(formulation(i,j).integral(g(j,i), tf(g(i,j)), sigma(i,j), gauss));
           // Transmission conditions terms
           formulation(i,j).integral(-rho0inv * 2.* Si * u(i) , tf(g(i,j)), sigma(i,j), gauss);
-          formulation(i,j).integral(-rho0inv * 2.* Sti * tangent< std::complex< double > >() * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
+          formulation(i,j).integral(-rho0inv * 2.* Sti * grad( u(i) ) , tf(g(i,j)), sigma(i,j), gauss);
           formulation(i,j).integral( rho0inv * 2.* dS * grad( u(i) ), grad( tf(g(i,j)) ), sigma(i,j), gauss);
+	  if ( Transmission == "Taylor2-new" ) {
+            formulation(i,j).integral(- rho0inv * (im*exp(-im*alpha/2.) / k0) * complex(MM) * grad( u(i) ), complex(MM) * grad( tf(g(i,j)) ), sigma(i,j), gauss);
+	  }
         }
       }
     }
