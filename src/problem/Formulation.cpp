@@ -275,6 +275,24 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void Formulation< T_Scalar >::algebraicArtificialSourceTerm(const unsigned int termTag)
+    {
+      _algebraicArtificialSourceTerms.insert(termTag);
+      //gmshfem::msg::print << "There are  now " << _algebraicArtificialSourceTerms.size() << " algebraic artificial source terms." << gmshfem::msg::endl;
+      for (auto* vol: _volume) {
+        for (auto it: *vol) {
+          auto tag = it->tag();
+          //gmshfem::msg::print << tag << " found, adding " << termTag << gmshfem::msg::endl;
+          if (tag == termTag)
+            {
+              //gmshfem::msg::print << "Deactivating " << tag << gmshfem::msg::endl;
+              (it)->deactivate();
+            }
+        }
+      }
+    }
+
+    template< class T_Scalar >
     void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
     {
       for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -871,6 +889,7 @@ namespace gmshddm
       _physicalCommutator = true;
       _artificialCommutator = false;
       togglePhysicalAndArtificialSourceTerms();
+      this->_toggleAlgebraicSourceTerms(false);
 
       // Clear volume
       for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -993,6 +1012,7 @@ namespace gmshddm
       _physicalCommutator = false;
       _artificialCommutator = true;
       togglePhysicalAndArtificialSourceTerms();
+      this->_toggleAlgebraicSourceTerms(false);
 
 
       // Assemble the volumic systems for each subdomain
@@ -1060,11 +1080,13 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(!sameMatrixWithArtificialAndPhysicalSources) {
             _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
           }
           _volume[idom]->assemble();
           _volume[idom]->solve(true);
           if(sameMatrixWithArtificialAndPhysicalSources) {
             _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
           }
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
@@ -1492,8 +1514,6 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->solve();
           gmshfem::algebra::Vector< T_Scalar > u;
-          _volume[idom]->getRHS(u);
-          u.save("rhs_vol_"+ std::to_string(idom));
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
@@ -1521,9 +1541,9 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_activateBilinear(const unsigned long long idom)
     {
-      for(auto formulation : *_volume[idom]) {
-        if(formulation->isBilinear()) {
-          formulation->activate();
+      for(auto term : *_volume[idom]) {
+        if(term->isBilinear() && _algebraicArtificialSourceTerms.count(term->tag()) == 0) {
+          term->activate();
         }
       }
     }
@@ -1531,13 +1551,42 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_deactivateBilinear(const unsigned long long idom)
     {
-      for(auto formulation : *_volume[idom]) {
-        if(formulation->isBilinear()) {
-          formulation->deactivate();
+      for(auto term : *_volume[idom]) {
+        if(term->isBilinear() && _algebraicArtificialSourceTerms.count(term->tag()) == 0) {
+          term->deactivate();
         }
       }
     }
 
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_toggleAlgebraicSourceTerms(bool enable)
+    {
+      for (unsigned idom = 0; idom < size(); ++idom) {
+        if (mpi::isItMySubdomain(idom)) {
+          for (auto termPtr : *_volume[idom]) {
+            if (_algebraicArtificialSourceTerms.count(termPtr->tag())) {
+              if (enable) {
+                termPtr->activate();
+                //gmshfem::msg::print << "Activating fake term " << termPtr->tag() << gmshfem::msg::endl;
+              } else {
+                termPtr->deactivate();
+                //gmshfem::msg::print << "Deactivating fake term " << termPtr->tag() << gmshfem::msg::endl;
+
+              }
+            }
+            else {
+              if (enable) {
+                termPtr->deactivate();
+                //gmshfem::msg::print << "Deactivating term " << termPtr->tag() << gmshfem::msg::endl;
+              } else {
+                termPtr->activate();
+                //gmshfem::msg::print << "Activating term " << termPtr->tag() << gmshfem::msg::endl;
+              }
+            }
+          }
+        }
+      }
+    }
 
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA)
