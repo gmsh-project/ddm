@@ -19,6 +19,8 @@
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
 typedef struct _p_KSP *KSP;
+typedef struct _p_PetscSF *PetscSF;
+typedef PetscSF VecScatter;
 
 namespace gmshddm
 {
@@ -31,6 +33,8 @@ namespace gmshddm
     int MatVectProductA(Mat A, Vec X, Vec Y);
     template< class T_Scalar >
     int MatVectProductI_A(Mat A, Vec X, Vec Y);
+    template< class T_Scalar >
+    int MatVectProductImplAlgebraic(Mat A, Vec X, Vec Y, bool IA);
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA);
     template< class T_Scalar >
@@ -60,6 +64,7 @@ namespace gmshddm
       bool _IA;
       std::set< unsigned int > _physicalSourceTerms;
       std::set< unsigned int > _artificialSourceTerms;
+      std::set< unsigned int > _algebraicArtificialSourceTerms;
       std::vector< std::set< unsigned int > > _numberedPhysicalSourceTerms;
       std::vector< bool > _activeShots;
 
@@ -80,6 +85,8 @@ namespace gmshddm
       void _activateBilinear (const unsigned long long idom);
       void _deactivateBilinear (const unsigned long long idom);
 
+      void _toggleAlgebraicSourceTerms(bool enable);
+
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
@@ -94,6 +101,7 @@ namespace gmshddm
       const gmshfem::function::ScalarFunction< T_Scalar > artificialSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > artificialSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
       void artificialSourceTerm(const unsigned int termTag);
+      void algebraicArtificialSourceTerm(const unsigned int termTag);
       void togglePhysicalAndArtificialSourceTerms();
 
       // Multi source options
@@ -132,6 +140,7 @@ namespace gmshddm
       friend int MatMatProductI_A< T_Scalar >(Mat A, Mat X, Mat Y);
       friend int MatMatProductA< T_Scalar >(Mat A, Mat X, Mat Y);
       friend int MatVectProductImpl< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
+      friend int MatVectProductImplAlgebraic< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
       friend int MatMatProductImpl< T_Scalar >(Mat A, Mat X, Mat Y, bool IA);
 
 
