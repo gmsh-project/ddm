@@ -1564,18 +1564,13 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_fromPetscToAlgebraicRHS(Vec G)
     {
-       std::map<unsigned, Vec> result;
-
       const PetscScalar *petscArray;
       PetscInt petscArraySize;
       VecGetArrayRead(G, &petscArray);
 
       if (mpi::getMPISize() == 1) {
         // One proces version
-        unsigned pos = 0;
-        //unsigned globalShift = 0;
         for (unsigned idom = 0; idom < size(); ++idom) {
-          pos = 0;
           Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
           Vec X = algebraicHelpers.incomingGVolume.at(idom);
 
