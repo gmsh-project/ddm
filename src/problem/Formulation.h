@@ -68,12 +68,27 @@ namespace gmshddm
       std::vector< std::set< unsigned int > > _numberedPhysicalSourceTerms;
       std::vector< bool > _activeShots;
 
+      struct {
+        std::unordered_map< unsigned, Vec > incomingGVolume;
+        std::unordered_map< unsigned, Vec > outgoingGVolume;
+        unsigned localGsize; // Local size of a global G vector (sum over owned subs)
+        std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
+        std::unordered_map< unsigned, gmshfem::algebra::MatrixCRS< T_Scalar > > rhsMatrices;
+
+        // For each (field, i, j) we need to map the values of g_ji to the volume dofs of g_ij
+        // For each subdomain (i) we have a map from (field, j) to the local dofs of g_ij
+        using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
+        std::vector< std::map<jgPair, std::vector<unsigned long long>> > g_ijIndices;
+
+      } algebraicHelpers;
+
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
+      void _fromPetscToAlgebraicRHS(Vec g);
 
       void _preProVolume();
       void _infoNumberOfDofs() const;
@@ -86,6 +101,9 @@ namespace gmshddm
       void _deactivateBilinear (const unsigned long long idom);
 
       void _toggleAlgebraicSourceTerms(bool enable);
+      unsigned int _getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const;
+      void _preproAlgebraic();
+      void _setupG_ijIndices();
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
@@ -113,6 +131,7 @@ namespace gmshddm
       void disableAllShots();
       void numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag);
 
+      bool checkSameMVPonOnes(int mode = 0);
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping);
