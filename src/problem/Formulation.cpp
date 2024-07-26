@@ -82,6 +82,13 @@ namespace gmshddm
       for(auto invecpair : algebraicHelpers.outgoingGVolume) {
         VecDestroy(&(invecpair.second));
       }
+      for(auto matpair : algebraicHelpers.incomingGVolumeMat) {
+        MatDestroy(&(matpair.second));
+      }
+      for(auto matpair : algebraicHelpers.outgoingGVolumeMat) {
+        MatDestroy(&(matpair.second));
+      }
+
 #endif
     }
 
@@ -376,6 +383,132 @@ namespace gmshddm
       VecDestroy(&x);
       VecDestroy(&Yref);
       VecDestroy(&Ytest);
+      gmshfem::msg::print << "Norm of the difference: " << norm << gmshfem::msg::endl;
+
+
+      return norm < 1e-8;
+    }
+
+    template< class T_Scalar >
+    bool Formulation< T_Scalar >::checkCorrectMMP(int mode)
+    {
+      if (_rhs.size() == 0)
+        throw gmshfem::common::Exception("checkSameMVPonOnes(): RHS not initialized");
+      // local size per proc and global size
+      PetscInt locSize = _rhs.size();
+      PetscInt globSize;
+      Vec x, x2;
+      Mat X, AX;
+
+      // Create Petsc distributed vector - let Petsc compute the global vector size
+      VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &x);
+      VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &x2);
+      MatCreateDense(MPI_COMM_WORLD, locSize, 2, PETSC_DETERMINE, PETSC_DETERMINE, nullptr, &X);
+      MatCreateDense(MPI_COMM_WORLD, locSize, 2, PETSC_DETERMINE, PETSC_DETERMINE, nullptr, &AX);
+      
+      VecSet(x, 0.0);
+      VecSet(x2, 0.0);
+      PetscInt low, high;
+      VecGetOwnershipRange(x, &low, &high);
+      if(mode == 0) {
+        for(PetscInt i = low; i < high; i++) {
+          VecSetValue(x, i, PetscScalar(1), INSERT_VALUES);
+          VecSetValue(x2, i, PetscScalar(2), INSERT_VALUES);
+          MatSetValue(X, i, 0, PetscScalar(1), INSERT_VALUES);
+          MatSetValue(X, i, 1, PetscScalar(2), INSERT_VALUES);
+        }
+      }
+      else if(mode == 1) {
+        for(PetscInt i = low; i < high; i++) {
+          VecSetValue(x, i, PetscScalar(i), INSERT_VALUES);
+          VecSetValue(x2, i, PetscScalar(2), INSERT_VALUES);
+          MatSetValue(X, i, 0, PetscScalar(i), INSERT_VALUES);
+          MatSetValue(X, i, 1, PetscScalar(2), INSERT_VALUES);
+        }
+      }
+
+      VecAssemblyBegin(x);
+      VecAssemblyEnd(x);
+      VecAssemblyBegin(x2);
+      VecAssemblyEnd(x2);
+      MatAssemblyBegin(X, MAT_FINAL_ASSEMBLY);
+      MatAssemblyEnd(X, MAT_FINAL_ASSEMBLY);
+
+
+      Vec Yref, Ytest;
+      Vec Y2;
+      VecDuplicate(x, &Yref);
+      VecDuplicate(x, &Ytest);
+      VecDuplicate(x2, &Y2);
+      VecGetSize(x, &globSize);
+      Mat A;
+
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      // SETUP
+      _physicalCommutator = false;
+      _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
+      this->_toggleAlgebraicSourceTerms(false);
+
+
+      // Assemble the volumic systems for each subdomain
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(false) {
+            _deactivateBilinear(idom);
+            _volume[idom]->setRHSToZero();
+            _volume[idom]->assemble();
+          }
+          else {
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
+            _volume[idom]->assemble();
+            _deactivateBilinear(idom);
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
+
+      // END SETUP
+
+
+      MatCreateShell(MPI_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_A< T_Scalar >);
+
+      MatVectProductImpl<T_Scalar>(A, x, Yref, true);
+      MatVectProductImplAlgebraic<T_Scalar>(A, x, Ytest, true);
+      MatMatProductImpl<T_Scalar>(A, X, AX, true);
+      VecView(x, PETSC_VIEWER_STDOUT_WORLD);
+      VecView(Ytest, PETSC_VIEWER_STDOUT_WORLD);
+      MatView(X, PETSC_VIEWER_STDOUT_WORLD);
+      MatView(AX, PETSC_VIEWER_STDOUT_WORLD);
+
+      MatDestroy(&A);
+
+
+      //VecView(x, PETSC_VIEWER_STDOUT_WORLD);
+      //VecView(Yref, PETSC_VIEWER_STDOUT_WORLD);
+      //VecView(Ytest, PETSC_VIEWER_STDOUT_WORLD);
+
+      // Ytest now holds the difference between the two products
+      VecAXPY(Ytest, -1.0, Yref);
+      PetscReal norm;
+      VecNorm(Ytest, NORM_2, &norm);
+
+      VecDestroy(&x);
+      VecDestroy(&x2);
+      VecDestroy(&Yref);
+      VecDestroy(&Ytest);
+      VecDestroy(&Y2);
+
+      MatDestroy(&X);
+      MatDestroy(&AX);
       gmshfem::msg::print << "Norm of the difference: " << norm << gmshfem::msg::endl;
 
 
@@ -1603,6 +1736,86 @@ namespace gmshddm
       return;
     }
 
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_fromPetscToAlgebraicMultiRHS(Mat g)
+    {
+      PetscInt m, n;
+      MatGetSize(g, &m, &n);
+      _checkRhsCapacity(n);
+      gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
+
+      const PetscScalar *petscArray;
+      MatDenseGetArrayRead(g, &petscArray);
+
+      if(mpi::getMPISize() == 1) {
+        // One proces version
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
+          Mat X = algebraicHelpers.incomingGVolumeMat.at(idom);
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned int j : itField->first->neighbors(idom)) {
+
+              if(!(*itField->first).isDefined(idom, j)) {
+                throw gmshfem::common::Exception("Field not defined.");
+              }
+              auto &field = (*itField->first)(j, idom);
+              auto shift = _getShift(itField->first, j, idom); // Note the permutation
+              auto &array = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+              for(size_t k = 0; k < field.numberOfUnknownDofs(); ++k) {
+                for (size_t c = 0; c < n; ++c)
+                  MatSetValue(X, array[k], c, petscArray[shift + k + c * m], INSERT_VALUES);
+                //VecSetValue(X, array[k], petscArray[shift + k], INSERT_VALUES);
+              }
+            }
+          }
+
+          MatAssemblyBegin(X, MAT_FINAL_ASSEMBLY);
+          MatAssemblyEnd(X, MAT_FINAL_ASSEMBLY);
+          // Reuse OK because output is dense
+          MatMatMult(localMat, X, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom));
+        }
+      }
+      else {
+        throw gmshfem::common::Exception("MPI algebraic RHS not implemented yet.");
+      }
+
+
+      MatDenseRestoreArrayRead(g, &petscArray);
+      return;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_checkRhsCapacity(const unsigned int capacity)
+    {
+      if (capacity == algebraicHelpers.rhsCapacity) {
+        gmshfem::msg::debug << "Capacity is already set to " << capacity << gmshfem::msg::endl;
+        return;
+      }
+      algebraicHelpers.rhsCapacity = capacity;
+
+      // Cleanup and replace by "capacity" matrices
+      gmshfem::msg::debug << "Resizing the algebraic RHS matrices to " << capacity << gmshfem::msg::endl;
+      for (auto [idom, mat] : algebraicHelpers.incomingGVolumeMat) {
+        MatDestroy(&mat);
+      }
+      for (auto [idom, mat] : algebraicHelpers.outgoingGVolumeMat) {
+        MatDestroy(&mat);
+      }
+
+      algebraicHelpers.incomingGVolumeMat.clear();
+      algebraicHelpers.outgoingGVolumeMat.clear();
+
+      for (auto idom = 0ULL; idom < size(); ++idom) {
+        if (!mpi::isItMySubdomain(idom)) {
+          continue;
+        }
+        PetscInt numRows = _volume[idom]->getNumberOfUnknownDof();
+        PetscInt numCols = capacity;
+        MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.incomingGVolumeMat[idom]);
+        MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.outgoingGVolumeMat[idom]);
+      }
+    }
+
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::_preProVolume()
@@ -2075,39 +2288,90 @@ namespace gmshddm
     int MatMatProductImpl(Mat A, Mat X, Mat Y, bool IA)
     {
 
-      // EXTREMLY UNOPTIMIZED
-      PetscFunctionBegin;
+       PetscFunctionBegin;
+       PetscInt m, n;
+        MatGetSize(X, &m, &n);
+      
 
-      PetscInt n, p, n_local, p_local;
-      MatGetSize(X, &n, &p);
-      MatGetLocalSize(X, &n_local, &p_local);
-      Vec Xcol, Ycol;
-      VecCreateMPI(MPI_COMM_WORLD, n_local, n, &Xcol);
-      VecDuplicate(Xcol, &Ycol);
+      PetscLogEvent assembly, solve, communication;
+      PetscLogEvent volRHS;
+      PetscLogEventRegister("DDM MVP: RHS Assembly", 0, &assembly);
+      PetscLogEventRegister("DDM MVP: Local Solve", 0, &solve);
+      PetscLogEventRegister("DDM MVP: Copying", 0, &communication);
+      PetscLogEventRegister("DDM MVP: Alg. Vol. RHS", 0, &volRHS);
 
-    for (auto j = 0; j < p; ++j) {
-      MatGetColumnVector(X, Xcol, j);
-      MatVectProductImpl<T_Scalar>(A, Xcol, Ycol, IA);
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      // Copy to matrix
-      PetscInt low, high, i;
-      PetscScalar val;
+      Formulation< T_Scalar > *formulation;
+      gmshfem::msg::debug << "MMP of size " << m << " x " << n << gmshfem::msg::endl;
+      MatShellGetContext(A, (void **)&formulation);
 
-      // Get the ownership range for the current rank
-      VecGetOwnershipRange(Ycol, &low, &high);
+      // Keep a map of all RHs for each owned subdomain
+      PetscLogEventBegin(volRHS, 0, 0, 0, 0);
+      // It is our responsibility to destroy the vectors afterwards
+      formulation->_fromPetscToAlgebraicMultiRHS(X);
+      PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
-      // Loop over local rows and set the value for the specified column
-      for (i = low; i < high; ++i) {
-          VecGetValues(Ycol, 1, &i, &val);
-          MatSetValue(Y, i, j, val, INSERT_VALUES);
+      static int MVPCount = 0;
+      if(mpi::getMPIRank() == 0)
+        gmshfem::msg::debug << "Doing MMP (algebraic) " << MVPCount++ << gmshfem::msg::endl;
+
+
+      std::map<unsigned, Mat> sols;
+
+      PetscLogEventBegin(solve, 0, 0, 0, 0);
+      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          //auto volumeRHS = localRHSs[idom];
+          Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
+          Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed 
+          // For Vec we can put the solution into the RHS. Not true for MatSolve !
+          formulation->_volume[idom]->solveForPETSc(volumeRHS, sol, true);
+          sols[idom] = sol;
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
       }
+      PetscLogEventEnd(solve, 0, 0, 0, 0);
 
-    }
+      MPI_Barrier(MPI_COMM_WORLD);
+
+      PetscLogEventBegin(communication, 0, 0, 0, 0);
+      Mat local;
+      MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
+      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          for (unsigned c = 0; c < n; ++c) {
+            Vec in;
+            Vec out;
+            
+            MatDenseGetColumnVecRead(sols[idom], c, &in);
+            MatDenseGetColumnVecWrite(local, c, &out);
+
+            // Begin all then end all ?
+            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
+            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
+          
+            MatDenseRestoreColumnVecRead(sols[idom], c, &in);
+            MatDenseRestoreColumnVecWrite(local, c, &out);
+          }
+        }
+      }
+      // Optim: scatter globally to distributed vec
+      MatCopy(local, Y, SAME_NONZERO_PATTERN);
+      MatDestroy(&local);
+      if(IA) {
+        MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
+      }
+      PetscLogEventEnd(communication, 0, 0, 0, 0);
+
+      /*for (auto& pair: localRHSs) {
+        VecDestroy(&pair.second);
+      }*/
 
       PetscFunctionReturn(0);
     }
-
-    
 
 
     template class Formulation< std::complex< double > >;

@@ -71,6 +71,12 @@ namespace gmshddm
       struct {
         std::unordered_map< unsigned, Vec > incomingGVolume;
         std::unordered_map< unsigned, Vec > outgoingGVolume;
+
+        // For multi RHS
+        std::unordered_map< unsigned, Mat > incomingGVolumeMat;
+        std::unordered_map< unsigned, Mat > outgoingGVolumeMat;
+        unsigned rhsCapacity = 1;
+
         unsigned localGsize; // Local size of a global G vector (sum over owned subs)
         std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
         std::unordered_map< unsigned, gmshfem::algebra::MatrixCRS< T_Scalar > > rhsMatrices;
@@ -88,7 +94,10 @@ namespace gmshddm
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
+
       void _fromPetscToAlgebraicRHS(Vec g);
+      void _fromPetscToAlgebraicMultiRHS(Mat g);
+      void _checkRhsCapacity(const unsigned int capacity);
 
       void _preProVolume();
       void _infoNumberOfDofs() const;
@@ -132,6 +141,7 @@ namespace gmshddm
       void numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag);
 
       bool checkSameMVPonOnes(int mode = 0);
+      bool checkCorrectMMP(int mode = 0);
 
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField);
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping);
