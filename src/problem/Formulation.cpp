@@ -2102,12 +2102,12 @@ namespace gmshddm
             auto &fieldij = (*itField->first)(idom, j);
             auto &fieldji = (*itField->first)(j, idom);
             
-            std::map<Key, unsigned long long> g_ijIndices;
+            std::map<Key, unsigned long long> ijKeyToDof;
             for(auto [dofPtr, _] : fieldij) {
               if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                 // Compoundfield ?
                 Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
-                g_ijIndices.insert({key, dofPtr->numDof() - 1});
+                ijKeyToDof.insert({key, dofPtr->numDof() - 1});
               }
             }
 
@@ -2119,8 +2119,8 @@ namespace gmshddm
           for(auto [dofPtr, _] : fieldji) {
             if (dofPtr->type() != gmshfem::dofs::Type::Unknown) continue;
             Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
-            auto it = g_ijIndices.find(key);
-            if (it == g_ijIndices.end()) {
+            auto it = ijKeyToDof.find(key);
+            if (it == ijKeyToDof.end()) {
               gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
               gmshfem::msg::error << "Looking for " << key.first << " " << key.second << gmshfem::msg::endl;
               throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
