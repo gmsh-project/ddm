@@ -90,6 +90,9 @@ namespace gmshddm
       }
 
 #endif
+      if(algebraicHelpers.globalInterfaceScatter) {
+        VecScatterDestroy(&algebraicHelpers.globalInterfaceScatter);
+      }
     }
 
 
@@ -371,14 +374,17 @@ namespace gmshddm
 
       
 
-      //VecView(x, PETSC_VIEWER_STDOUT_WORLD);
-      //VecView(Yref, PETSC_VIEWER_STDOUT_WORLD);
-      //VecView(Ytest, PETSC_VIEWER_STDOUT_WORLD);
+
 
       // Ytest now holds the difference between the two products
       VecAXPY(Ytest, -1.0, Yref);
       PetscReal norm;
       VecNorm(Ytest, NORM_2, &norm);
+
+      if(norm > 1e-8) {
+        VecView(Yref, PETSC_VIEWER_STDOUT_WORLD);
+        VecView(Ytest, PETSC_VIEWER_STDOUT_WORLD);
+      }
 
       VecDestroy(&x);
       VecDestroy(&Yref);
@@ -1141,6 +1147,9 @@ namespace gmshddm
 #define USE_ASSEMBLY
 #ifdef USE_ASSEMBLY
       _preproAlgebraic();
+      if (mpi::getMPISize() > 1) {
+        _setupGlobalInterfaceScatter();
+      }
 #endif
 
 
@@ -1776,7 +1785,7 @@ namespace gmshddm
         }
       }
       else {
-        throw gmshfem::common::Exception("MPI algebraic RHS not implemented yet.");
+        throw gmshfem::common::Exception("MPI algebraic multi RHS not implemented yet.");
       }
 
 
@@ -2131,6 +2140,65 @@ namespace gmshddm
           }//*/
 
           }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_setupGlobalInterfaceScatter()
+    {
+      if (algebraicHelpers.localGsize == 0) {
+        throw gmshfem::common::Exception("Local G size not set.");
+      }
+
+      using Rank = unsigned;
+
+      // Vectors with correct layout of a g vector
+      Vec dummyVecIn, dummyVecOut;
+      VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn);
+      VecDuplicate(dummyVecIn, &dummyVecOut);
+
+      PetscInt rstart, rend;
+      VecGetOwnershipRange(dummyVecIn, &rstart, &rend);
+      PetscInt localSize = rend - rstart;
+      /*std::vector<unsigned> rstarts(mpi::getMPISize());
+      unsigned r = static_cast<unsigned>(rstart);
+      MPI_Allgather(&r, 1, MPI_UNSIGNED, &rstarts[0], 1, MPI_UNSIGNED, MPI_COMM_WORLD);
+      if (mpi::getMPIRank() == 0) {
+        for (unsigned i = 0; i < mpi::getMPISize(); ++i) {
+          gmshfem::msg::print << "Rank " << i << " has rstart = " << rstarts[i] << gmshfem::msg::endl;
+        }
+      }*/
+      MPI_Barrier(MPI_COMM_WORLD);
+  
+      if (localSize != algebraicHelpers.localGsize) {
+        throw gmshfem::common::Exception("Local G size mismatch.");
+      }
+
+      IS inputIS;
+      ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &inputIS); // start at 0 or rstart ?
+      IS outputIS;
+
+      std::map<Rank, std::vector<unsigned long long>> startIndices;
+      std::vector<unsigned long long> rankOfCurrentField;
+      unsigned long long currentOffset = 0;
+      for (unsigned idom = 0; idom < size(); ++idom) {
+        if (!mpi::isItMySubdomain(idom)) continue;
+        for (auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
+          for (unsigned j : _topology[idom]) {
+            if (!(*it->first).isDefined(idom, j)) continue;
+            auto &field = (*it->first)(idom, j);
+            auto rank = mpi::rankOfSubdomain(j);
+            startIndices[rank].push_back(currentOffset + rstart);
+            currentOffset += field.numberOfUnknownDofs();
+            rankOfCurrentField.push_back(rank);
+          }
+        }
+      }
+
+      // Debug
+      gmshfem::common::CSVio out("indices_" + std::to_string(mpi::getMPIRank()));
+      for (auto [rank, indices] : startIndices) {
+        out << rank << gmshfem::csv::endl;
+        for (auto i : indices) {
+          out << i;
         }
 
       }

@@ -85,6 +85,8 @@ namespace gmshddm
         // For each subdomain (i) we have a map from (field, j) to the local dofs of g_ij
         using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
         std::vector< std::map<jgPair, std::vector<unsigned long long>> > g_ijIndices;
+        
+        VecScatter globalInterfaceScatter = nullptr;
 
       } algebraicHelpers;
 
@@ -113,6 +115,7 @@ namespace gmshddm
       unsigned int _getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const;
       void _preproAlgebraic();
       void _setupG_ijIndices();
+      void _setupGlobalInterfaceScatter();
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
