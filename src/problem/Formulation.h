@@ -77,7 +77,7 @@ namespace gmshddm
         std::unordered_map< unsigned, Mat > outgoingGVolumeMat;
         unsigned rhsCapacity = 1;
 
-        unsigned localGsize; // Local size of a global G vector (sum over owned subs)
+        unsigned localGsize = 0; // Local size of a global G vector (sum over owned subs)
         std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
         std::unordered_map< unsigned, gmshfem::algebra::MatrixCRS< T_Scalar > > rhsMatrices;
 
