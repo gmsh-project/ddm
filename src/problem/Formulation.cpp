@@ -2093,10 +2093,11 @@ namespace gmshddm
 
       using Key = std::pair<unsigned long long, unsigned long long>;
 
+      // TODO MPI
       for(auto idom = 0ULL; idom < this->size(); ++idom) {
-        if (!mpi::isItMySubdomain(idom)) continue;
-        for(auto j : _topology[idom]) {
-          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+        if(!mpi::isItMySubdomain(idom)) continue;
+        for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+          for(auto j : _topology[idom]) {
             if(!(*itField->first).isDefined(idom, j)) continue;
             if(!(*itField->first).isDefined(j, idom)) continue;
             auto &fieldij = (*itField->first)(idom, j);
