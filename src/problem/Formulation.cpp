@@ -310,7 +310,6 @@ namespace gmshddm
       }
       else if (mode == 2) {
         VecSet(x, 0.0);
-        PetscInt low, high;
         VecSetValue(x, 0, 1, INSERT_VALUES);
         VecAssemblyBegin(x);
         VecAssemblyEnd(x);
@@ -409,8 +408,8 @@ namespace gmshddm
       // Create Petsc distributed vector - let Petsc compute the global vector size
       VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &x);
       VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &x2);
-      MatCreateDense(MPI_COMM_WORLD, locSize, 2, PETSC_DETERMINE, PETSC_DETERMINE, nullptr, &X);
-      MatCreateDense(MPI_COMM_WORLD, locSize, 2, PETSC_DETERMINE, PETSC_DETERMINE, nullptr, &AX);
+      MatCreateDense(MPI_COMM_WORLD, locSize, 2, PETSC_DETERMINE, 2, nullptr, &X);
+      MatCreateDense(MPI_COMM_WORLD, locSize, 2, PETSC_DETERMINE, 2, nullptr, &AX);
       
       VecSet(x, 0.0);
       VecSet(x2, 0.0);
@@ -427,9 +426,9 @@ namespace gmshddm
       else if(mode == 1) {
         for(PetscInt i = low; i < high; i++) {
           VecSetValue(x, i, PetscScalar(i), INSERT_VALUES);
-          VecSetValue(x2, i, PetscScalar(2), INSERT_VALUES);
+          VecSetValue(x2, i, PetscScalar(2*i), INSERT_VALUES);
           MatSetValue(X, i, 0, PetscScalar(i), INSERT_VALUES);
-          MatSetValue(X, i, 1, PetscScalar(2), INSERT_VALUES);
+          MatSetValue(X, i, 1, PetscScalar(2*i), INSERT_VALUES);
         }
       }
 
@@ -488,7 +487,7 @@ namespace gmshddm
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_A< T_Scalar >);
 
       MatVectProductImpl<T_Scalar>(A, x, Yref, true);
-      MatVectProductImplAlgebraic<T_Scalar>(A, x, Ytest, true);
+      MatVectProductImpl<T_Scalar>(A, x2, Y2, true);
       MatMatProductImpl<T_Scalar>(A, X, AX, true);
       VecView(x, PETSC_VIEWER_STDOUT_WORLD);
       VecView(Ytest, PETSC_VIEWER_STDOUT_WORLD);
@@ -498,14 +497,20 @@ namespace gmshddm
       MatDestroy(&A);
 
 
-      //VecView(x, PETSC_VIEWER_STDOUT_WORLD);
-      //VecView(Yref, PETSC_VIEWER_STDOUT_WORLD);
-      //VecView(Ytest, PETSC_VIEWER_STDOUT_WORLD);
+      Vec col;
+      MatDenseGetColumnVec(AX, 0, &col);
+      VecAXPY(Yref, -1.0, col);
+      MatDenseRestoreColumnVec(AX, 0, &col);
+      MatDenseGetColumnVec(AX, 1, &col);
+      VecAXPY(Y2, -1.0, col);
+      MatDenseRestoreColumnVec(AX, 1, &col);
 
-      // Ytest now holds the difference between the two products
-      VecAXPY(Ytest, -1.0, Yref);
-      PetscReal norm;
-      VecNorm(Ytest, NORM_2, &norm);
+      PetscReal norm1, norm2;
+      VecNorm(Yref, NORM_2, &norm1);
+      VecNorm(Y2, NORM_2, &norm2);
+      if (mpi::getMPIRank() == 0)
+        gmshfem::msg::print << "Norm of the difference: " << norm1 << " and " << norm2 << gmshfem::msg::endl;
+
 
       VecDestroy(&x);
       VecDestroy(&x2);
@@ -515,10 +520,9 @@ namespace gmshddm
 
       MatDestroy(&X);
       MatDestroy(&AX);
-      gmshfem::msg::print << "Norm of the difference: " << norm << gmshfem::msg::endl;
 
 
-      return norm < 1e-8;
+      return norm1 < 1e-8 && norm2 < 1e-8;
     }
 
     template< class T_Scalar >
@@ -543,14 +547,11 @@ namespace gmshddm
     void Formulation< T_Scalar >::algebraicArtificialSourceTerm(const unsigned int termTag)
     {
       _algebraicArtificialSourceTerms.insert(termTag);
-      //gmshfem::msg::print << "There are  now " << _algebraicArtificialSourceTerms.size() << " algebraic artificial source terms." << gmshfem::msg::endl;
       for (auto* vol: _volume) {
         for (auto it: *vol) {
           auto tag = it->tag();
-          //gmshfem::msg::print << tag << " found, adding " << termTag << gmshfem::msg::endl;
           if (tag == termTag)
             {
-              //gmshfem::msg::print << "Deactivating " << tag << gmshfem::msg::endl;
               (it)->deactivate();
             }
         }
@@ -1436,7 +1437,7 @@ namespace gmshddm
 
       gmshfem::algebra::Vector< T_Scalar > vec(globSize);
       std::vector< PetscInt > aiVector(globSize);
-      for(auto i = 0ULL; i < globSize; ++i) {
+      for(size_t i = 0ULL; i < static_cast<size_t>(globSize); ++i) {
         aiVector[i] = i;
       }
       std::vector< PetscScalar > aVector(globSize);
@@ -1454,7 +1455,7 @@ namespace gmshddm
       VecAssemblyBegin(X);
       VecAssemblyEnd(X);
 
-      for(auto i = 0ULL; i < globSize; ++i) {
+      for(size_t i = 0ULL; i < static_cast< size_t >(globSize); ++i) {
 
         VecSet(X, 0.0);
         VecSetValue(X, i, 1.0, INSERT_VALUES);
@@ -1490,7 +1491,7 @@ namespace gmshddm
 
         // Update RHS
         VecSetValue(X, i, 0.0, INSERT_VALUES);
-        if(i + 1 < globSize)
+        if(i + 1 < static_cast< PetscReal >(globSize))
           VecSetValue(X, i + 1, 1.0, INSERT_VALUES);
         VecAssemblyBegin(X);
         VecAssemblyEnd(X);
@@ -1599,13 +1600,11 @@ namespace gmshddm
       std::vector< T_Scalar > a;
       a.reserve(globSize);
 
-      for(auto i = 0ULL; i < globSize; ++i) {
+      for(auto i = 0ULL; i < static_cast<size_t>(globSize); ++i) {
         aiVector[i] = i;
       }
 
-      for(auto i = 0ULL; i < globSize; ++i) {
-
-        
+      for(auto i = 0ULL; i < static_cast<size_t>(globSize); ++i) {
         if(mpi::getMPIRank() == 0) {
 
           gmshfem::msg::info << "Column number " << i << " over " << globSize << "." << gmshfem::msg::endl;
@@ -1771,7 +1770,7 @@ namespace gmshddm
               auto shift = _getShift(itField->first, j, idom); // Note the permutation
               auto &array = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
               for(size_t k = 0; k < field.numberOfUnknownDofs(); ++k) {
-                for (size_t c = 0; c < n; ++c)
+                for(size_t c = 0; c < static_cast<size_t>(n); ++c)
                   MatSetValue(X, array[k], c, petscArray[shift + k + c * m], INSERT_VALUES);
                 //VecSetValue(X, array[k], petscArray[shift + k], INSERT_VALUES);
               }
@@ -1869,9 +1868,6 @@ namespace gmshddm
         }
       }
 
-      for (auto& pair: this->_interfaceFields) {
-        gmshfem::msg::print << (*pair.first)(0,1).name() << gmshfem::msg::endl;
-      }
     }
 
 
@@ -2032,7 +2028,6 @@ namespace gmshddm
           PetscInt sizex, sizey;
           VecGetLocalSize(algebraicHelpers.incomingGVolume[idom], &sizex);
           VecGetLocalSize(algebraicHelpers.outgoingGVolume[idom], &sizey);
-          gmshfem::msg::print << idom << "has size of inc: " << sizex << " and out: " << sizey << gmshfem::msg::endl;
           _volume[idom]->setSystemToZero();
 
 
@@ -2050,7 +2045,6 @@ namespace gmshddm
             }
           }
 
-          unsigned long long volSize  = _volume[idom]->getNumberOfUnknownDof();
           unsigned long long interfaceSize = indices.size();
           interfaceOffsets[idom] = currentOffset;
           currentOffset += interfaceSize;
@@ -2063,7 +2057,6 @@ namespace gmshddm
         }
       }
 
-      gmshfem::msg::print << "Total g size " << currentOffset << gmshfem::msg::endl;
       algebraicHelpers.localGsize = currentOffset;
 
       // Second loop: actually build all the scatterers, with correct shifts
@@ -2111,8 +2104,8 @@ namespace gmshddm
             if(!(*itField->first).isDefined(j, idom)) continue;
             auto &fieldij = (*itField->first)(idom, j);
             auto &fieldji = (*itField->first)(j, idom);
-            
-            std::map<Key, unsigned long long> ijKeyToDof;
+
+            std::map< Key, unsigned long long > ijKeyToDof;
             for(auto [dofPtr, _] : fieldij) {
               if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                 // Compoundfield ?
@@ -2158,22 +2151,13 @@ namespace gmshddm
       PetscInt rstart, rend;
       VecGetOwnershipRange(dummyVecIn, &rstart, &rend);
       PetscInt localSize = rend - rstart;
-      /*std::vector<unsigned> rstarts(mpi::getMPISize());
-      unsigned r = static_cast<unsigned>(rstart);
-      MPI_Allgather(&r, 1, MPI_UNSIGNED, &rstarts[0], 1, MPI_UNSIGNED, MPI_COMM_WORLD);
-      if (mpi::getMPIRank() == 0) {
-        for (unsigned i = 0; i < mpi::getMPISize(); ++i) {
-          gmshfem::msg::print << "Rank " << i << " has rstart = " << rstarts[i] << gmshfem::msg::endl;
-        }
-      }*/
-      MPI_Barrier(MPI_COMM_WORLD);
   
-      if (localSize != algebraicHelpers.localGsize) {
+      if (localSize != static_cast<PetscInt>(algebraicHelpers.localGsize)) {
         throw gmshfem::common::Exception("Local G size mismatch.");
       }
 
       IS inputIS;
-      ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &inputIS); // start at 0 or rstart ?
+      ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &inputIS);
       IS outputIS;
 
       std::map<Rank, std::vector<unsigned long long>> startIndices;
@@ -2357,10 +2341,10 @@ namespace gmshddm
     int MatMatProductImpl(Mat A, Mat X, Mat Y, bool IA)
     {
 
-       PetscFunctionBegin;
-       PetscInt m, n;
-        MatGetSize(X, &m, &n);
-      
+      PetscFunctionBegin;
+      PetscInt m, n;
+      MatGetSize(X, &m, &n);
+
 
       PetscLogEvent assembly, solve, communication;
       PetscLogEvent volRHS;
@@ -2387,8 +2371,7 @@ namespace gmshddm
         gmshfem::msg::debug << "Doing MMP (algebraic) " << MVPCount++ << gmshfem::msg::endl;
 
 
-      std::map<unsigned, Mat> sols;
-
+      std::map< unsigned, Mat > sols;
       PetscLogEventBegin(solve, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -2411,7 +2394,7 @@ namespace gmshddm
       MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          for (unsigned c = 0; c < n; ++c) {
+          for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
             Vec in;
             Vec out;
             
@@ -2434,10 +2417,6 @@ namespace gmshddm
         MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
       }
       PetscLogEventEnd(communication, 0, 0, 0, 0);
-
-      /*for (auto& pair: localRHSs) {
-        VecDestroy(&pair.second);
-      }*/
 
       PetscFunctionReturn(0);
     }
