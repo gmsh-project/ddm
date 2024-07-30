@@ -1706,14 +1706,18 @@ namespace gmshddm
     void Formulation< T_Scalar >::_fromPetscToAlgebraicRHS(Vec G)
     {
       const PetscScalar *petscArray;
-      PetscInt petscArraySize;
-      VecGetArrayRead(G, &petscArray);
 
-      if (mpi::getMPISize() == 1) {
+
+      if(mpi::getMPISize() == 1) {
+        VecGetArrayRead(G, &petscArray);
+        PetscInt petscArraySize;
+        VecGetLocalSize(G, &petscArraySize);
         // One proces version
-        for (unsigned idom = 0; idom < size(); ++idom) {
+        for(unsigned idom = 0; idom < size(); ++idom) {
           Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
           Vec X = algebraicHelpers.incomingGVolume.at(idom);
+
+        unsigned shift = 0;
 
           // NEW VERSION
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -1722,11 +1726,49 @@ namespace gmshddm
                 throw gmshfem::common::Exception("Field not defined.");
               }
               auto &field = (*itField->first)(j, idom);
-              auto shift = _getShift(itField->first, j, idom); // Note the permutation
+              shift = _getShift(itField->first, j, idom); // Note the permutation // Why is this still needed ?
               auto &array = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
               for(size_t k = 0; k < field.numberOfUnknownDofs(); ++k) {
                 VecSetValue(X, array[k], petscArray[shift + k], INSERT_VALUES);
               }
+              //shift += field.numberOfUnknownDofs();
+            }
+          }
+          VecAssemblyBegin(X);
+          VecAssemblyEnd(X);
+          MatMult(localMat, X, algebraicHelpers.outgoingGVolume.at(idom));
+        }
+        VecRestoreArrayRead(G, &petscArray);
+      }
+      else {
+        Vec Gmapped;
+        VecDuplicate(G, &Gmapped);
+        VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, Gmapped, INSERT_VALUES, SCATTER_FORWARD);
+        VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, Gmapped, INSERT_VALUES, SCATTER_FORWARD);
+        VecGetArrayRead(Gmapped, &petscArray);
+
+        unsigned shift = 0;
+
+        for (unsigned idom = 0; idom < size(); ++idom) {
+          MPI_Barrier(MPI_COMM_WORLD);
+          if (!mpi::isItMySubdomain(idom)) {
+            continue;
+          }
+          Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
+          Vec X = algebraicHelpers.incomingGVolume.at(idom);
+
+
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned int j : _topology[idom]) {
+              if(!(*itField->first).isDefined(idom, j)) {
+                throw gmshfem::common::Exception("Field not defined.");
+              }
+              auto &field = (*itField->first)(idom, j);
+              auto &array = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+              for(size_t k = 0; k < field.numberOfUnknownDofs(); ++k) {
+                VecSetValue(X, array[k], petscArray[shift + k], INSERT_VALUES);
+              }
+              shift += field.numberOfUnknownDofs();
             }
           }
           VecAssemblyBegin(X);
@@ -1734,12 +1776,11 @@ namespace gmshddm
           MatMult(localMat, X, algebraicHelpers.outgoingGVolume.at(idom));
         }
 
-      }
-      else {
-        throw gmshfem::common::Exception("MPI algebraic RHS not implemented yet.");
+        VecRestoreArrayRead(Gmapped, &petscArray);
+        VecDestroy(&Gmapped);
       }
 
-      VecRestoreArrayRead(G, &petscArray);
+      
 
       return;
     }
@@ -1753,9 +1794,10 @@ namespace gmshddm
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
       const PetscScalar *petscArray;
-      MatDenseGetArrayRead(g, &petscArray);
 
       if(mpi::getMPISize() == 1) {
+        MatDenseGetArrayRead(g, &petscArray);
+
         // One proces version
         for(unsigned idom = 0; idom < size(); ++idom) {
           Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
@@ -1782,13 +1824,64 @@ namespace gmshddm
           // Reuse OK because output is dense
           MatMatMult(localMat, X, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom));
         }
+        MatDenseRestoreArrayRead(g, &petscArray);
       }
       else {
-        throw gmshfem::common::Exception("MPI algebraic multi RHS not implemented yet.");
+        Mat gmapped;
+        MatDuplicate(g, MAT_COPY_VALUES, &gmapped);
+        for(unsigned col = 0; col < static_cast<size_t>(n); ++col) {
+          Vec gcolin, gcolout;
+          MatDenseGetColumnVecWrite(gmapped, col, &gcolout);
+          MatDenseGetColumnVecRead(g, col, &gcolin);
+          VecScatterBegin(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterEnd(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD);
+          MatDenseRestoreColumnVecRead(g, col, &gcolin);
+          MatDenseRestoreColumnVecWrite(gmapped, col, &gcolout);
+        }
+
+        MatDenseGetArrayRead(gmapped, &petscArray);
+
+        unsigned shift = 0;
+
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          MPI_Barrier(MPI_COMM_WORLD);
+          if(!mpi::isItMySubdomain(idom)) {
+            continue;
+          }
+          Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
+          Mat X = algebraicHelpers.incomingGVolumeMat.at(idom);
+
+
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned int j : _topology[idom]) {
+              if(!(*itField->first).isDefined(idom, j)) {
+                throw gmshfem::common::Exception("Field not defined.");
+              }
+              auto &field = (*itField->first)(idom, j);
+              auto &array = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+
+              for(size_t c = 0; c < static_cast<size_t>(n); ++c) {
+                const PetscScalar *colArray;
+                Vec v;
+                MatDenseGetColumnVecRead(gmapped, c, &v);
+                VecGetArrayRead(v, &colArray);
+                for(size_t k = 0; k < field.numberOfUnknownDofs(); ++k) {
+                  MatSetValue(X, array[k], c, colArray[shift + k], INSERT_VALUES);
+                }
+                VecRestoreArrayRead(v, &colArray);
+                MatDenseRestoreColumnVecRead(gmapped, c, &v);
+              }
+              shift += field.numberOfUnknownDofs();
+            }
+          }
+          MatAssemblyBegin(X, MAT_FINAL_ASSEMBLY);
+          MatAssemblyEnd(X, MAT_FINAL_ASSEMBLY);
+
+          MatMatMult(localMat, X, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom));
+        }
+        MatDenseRestoreArrayRead(g, &petscArray);
       }
 
-
-      MatDenseRestoreArrayRead(g, &petscArray);
       return;
     }
 
@@ -2093,9 +2186,58 @@ namespace gmshddm
       algebraicHelpers.g_ijIndices.clear();
       algebraicHelpers.g_ijIndices.resize(size());
 
-      using Key = std::pair<unsigned long long, unsigned long long>;
+      using Key = std::pair< unsigned long long, unsigned long long >;
 
-      // TODO MPI
+      std::map< unsigned, std::vector< std::vector< unsigned long long > > > keysToSend, keysToReceive;
+      std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
+      if(mpi::getMPISize() != 1) {
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          if(!mpi::isItMySubdomain(idom)) {
+            continue;
+          }
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned j : _topology[idom]) {
+              if(!(*itField->first).isDefined(idom, j)) {
+                continue;
+              }
+              auto jrank = mpi::rankOfSubdomain(j);
+              auto &field = (*itField->first)(idom, j);
+              keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
+              keysToReceive[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
+              auto &sendTab = keysToSend[jrank].back();
+              auto &outTab = keysToReceive[jrank].back();
+
+              unsigned long long k = 0;
+              for(auto [dofPtr, _] : field) {
+                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                  sendTab[k++] = dofPtr->entity();
+                  sendTab[k++] = dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET;
+                }
+              }
+
+              sendReq[jrank].push_back({});
+              recvReq[jrank].push_back({});
+              MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToSend[jrank].size(), MPI_COMM_WORLD, &sendReq[jrank].back());
+              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToReceive[jrank].size(), MPI_COMM_WORLD, &recvReq[jrank].back());
+            }
+          }
+        }
+      }
+      // Wait for all requests
+      for(auto &[rank, reqs] : sendReq) {
+        for(auto &req : reqs) {
+          MPI_Wait(&req, MPI_STATUS_IGNORE);
+        }
+      }
+      for(auto &[rank, reqs] : recvReq) {
+        for(auto &req : reqs) {
+          MPI_Wait(&req, MPI_STATUS_IGNORE);
+        }
+      }
+
+      // For MPI
+      std::map< unsigned, unsigned > currentObject;
+
       for(auto idom = 0ULL; idom < this->size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) continue;
         for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -2114,25 +2256,52 @@ namespace gmshddm
               }
             }
 
-          // Now loop in order over gji
-          size_t k = 0;
-          std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *> jgpair = {j, itField->first};
-          auto pair = algebraicHelpers.g_ijIndices[idom].insert({jgpair, std::vector<unsigned long long>(fieldji.numberOfUnknownDofs(), 0)});
-          auto& array = algebraicHelpers.g_ijIndices[idom][jgpair];
-          for(auto [dofPtr, _] : fieldji) {
-            if (dofPtr->type() != gmshfem::dofs::Type::Unknown) continue;
-            Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
-            auto it = ijKeyToDof.find(key);
-            if (it == ijKeyToDof.end()) {
-              gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
-              gmshfem::msg::error << "Looking for " << key.first << " " << key.second << gmshfem::msg::endl;
-              throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
-            }
-            
-            array[k++] = it->second;
-          }//*/
+            // Now loop in order over gji
+            size_t k = 0;
+            std::pair< unsigned, field::InterfaceFieldInterface< T_Scalar > * > jgpair = {j, itField->first};
+            auto pair = algebraicHelpers.g_ijIndices[idom].insert({jgpair, std::vector< unsigned long long >(fieldji.numberOfUnknownDofs(), 0)});
+            auto &array = algebraicHelpers.g_ijIndices[idom][jgpair];
 
+            // If i and j are on same rank, no need to transfer keys
+            auto jrank = mpi::rankOfSubdomain(j);
+            if(jrank == mpi::getMPIRank()) {
+              // We only loop over the keys to fill the array
+              for(auto [dofPtr, _] : fieldji) {
+                if(dofPtr->type() != gmshfem::dofs::Type::Unknown) continue;
+                Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
+                auto it = ijKeyToDof.find(key);
+                if(it == ijKeyToDof.end()) {
+                  gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
+                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << gmshfem::msg::endl;
+                  throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
+                }
+
+                array[k++] = it->second;
+              }
+            }
+            else {
+              const auto &keys = keysToReceive[jrank][currentObject[jrank]++];
+              if(keys.size() != 2 * fieldji.numberOfUnknownDofs()) {
+                throw gmshfem::common::Exception("Mismatch in key size.");
+              }
+              for(size_t delta = 0; delta < keys.size(); delta += 2) {
+                Key key = {keys[delta], keys[delta + 1]};
+                auto it = ijKeyToDof.find(key);
+                if(it == ijKeyToDof.end()) {
+                  gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
+                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << gmshfem::msg::endl;
+                  throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
+                }
+
+                array[k++] = it->second;
+              }
+            }
           }
+
+
+        } // End of j-loop
+      }
+    }
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::_setupGlobalInterfaceScatter()
@@ -2184,8 +2353,55 @@ namespace gmshddm
         for (auto i : indices) {
           out << i;
         }
-
+        out << gmshfem::csv::endl;
       }
+
+      auto outIndices = startIndices;
+      std::vector< MPI_Request > send_requests(startIndices.size());
+      std::vector< MPI_Request > recv_requests(startIndices.size());
+      unsigned i = 0;
+      for (auto [rank, indices] : outIndices) {
+        auto& recv = outIndices[rank];
+        recv.resize(indices.size());
+        MPI_Isend(indices.data(), indices.size(), MPI_UNSIGNED_LONG_LONG, rank, 0, MPI_COMM_WORLD, &send_requests[i]);
+        MPI_Irecv(recv.data(), recv.size(), MPI_UNSIGNED_LONG_LONG, rank, 0, MPI_COMM_WORLD, &recv_requests[i]);
+        ++i;
+      }
+
+      // Wait for comms
+      MPI_Waitall(send_requests.size(), send_requests.data(), MPI_STATUSES_IGNORE);
+      MPI_Waitall(recv_requests.size(), recv_requests.data(), MPI_STATUSES_IGNORE);
+
+      // Build the index set (output)
+      std::vector<PetscInt> dataIS(localSize);
+      size_t k = 0;
+      // Loop in proper order: idom, field, j
+      std::map<Rank, unsigned> currentFieldOfRank;
+      for (unsigned idom = 0; idom < size(); ++idom) {
+        if (!mpi::isItMySubdomain(idom)) continue;
+        for (auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
+          for (unsigned j : _topology[idom]) {
+            if (!(*it->first).isDefined(idom, j)) continue;
+            auto rank = mpi::rankOfSubdomain(j);
+            auto& currentField = currentFieldOfRank[rank];
+            size_t offset = outIndices[rank][currentField++];
+            for (unsigned i = 0; i < (*it->first)(idom, j).numberOfUnknownDofs(); ++i) {
+              dataIS[k++] = offset + i;
+            }
+          }
+        }
+      }
+      ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS);
+
+      // Cleanup
+      if (algebraicHelpers.globalInterfaceScatter) {
+        VecScatterDestroy(&algebraicHelpers.globalInterfaceScatter);
+      }
+      VecScatterCreate(dummyVecIn, inputIS, dummyVecOut, outputIS, &algebraicHelpers.globalInterfaceScatter);
+
+      ISDestroy(&inputIS);
+      ISDestroy(&outputIS);
+
     }
 
 
@@ -2397,21 +2613,32 @@ namespace gmshddm
           for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
             Vec in;
             Vec out;
-            
+
             MatDenseGetColumnVecRead(sols[idom], c, &in);
             MatDenseGetColumnVecWrite(local, c, &out);
 
             // Begin all then end all ?
             VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
             VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
-          
+
             MatDenseRestoreColumnVecRead(sols[idom], c, &in);
             MatDenseRestoreColumnVecWrite(local, c, &out);
           }
         }
       }
-      // Optim: scatter globally to distributed vec
-      MatCopy(local, Y, SAME_NONZERO_PATTERN);
+
+
+      // MatCopy doesn't seem to work with MPI
+      const PetscScalar *arrayIn;
+      PetscScalar *arrayOut;
+      PetscInt mloc, nloc;
+      MatGetSize(local, &mloc, &nloc);
+      MatDenseGetArrayRead(local, &arrayIn);
+      MatDenseGetArrayWrite(Y, &arrayOut);
+      for(size_t k = 0; k < static_cast<size_t>(mloc * nloc); ++k)
+        arrayOut[k] = arrayIn[k];
+      MatDenseRestoreArrayRead(local, &arrayIn);
+      MatDenseRestoreArrayWrite(Y, &arrayOut);
       MatDestroy(&local);
       if(IA) {
         MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
