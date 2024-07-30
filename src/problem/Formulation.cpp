@@ -276,11 +276,6 @@ namespace gmshddm
       _physicalSourceTerms.insert(termTag);
     }
 
-    template< class T_Scalar >
-    void Formulation< T_Scalar >::numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag)
-    {
-      _numberedPhysicalSourceTerms.at(id).insert(termTag);
-    }
 
     template< class T_Scalar >
     bool Formulation< T_Scalar >::checkSameMVPonOnes(int mode)
@@ -587,43 +582,7 @@ namespace gmshddm
       }
     }
 
-    template< typename T_Scalar >
-    void Formulation< T_Scalar >::setShotNumber(unsigned N)
-    {
-      _activeShots.resize(N, false);
-      _numberedPhysicalSourceTerms.resize(N);
-    }
-
-    template< typename T_Scalar >
-    void Formulation< T_Scalar >::enableShot(unsigned i)
-    {
-      _activeShots.at(i) = true;
-    }
-
-    template< typename T_Scalar >
-    void Formulation< T_Scalar >::disableShot(unsigned i)
-    {
-      _activeShots.at(i) = false;
-    }
-
-    template< typename T_Scalar >
-    void Formulation< T_Scalar >::toggleShot(unsigned i)
-    {
-      _activeShots.at(i) = !_activeShots.at(i);
-    }
-
-    template< typename T_Scalar >
-    bool Formulation< T_Scalar >::isShotEnabled(unsigned i) const
-    {
-      return _activeShots.at(i);
-    }
-
-    template< class T_Scalar >
-    void Formulation< T_Scalar >::disableAllShots()
-    {
-      for (unsigned i = 0; i < _activeShots.size(); ++i)
-        _activeShots.at(i) = false;
-    }
+   
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField)

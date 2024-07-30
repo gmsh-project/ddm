@@ -65,8 +65,6 @@ namespace gmshddm
       std::set< unsigned int > _physicalSourceTerms;
       std::set< unsigned int > _artificialSourceTerms;
       std::set< unsigned int > _algebraicArtificialSourceTerms;
-      std::vector< std::set< unsigned int > > _numberedPhysicalSourceTerms;
-      std::vector< bool > _activeShots;
 
       struct {
         std::unordered_map< unsigned, Vec > incomingGVolume;
@@ -134,14 +132,6 @@ namespace gmshddm
       void algebraicArtificialSourceTerm(const unsigned int termTag);
       void togglePhysicalAndArtificialSourceTerms();
 
-      // Multi source options
-      void setShotNumber(unsigned N);
-      void enableShot(unsigned i);
-      void disableShot(unsigned i);
-      void toggleShot(unsigned i);
-      bool isShotEnabled(unsigned i) const;
-      void disableAllShots();
-      void numberedPhysicalSourceTerm(const unsigned int id, const unsigned int termTag);
 
       bool checkSameMVPonOnes(int mode = 0);
       bool checkCorrectMMP(int mode = 0);
