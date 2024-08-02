@@ -16,6 +16,7 @@
 #include <gmshfem/Dof.h>
 #include <gmshfem/Message.h>
 #include <gmshfem/Vector.h>
+#include <gmshfem/VectorFactory.h>
 
 #include <regex>
 
@@ -280,10 +281,8 @@ namespace gmshddm
     template< class T_Scalar >
     bool Formulation< T_Scalar >::checkSameMVPonOnes(int mode)
     {
-      if (_rhs.size() == 0)
-        throw gmshfem::common::Exception("checkSameMVPonOnes(): RHS not initialized");
       // local size per proc and global size
-      PetscInt locSize = _rhs.size();
+      PetscInt locSize = algebraicHelpers.localGsize;
       PetscInt globSize;
       Vec x;
 
@@ -392,10 +391,8 @@ namespace gmshddm
     template< class T_Scalar >
     bool Formulation< T_Scalar >::checkCorrectMMP(int mode)
     {
-      if (_rhs.size() == 0)
-        throw gmshfem::common::Exception("checkSameMVPonOnes(): RHS not initialized");
       // local size per proc and global size
-      PetscInt locSize = _rhs.size();
+      PetscInt locSize = algebraicHelpers.localGsize;
       PetscInt globSize;
       Vec x, x2;
       Mat X, AX;
@@ -1219,7 +1216,7 @@ namespace gmshddm
       Vec X, Y, RHS;
 
       // local size per proc and global size
-      PetscInt locSize = _rhs.size();
+      PetscInt locSize = algebraicHelpers.localGsize;
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
@@ -1356,7 +1353,7 @@ namespace gmshddm
       VecScatter     ctx;
 
       // Create a distributed vector that acts as a RHS
-      PetscInt locSize = _rhs.size();
+      PetscInt locSize = algebraicHelpers.localGsize;
       VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &Y);
       VecDuplicate(Y, &X);
       
@@ -1486,7 +1483,7 @@ namespace gmshddm
       VecScatter     ctx;
 
       // Create a distributed vector that acts as a RHS
-      PetscInt locSize = _rhs.size();
+      PetscInt locSize = algebraicHelpers.localGsize;
       VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &Y);
       VecSetUp(Y);
       
@@ -1676,7 +1673,7 @@ namespace gmshddm
           Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
           Vec X = algebraicHelpers.incomingGVolume.at(idom);
 
-        unsigned shift = 0;
+          unsigned shift = 0;
 
           // NEW VERSION
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
