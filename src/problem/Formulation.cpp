@@ -2354,66 +2354,96 @@ namespace gmshddm
       ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &inputIS);
       IS outputIS;
 
-      std::map<Rank, std::vector<unsigned long long>> startIndices;
-      std::vector<unsigned long long> rankOfCurrentField;
-      unsigned long long currentOffset = 0;
+      struct FieldKey {
+        unsigned long long i;
+        unsigned long long j;
+        unsigned long long fieldIdx;
+        unsigned long long start;
+
+        FieldKey flipped() const {
+          return {j, i, fieldIdx, start};
+        }
+      };
+
+      // Register MPI type for FieldKey
+      MPI_Datatype mpiFieldType;
+      MPI_Type_contiguous(4, MPI_UNSIGNED_LONG_LONG, &mpiFieldType);
+      MPI_Type_commit(&mpiFieldType);
+      std::map< Rank, std::vector<FieldKey>> offsets, offsetReceived;
+
+      unsigned long long currentOffset = rstart;
       for (unsigned idom = 0; idom < size(); ++idom) {
-        if (!mpi::isItMySubdomain(idom)) continue;
+        if (!mpi::isItMySubdomain(idom)) {
+          continue;
+        }
+        unsigned long long fieldIdx = 0;
         for (auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
           for (unsigned j : _topology[idom]) {
-            if (!(*it->first).isDefined(idom, j)) continue;
+            if (!(*it->first).isDefined(idom, j)) {
+              continue;
+            }
             auto &field = (*it->first)(idom, j);
-            auto rank = mpi::rankOfSubdomain(j);
-            startIndices[rank].push_back(currentOffset + rstart);
+            gmshfem::msg::print << mpi::getMPIRank() << " has " << field.name() << gmshfem::msg::endl;
+            auto outRank = mpi::rankOfSubdomain(j);
+
+            FieldKey key = {idom, j, fieldIdx, currentOffset};
+            offsets[outRank].push_back(key);
             currentOffset += field.numberOfUnknownDofs();
-            rankOfCurrentField.push_back(rank);
           }
+          fieldIdx++;
         }
       }
+      
 
-      // Debug
-      gmshfem::common::CSVio out("indices_" + std::to_string(mpi::getMPIRank()));
-      for (auto [rank, indices] : startIndices) {
-        out << rank << gmshfem::csv::endl;
-        for (auto i : indices) {
-          out << i;
-        }
-        out << gmshfem::csv::endl;
+      // Exchange with neighbors
+      std::vector< MPI_Request > send_requests(offsets.size());
+      std::vector< MPI_Request > recv_requests(offsets.size());
+      unsigned counter = 0;
+      for (auto [rank, keys] : offsets) {
+        auto& recv = offsetReceived[rank];
+        recv.resize(keys.size());
+        MPI_Isend(keys.data(), keys.size(), mpiFieldType, rank, 0, MPI_COMM_WORLD, &send_requests[counter]);
+        MPI_Irecv(recv.data(), recv.size(), mpiFieldType, rank, 0, MPI_COMM_WORLD, &recv_requests[counter]);
+        ++counter;
       }
 
-      auto outIndices = startIndices;
-      std::vector< MPI_Request > send_requests(startIndices.size());
-      std::vector< MPI_Request > recv_requests(startIndices.size());
-      unsigned i = 0;
-      for (auto [rank, indices] : outIndices) {
-        auto& recv = outIndices[rank];
-        recv.resize(indices.size());
-        MPI_Isend(indices.data(), indices.size(), MPI_UNSIGNED_LONG_LONG, rank, 0, MPI_COMM_WORLD, &send_requests[i]);
-        MPI_Irecv(recv.data(), recv.size(), MPI_UNSIGNED_LONG_LONG, rank, 0, MPI_COMM_WORLD, &recv_requests[i]);
-        ++i;
-      }
-
-      // Wait for comms
       MPI_Waitall(send_requests.size(), send_requests.data(), MPI_STATUSES_IGNORE);
       MPI_Waitall(recv_requests.size(), recv_requests.data(), MPI_STATUSES_IGNORE);
 
-      // Build the index set (output)
-      std::vector<PetscInt> dataIS(localSize);
+      // Flip received data
+      for (auto& [rank, keys] : offsetReceived) {
+        for (auto& key : keys) {
+          key = key.flipped();
+        }
+      }
+      MPI_Type_free(&mpiFieldType);
+
+      std::vector< PetscInt > dataIS(localSize);
       size_t k = 0;
       // Loop in proper order: idom, field, j
-      std::map<Rank, unsigned> currentFieldOfRank;
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (!mpi::isItMySubdomain(idom)) continue;
-        for (auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
-          for (unsigned j : _topology[idom]) {
-            if (!(*it->first).isDefined(idom, j)) continue;
+      std::map< Rank, unsigned > currentFieldOfRank;
+      for(unsigned idom = 0; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) continue;
+        unsigned fieldIdx = 0;
+        for(auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
+          for(unsigned j : _topology[idom]) {
+            if(!(*it->first).isDefined(idom, j)) continue;
             auto rank = mpi::rankOfSubdomain(j);
-            auto& currentField = currentFieldOfRank[rank];
-            size_t offset = outIndices[rank][currentField++];
-            for (unsigned i = 0; i < (*it->first)(idom, j).numberOfUnknownDofs(); ++i) {
+            auto& field = (*it->first)(idom, j);
+            auto it = std::find_if(offsetReceived[rank].begin(), offsetReceived[rank].end(), [idom, j, fieldIdx](FieldKey key) {
+              return key.i == idom && key.j == j && key.fieldIdx == fieldIdx; // Note the flip
+            });
+            if (it == offsetReceived[rank].end()) {
+              throw gmshfem::common::Exception("[" + std::to_string(mpi::getMPIRank()) +"] Field not found in received data. Looking for " + std::to_string(idom) + " " + std::to_string(j) + " " + std::to_string(fieldIdx) + " in out rank " + std::to_string(rank));
+            }
+
+
+            size_t offset = it->start;
+            for(unsigned i = 0; i < field.numberOfUnknownDofs(); ++i) {
               dataIS[k++] = offset + i;
             }
           }
+          fieldIdx++;
         }
       }
       ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS);
