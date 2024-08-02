@@ -1207,7 +1207,10 @@ namespace gmshddm
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
       VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
-      VecCopy(_rhs.getPetsc(), RHS);
+      Vec tmp;
+      MatDenseGetColumnVecRead(_B, 0, &tmp);
+      VecCopy(tmp, RHS);
+      MatDenseRestoreColumnVecRead(_B, 0, &tmp);
       VecGetSize(RHS, &globSize);
 
       VecDuplicate(RHS, &X); // current iterate
