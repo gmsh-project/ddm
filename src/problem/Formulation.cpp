@@ -39,7 +39,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       _topology.resize(topology.size());
       for(auto i = 0ULL; i < topology.size(); ++i) {
@@ -57,7 +57,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _rhs(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
     }
@@ -1111,10 +1111,9 @@ namespace gmshddm
 
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
-      PetscLogEvent assembly_mat, compute_rhs, extract;
+      PetscLogEvent assembly_mat, compute_rhs;
       PetscLogEventRegister("DDM: Assembly Mat", 0, &assembly_mat);
       PetscLogEventRegister("DDM: Factorize & Compute RHS", 0, &compute_rhs);
-      PetscLogEventRegister("DDM: Extract RHS", 0, &extract);
 
       _physicalCommutator = true;
       _artificialCommutator = false;
@@ -1139,22 +1138,9 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing before volume solve");
 
-      // solve locally on each processor
       PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
-      _solveAllVolume();
+      _solveAllVolumeAndExtractRhs();
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
-
-      MPI_Barrier(MPI_COMM_WORLD);
-      s_printResources("DDM pre-processing before surface assembly and solve");
-
-      //_assembleAndSolveSurface();
-
-      MPI_Barrier(MPI_COMM_WORLD);
-
-      // get the local interface unknowns for each processor
-      PetscLogEventBegin(extract, 0, 0, 0, 0);
-      _extractRHS();
-      PetscLogEventEnd(extract, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
 
@@ -1609,11 +1595,6 @@ namespace gmshddm
       _fillG(solution.data());
     }
 
-    template< class T_Scalar >
-    const gmshfem::algebra::Vector< T_Scalar > &Formulation< T_Scalar >::getRHS() const
-    {
-      return _rhs;
-    }
 
     template< class T_Scalar >
     unsigned int Formulation< T_Scalar >::numberOfIterations() const
@@ -1955,27 +1936,72 @@ namespace gmshddm
           }
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->solve();
-          gmshfem::algebra::Vector< T_Scalar > u;
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-    }
+    }*/
+
 
     template< class T_Scalar >
-    void Formulation< T_Scalar >::_extractRHS()
+    void Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
     {
-      _rhs.clear();
+      gmshfem::msg::print << "_solveAllVolumeAndExtractRhs RHS" << gmshfem::msg::endl;
+
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+      Vec b;
+
+      if(_B != nullptr) {
+        MatDestroy(&_B);
+      }
+
+      unsigned numRhs = 0;
+      for (auto idom = 0ULL; idom < size(); ++idom) {
+        if (mpi::isItMySubdomain(idom)) {
+          numRhs = std::max(numRhs, _volume[idom]->numRHS());
+        }
+      }
+      MPI_Allreduce(MPI_IN_PLACE, &numRhs, 1, MPI_UNSIGNED, MPI_MAX, MPI_COMM_WORLD);
+      PetscPrintf(PETSC_COMM_WORLD, "Number of RHS: %d\n", numRhs);
+
+      MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, numRhs, PETSC_DECIDE, numRhs, nullptr, &_B);
+      MatZeroEntries(_B);
+
+
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
-          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-            for(unsigned int j : itField->first->neighbors(idom)) {
-              auto &field = (*itField->first)(idom, j);
-              gmshfem::algebra::Vector< T_Scalar > g_ij;
-              field.getUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
-              g_ij.save(field.name());
-              _rhs.concatenate(g_ij);
-            }
+          gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
+          if(gmshddm::common::Options::instance()->memory) {
+            gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
           }
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          Mat x, b;
+          MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &x);
+          MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b);
+          MatZeroEntries(b);
+          for (unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
+            Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
+            Vec col;
+            MatDenseGetColumnVecWrite(b, i, &col);
+            VecCopy(localrhs, col);
+            MatDenseRestoreColumnVecWrite(b, i, &col);
+          }
+          _volume[idom]->solveForPETSc(b, x);
+
+          for (unsigned i = 0; i < numRhs; ++i) {
+            Vec in, out;
+            MatDenseGetColumnVecRead(x, i, &in);
+            MatDenseGetColumnVecWrite(_B, i, &out);
+
+            VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
+            VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
+
+            MatDenseRestoreColumnVecRead(x, i, &in);
+            MatDenseRestoreColumnVecWrite(_B, i, &out);
+          }
+          MatDestroy(&x);
+          MatDestroy(&b);
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
     }

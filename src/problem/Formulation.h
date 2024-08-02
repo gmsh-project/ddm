@@ -56,7 +56,7 @@ namespace gmshddm
       std::vector<std::set<unsigned int>> _topology;
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
-      gmshfem::algebra::Vector< T_Scalar > _rhs;
+      Mat _B = nullptr; // Multi RHS on the interfaces
 
       unsigned int _numberOfIterations;
       bool _physicalCommutator;
@@ -102,9 +102,7 @@ namespace gmshddm
       void _preProVolume();
       void _infoNumberOfDofs() const;
       void _assembleAllVolume();
-      void _solveAllVolume();
-      void _assembleAndSolveSurface();
-      void _extractRHS();
+      void _solveAllVolumeAndExtractRhs();
 
       void _activateBilinear (const unsigned long long idom);
       void _deactivateBilinear (const unsigned long long idom);
@@ -152,7 +150,6 @@ namespace gmshddm
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrixBlock();
 
       void setSolutionIntoInterfaceFields(const std::vector< T_Scalar > &solution);
-      const gmshfem::algebra::Vector< T_Scalar > &getRHS() const;
 
 
       unsigned int numberOfIterations() const;
