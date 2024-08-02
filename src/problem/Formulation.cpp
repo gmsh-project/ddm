@@ -5,6 +5,7 @@
 
 #include "Formulation.h"
 #include "Solvers.h"
+#include "SparseMatrixHelpers.h"
 
 #include "GmshDdm.h"
 #include "MPIInterface.h"
@@ -2140,7 +2141,28 @@ namespace gmshddm
           if(mpi::isItMySubdomain(idom)) {
             gmshfem::algebra::MatrixCRS< T_Scalar > A;
             _volume[idom]->getLHS(A);
-            algebraicHelpers.rhsMatrices[idom] = std::move(A);
+
+
+            // Eliminate useless entries from the sparse matrix
+            std::set<unsigned long long> interfaceDofSet;
+            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+              for(unsigned j : _topology[idom]) {
+                if(!(*itField->first).isDefined(idom, j)) {
+                  continue;
+                }
+                auto &field = (*itField->first)(idom, j);
+                for(auto [dofPtr, val] : field) {
+                  if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                    interfaceDofSet.insert(dofPtr->numDof() - 1);
+                  }
+                }
+              }
+            }
+            
+            algebraicHelpers.rhsMatrices[idom] = sparsifyMatForRhs(A, interfaceDofSet);
+            //algebraicHelpers.rhsMatrices[idom] = std::move(A);
+
+            
             MatCreateVecs(algebraicHelpers.rhsMatrices[idom].getPetsc(), &(algebraicHelpers.incomingGVolume[idom]), &(algebraicHelpers.outgoingGVolume[idom]));
             PetscInt sizex, sizey;
             VecGetLocalSize(algebraicHelpers.incomingGVolume[idom], &sizex);
