@@ -61,7 +61,7 @@ namespace gmshddm
             counter++;
         }
         ai[size] = counter;
-        gmshfem::msg::print << "Sparsified matrix of size " << size  << " has " << ai[size] << " non-zero entries instead of " << mat.numberOfNonZero() << gmshfem::msg::endl;
+        gmshfem::msg::info << "Sparsified matrix of size " << size  << " has " << ai[size] << " non-zero entries instead of " << mat.numberOfNonZero() << gmshfem::msg::endl;
         return gmshfem::algebra::MatrixCRS< T_Scalar >(std::move(ai), std::move(aj), std::move(av));
     }
 

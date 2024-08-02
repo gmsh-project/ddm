@@ -1943,25 +1943,6 @@ namespace gmshddm
       }
     }
 
-    template< class T_Scalar >
-    void Formulation< T_Scalar >::_solveAllVolume()
-    {
-      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
-      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
-
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
-          if(gmshddm::common::Options::instance()->memory) {
-            gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
-          }
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          _volume[idom]->solve();
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
-      }
-    }*/
-
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
@@ -2213,18 +2194,16 @@ namespace gmshddm
             ISCreateStride(MPI_COMM_SELF, interfaceSizes[idom], interfaceOffsets[idom], 1, &shiftedIdentity);
             Vec dummyIn;
             VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
-            gmshfem::msg::debug << "Creating scatter from " << _volume[idom]->getNumberOfUnknownDof() << " to " << currentOffset << gmshfem::msg::endl;
             VecScatterCreate(dummyIn, interfaceIndices[idom], localgout, shiftedIdentity, &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
             VecDestroy(&dummyIn);
             ISDestroy(&shiftedIdentity);
             ISDestroy(&interfaceIndices[idom]);
-            gmshfem::msg::debug << "Done!" << gmshfem::msg::endl;
         }
       }
       VecDestroy(&localgout);
 
       this->_toggleAlgebraicSourceTerms(false);
-    }
+      }
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::_setupG_ijIndices()
@@ -2318,7 +2297,7 @@ namespace gmshddm
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
-                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << gmshfem::msg::endl;
+                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on same rank." <<  gmshfem::msg::endl;
                   throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
@@ -2335,7 +2314,7 @@ namespace gmshddm
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
-                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << gmshfem::msg::endl;
+                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on rank " << jrank << "." << gmshfem::msg::endl;
                   throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
@@ -2608,12 +2587,10 @@ namespace gmshddm
       MatGetSize(X, &m, &n);
 
 
-      PetscLogEvent assembly, solve, communication;
-      PetscLogEvent volRHS;
-      PetscLogEventRegister("DDM MVP: RHS Assembly", 0, &assembly);
-      PetscLogEventRegister("DDM MVP: Local Solve", 0, &solve);
-      PetscLogEventRegister("DDM MVP: Copying", 0, &communication);
-      PetscLogEventRegister("DDM MVP: Alg. Vol. RHS", 0, &volRHS);
+      PetscLogEvent volRHS, solve, communication;
+      PetscLogEventRegister("DDM MMP: solve", 0, &solve);
+      PetscLogEventRegister("DDM MMP: Copying", 0, &communication);
+      PetscLogEventRegister("DDM MMP: Alg. Vol. RHS", 0, &volRHS);
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
@@ -2640,10 +2617,11 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           //auto volumeRHS = localRHSs[idom];
           Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
-          Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed 
+          Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
           formulation->_volume[idom]->solveForPETSc(volumeRHS, sol, true);
           sols[idom] = sol;
+
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
