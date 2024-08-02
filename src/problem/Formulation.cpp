@@ -1408,7 +1408,6 @@ namespace gmshddm
         VecAssemblyEnd(X);
 
         if(mpi::getMPIRank() == 0) {
-         
           gmshfem::msg::info << "Column number " << i << " over " << globSize << "." << gmshfem::msg::endl;
         }
         MatMult(A, X, Y);
@@ -1418,8 +1417,6 @@ namespace gmshddm
         VecScatterEnd(ctx, Y, Y_seq, INSERT_VALUES, SCATTER_FORWARD);
 
         VecGetValues(Y_seq, globSize, &aiVector[0], &aVector[0]);
-
-
 
         aj[i + 1] = aj[i];
         for(auto j = 0ULL; j < aVector.size(); ++j) {
@@ -1730,10 +1727,22 @@ namespace gmshddm
     {
       PetscInt m, n;
       MatGetSize(g, &m, &n);
+      PetscLogEvent checkrhscap, dupl, scatter;
+      PetscLogEventRegister("Alg: checkrhscap", 0, &checkrhscap);
+      PetscLogEventRegister("Alg: dupl", 0, &dupl);
+      PetscLogEventRegister("Alg: scatter", 0, &scatter);
+
+      PetscLogEventBegin(checkrhscap, 0, 0, 0, 0);
       _checkRhsCapacity(n);
+      PetscLogEventEnd(checkrhscap, 0, 0, 0, 0);
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
       const PetscScalar *petscArray;
+
+      PetscLogEvent assembly, matmult;
+      PetscLogEventRegister("Alg: assembly", 0, &assembly);
+      PetscLogEventRegister("Alg: matmult", 0, &matmult);
+
 
       if(mpi::getMPISize() == 1) {
         MatDenseGetArrayRead(g, &petscArray);
@@ -1768,7 +1777,11 @@ namespace gmshddm
       }
       else {
         Mat gmapped;
+        PetscLogEventBegin(dupl, 0, 0, 0, 0);
         MatDuplicate(g, MAT_COPY_VALUES, &gmapped);
+        PetscLogEventEnd(dupl, 0, 0, 0, 0);
+
+        PetscLogEventBegin(scatter, 0, 0, 0, 0);
         for(unsigned col = 0; col < static_cast<size_t>(n); ++col) {
           Vec gcolin, gcolout;
           MatDenseGetColumnVecWrite(gmapped, col, &gcolout);
@@ -1778,20 +1791,20 @@ namespace gmshddm
           MatDenseRestoreColumnVecRead(g, col, &gcolin);
           MatDenseRestoreColumnVecWrite(gmapped, col, &gcolout);
         }
+        PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
         MatDenseGetArrayRead(gmapped, &petscArray);
 
         unsigned shift = 0;
 
         for(unsigned idom = 0; idom < size(); ++idom) {
-          MPI_Barrier(MPI_COMM_WORLD);
           if(!mpi::isItMySubdomain(idom)) {
             continue;
           }
           Mat localMat = algebraicHelpers.rhsMatrices.at(idom).getPetsc();
           Mat X = algebraicHelpers.incomingGVolumeMat.at(idom);
 
-
+          PetscLogEventBegin(assembly, 0, 0, 0, 0);
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned int j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
@@ -1816,10 +1829,14 @@ namespace gmshddm
           }
           MatAssemblyBegin(X, MAT_FINAL_ASSEMBLY);
           MatAssemblyEnd(X, MAT_FINAL_ASSEMBLY);
+          PetscLogEventEnd(assembly, 0, 0, 0, 0);
 
+          PetscLogEventBegin(matmult, 0, 0, 0, 0);
           MatMatMult(localMat, X, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom));
+          PetscLogEventEnd(matmult, 0, 0, 0, 0);
         }
-        MatDenseRestoreArrayRead(g, &petscArray);
+        MatDenseRestoreArrayRead(gmapped, &petscArray);
+        MatDestroy(&gmapped);
       }
 
       return;
