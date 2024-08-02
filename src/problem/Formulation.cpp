@@ -2070,58 +2070,80 @@ namespace gmshddm
       std::unordered_map< unsigned, unsigned > interfaceSizes;
       _setupG_ijIndices();
 
-
+      // DEBUG: look at where the fields start
+      unsigned myOffset = 0;
       for(unsigned idom = 0; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::algebra::MatrixCRS< T_Scalar > A;
-          _volume[idom]->getLHS(A);
-          algebraicHelpers.rhsMatrices[idom] = std::move(A);
-          MatCreateVecs(algebraicHelpers.rhsMatrices[idom].getPetsc(), &(algebraicHelpers.incomingGVolume[idom]), &(algebraicHelpers.outgoingGVolume[idom]));
-          PetscInt sizex, sizey;
-          VecGetLocalSize(algebraicHelpers.incomingGVolume[idom], &sizex);
-          VecGetLocalSize(algebraicHelpers.outgoingGVolume[idom], &sizey);
-          _volume[idom]->setSystemToZero();
-
-
-          std::vector<PetscInt> indices;
-          // Setup Scatter
-          for(auto j : _topology[idom]) {
-            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-              if(!(*itField->first).isDefined(idom, j)) continue;
-              auto &field = (*itField->first)(idom, j);
-              for(auto [dofPtr, val] : field) {
-                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                  indices.push_back(dofPtr->numDof() - 1 /*+ currentOffset*/);
-                }
-              }
+        if(!mpi::isItMySubdomain(idom)) continue;
+        for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+          for(unsigned j : _topology[idom]) {
+            if(!(*itField->first).isDefined(idom, j)) {
+              continue;
             }
+            auto &field = (*itField->first)(idom, j);
+            myOffset += field.numberOfUnknownDofs();
           }
-
-          unsigned long long interfaceSize = indices.size();
-          interfaceOffsets[idom] = currentOffset;
-          currentOffset += interfaceSize;
-
-          IS is;
-          ISCreateGeneral(MPI_COMM_SELF, interfaceSize, indices.data(), PETSC_COPY_VALUES, &is);
-          interfaceIndices[idom] = is;
-          
-          interfaceSizes[idom] = interfaceSize;
         }
       }
 
-      algebraicHelpers.localGsize = currentOffset;
-
-      // Second loop: actually build all the scatterers, with correct shifts
-      // First, remove if any, previous scatterers (if multiple assemblies)
-      for (auto scatpairs: algebraicHelpers.fromVolumeToInterfaceScatters) {
-        VecScatterDestroy(&scatpairs.second);
+      // Build the interface field counter (map the pointers into unsigned)
+      for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+        unsigned val = algebraicHelpers.fieldInterfaceIndices.size();
+        algebraicHelpers.fieldInterfaceIndices[itField->first] = val;
       }
-      algebraicHelpers.fromVolumeToInterfaceScatters.clear();
 
-      Vec localgout;
-      VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      MPI_Barrier(MPI_COMM_WORLD);
+
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            gmshfem::algebra::MatrixCRS< T_Scalar > A;
+            _volume[idom]->getLHS(A);
+            algebraicHelpers.rhsMatrices[idom] = std::move(A);
+            MatCreateVecs(algebraicHelpers.rhsMatrices[idom].getPetsc(), &(algebraicHelpers.incomingGVolume[idom]), &(algebraicHelpers.outgoingGVolume[idom]));
+            PetscInt sizex, sizey;
+            VecGetLocalSize(algebraicHelpers.incomingGVolume[idom], &sizex);
+            VecGetLocalSize(algebraicHelpers.outgoingGVolume[idom], &sizey);
+            _volume[idom]->setSystemToZero();
+
+
+            std::vector< PetscInt > indices;
+            // Setup Scatter
+            for(auto j : _topology[idom]) {
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                if(!(*itField->first).isDefined(idom, j)) continue;
+                auto &field = (*itField->first)(idom, j);
+                for(auto [dofPtr, val] : field) {
+                  if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                    indices.push_back(dofPtr->numDof() - 1 /*+ currentOffset*/);
+                  }
+                }
+              }
+            }
+
+            unsigned long long interfaceSize = indices.size();
+            interfaceOffsets[idom] = currentOffset;
+            currentOffset += interfaceSize;
+
+            IS is;
+            ISCreateGeneral(MPI_COMM_SELF, interfaceSize, indices.data(), PETSC_COPY_VALUES, &is);
+            interfaceIndices[idom] = is;
+
+            interfaceSizes[idom] = interfaceSize;
+          }
+        }
+
+        algebraicHelpers.localGsize = currentOffset;
+
+        // Second loop: actually build all the scatterers, with correct shifts
+        // First, remove if any, previous scatterers (if multiple assemblies)
+        for(auto scatpairs : algebraicHelpers.fromVolumeToInterfaceScatters) {
+          VecScatterDestroy(&scatpairs.second);
+        }
+        algebraicHelpers.fromVolumeToInterfaceScatters.clear();
+
+        Vec localgout;
+        VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
             IS shiftedIdentity;
             ISCreateStride(MPI_COMM_SELF, interfaceSizes[idom], interfaceOffsets[idom], 1, &shiftedIdentity);
             Vec dummyIn;
