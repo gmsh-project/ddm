@@ -20,6 +20,7 @@ typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
 typedef struct _p_KSP *KSP;
 typedef struct _p_PetscSF *PetscSF;
+typedef int PetscErrorCode;
 typedef PetscSF VecScatter;
 
 namespace gmshddm
@@ -76,8 +77,11 @@ namespace gmshddm
         unsigned rhsCapacity = 1;
 
         unsigned localGsize = 0; // Local size of a global G vector (sum over owned subs)
+        Vec Gread = nullptr;
+        Mat GMatBuffer = nullptr;
         std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
         std::unordered_map< unsigned, gmshfem::algebra::MatrixCRS< T_Scalar > > rhsMatrices;
+        std::unordered_map< unsigned, Mat> rhsMatricesSparsified;
 
         // For each (field, i, j) we need to map the values of g_ji to the volume dofs of g_ij
         // For each subdomain (i) we have a map from (field, j) to the local dofs of g_ij
@@ -96,9 +100,10 @@ namespace gmshddm
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
 
-      void _fromPetscToAlgebraicRHS(Vec g);
-      void _fromPetscToAlgebraicMultiRHS(Mat g);
+      PetscErrorCode _fromPetscToAlgebraicRHS(Vec g);
+      PetscErrorCode _fromPetscToAlgebraicMultiRHS(Mat g);
       void _checkRhsCapacity(const unsigned int capacity);
+      std::pair<unsigned long long, unsigned long long> _offsetOfDomain(const unsigned long long idom) const;
 
       void _preProVolume();
       void _infoNumberOfDofs() const;

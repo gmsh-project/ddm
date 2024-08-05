@@ -28,5 +28,13 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::algebra::MatrixCRS< T_Scalar > sparsifyMatForRhs(const gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::set<unsigned long long>& interfaceDofs);
 
+    /**
+     * @brief Get a rectangular matrix for the right-hand side
+     * If A is the RHS generating matrix (square of full size, volume+interface), 
+     * then we return AP with P the projection matrix from the interface dofs to the full dofs.
+     * P is made by the set of indices received, which are all the g dofs in correct order
+    */
+    template< class T_Scalar >
+    Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector<unsigned long long>& interfaceDofs);
   }
 } // namespace gmshddm
