@@ -35,6 +35,10 @@ namespace gmshddm
     template< class T_Scalar >
     int MatVectProductI_A(Mat A, Vec X, Vec Y);
     template< class T_Scalar >
+    int MatVectProductAAlgebraic(Mat A, Vec X, Vec Y);
+    template< class T_Scalar >
+    int MatVectProductI_AAlgebraic(Mat A, Vec X, Vec Y);
+    template< class T_Scalar >
     int MatVectProductImplAlgebraic(Mat A, Vec X, Vec Y, bool IA);
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA);
@@ -58,6 +62,7 @@ namespace gmshddm
       std::unordered_map< field::InterfaceFieldInterface< T_Scalar > *, field::InterfaceFieldInterface< T_Scalar > * > _interfaceFields;
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       Mat _B = nullptr; // Multi RHS on the interfaces
+      std::unordered_map< unsigned int, Mat > _volumeSols;
 
       unsigned int _numberOfIterations;
       bool _physicalCommutator;
@@ -104,6 +109,7 @@ namespace gmshddm
       PetscErrorCode _fromPetscToAlgebraicMultiRHS(Mat g);
       void _checkRhsCapacity(const unsigned int capacity);
       std::pair<unsigned long long, unsigned long long> _offsetOfDomain(const unsigned long long idom) const;
+      bool _isAlgebraic() const;
 
       void _preProVolume();
       void _infoNumberOfDofs() const;
@@ -152,6 +158,8 @@ namespace gmshddm
 
       gmshfem::common::Timer solve(const std::string &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
       gmshfem::common::Timer solve(AbstractIterativeSolver<T_Scalar> &solver, const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
+      gmshfem::common::Timer solveAllAlgebraically(const double tolerance = 1e-6, const int iterMax = 1000, const bool sameMatrixWithArtificialAndPhysicalSources = false, const bool skipFinalSolutionComputation = false);
+      void loadSolution(size_t idx);
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrix();
       gmshfem::algebra::MatrixCCS< T_Scalar > computeMatrixBlock();
 
@@ -162,6 +170,8 @@ namespace gmshddm
 
       friend int MatVectProductA< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int MatVectProductI_A< T_Scalar >(Mat A, Vec X, Vec Y);
+      friend int MatVectProductAAlgebraic< T_Scalar >(Mat A, Vec X, Vec Y);
+      friend int MatVectProductI_AAlgebraic< T_Scalar >(Mat A, Vec X, Vec Y);
       friend int MatMatProductI_A< T_Scalar >(Mat A, Mat X, Mat Y);
       friend int MatMatProductA< T_Scalar >(Mat A, Mat X, Mat Y);
       friend int MatVectProductImpl< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);

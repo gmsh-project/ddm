@@ -1223,14 +1223,24 @@ namespace gmshddm
 
       MatCreateShell(MPI_COMM_WORLD, locSize, locSize, globSize, globSize, this, &A);
       switch(solver.productType()) {
-          case ProductType::A:
-            MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductA< T_Scalar >);
-            break;
-          case ProductType::I_A:
-            MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_A< T_Scalar >);
-            break;
-          default:
-          throw gmshfem::common::Exception("Unknown product type.");
+      case ProductType::A:
+        if(_isAlgebraic()) {
+          MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductAAlgebraic< T_Scalar >);
+        }
+        else {
+          MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductA< T_Scalar >);
+        }
+        break;
+      case ProductType::I_A:
+        if(_isAlgebraic()) {
+          MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_AAlgebraic< T_Scalar >);
+        }
+        else {
+          MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_A< T_Scalar >);
+        }
+        break;
+      default:
+        throw gmshfem::common::Exception("Unknown product type.");
       }
 
       _physicalCommutator = false;
@@ -1280,7 +1290,7 @@ namespace gmshddm
       }
 
       _physicalCommutator = true;
-      _artificialCommutator = true;
+      _artificialCommutator = !_isAlgebraic();
       togglePhysicalAndArtificialSourceTerms();
 
       for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -1301,21 +1311,34 @@ namespace gmshddm
       }
 
       _fromPetscToInterfaceFields(Y);
+      if (_isAlgebraic()) {
+        _fromPetscToAlgebraicRHS(Y);
+      }
 
       // SolveVolumePDE:
+      if (mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Computing final solution with isAlgebraic = " << _isAlgebraic() << gmshfem::msg::endl;
+      }
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           if(!sameMatrixWithArtificialAndPhysicalSources) {
             _activateBilinear(idom);
             _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
           }
           _volume[idom]->setRHSToZero();
           _volume[idom]->assemble();
+          Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
+          if(_isAlgebraic()) {
+            VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
+          }
+          VecDestroy(&rhs);
           _volume[idom]->solve(true);
           if(sameMatrixWithArtificialAndPhysicalSources) {
             _activateBilinear(idom);
             _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
           }
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
@@ -1335,6 +1358,179 @@ namespace gmshddm
       }
 
       return time;
+    }
+
+    template< class T_Scalar >
+    gmshfem::common::Timer Formulation< T_Scalar >::solveAllAlgebraically(const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
+    {
+      // sameMatrixWithArtificialAndPhysicalSources could be automatically set
+      // to true if bilinear terms of volume formulations do not use the
+      // physical/artifical commutator and if there are no non-homogeneous
+      // Dirichlet BCs
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      const unsigned int MPI_Rank = mpi::getMPIRank();
+      if (!_isAlgebraic()) {
+        throw gmshfem::common::Exception("Multiple RHS are only supported with algebraic formulations (where the assembly of incoming fluxes are replaced by SPMV).");
+      }
+
+      MPI_Barrier(MPI_COMM_WORLD);
+
+      gmshfem::common::Timer time;
+      time.tick();
+      PetscInt m, nRHS;
+      MatGetSize(_B, &m, &nRHS);
+
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << "Solving " << _name << " wtih " << nRHS << " right hand sides." << gmshfem::msg::endl;
+      }
+      s_printResources("DDM iterative solver begin");
+
+      // ******************************************************
+      // Iterative solver
+      // ******************************************************
+
+      // PETSc
+      Mat A;
+      Mat SOL;
+      // local size per proc and global size
+      PetscInt locSize = algebraicHelpers.localGsize;
+
+      MatDuplicate(_B, MAT_DO_NOT_COPY_VALUES, &SOL);
+
+      MatCreateShell(MPI_COMM_WORLD, locSize, locSize, PETSC_DETERMINE, PETSC_DETERMINE, this, &A);
+      MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_AAlgebraic< T_Scalar >);
+      MatShellSetMatProductOperation(A, MATPRODUCT_AB, nullptr, [](Mat a, Mat b, Mat c, void* ctx){return MatMatProductI_A<T_Scalar>(a, b, c);}, nullptr, MATDENSE, MATDENSE);
+
+      _physicalCommutator = false;
+      _artificialCommutator = true;
+      togglePhysicalAndArtificialSourceTerms();
+      this->_toggleAlgebraicSourceTerms(false);
+
+
+
+      // Petsc solver
+      KSP ksp;
+      KSPCreate(MPI_COMM_WORLD, &ksp);
+      KSPSetOperators(ksp, A, A);
+      KSPAppendOptionsPrefix(ksp, "ddm_");
+      KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
+
+#ifdef PETSC_HAVE_HPDDM
+      KSPSetType(ksp, KSPHPDDM);
+      KSPHPDDMSetType(ksp, KSP_HPDDM_TYPE_GMRES);
+#else
+      KSPSetType(ksp, KSPGMRES);
+#endif
+
+      KSPSetFromOptions(ksp);
+
+      PetscViewerAndFormat *vf;
+      PetscViewerAndFormatCreate(PETSC_VIEWER_STDOUT_(PETSC_COMM_WORLD), PETSC_VIEWER_DEFAULT, &vf);
+      KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void **))PetscViewerAndFormatDestroy);
+
+
+      KSPMatSolve(ksp, _B, SOL);
+      KSPDestroy(&ksp);
+      MatDestroy(&A);
+
+     
+      // ******************************************************
+      // Final solution
+      // ******************************************************
+      if(skipFinalSolutionComputation) {
+        MatDestroy(&SOL); // TMP
+
+        time.tock();
+        return time;
+      }
+
+      _physicalCommutator = true;
+      _artificialCommutator = false;
+      togglePhysicalAndArtificialSourceTerms();
+
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _volume[idom]->setRHSToZero();
+          }
+          else {
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
+
+//      _fromPetscToInterfaceFields(Y);
+      _fromPetscToAlgebraicMultiRHS(SOL);
+
+      // SolveVolumePDE:
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(!sameMatrixWithArtificialAndPhysicalSources) {
+            _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
+          }
+          _volume[idom]->setRHSToZero();
+          _volume[idom]->assemble();
+          Mat RHS = algebraicHelpers.outgoingGVolumeMat.at(idom);
+          for (unsigned c = 0; c < _volume[idom]->numRHS(); ++c) {
+            Vec colVec;
+            MatDenseGetColumnVecWrite(RHS, c, &colVec);
+            Vec physicalSource = _volume[idom]->getRHSFactory(c).getPetsc();
+            VecAYPX(colVec, 1.0, physicalSource);
+            VecDestroy(&physicalSource);
+            MatDenseRestoreColumnVecWrite(RHS, c, &colVec);
+          }
+          if (_volumeSols[idom]) {
+            MatDestroy(&_volumeSols[idom]);
+          }
+          MatDuplicate(RHS, MAT_DO_NOT_COPY_VALUES, &_volumeSols[idom]);
+
+          _volume[idom]->solveForPETSc(RHS, _volumeSols[idom], true);
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
+
+      MPI_Barrier(MPI_COMM_WORLD);
+      s_printResources("DDM iterative solver end");
+
+      time.tock();
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
+      }
+
+      return time;
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::loadSolution(size_t idx)
+    {
+      if(!_isAlgebraic()) {
+        throw gmshfem::common::Exception("This method is only available for algebraic formulations.");
+      }
+
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          Vec sol;
+          MatDenseGetColumnVecRead(_volumeSols[idom], idx, &sol);
+          _volume[idom]->loadPETScSolution(sol);
+          MatDenseRestoreColumnVecRead(_volumeSols[idom], idx, &sol);
+        }
+      }
     }
 
     template< class T_Scalar >
@@ -1614,13 +1810,25 @@ namespace gmshddm
     template< class T_Scalar >
     int MatVectProductA(Mat A, Vec X, Vec Y)
     {
-      return MatVectProductImpl<T_Scalar>(A, X, Y, false);
+        return MatVectProductImpl<T_Scalar>(A, X, Y, false);
     }
 
     template< class T_Scalar >
     int MatVectProductI_A(Mat A, Vec X, Vec Y)
     {
-      return MatVectProductImpl<T_Scalar>(A, X, Y, true);
+        return MatVectProductImpl<T_Scalar>(A, X, Y, true);
+    }
+
+     template< class T_Scalar >
+    int MatVectProductAAlgebraic(Mat A, Vec X, Vec Y)
+    {
+        return MatVectProductImplAlgebraic<T_Scalar>(A, X, Y, false);
+    }
+
+    template< class T_Scalar >
+    int MatVectProductI_AAlgebraic(Mat A, Vec X, Vec Y)
+    {
+        return MatVectProductImplAlgebraic<T_Scalar>(A, X, Y, true);
     }
 
     template< class T_Scalar >
@@ -1840,6 +2048,12 @@ namespace gmshddm
 
 
       throw gmshfem::common::Exception("Wrong domain looked for: " + std::to_string(target));
+    }
+
+    template< class T_Scalar >
+    bool Formulation< T_Scalar >::_isAlgebraic() const
+    {
+      return _algebraicArtificialSourceTerms.size() > 0;
     }
 
 
