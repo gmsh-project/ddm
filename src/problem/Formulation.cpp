@@ -1114,9 +1114,7 @@ namespace gmshddm
 #define USE_ASSEMBLY
 #ifdef USE_ASSEMBLY
       _preproAlgebraic();
-      if (mpi::getMPISize() > 1) {
-        _setupGlobalInterfaceScatter();
-      }
+      _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
 #endif
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
