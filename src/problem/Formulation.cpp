@@ -1647,10 +1647,13 @@ namespace gmshddm
     template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_fromPetscToAlgebraicRHS(Vec G)
     {
+      PetscFunctionBeginUser;
 
       // Todo : keep buffers of Gmapped, localg. Low overhead for local g ?
+      PetscLogEvent scatter, matmult;
+      PetscLogEventRegister("Alg: scatter", 0, &scatter);
+      PetscLogEventRegister("Alg: matmul", 0, &matmult);
 
-      PetscFunctionBeginUser;
       const PetscScalar *petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
@@ -1663,11 +1666,12 @@ namespace gmshddm
 
         auto [shift, endIdx] = _offsetOfDomain(idom);
 
-
+        PetscLogEventBegin(matmult, 0, 0, 0, 0);
         Vec localg;
         PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
         PetscCall(MatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), localg, algebraicHelpers.outgoingGVolume.at(idom)));
         PetscCall(VecDestroy(&localg));
+        PetscLogEventEnd(matmult, 0, 0, 0, 0);
         shift = endIdx;
       }
 
@@ -1685,10 +1689,11 @@ namespace gmshddm
 
       PetscInt m, n;
       MatGetSize(g, &m, &n);
-      PetscLogEvent checkrhscap, dupl, scatter;
+      PetscLogEvent checkrhscap, dupl, scatter, matmul;
       PetscLogEventRegister("Alg: checkrhscap", 0, &checkrhscap);
       PetscLogEventRegister("Alg: dupl", 0, &dupl);
       PetscLogEventRegister("Alg: scatter", 0, &scatter);
+      PetscLogEventRegister("Alg: matmul", 0, &matmul);
 
       PetscLogEventBegin(checkrhscap, 0, 0, 0, 0);
       _checkRhsCapacity(n);
@@ -1742,10 +1747,12 @@ namespace gmshddm
           }
         }
 
+        PetscLogEventBegin(matmult, 0, 0, 0, 0);
         Mat gDom;
         MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, dataLocal.data(), &gDom);
         PetscCall(MatMatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), gDom, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom)));
         MatDestroy(&gDom);
+        PetscLogEventEnd(matmult, 0, 0, 0, 0);
       }
       MatDenseRestoreArrayRead(algebraicHelpers.GMatBuffer, &petscArray);
 
