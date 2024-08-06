@@ -1910,8 +1910,6 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
     {
-      gmshfem::msg::print << "_solveAllVolumeAndExtractRhs RHS" << gmshfem::msg::endl;
-
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
@@ -2118,11 +2116,10 @@ namespace gmshddm
 
 
 
-            gmshfem::msg::print << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
+            gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
             algebraicHelpers.rhsMatrices[idom] = sparsifyMatForRhs(A, interfaceDofSet);
             algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
-
-            gmshfem::msg::print << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
+            gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
             
             MatCreateVecs(algebraicHelpers.rhsMatrices[idom].getPetsc(), &(algebraicHelpers.incomingGVolume[idom]), &(algebraicHelpers.outgoingGVolume[idom]));
             PetscInt sizex, sizey;
@@ -2379,7 +2376,6 @@ namespace gmshddm
               continue;
             }
             auto &field = (*it->first)(idom, j);
-            gmshfem::msg::print << mpi::getMPIRank() << " has " << field.name() << gmshfem::msg::endl;
             auto outRank = mpi::rankOfSubdomain(j);
 
             FieldKey key = {idom, j, fieldIdx, currentOffset};
