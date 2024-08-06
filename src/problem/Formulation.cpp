@@ -1272,6 +1272,10 @@ namespace gmshddm
       // ******************************************************
       if(skipFinalSolutionComputation) {
         time.tock();
+        MatDestroy(&A);
+        VecDestroy(&X);
+        VecDestroy(&Y);
+        VecDestroy(&RHS);
         return time;
       }
 
