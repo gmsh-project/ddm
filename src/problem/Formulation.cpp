@@ -1439,6 +1439,8 @@ namespace gmshddm
       // ******************************************************
       // Final solution
       // ******************************************************
+      gmshfem::common::Timer timeFinal;
+      timeFinal.tick();
       if(skipFinalSolutionComputation) {
         MatDestroy(&SOL); // TMP
 
@@ -1509,8 +1511,9 @@ namespace gmshddm
       s_printResources("DDM iterative solver end");
 
       time.tock();
+      timeFinal.tock();
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
+        gmshfem::msg::info << "Done solving all RHS (" + std::to_string(nRHS) + ") in " << time << "s. Time for final solution: " << timeFinal << "s." << gmshfem::msg::endl;
       }
 
       return time;
