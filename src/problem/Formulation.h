@@ -69,6 +69,7 @@ namespace gmshddm
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       Mat _B = nullptr; // Multi RHS on the interfaces
       std::unordered_map< unsigned int, Mat > _volumeSols;
+      std::unordered_map< unsigned int, Mat > _volumePhysicalSols;
     public:
       std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
 

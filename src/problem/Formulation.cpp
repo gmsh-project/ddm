@@ -1320,30 +1320,62 @@ namespace gmshddm
       if (mpi::getMPIRank() == 0) {
         gmshfem::msg::info << "Computing final solution with isAlgebraic = " << _isAlgebraic() << gmshfem::msg::endl;
       }
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          if(!sameMatrixWithArtificialAndPhysicalSources) {
-            _activateBilinear(idom);
-            _toggleAlgebraicSourceTerms(false);
-            togglePhysicalAndArtificialSourceTerms();
+
+      if(sameMatrixWithArtificialAndPhysicalSources) {
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(!mpi::isItMySubdomain(idom)) continue;
+          Vec X;
+          Mat localPhysicalSols;
+          try {
+            localPhysicalSols = _volumePhysicalSols.at(idom);
           }
-          _volume[idom]->setRHSToZero();
-          _volume[idom]->assemble();
-          Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
-          if(_isAlgebraic()) {
-            VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
+          catch(std::out_of_range &e) {
+            gmshfem::msg::error << "Physical solution not found for subdomain " << idom << gmshfem::msg::endl;
+            throw;
           }
-          VecDestroy(&rhs);
-          _volume[idom]->solve(true);
-          if(sameMatrixWithArtificialAndPhysicalSources) {
-            _activateBilinear(idom);
-            _toggleAlgebraicSourceTerms(false);
-            togglePhysicalAndArtificialSourceTerms();
-          }
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          Vec localPhysicalSol;
+          MatDenseGetColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
+          VecDuplicate(localPhysicalSol, &X);
+          _volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolume.at(idom), X);
+          VecAYPX(X, 1.0, localPhysicalSol);
+          _volume[idom]->loadPETScSolution(X);
+          MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
+          /*_volumeSols[idom] = X;
+          Vec rhs0;
+          MatDenseGetColumnVecRead(localPhysicalSol, 0, &rhs0);
+          _volume[idom]->loadPETScSolution(rhs0);
+          MatDenseRestoreColumnVecRead(localPhysicalSol, 0, &rhs0);*/
         }
       }
+
+      // To optimize
+      if (!sameMatrixWithArtificialAndPhysicalSources) {
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            if(!sameMatrixWithArtificialAndPhysicalSources) {
+              _activateBilinear(idom);
+              _toggleAlgebraicSourceTerms(false);
+              togglePhysicalAndArtificialSourceTerms();
+            }
+            _volume[idom]->setRHSToZero();
+            _volume[idom]->assemble();
+            Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
+            if(_isAlgebraic()) {
+              VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
+            }
+            VecDestroy(&rhs);
+            _volume[idom]->solve(true);
+            if(sameMatrixWithArtificialAndPhysicalSources) {
+              _activateBilinear(idom);
+              _toggleAlgebraicSourceTerms(false);
+              togglePhysicalAndArtificialSourceTerms();
+            }
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          }
+        }
+      }
+      
 
       MatDestroy(&A);
       VecDestroy(&X);
@@ -1453,58 +1485,74 @@ namespace gmshddm
       _artificialCommutator = false;
       togglePhysicalAndArtificialSourceTerms();
 
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          if(sameMatrixWithArtificialAndPhysicalSources) {
-            _volume[idom]->setRHSToZero();
-          }
-          else {
-            _volume[idom]->removeSystem();
-            _volume[idom]->initSystem();
-            _volume[idom]->pre();
-          }
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
-      }
-
-//      _fromPetscToInterfaceFields(Y);
       _fromPetscToAlgebraicMultiRHS(SOL);
+      if (sameMatrixWithArtificialAndPhysicalSources) {
+        for (unsigned idom = 0; idom < size(); ++idom) {
+          if (!mpi::isItMySubdomain(idom)) continue;
 
-      // SolveVolumePDE:
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          if(!sameMatrixWithArtificialAndPhysicalSources) {
-            _activateBilinear(idom);
-            _toggleAlgebraicSourceTerms(false);
-            togglePhysicalAndArtificialSourceTerms();
-          }
-          _volume[idom]->setRHSToZero();
-          _volume[idom]->assemble();
-          Mat RHS = algebraicHelpers.outgoingGVolumeMat.at(idom);
-          for (unsigned c = 0; c < _volume[idom]->numRHS(); ++c) {
-            Vec colVec;
-            MatDenseGetColumnVecWrite(RHS, c, &colVec);
-            Vec physicalSource = _volume[idom]->getRHSFactory(c).getPetsc();
-            VecAYPX(colVec, 1.0, physicalSource);
-            VecDestroy(&physicalSource);
-            MatDenseRestoreColumnVecWrite(RHS, c, &colVec);
-          }
+          Mat X;
+          MatDuplicate(_volumePhysicalSols.at(idom), MAT_DO_NOT_COPY_VALUES, &X);
+          _volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolumeMat.at(idom), X);
+          MatAYPX(X, 1.0, _volumePhysicalSols.at(idom), DIFFERENT_NONZERO_PATTERN);
           if (_volumeSols[idom]) {
             MatDestroy(&_volumeSols[idom]);
           }
-          MatDuplicate(RHS, MAT_DO_NOT_COPY_VALUES, &_volumeSols[idom]);
+          _volumeSols[idom] = X;
+        }
+      }
 
-          _volume[idom]->solveForPETSc(RHS, _volumeSols[idom], true);
-          if(sameMatrixWithArtificialAndPhysicalSources) {
-            _activateBilinear(idom);
-            _toggleAlgebraicSourceTerms(false);
-            togglePhysicalAndArtificialSourceTerms();
+      if(!sameMatrixWithArtificialAndPhysicalSources) {
+        gmshfem::msg::warning << "The option sameMatrixWithArtificialAndPhysicalSources is not optimal for multi RHS." << gmshfem::msg::endl;
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            if(sameMatrixWithArtificialAndPhysicalSources) {
+              _volume[idom]->setRHSToZero();
+            }
+            else {
+              _volume[idom]->removeSystem();
+              _volume[idom]->initSystem();
+              _volume[idom]->pre();
+            }
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+
+        // SolveVolumePDE:
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            if(!sameMatrixWithArtificialAndPhysicalSources) {
+              _activateBilinear(idom);
+              _toggleAlgebraicSourceTerms(false);
+              togglePhysicalAndArtificialSourceTerms();
+            }
+            _volume[idom]->setRHSToZero();
+            _volume[idom]->assemble();
+            Mat RHS = algebraicHelpers.outgoingGVolumeMat.at(idom);
+            for(unsigned c = 0; c < _volume[idom]->numRHS(); ++c) {
+              Vec colVec;
+              MatDenseGetColumnVecWrite(RHS, c, &colVec);
+              Vec physicalSource = _volume[idom]->getRHSFactory(c).getPetsc();
+              VecAYPX(colVec, 1.0, physicalSource);
+              VecDestroy(&physicalSource);
+              MatDenseRestoreColumnVecWrite(RHS, c, &colVec);
+            }
+            if(_volumeSols[idom]) {
+              MatDestroy(&_volumeSols[idom]);
+            }
+            MatDuplicate(RHS, MAT_DO_NOT_COPY_VALUES, &_volumeSols[idom]);
+
+            _volume[idom]->solveForPETSc(RHS, _volumeSols[idom], true);
+            if(sameMatrixWithArtificialAndPhysicalSources) {
+              _activateBilinear(idom);
+              _toggleAlgebraicSourceTerms(false);
+              togglePhysicalAndArtificialSourceTerms();
+            }
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          }
         }
       }
 
@@ -2226,7 +2274,8 @@ namespace gmshddm
             MatDenseRestoreColumnVecRead(x, i, &in);
             MatDenseRestoreColumnVecWrite(_B, i, &out);
           }
-          MatDestroy(&x);
+          //MatDestroy(&x);
+          this->_volumePhysicalSols[idom] = x;
           MatDestroy(&b);
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
