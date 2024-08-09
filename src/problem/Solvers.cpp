@@ -50,7 +50,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void JacobiIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
+    void JacobiIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter, gmshfem::system::AbstractMonitor* monitor)
     {
 
 
@@ -96,7 +96,7 @@ namespace gmshddm
 
 
     template< class T_Scalar >
-    void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter)
+    void KSPIterativeSolver< T_Scalar >::solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol, int maxIter, gmshfem::system::AbstractMonitor* monitor)
     {
 
 
@@ -126,6 +126,11 @@ namespace gmshddm
       KSPSetOperators(ksp, A, A);
       KSPSetType(ksp, solverBase.c_str());
       KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, NULL);
+      if (monitor) {
+        KSPMonitorSet(ksp, [](KSP ksp, PetscInt it, PetscReal rn, void * ctx)
+        {gmshfem::system::AbstractMonitor* monitor= static_cast<gmshfem::system::AbstractMonitor*> (ctx); 
+        return monitor->Monitor(ksp, it, rn);},  monitor, nullptr);
+      }
       KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
       KSPGetPC(ksp, &pc);
       PCSetType(pc, PCNONE);

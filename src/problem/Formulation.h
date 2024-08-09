@@ -23,6 +23,12 @@ typedef struct _p_PetscSF *PetscSF;
 typedef int PetscErrorCode;
 typedef PetscSF VecScatter;
 
+namespace gmsfem {
+  namespace system {
+    class AbstractMonitor;
+  }
+}
+
 namespace gmshddm
 {
 
@@ -63,6 +69,8 @@ namespace gmshddm
       std::unordered_map< unsigned int, std::vector< unsigned long long > > _interfaceMapping;
       Mat _B = nullptr; // Multi RHS on the interfaces
       std::unordered_map< unsigned int, Mat > _volumeSols;
+    public:
+      std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
 
       unsigned int _numberOfIterations;
       bool _physicalCommutator;
@@ -141,6 +149,8 @@ namespace gmshddm
       void artificialSourceTerm(const unsigned int termTag);
       void algebraicArtificialSourceTerm(const unsigned int termTag);
       void togglePhysicalAndArtificialSourceTerms();
+
+      void fromPetscToFullSolution(Vec g, bool sameMatrixWithArtificialAndPhysicalSources = false);
 
 
       bool checkSameMVPonOnes(int mode = 0);

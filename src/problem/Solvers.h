@@ -13,6 +13,7 @@
 #include "SubdomainField.h"
 
 #include <gmshfem/Formulation.h>
+#include <gmshfem/SolverMonitor.h>
 #include <unordered_map>
 #include <vector>
 
@@ -34,9 +35,8 @@ namespace gmshddm
     {
 
      public:
-
       virtual ~AbstractIterativeSolver() = default;
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100) = 0;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol=1e-6, int maxIter=100, gmshfem::system::AbstractMonitor* monitor = nullptr) = 0;
       virtual std::string solverName() const = 0;
       virtual ProductType productType() const = 0;
 
@@ -60,7 +60,7 @@ namespace gmshddm
     class JacobiIterativeSolver : public AbstractIterativeSolver< T_Scalar >
     {
      public:
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100) override;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100, gmshfem::system::AbstractMonitor* monitor = nullptr) override;
       virtual std::string solverName() const override;
       virtual ProductType productType() const override;
     };
@@ -71,7 +71,7 @@ namespace gmshddm
      public:
       KSPIterativeSolver(const std::string &name) :
         _solverName(name) {}
-      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100) override;
+      virtual void solve(Mat A, Vec X, Vec Y, Vec RHS, double relTol = 1e-6, int maxIter = 100, gmshfem::system::AbstractMonitor* monitor = nullptr) override;
       virtual std::string solverName() const override;
       virtual ProductType productType() const override;
 

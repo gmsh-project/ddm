@@ -20,6 +20,7 @@
 #include <gmshfem/VectorFactory.h>
 
 #include <regex>
+#include <gmshfem/SolverMonitor.h>
 
 #ifdef HAVE_MPI
 #include <mpi.h>
@@ -1273,7 +1274,7 @@ namespace gmshddm
 
 
       // Call the AbstractIterativeSolver object
-      solver.solve(A, X, Y, RHS, tolerance, iterMax);
+      solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get());
       _numberOfIterations = solver.absoluteResidual().size();
 
 
@@ -1857,6 +1858,48 @@ namespace gmshddm
       _fillG(array);
       PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(G, &petscArray);
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::fromPetscToFullSolution(Vec g, bool sameMatrixWithArtificialAndPhysicalSources)
+    {
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      _physicalCommutator = true;
+      _artificialCommutator = !_isAlgebraic();
+      togglePhysicalAndArtificialSourceTerms();
+
+      _fromPetscToInterfaceFields(g);
+      if (_isAlgebraic()) {
+        _fromPetscToAlgebraicRHS(g);
+      }
+      
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(!sameMatrixWithArtificialAndPhysicalSources) {
+            _volume[idom]->setSystemToZero(); 
+            _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
+          }
+          _volume[idom]->setRHSToZero();
+          _volume[idom]->assemble();
+          Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
+          if(_isAlgebraic()) {
+            VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
+          }
+          VecDestroy(&rhs);
+          _volume[idom]->solve(true);
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
     }
 
     template< class T_Scalar >
