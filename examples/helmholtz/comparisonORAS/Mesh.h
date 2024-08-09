@@ -1,0 +1,126 @@
+#pragma once
+
+#include <gmsh.h>
+#include <gmshfem/Domain.h>
+#include <map>
+#include <tuple>
+#include <vector>
+#include <fstream>
+#include <optional>
+
+namespace example
+{
+  // West-East: X, North-South: Y, Bottom-Top: Z
+  enum DIR {
+    WEST,
+    NORTH,
+    EAST,
+    SOUTH,
+    BOTTOM,
+    TOP,
+    NONE
+  };
+
+  struct Geometry {
+    double x0 = 0;
+    double y0 = 0;
+    double z0 = 0;
+    double Lx = 1;
+    double Ly = 1;
+    double Lz = 1;
+    // Partitions
+    int nx = 2;
+    int ny = 2;
+    int nz = 2;
+
+    int domIdx(int i, int j, int k) const;
+    std::optional<int> getNeighbor(int tag, DIR dir) const;
+    std::optional<int> getNeighbor(int i, int j, int k, DIR dir) const;
+    int getIndexX(int n) const;
+    int getIndexY(int n) const;
+    int getIndexZ(int n) const;
+    int nDoms() const;
+
+    void serialize(std::ofstream &stream) const;
+    static Geometry deserialize(std::ifstream &stream);
+  };
+
+  class Mesh;
+
+  class Subdomain
+  {
+    friend class Mesh;
+
+   private:
+    int tag;
+    gmshfem::domain::Domain _volume;
+    gmshfem::domain::Domain _overlap; // For later
+    gmshfem::domain::Domain _overlapBoundary; // For later
+    gmshfem::domain::Domain _physicalBoundary;
+    std::map< int, gmshfem::domain::Domain > _couplingInterfaces;
+    //gmshfem::domain::Domain _src; // Arbitrary point, TMP
+    using EdgeDirectionId = std::array<DIR, 3>;
+    std::map<EdgeDirectionId, gmshfem::domain::Domain> _edges;
+    using CornerDirectionId = std::array<bool, 3>;
+    std::map<CornerDirectionId, gmshfem::domain::Domain> _corners;
+    std::map<DIR, gmshfem::domain::Domain> _faces;
+
+    const Mesh& _parentMesh;
+
+   public:
+    Subdomain() = delete;
+    Subdomain(int tag, const Mesh& parentMesh);
+    gmshfem::domain::Domain getVolume() const;
+    gmshfem::domain::Domain getPhysicalBoundary() const;
+    gmshfem::domain::Domain getOverlapVolume() const;
+    gmshfem::domain::Domain getOverlapVolumeBoundary() const;
+    const std::map<EdgeDirectionId, gmshfem::domain::Domain>& getEdges() const;
+    std::vector<gmshfem::domain::Domain> getEdges(DIR dir) const; // The 4 edges in the direction dir
+    const std::map<CornerDirectionId, gmshfem::domain::Domain>& getCorners() const;
+    const std::map<DIR, gmshfem::domain::Domain>& getFaces() const;
+    bool isBoundary(DIR dir) const;
+    const std::map< int, gmshfem::domain::Domain > &getCoupling() const;
+    void serialize(std::ofstream& stream) const;
+    static Subdomain deserialize(std::ifstream& stream, Mesh& parentMesh);
+  };
+
+  class Mesh
+  {
+   private:
+    Geometry _geo;
+    std::vector< Subdomain > _domains;
+    std::vector<std::pair<int, gmshfem::domain::Domain> > _src; // (subdomain owning it, FEM domain of the point)
+
+    using EdgeDirectionId = std::array<DIR, 3>;
+    using CornerDirectionId = std::array<bool, 3>;
+
+    // Store physical tags
+    std::map<DIR, int> _globalFaces;
+    std::map<EdgeDirectionId, int> _globalEdges;
+    std::map<CornerDirectionId, int> _globalCorners;
+    double _lc;
+    unsigned _nOverlap;
+    // TODO: add point sources
+
+   public:
+    Mesh(Geometry geo, double lc, unsigned noverlap, std::vector< std::tuple< double, double, double > > sourcePosition, const std::string& name);
+    Mesh(const std::string& path);
+    const Subdomain &subdomain(int i, int j, int k) const;
+    const Subdomain &subdomain(int idom) const;
+    const Geometry& getGeometry() const;
+    std::vector< std::vector< unsigned int > > genTopology() const;
+    gmshfem::domain::Domain getOmegaAll() const;
+    gmshfem::domain::Domain getGammaAll() const;
+
+    gmshfem::domain::Domain getGlobalFace(DIR dir) const;
+    gmshfem::domain::Domain getGlobalEdge(EdgeDirectionId) const;
+    gmshfem::domain::Domain getGlobalCorner(CornerDirectionId) const;
+    const std::vector<std::pair<int, gmshfem::domain::Domain> >& getSrc() const
+    {
+      return _src;
+    }
+
+    void serialize(const std::string& path) const;
+  };
+
+} // namespace example
