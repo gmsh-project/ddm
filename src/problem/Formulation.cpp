@@ -2018,14 +2018,15 @@ namespace gmshddm
       }
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
-      const PetscScalar *petscArray;
+      // No const because of MatCreateDense with array
+      PetscScalar *petscArray;
 
       PetscLogEvent assembly, matmult;
       PetscLogEventRegister("Alg: assembly", 0, &assembly);
       PetscLogEventRegister("Alg: matmult", 0, &matmult);
 
 
-      PetscCall(MatDenseGetArrayRead(algebraicHelpers.GMatBuffer, &petscArray));
+      PetscCall(MatDenseGetArray(algebraicHelpers.GMatBuffer, &petscArray));
 
       for(unsigned idom = 0; idom < size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) {
@@ -2035,7 +2036,7 @@ namespace gmshddm
         auto [shift, endIdx] = _offsetOfDomain(idom);
         size_t domGSize = endIdx - shift;
         size_t bufferSize = domGSize * n;
-        std::vector< PetscScalar > dataLocal;
+        /*std::vector< PetscScalar > dataLocal;
 
         try {
           dataLocal.resize(bufferSize);
@@ -2051,16 +2052,18 @@ namespace gmshddm
           for(size_t k = shift; k < endIdx; ++k) {
             dataLocal[col * domGSize + k - shift] = petscArray[offset + k];
           }
-        }
+        }*/
 
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         Mat gDom;
-        MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, dataLocal.data(), &gDom);
+        //MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, dataLocal.data(), &gDom);
+        MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, petscArray + shift, &gDom);
+        MatDenseSetLDA(gDom, algebraicHelpers.localGsize);
         PetscCall(MatMatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), gDom, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom)));
         MatDestroy(&gDom);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
       }
-      MatDenseRestoreArrayRead(algebraicHelpers.GMatBuffer, &petscArray);
+      MatDenseRestoreArray(algebraicHelpers.GMatBuffer, &petscArray);
 
       PetscFunctionReturn(0);
     }
@@ -2979,7 +2982,7 @@ namespace gmshddm
             MatDenseGetColumnVecRead(sols[idom], c, &in);
             MatDenseGetColumnVecWrite(local, c, &out);
 
-            // Begin all then end all ?
+            // Parallize subdomains
             VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
             VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
 
