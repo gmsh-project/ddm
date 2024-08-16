@@ -2270,25 +2270,34 @@ namespace gmshddm
             VecDestroy(&localrhs);
           }
           _volume[idom]->solveForPETSc(b, x);
+          //KSPSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
 
-          for (unsigned i = 0; i < numRhs; ++i) {
-            Vec in, out;
-            MatDenseGetColumnVecRead(x, i, &in);
-            MatDenseGetColumnVecWrite(_B, i, &out);
-
-            VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
-            VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
-
-            MatDenseRestoreColumnVecRead(x, i, &in);
-            MatDenseRestoreColumnVecWrite(_B, i, &out);
-          }
-          //MatDestroy(&x);
+          
           this->_volumePhysicalSols[idom] = x;
           MatDestroy(&b);
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
+      // Get write access on columns, then loop over domains (to avoid deadlocks)
+      for(unsigned col = 0; col < numRhs; ++col) {
+        Vec in, out;
+        MatDenseGetColumnVecWrite(_B, col, &out);
+
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          if(!mpi::isItMySubdomain(idom)) {
+            continue;
+          }
+          MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in);
+          VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
+          MatDenseRestoreColumnVecRead(this->_volumePhysicalSols[idom], col, &in);
+        }
+
+        MatDenseRestoreColumnVecWrite(_B, col, &out);
+      }
+
+      gmshfem::msg::print << "Solved all subdomains and got the RHS" << gmshfem::msg::endl;
       PetscFunctionReturn(0);
     }
 
