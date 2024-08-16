@@ -1147,7 +1147,7 @@ namespace gmshddm
       s_printResources("DDM pre-processing before volume solve");
 
       PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
-      _solveAllVolumeAndExtractRhs();
+      PetscCallAbort(MPI_COMM_WORLD, _solveAllVolumeAndExtractRhs());
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
@@ -1578,9 +1578,9 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           Vec sol;
-          MatDenseGetColumnVecRead(_volumeSols[idom], idx, &sol);
+          MatDenseGetColumnVec(_volumeSols[idom], idx, &sol);
           _volume[idom]->loadPETScSolution(sol);
-          MatDenseRestoreColumnVecRead(_volumeSols[idom], idx, &sol);
+          MatDenseRestoreColumnVec(_volumeSols[idom], idx, &sol);
         }
       }
     }
@@ -2002,7 +2002,7 @@ namespace gmshddm
       PetscLogEventRegister("Alg: matmul", 0, &matmul);
 
       PetscLogEventBegin(checkrhscap, 0, 0, 0, 0);
-      _checkRhsCapacity(n);
+      PetscCall(_checkRhsCapacity(n));
       PetscLogEventEnd(checkrhscap, 0, 0, 0, 0);
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
@@ -2069,11 +2069,14 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void Formulation< T_Scalar >::_checkRhsCapacity(const unsigned int capacity)
+    PetscErrorCode Formulation< T_Scalar >::_checkRhsCapacity(const unsigned int capacity)
     {
+
+      PetscFunctionBeginUser;
+
       if (capacity == algebraicHelpers.rhsCapacity) {
         gmshfem::msg::debug << "Capacity is already set to " << capacity << gmshfem::msg::endl;
-        return;
+        PetscFunctionReturn(0);
       }
       algebraicHelpers.rhsCapacity = capacity;
 
@@ -2095,8 +2098,8 @@ namespace gmshddm
         }
         PetscInt numRows = _volume[idom]->getNumberOfUnknownDof();
         PetscInt numCols = capacity;
-        MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.incomingGVolumeMat[idom]);
-        MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.outgoingGVolumeMat[idom]);
+        PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.incomingGVolumeMat[idom]));
+        PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.outgoingGVolumeMat[idom]));
       }
 
       // Create the matrix of interface DOFs
@@ -2104,13 +2107,15 @@ namespace gmshddm
         PetscInt m, n;
         MatGetLocalSize(algebraicHelpers.GMatBuffer, &m, &n);
         if (m != static_cast<PetscInt>(algebraicHelpers.localGsize) || n != static_cast<PetscInt>(capacity)) {
-          MatDestroy(&algebraicHelpers.GMatBuffer);
-          MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, capacity, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer);
+          PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
+          PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
         }
       }
       else {
-        MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, capacity, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer);
+        PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
       }
+
+      PetscFunctionReturn(0);
     }
 
     template< class T_Scalar >
@@ -2223,8 +2228,10 @@ namespace gmshddm
 
 
     template< class T_Scalar >
-    void Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
+    PetscErrorCode Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
     {
+      PetscFunctionBeginUser;
+
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
@@ -2239,9 +2246,7 @@ namespace gmshddm
         }
       }
       MPI_Allreduce(MPI_IN_PLACE, &numRhs, 1, MPI_UNSIGNED, MPI_MAX, MPI_COMM_WORLD);
-      PetscPrintf(PETSC_COMM_WORLD, "Number of RHS: %d\n", numRhs);
-
-      MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, numRhs, PETSC_DECIDE, numRhs, nullptr, &_B);
+      PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, numRhs, nullptr, &_B));
       MatZeroEntries(_B);
 
 
@@ -2283,6 +2288,8 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
+
+      PetscFunctionReturn(0);
     }
 
     template< class T_Scalar >
