@@ -1349,6 +1349,8 @@ namespace gmshddm
           VecDuplicate(localPhysicalSol, &X);
           //_volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolume.at(idom), X);
           KSPSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolume.at(idom), X);
+          VecScale(X, -1.);
+
 
           VecAYPX(X, 1.0, localPhysicalSol);
           _volume[idom]->loadPETScSolution(X);
@@ -1507,6 +1509,7 @@ namespace gmshddm
           MatDuplicate(_volumePhysicalSols.at(idom), MAT_DO_NOT_COPY_VALUES, &X);
           //_volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolumeMat.at(idom), X);
           KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolumeMat.at(idom), X);
+          MatScale(X, -1.);
 
           MatAYPX(X, 1.0, _volumePhysicalSols.at(idom), DIFFERENT_NONZERO_PATTERN);
           if (_volumeSols[idom]) {
@@ -1562,6 +1565,8 @@ namespace gmshddm
 
             //_volume[idom]->solveForPETSc(RHS, _volumeSols[idom], true);
             KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), RHS, _volumeSols[idom]);
+            MatScale(_volumeSols[idom], -1.);
+
             if(sameMatrixWithArtificialAndPhysicalSources) {
               _activateBilinear(idom);
               _toggleAlgebraicSourceTerms(false);
@@ -2265,7 +2270,6 @@ namespace gmshddm
       PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, numRhs, nullptr, &_B));
       MatZeroEntries(_B);
 
-
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
@@ -2286,6 +2290,7 @@ namespace gmshddm
             VecDestroy(&localrhs);
           }
           KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
+          MatScale(x, -1.0);
           //_volume[idom]->solveForPETSc(b, x);
 
           
