@@ -119,5 +119,67 @@ namespace gmshddm
 
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< float > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
+    
+    #define USE_FULL_LU_ON_FIELDSPLIT
+    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, KSP* out)
+    {
+      PetscFunctionBeginUser;
+
+
+      std::string mode = "cholesky_split";
+      if(gmshddm::common::GmshDdm::currentInstance())
+        gmshddm::common::GmshDdm::currentInstance()->userDefinedParameter(mode, "ddm_sub_solver_config");
+
+      KSP ksp;
+
+      PetscCall(KSPCreate(PETSC_COMM_SELF, &ksp));
+      PetscCall(KSPSetOperators(ksp, volumeProblem, volumeProblem));
+      PetscCall(KSPSetType(ksp, KSPPREONLY));
+
+      PetscCall(KSPAppendOptionsPrefix(ksp, "ddm_sub_"));
+      PetscCall(KSPSetReusePreconditioner(ksp, PETSC_TRUE));
+      PC pc;
+      PetscCall(KSPGetPC(ksp, &pc));
+      if(mode == "lu") {
+        PetscCall(PCSetType(pc, PCLU));
+        PetscCall(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
+      }
+      else if(mode == "cholesky_split" || mode == "lu_split") {
+        PetscCall(PCSetType(pc, PCFIELDSPLIT));
+        PetscCall(PCFieldSplitSetType(pc, PC_COMPOSITE_MULTIPLICATIVE));
+        //PetscViewerAndFormat *vf;
+        //PetscViewerAndFormatCreate(PETSC_VIEWER_STDOUT_(PETSC_COMM_SELF), PETSC_VIEWER_DEFAULT, &vf);
+        //KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void **))PetscViewerAndFormatDestroy);
+        //PetscViewerAndFormatDestroy(&vf);
+
+        IS is;
+        PetscCall(ISCreateGeneral(PETSC_COMM_SELF, volumeIndices.size(), volumeIndices.data(), PETSC_COPY_VALUES, &is));
+        PetscCall(PCFieldSplitSetIS(pc, "volume_data", is));
+        PetscCall(KSPSetUp(ksp));
+
+        KSP *subksp;
+        PetscInt nsubksp;
+        PetscCall(PCFieldSplitGetSubKSP(pc, &nsubksp, &subksp));
+        for(PetscInt i = 0; i < nsubksp; i++) {
+          PetscCall(KSPSetType(subksp[i], KSPPREONLY));
+          PetscCall(KSPSetReusePreconditioner(subksp[i], PETSC_TRUE));
+          PC subpc;
+          PetscCall(KSPGetPC(subksp[i], &subpc));
+          PetscCall(PCSetType(subpc, mode == "lu_split" ? PCLU : PCCHOLESKY));
+          PetscCall(PCFactorSetMatSolverType(subpc, MATSOLVERMUMPS));
+          PetscCall(KSPSetTolerances(subksp[i], 1e-6, PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
+          PetscCall(KSPSetFromOptions(subksp[i]));
+        }
+      }
+      else {
+        throw std::runtime_error("Unknown subdomain solver type: " + mode);
+      }
+
+
+      PetscCall(KSPSetUp(ksp));
+
+      *out = ksp;
+      PetscFunctionReturn(0);
+    }
   } // namespace problem
 } // namespace gmshddm

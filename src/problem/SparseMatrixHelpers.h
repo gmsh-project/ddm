@@ -18,6 +18,8 @@
 #endif
 
 typedef struct _p_Mat *Mat;
+typedef struct _p_KSP *KSP;
+
 
 
 namespace gmshddm
@@ -36,5 +38,10 @@ namespace gmshddm
     */
     template< class T_Scalar >
     Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector<unsigned long long>& interfaceDofs);
+
+
+    // Get the KSP object for the input matrix and build the preconditioner.
+    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector<PetscInt>& volumeIndices, KSP* out);
+
   }
 } // namespace gmshddm

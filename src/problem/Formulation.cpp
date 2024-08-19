@@ -1112,16 +1112,23 @@ namespace gmshddm
     {
       gmshfem::common::Timer time;
       time.tick();
-#define USE_ASSEMBLY
-#ifdef USE_ASSEMBLY
-      _preproAlgebraic();
-      _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
-#endif
+
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
-      PetscLogEvent assembly_mat, compute_rhs;
+      PetscLogEvent assembly_mat, compute_rhs, sub_setup, comm_setup;
       PetscLogEventRegister("DDMAssemble", 0, &assembly_mat);
       PetscLogEventRegister("DDMPhysSolve", 0, &compute_rhs);
+      PetscLogEventRegister("DDMSubSetup", 0, &sub_setup);
+      PetscLogEventRegister("DDMCommSetup", 0, &comm_setup);
+
+
+#define USE_ASSEMBLY
+#ifdef USE_ASSEMBLY
+      PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
+      _preproAlgebraic();
+      _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
+      PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
+#endif
 
       _physicalCommutator = true;
       _artificialCommutator = false;
@@ -1142,6 +1149,10 @@ namespace gmshddm
       PetscLogEventBegin(assembly_mat, 0, 0, 0, 0);
       _assembleAllVolume();
       PetscLogEventEnd(assembly_mat, 0, 0, 0, 0);
+
+      PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
+      _setupSubdomainKSP();
+      PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing before volume solve");
@@ -1336,7 +1347,9 @@ namespace gmshddm
           Vec localPhysicalSol;
           MatDenseGetColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
           VecDuplicate(localPhysicalSol, &X);
-          _volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolume.at(idom), X);
+          //_volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolume.at(idom), X);
+          KSPSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolume.at(idom), X);
+
           VecAYPX(X, 1.0, localPhysicalSol);
           _volume[idom]->loadPETScSolution(X);
           MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
@@ -1492,7 +1505,9 @@ namespace gmshddm
 
           Mat X;
           MatDuplicate(_volumePhysicalSols.at(idom), MAT_DO_NOT_COPY_VALUES, &X);
-          _volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolumeMat.at(idom), X);
+          //_volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolumeMat.at(idom), X);
+          KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolumeMat.at(idom), X);
+
           MatAYPX(X, 1.0, _volumePhysicalSols.at(idom), DIFFERENT_NONZERO_PATTERN);
           if (_volumeSols[idom]) {
             MatDestroy(&_volumeSols[idom]);
@@ -1545,7 +1560,8 @@ namespace gmshddm
             }
             MatDuplicate(RHS, MAT_DO_NOT_COPY_VALUES, &_volumeSols[idom]);
 
-            _volume[idom]->solveForPETSc(RHS, _volumeSols[idom], true);
+            //_volume[idom]->solveForPETSc(RHS, _volumeSols[idom], true);
+            KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), RHS, _volumeSols[idom]);
             if(sameMatrixWithArtificialAndPhysicalSources) {
               _activateBilinear(idom);
               _toggleAlgebraicSourceTerms(false);
@@ -2269,8 +2285,8 @@ namespace gmshddm
             MatDenseRestoreColumnVecWrite(b, i, &col);
             VecDestroy(&localrhs);
           }
-          _volume[idom]->solveForPETSc(b, x);
-          //KSPSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
+          KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
+          //_volume[idom]->solveForPETSc(b, x);
 
           
           this->_volumePhysicalSols[idom] = x;
@@ -2784,6 +2800,62 @@ namespace gmshddm
       VecDestroy(&dummyVecOut);
     }
 
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_setupSubdomainKSP()
+    {
+      PetscFunctionBeginUser;
+
+      PetscLogEvent generate_is;
+      PetscLogEventRegister("DDMSetupIS", 0, &generate_is);
+      
+
+      for (unsigned idom = 0; idom < size(); ++idom) {
+        if (mpi::isItMySubdomain(idom)) {
+          _volume[idom]->getLHS(_mats[idom]);
+          //_mats[idom].save("subdomain_" + std::to_string(idom) + "_lhs");
+          //_mats[idom].saveSpyPlot("subdomain_" + std::to_string(idom) + "_lhs");
+          KSP ksp;
+          // Generatie IS of the volume
+          PetscLogEventBegin(generate_is, 0, 0, 0, 0);
+          std::unordered_set< PetscInt > interfacesIndices;
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned j : _topology[idom]) {
+              if(!(*itField->first).isDefined(idom, j)) {
+                continue;
+              }
+              const auto &mapping = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+              /*for (auto val: mapping) {
+                interfacesIndices.insert(val);
+              }*/
+              for(auto [dofPtr, val] : (*itField->first)(idom, j)) {
+                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                  interfacesIndices.insert(dofPtr->numDof() - 1);
+                }
+              }
+            }
+          }
+          for (auto intIndex : interfacesIndices) {
+            //gmshfem::msg::print << "Interface dof " << intIndex << gmshfem::msg::endl;
+          }
+
+          //gmshfem::msg::print << "Subdomain " << idom << " has " << interfacesIndices.size() << " interface dofs" << gmshfem::msg::endl;
+          // Take the complemntary set
+          std::vector< PetscInt > indices;
+          indices.reserve(_volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size());
+          for(unsigned i = 0; i < _volume[idom]->getNumberOfUnknownDof(); ++i) {
+            if(interfacesIndices.count(i) == 0) {
+              indices.push_back(i);
+            }
+          }
+          PetscLogEventEnd(generate_is, 0, 0, 0, 0);
+          PetscCall(getSubdomainSolver(_mats[idom].getPetsc(), indices, &ksp));
+          this->algebraicHelpers.subdomainSolvers[idom] = ksp;
+        }
+      }
+
+      PetscFunctionReturn(0);
+    }
+
 
     template< class T_Scalar >
     int MatVectProductImpl(Mat A, Vec X, Vec Y, bool IA)
@@ -2899,7 +2971,9 @@ namespace gmshddm
           //auto volumeRHS = localRHSs[idom];
           auto volumeRHS = formulation->algebraicHelpers.outgoingGVolume.at(idom);
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
-          formulation->_volume[idom]->solveForPETSc(volumeRHS, volumeRHS, true);
+//          formulation->_volume[idom]->solveForPETSc(volumeRHS, volumeRHS, true);
+          KSPSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, volumeRHS);
+          VecScale(volumeRHS, -1.);
           sols[idom] = volumeRHS;
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
@@ -2976,7 +3050,9 @@ namespace gmshddm
           Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
           Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
-          formulation->_volume[idom]->solveForPETSc(volumeRHS, sol, true);
+          //formulation->_volume[idom]->solveForPETSc(volumeRHS, sol, true);
+          KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol);
+          MatScale(sol, -1.);
           sols[idom] = sol;
 
           gmshfem::common::Options::instance()->verbose = outerVerbosity;

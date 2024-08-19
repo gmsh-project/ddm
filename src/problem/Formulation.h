@@ -105,8 +105,12 @@ namespace gmshddm
 
         VecScatter globalInterfaceScatter = nullptr;
 
+        // Custom KSP instead of gmshFEM, to customiez subdomain solver
+        std::unordered_map< unsigned, KSP > subdomainSolvers;
+
       } algebraicHelpers;
 
+      std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
@@ -133,6 +137,7 @@ namespace gmshddm
       void _preproAlgebraic();
       void _setupG_ijIndices();
       void _setupGlobalInterfaceScatter();
+      PetscErrorCode _setupSubdomainKSP();
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
