@@ -290,6 +290,8 @@ int main(int argc, char **argv)
       sources.push_back({x, y, geo.Lz - 100});
     }
   }
+  //sources.resize(1);
+
   gmshfem::msg::print << "Number of sources: " << sources.size() << gmshfem::msg::endl;
   std::string meshName = "mesh";
   bool saveMesh = false;
@@ -314,7 +316,6 @@ int main(int argc, char **argv)
     }
     mpi::barrier();
   }
-  //sources.resize(1);
   auto salt = readSalt();
 
   double freq = 2;
