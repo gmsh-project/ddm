@@ -356,10 +356,10 @@ int main(int argc, char **argv)
   example::Mesh myMesh(meshTxtPath);
   timeLoadMesh.tock();
   timeCreateEdges.tick();
-  gmsh::model::mesh::createEdges();
+  //gmsh::model::mesh::createEdges();
   timeCreateEdges.tock();
   timeCreateFaces.tick();
-  gmsh::model::mesh::createFaces();
+  //gmsh::model::mesh::createFaces();
   timeCreateFaces.tock();
   gmshfem::msg::info << "Time to load mesh on rank, create edges, create faces " << mpi::getMPIRank() << ": " << timeLoadMesh  << ", " << timeCreateEdges << ", " << timeCreateFaces << gmshfem::msg::endl;
 
