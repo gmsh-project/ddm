@@ -350,12 +350,18 @@ int main(int argc, char **argv)
     meshTxtPath = meshName + ".txt";
   }
 
-  gmshfem::common::Timer timeLoadMesh;
+  gmshfem::common::Timer timeLoadMesh, timeCreateEdges, timeCreateFaces;
   timeLoadMesh.tick();
   gmsh::open(meshMshPath);
   example::Mesh myMesh(meshTxtPath);
   timeLoadMesh.tock();
-  gmshfem::msg::info << "Time to load mesh on rank " << mpi::getMPIRank() << ": " << timeLoadMesh << gmshfem::msg::endl;
+  timeCreateEdges.tick();
+  gmsh::model::mesh::createEdges();
+  timeCreateEdges.tock();
+  timeCreateFaces.tick();
+  gmsh::model::mesh::createFaces();
+  timeCreateFaces.tock();
+  gmshfem::msg::info << "Time to load mesh on rank, create edges, create faces " << mpi::getMPIRank() << ": " << timeLoadMesh  << ", " << timeCreateEdges << ", " << timeCreateFaces << gmshfem::msg::endl;
 
   bool saveK = false;
   gmshDdm.userDefinedParameter(saveK, "saveK");
