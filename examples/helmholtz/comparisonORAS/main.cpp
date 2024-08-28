@@ -363,8 +363,6 @@ int main(int argc, char **argv)
     gmshfem::post::save(k, myMesh.getOmegaAll(), "k");
   }
 
-  gmsh::model::mesh::createEdges();
-  gmsh::model::mesh::createFaces();
   auto ndom = geo.nDoms();
   if(ndom != mpi::getMPISize()) {
     gmshfem::msg::print << "Number of domains does not match the number of MPI processes" << gmshfem::msg::endl;
@@ -376,6 +374,9 @@ int main(int argc, char **argv)
 
   std::string mode = "oras";
   gmshDdm.userDefinedParameter(mode, "mode");
+  if (mpi::getMPIRank() == 0)
+    gmshfem::msg::info << "Mode: " << mode << gmshfem::msg::endl;
+    
   if(mode == "oras")
     solveORAS(myMesh, k, order);
   else if(mode == "direct")
