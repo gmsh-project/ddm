@@ -966,9 +966,9 @@ namespace example
     }
 
     gmsh::model::mesh::generate(3);
+    gmsh::option::setNumber("Mesh.Binary", 1);
 
-
-      gmsh::write(name + ".msh");
+    gmsh::write(name + ".msh");
   }
 
   Mesh::Mesh(const std::string &path)

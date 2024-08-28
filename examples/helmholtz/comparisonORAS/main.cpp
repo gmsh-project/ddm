@@ -336,8 +336,26 @@ int main(int argc, char **argv)
   auto v = v0 * (1 + alpha * pow(sin(beta * z<std::complex<double>>()), 2));
   k = freq * 2 * 3.1415 / v;
 
-  gmsh::open(meshName + ".msh");
-  example::Mesh myMesh(meshName + ".txt");
+  std::string meshFullPath;
+  std::string meshMshPath;
+  std::string meshTxtPath;
+  if (gmshFem.userDefinedParameter(meshFullPath, "meshFullPath"))
+  {
+    meshMshPath = meshFullPath + ".msh";
+    meshTxtPath = meshFullPath + ".txt";
+  }
+  else
+  {
+    meshMshPath = meshName + ".msh";
+    meshTxtPath = meshName + ".txt";
+  }
+
+  gmshfem::common::Timer timeLoadMesh;
+  timeLoadMesh.tick();
+  gmsh::open(meshMshPath);
+  example::Mesh myMesh(meshTxtPath);
+  timeLoadMesh.tock();
+  gmshfem::msg::info << "Time to load mesh on rank " << mpi::getMPIRank() << ": " << timeLoadMesh << gmshfem::msg::endl;
 
   bool saveK = false;
   gmshDdm.userDefinedParameter(saveK, "saveK");
@@ -349,6 +367,7 @@ int main(int argc, char **argv)
   gmsh::model::mesh::createFaces();
   auto ndom = geo.nDoms();
   if(ndom != mpi::getMPISize()) {
+    gmshfem::msg::print << "Number of domains does not match the number of MPI processes" << gmshfem::msg::endl;
     return 0;
   }
 
