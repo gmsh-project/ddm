@@ -220,7 +220,7 @@ namespace example
             }
           }
           std::string name = "volume_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
-          splitMeshData.volumeEntitiesTag[{i, j, k}] = addPhysicalGroup(3, entities, 1000 * geo.domIdx(i,j,k) + 7, name);
+          splitMeshData.volumeEntitiesTag[{i, j, k}] = addPhysicalGroup(3, entities, 10000 * geo.domIdx(i, j, k) + 7, name);
           splitMeshData.volumeEntities[{i, j, k}] = entities;
         }
       }
