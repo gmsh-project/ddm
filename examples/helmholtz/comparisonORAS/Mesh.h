@@ -120,7 +120,18 @@ namespace example
       return _src;
     }
 
-    void serialize(const std::string& path) const;
+    void serialize(const std::string &path) const;
+
+    struct {
+      using Point = std::tuple< int, int, int >;
+      std::map< Point, std::vector< int > > volumeEntities;
+      std::map< Point, int > volumeEntitiesTag;
+      std::map< Point, std::vector< int > > domainsXY, domainsXZ, domainsYZ;
+      std::map< Point, int > domainsXYTag, domainsXZTag, domainsYZTag;
+      std::map< Point, std::vector< int > > edgesX, edgesY, edgesZ;
+      std::map< Point, int > edgesXTag, edgesYTag, edgesZTag;
+
+    } splitMeshData;
   };
 
 } // namespace example

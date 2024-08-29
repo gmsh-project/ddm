@@ -208,7 +208,6 @@ namespace example
     gmsh::model::geo::synchronize();
     
     // Configure volumes
-    std::map< Point, int > innerDomains;
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny; ++j) {
         for(int k = 0; k < geo.nz; ++k) {
@@ -221,14 +220,14 @@ namespace example
             }
           }
           std::string name = "volume_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
-          innerDomains[{i, j, k}] = addPhysicalGroup(3, entities, 1000 * geo.domIdx(i,j,k) + 7, name);
+          splitMeshData.volumeEntitiesTag[{i, j, k}] = addPhysicalGroup(3, entities, 1000 * geo.domIdx(i,j,k) + 7, name);
+          splitMeshData.volumeEntities[{i, j, k}] = entities;
         }
       }
     }
 
     // Configure surfaces
     // On Z axis
-    std::map< Point, int > domainsXY;
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny; ++j) {
         for(int k = 0; k < geo.nz + 1; ++k) {
@@ -240,14 +239,14 @@ namespace example
           }
           std::string name = "faceXY_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
 
-          domainsXY[{i, j, k}] = addPhysicalGroup(2, {entities}, -1, name);
+          splitMeshData.domainsXYTag[{i, j, k}] = addPhysicalGroup(2, {entities}, -1, name);
+          splitMeshData.domainsXY[{i, j, k}] = entities;
         }
       }
     }
 
     // Configure surfaces
     // On Y axis
-    std::map< Point, int > domainsXZ;
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny + 1; ++j) {
         for(int k = 0; k < geo.nz; ++k) {
@@ -259,14 +258,14 @@ namespace example
           }
           std::string name = "faceXZ_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
 
-          domainsXZ[{i, j, k}] = addPhysicalGroup(2, {entities}, -1, name);
+          splitMeshData.domainsXZTag[{i, j, k}] = addPhysicalGroup(2, {entities}, -1, name);
+          splitMeshData.domainsXZ[{i, j, k}] = entities;
         }
       }
     }
 
     // Configure surfaces
     // On X axis
-    std::map< Point, int > domainsYZ;
     for(int i = 0; i < geo.nx + 1; ++i) {
       for(int j = 0; j < geo.ny; ++j) {
         for(int k = 0; k < geo.nz; ++k) {
@@ -278,16 +277,13 @@ namespace example
           }
           std::string name = "faceYZ_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
 
-          domainsYZ[{i, j, k}] = addPhysicalGroup(2, {entities}, -1, name);
+          splitMeshData.domainsYZTag[{i, j, k}] = addPhysicalGroup(2, {entities}, -1, name);
+          splitMeshData.domainsYZ[{i, j, k}] = entities;
         }
       }
     }
 
     // Configure edges ENTITIES (made of 3 edges each)
-    std::map< Point, int > edgesX;
-    std::map< Point, int > edgesY;
-    std::map< Point, int > edgesZ;
-
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny + 1; ++j) {
         for(int k = 0; k < geo.nz + 1; ++k) {
@@ -295,7 +291,7 @@ namespace example
           for(int d = 0; d < 3; ++d) {
             entities.push_back(linesX[{3 * i + d, j * 3, k * 3}]);
           }
-          edgesX[{i, j, k}] = addPhysicalGroup(1,
+          splitMeshData.edgesXTag[{i, j, k}] = addPhysicalGroup(1,
                                                entities,
                                                -1,
                                                "edgeX_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
@@ -310,7 +306,7 @@ namespace example
           for(int d = 0; d < 3; ++d) {
             entities.push_back(linesY[{i * 3, 3 * j + d, k * 3}]);
           }
-          edgesY[{i, j, k}] = addPhysicalGroup(1,
+          splitMeshData.edgesYTag[{i, j, k}] = addPhysicalGroup(1,
                                                entities,
                                                -1,
                                                "edgeY_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
@@ -325,7 +321,7 @@ namespace example
           for(int d = 0; d < 3; ++d) {
             entities.push_back(linesZ[{i * 3, j * 3, 3 * k + d}]);
           }
-          edgesZ[{i, j, k}] = addPhysicalGroup(1,
+          splitMeshData.edgesZTag[{i, j, k}] = addPhysicalGroup(1,
                                                entities,
                                                -1,
                                                "edgeZ_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
@@ -452,35 +448,35 @@ namespace example
           int idx = geo.domIdx(i, j, k);
           this->_domains.emplace_back(idx, *this);
           auto &sub = _domains[idx];
-          sub._volume = gmshfem::domain::Domain(3, innerDomains[{i, j, k}]); // Find tag
+          sub._volume = gmshfem::domain::Domain(3, splitMeshData.volumeEntitiesTag[{i, j, k}]); // Find tag
           std::array< gmshfem::domain::Domain, 6 > domInterfaces;
 
           // x prev, x next, y prev, y next, z prev, z next
-          sub._faces[WEST] = domInterfaces[0] = Domain(2, domainsYZ[{i, j, k}]);
-          sub._faces[EAST] = domInterfaces[1] = Domain(2, domainsYZ[{i+1, j, k}]);
-          sub._faces[SOUTH] = domInterfaces[2] = Domain(2, domainsXZ[{i, j, k}]);
-          sub._faces[NORTH] = domInterfaces[3] = Domain(2, domainsXZ[{i, j+1, k}]);
-          sub._faces[BOTTOM] = domInterfaces[4] = Domain(2, domainsXY[{i, j, k}]);
-          sub._faces[TOP] = domInterfaces[5] = Domain(2, domainsXY[{i, j, k+1}]);
+          sub._faces[WEST] = domInterfaces[0] = Domain(2, splitMeshData.domainsYZTag[{i, j, k}]);
+          sub._faces[EAST] = domInterfaces[1] = Domain(2, splitMeshData.domainsYZTag[{i + 1, j, k}]);
+          sub._faces[SOUTH] = domInterfaces[2] = Domain(2, splitMeshData.domainsXZTag[{i, j, k}]);
+          sub._faces[NORTH] = domInterfaces[3] = Domain(2, splitMeshData.domainsXZTag[{i, j + 1, k}]);
+          sub._faces[BOTTOM] = domInterfaces[4] = Domain(2, splitMeshData.domainsXYTag[{i, j, k}]);
+          sub._faces[TOP] = domInterfaces[5] = Domain(2, splitMeshData.domainsXYTag[{i, j, k + 1}]);
 
           // Configure edges
           // West face
-          sub._edges[{WEST, NONE, TOP}] = Domain(1, edgesY[{i, j, k+1}]);
-          sub._edges[{WEST, NONE, BOTTOM}] = Domain(1, edgesY[{i, j, k}]);
-          sub._edges[{WEST, NORTH, NONE}] = Domain(1, edgesZ[{i, j+1, k}]);
-          sub._edges[{WEST, SOUTH, NONE}] = Domain(1, edgesZ[{i, j, k}]);
+          sub._edges[{WEST, NONE, TOP}] = Domain(1, splitMeshData.edgesYTag[{i, j, k+1}]);
+          sub._edges[{WEST, NONE, BOTTOM}] = Domain(1, splitMeshData.edgesYTag[{i, j, k}]);
+          sub._edges[{WEST, NORTH, NONE}] = Domain(1, splitMeshData.edgesZTag[{i, j+1, k}]);
+          sub._edges[{WEST, SOUTH, NONE}] = Domain(1, splitMeshData.edgesZTag[{i, j, k}]);
 
           // East face
-          sub._edges[{EAST, NONE, TOP}] = Domain(1, edgesY[{i+1, j, k+1}]);
-          sub._edges[{EAST, NONE, BOTTOM}] = Domain(1, edgesY[{i+1, j, k}]);
-          sub._edges[{EAST, NORTH, NONE}] = Domain(1, edgesZ[{i+1, j+1, k}]);
-          sub._edges[{EAST, SOUTH, NONE}] = Domain(1, edgesZ[{i+1, j, k}]);
+          sub._edges[{EAST, NONE, TOP}] = Domain(1, splitMeshData.edgesYTag[{i+1, j, k+1}]);
+          sub._edges[{EAST, NONE, BOTTOM}] = Domain(1, splitMeshData.edgesYTag[{i+1, j, k}]);
+          sub._edges[{EAST, NORTH, NONE}] = Domain(1, splitMeshData.edgesZTag[{i+1, j+1, k}]);
+          sub._edges[{EAST, SOUTH, NONE}] = Domain(1, splitMeshData.edgesZTag[{i+1, j, k}]);
 
           // Now the X-pointing edges
-          sub._edges[{NONE, NORTH, TOP}] = Domain(1, edgesX[{i, j+1, k+1}]);
-          sub._edges[{NONE, NORTH, BOTTOM}] = Domain(1, edgesX[{i, j+1, k}]);
-          sub._edges[{NONE, SOUTH, TOP}] = Domain(1, edgesX[{i, j, k+1}]);
-          sub._edges[{NONE, SOUTH, BOTTOM}] = Domain(1, edgesX[{i, j, k}]);
+          sub._edges[{NONE, NORTH, TOP}] = Domain(1, splitMeshData.edgesXTag[{i, j+1, k+1}]);
+          sub._edges[{NONE, NORTH, BOTTOM}] = Domain(1, splitMeshData.edgesXTag[{i, j+1, k}]);
+          sub._edges[{NONE, SOUTH, TOP}] = Domain(1, splitMeshData.edgesXTag[{i, j, k+1}]);
+          sub._edges[{NONE, SOUTH, BOTTOM}] = Domain(1, splitMeshData.edgesXTag[{i, j, k}]);
 
           // The 8 corners
           sub._corners[{false, false, false}] = Domain(0, corners[{i, j, k}]);
