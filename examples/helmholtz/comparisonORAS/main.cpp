@@ -308,6 +308,7 @@ int main(int argc, char **argv)
       gmshfem::msg::print << "Creating mesh - Done" << gmshfem::msg::endl;
 
       myMesh.serialize(meshName + ".txt");
+      myMesh.saveSplittedMesh(meshName + "_splitted");
       //gmshfem::post::save(k, myMesh.getOmegaAll(), "k");
 
       /*for (unsigned i = 0; i < myMesh.getGeometry().nDoms(); ++i) {

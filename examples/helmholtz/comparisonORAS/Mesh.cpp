@@ -1174,7 +1174,38 @@ namespace example
     file << "end_global_entities" << std::endl;
   }
 
-  Subdomain::Subdomain(int tag, const Mesh &parentMesh) : tag(tag), _parentMesh(parentMesh)
+  void Mesh::saveSplittedMesh(const std::string &path) const
+  {
+    int domIdx = 0;
+    const Geometry &geo = _geo;
+    using Point = std::tuple< int, int, int >;
+
+    for(int i = 0; i < geo.nx; ++i) {
+      for(int j = 0; j < geo.ny; ++j) {
+        for(int k = 0; k < geo.nz; ++k) {
+          Point idx = {i, j, k};
+          gmsh::model::removePhysicalGroups();
+          gmsh::model::addPhysicalGroup(3, splitMeshData.volumeEntities.at(idx), splitMeshData.volumeEntitiesTag.at(idx), "volume_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+
+          // Add surfaces
+          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXY.at(Point(i, j, k)), splitMeshData.domainsXYTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXY.at(Point(i, j, k+1)), splitMeshData.domainsXYTag.at(Point(i, j, k+1)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k+1));
+
+          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXZ.at(Point(i, j, k)), splitMeshData.domainsXZTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXZ.at(Point(i, j+1, k)), splitMeshData.domainsXZTag.at(Point(i, j+1, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j+1) + "_" + std::to_string(k));
+
+          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i, j, k)), splitMeshData.domainsYZTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i+1, j, k)), splitMeshData.domainsYZTag.at(Point(i+1, j, k)), "surface_" + std::to_string(i+1) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          
+          gmsh::model::geo::synchronize();
+          gmsh::write(path + "_" + std::to_string(domIdx++) + ".msh");
+        }
+      }
+    }
+  }
+
+  Subdomain::Subdomain(int tag, const Mesh &parentMesh) :
+    tag(tag), _parentMesh(parentMesh)
   {
   }
 

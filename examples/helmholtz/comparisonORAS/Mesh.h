@@ -121,6 +121,7 @@ namespace example
     }
 
     void serialize(const std::string &path) const;
+    void saveSplittedMesh(const std::string &path) const;
 
     struct {
       using Point = std::tuple< int, int, int >;
