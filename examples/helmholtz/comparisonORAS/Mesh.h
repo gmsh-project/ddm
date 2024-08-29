@@ -131,6 +131,7 @@ namespace example
       std::map< Point, int > domainsXYTag, domainsXZTag, domainsYZTag;
       std::map< Point, std::vector< int > > edgesX, edgesY, edgesZ;
       std::map< Point, int > edgesXTag, edgesYTag, edgesZTag;
+      std::vector<std::tuple<int, int, int>> sourceTags; // Dom, entity, tag
 
     } splitMeshData;
   };

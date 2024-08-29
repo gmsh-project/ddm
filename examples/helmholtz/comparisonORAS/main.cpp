@@ -175,6 +175,9 @@ void solveOSM(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<std
   auto dS = config.coefs(k).dS;
 
   for(unsigned int i = 0; i < ndom; ++i) {
+    /*if (!mpi::isItMySubdomain(i)) {
+      continue;
+    }*/
     // VOLUME TERMS
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
@@ -317,11 +320,12 @@ int main(int argc, char **argv)
     }
     mpi::barrier();
   }
-  auto salt = readSalt();
+  //auto salt = readSalt();
 
   double freq = 2;
   gmshDdm.userDefinedParameter(freq, "freq");
-  auto k = freq * 2 * 3.1415 / salt.velocity;
+  //auto k = freq * 2 * 3.1415 / salt.velocity;
+  gmshfem::function::ScalarFunction<std::complex<double>> k = freq * 2 * 3.1415 / 2000;
   bool usesalt = false;
   gmshDdm.userDefinedParameter(usesalt, "salt");
   gmshfem::msg::info << "Using Salt model ? " << usesalt << gmshfem::msg::endl;
@@ -340,6 +344,10 @@ int main(int argc, char **argv)
   std::string meshFullPath;
   std::string meshMshPath;
   std::string meshTxtPath;
+
+  bool useSplitted = false;
+  gmshDdm.userDefinedParameter(useSplitted, "useSplitted");
+
   if (gmshFem.userDefinedParameter(meshFullPath, "meshFullPath"))
   {
     meshMshPath = meshFullPath + ".msh";
@@ -350,10 +358,19 @@ int main(int argc, char **argv)
     meshMshPath = meshName + ".msh";
     meshTxtPath = meshName + ".txt";
   }
+  if(useSplitted) {
+    meshMshPath = meshName + "_splitted_" + std::to_string(mpi::getMPIRank()) + ".msh";
+    for(unsigned i = 0; i < mpi::getMPISize(); ++i) {
+      if(mpi::isItMySubdomain(i)) {
+        gmsh::open(meshName + "_splitted_" + std::to_string(i) + ".msh");
+      }
+    }
+  }
 
   gmshfem::common::Timer timeLoadMesh, timeCreateEdges, timeCreateFaces;
   timeLoadMesh.tick();
-  gmsh::open(meshMshPath);
+  if (!useSplitted)
+    gmsh::open(meshMshPath);
   example::Mesh myMesh(meshTxtPath);
   timeLoadMesh.tock();
   timeCreateEdges.tick();

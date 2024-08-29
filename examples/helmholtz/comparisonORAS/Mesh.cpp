@@ -432,6 +432,7 @@ namespace example
       int tag = addPhysicalGroup(0, {sourcesPoints[s]}, -1, "source_" + std::to_string(s));
       gmsh::model::geo::synchronize();
       _src.emplace_back(idom, gmshfem::domain::Domain(0, tag));
+      splitMeshData.sourceTags.push_back({idom, sourcesPoints[s], tag});
     }
 
     gmsh::model::geo::synchronize();
@@ -1184,6 +1185,7 @@ namespace example
       for(int j = 0; j < geo.ny; ++j) {
         for(int k = 0; k < geo.nz; ++k) {
           Point idx = {i, j, k};
+          domIdx = geo.domIdx(i, j, k);
           gmsh::model::removePhysicalGroups();
           gmsh::model::addPhysicalGroup(3, splitMeshData.volumeEntities.at(idx), splitMeshData.volumeEntitiesTag.at(idx), "volume_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
 
@@ -1196,9 +1198,17 @@ namespace example
 
           gmsh::model::addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i, j, k)), splitMeshData.domainsYZTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
           gmsh::model::addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i+1, j, k)), splitMeshData.domainsYZTag.at(Point(i+1, j, k)), "surface_" + std::to_string(i+1) + "_" + std::to_string(j) + "_" + std::to_string(k));
+
+          // Corners ETC: todo
+
+          // sources
+          for (auto [dom, entity, tag]: splitMeshData.sourceTags) {
+            if (dom == domIdx)
+              gmsh::model::addPhysicalGroup(0, {entity}, tag, "source_" + std::to_string(domIdx));
+          }
           
           gmsh::model::geo::synchronize();
-          gmsh::write(path + "_" + std::to_string(domIdx++) + ".msh");
+          gmsh::write(path + "_" + std::to_string(domIdx) + ".msh");
         }
       }
     }
