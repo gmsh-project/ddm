@@ -1124,10 +1124,13 @@ namespace gmshddm
 
 #define USE_ASSEMBLY
 #ifdef USE_ASSEMBLY
+      MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
       _preproAlgebraic();
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
       PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
+      MPI_Barrier(MPI_COMM_WORLD);
+
 #endif
 
       _physicalCommutator = true;
@@ -1146,15 +1149,18 @@ namespace gmshddm
 
       // Assemble locally on each processor
       s_printResources("DDM pre-processing before volume assembly");
+      MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(assembly_mat, 0, 0, 0, 0);
       _assembleAllVolume();
       PetscLogEventEnd(assembly_mat, 0, 0, 0, 0);
+      MPI_Barrier(MPI_COMM_WORLD);
 
+      MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       _setupSubdomainKSP();
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
-
       MPI_Barrier(MPI_COMM_WORLD);
+
       s_printResources("DDM pre-processing before volume solve");
 
       PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
