@@ -2398,6 +2398,9 @@ namespace gmshddm
     {
       s_printResources("DDM assembly of custom RHS operator");
       this->_toggleAlgebraicSourceTerms(true);
+      if (mpi::getMPIRank() == 0)
+        gmshfem::msg::info << "Assembling Algebraic matrices" << gmshfem::msg::endl;
+      MPI_Barrier(MPI_COMM_WORLD);
       _assembleAllVolume(); // Assemble the volumic system of each "RHS generator".
       // Todo later: update pattern to remove zero entries
 
@@ -2408,6 +2411,9 @@ namespace gmshddm
 
       std::unordered_map< unsigned, unsigned > interfaceSizes;
       _setupG_ijIndices();
+      if (mpi::getMPIRank() == 0)
+        gmshfem::msg::info << "_setupG_ijIndices done." << gmshfem::msg::endl;
+      MPI_Barrier(MPI_COMM_WORLD);
 
       // DEBUG: look at where the fields start
       unsigned myOffset = 0;
@@ -2512,6 +2518,12 @@ namespace gmshddm
 
         // Second loop: actually build all the scatterers, with correct shifts
         // First, remove if any, previous scatterers (if multiple assemblies)
+
+        if(mpi::getMPIRank() == 0) {
+          gmshfem::msg::info << "Building volume to interface scatterers" << gmshfem::msg::endl;
+        }
+
+
         for(auto scatpairs : algebraicHelpers.fromVolumeToInterfaceScatters) {
           VecScatterDestroy(&scatpairs.second);
         }
