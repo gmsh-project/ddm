@@ -2545,8 +2545,13 @@ namespace gmshddm
       }
       VecDestroy(&localgout);
 
+
       this->_toggleAlgebraicSourceTerms(false);
+      if(mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Preprocessing of algebraic part is done." << gmshfem::msg::endl;
       }
+      MPI_Barrier(MPI_COMM_WORLD);
+    }
 
     template< class T_Scalar >
     void Formulation< T_Scalar >::_setupG_ijIndices()
