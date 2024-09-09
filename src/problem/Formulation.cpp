@@ -2263,6 +2263,10 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
+      PetscLogEvent volrhs, solve;
+      PetscLogEventRegister("physRhsLoop", 0, &volrhs);
+      PetscLogEventRegister("physSolve", 0, &solve);
+
       gmshfem::common::Timer time;
       time.tick();
 
@@ -2293,6 +2297,7 @@ namespace gmshddm
         MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &x);
         MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b);
         MatZeroEntries(b);
+        PetscLogEventBegin(volrhs, 0, 0, 0, 0);
         for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
           Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
           Vec col;
@@ -2301,7 +2306,10 @@ namespace gmshddm
           MatDenseRestoreColumnVecWrite(b, i, &col);
           VecDestroy(&localrhs);
         }
+        PetscLogEventEnd(volrhs, 0, 0, 0, 0);
+        PetscLogEventBegin(solve, 0, 0, 0, 0);
         KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
+        PetscLogEventEnd(solve, 0, 0, 0, 0);
         MatScale(x, -1.0);
         //_volume[idom]->solveForPETSc(b, x);
 
