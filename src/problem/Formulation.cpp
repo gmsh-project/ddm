@@ -1163,6 +1163,7 @@ namespace gmshddm
 
       s_printResources("DDM pre-processing before volume solve");
 
+      MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
       PetscCallAbort(MPI_COMM_WORLD, _solveAllVolumeAndExtractRhs());
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
@@ -1172,7 +1173,7 @@ namespace gmshddm
 
       time.tock();
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Done assembling in " << time << "s" << gmshfem::msg::endl;
+        gmshfem::msg::info << "Done DDM assembling in " << time << "s" << gmshfem::msg::endl;
       }
 
       return time;
@@ -2262,6 +2263,9 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
+      gmshfem::common::Timer time;
+      time.tick();
+
       if(_B != nullptr) {
         MatDestroy(&_B);
       }
@@ -2324,7 +2328,8 @@ namespace gmshddm
         MatDenseRestoreColumnVecWrite(_B, col, &out);
       }
 
-      gmshfem::msg::print << "Solved all subdomains and got the RHS" << gmshfem::msg::endl;
+      time.tock();
+      gmshfem::msg::print << "_solveAllVolumeAndExtractRhs done in " << time << "s on rank " << mpi::getMPIRank() << "." << gmshfem::msg::endl;
       PetscFunctionReturn(0);
     }
 
