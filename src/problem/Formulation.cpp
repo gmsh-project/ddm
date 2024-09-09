@@ -2281,33 +2281,34 @@ namespace gmshddm
       MatZeroEntries(_B);
 
       for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
-          if(gmshddm::common::Options::instance()->memory) {
-            gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
-          }
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          Mat x, b;
-          MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &x);
-          MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b);
-          MatZeroEntries(b);
-          for (unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
-            Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
-            Vec col;
-            MatDenseGetColumnVecWrite(b, i, &col);
-            VecCopy(localrhs, col);
-            MatDenseRestoreColumnVecWrite(b, i, &col);
-            VecDestroy(&localrhs);
-          }
-          KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
-          MatScale(x, -1.0);
-          //_volume[idom]->solveForPETSc(b, x);
-
-          
-          this->_volumePhysicalSols[idom] = x;
-          MatDestroy(&b);
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        if(!mpi::isItMySubdomain(idom)) {
+          continue;
         }
+        gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
+        if(gmshddm::common::Options::instance()->memory) {
+          gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
+        }
+        gmshfem::common::Options::instance()->verbose = innerVerbosity;
+        Mat x, b;
+        MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &x);
+        MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b);
+        MatZeroEntries(b);
+        for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
+          Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
+          Vec col;
+          MatDenseGetColumnVecWrite(b, i, &col);
+          VecCopy(localrhs, col);
+          MatDenseRestoreColumnVecWrite(b, i, &col);
+          VecDestroy(&localrhs);
+        }
+        KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
+        MatScale(x, -1.0);
+        //_volume[idom]->solveForPETSc(b, x);
+
+
+        this->_volumePhysicalSols[idom] = x;
+        MatDestroy(&b);
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
       // Get write access on columns, then loop over domains (to avoid deadlocks)
