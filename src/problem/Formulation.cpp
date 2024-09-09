@@ -2267,7 +2267,7 @@ namespace gmshddm
       PetscLogEventRegister("physRhsLoop", 0, &volrhs);
       PetscLogEventRegister("physSolve", 0, &solve);
 
-      gmshfem::common::Timer time;
+      gmshfem::common::Timer time, timeFact;
       time.tick();
 
       if(_B != nullptr) {
@@ -2308,7 +2308,9 @@ namespace gmshddm
         }
         PetscLogEventEnd(volrhs, 0, 0, 0, 0);
         PetscLogEventBegin(solve, 0, 0, 0, 0);
+        timeFact.tick();
         KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
+        timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
         MatScale(x, -1.0);
         //_volume[idom]->solveForPETSc(b, x);
@@ -2338,7 +2340,7 @@ namespace gmshddm
       }
 
       time.tock();
-      gmshfem::msg::print << "_solveAllVolumeAndExtractRhs done in " << time << "s on rank " << mpi::getMPIRank() << "." << gmshfem::msg::endl;
+      gmshfem::msg::print << "_solveAllVolumeAndExtractRhs: fact done in " << timeFact << "s on rank " << mpi::getMPIRank() << "." << gmshfem::msg::endl;
       PetscFunctionReturn(0);
     }
 
