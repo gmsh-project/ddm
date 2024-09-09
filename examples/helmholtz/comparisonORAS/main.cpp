@@ -348,38 +348,25 @@ int main(int argc, char **argv)
   bool useSplitted = false;
   gmshDdm.userDefinedParameter(useSplitted, "useSplitted");
 
-  if (gmshFem.userDefinedParameter(meshFullPath, "meshFullPath"))
-  {
-    meshMshPath = meshFullPath + ".msh";
-    meshTxtPath = meshFullPath + ".txt";
-  }
-  else
-  {
-    meshMshPath = meshName + ".msh";
-    meshTxtPath = meshName + ".txt";
-  }
+  meshMshPath = meshFullPath + meshName + ".msh";
+  meshTxtPath = meshFullPath + meshName + ".txt";
+
   if(useSplitted) {
-    meshMshPath = meshName + "_splitted_" + std::to_string(mpi::getMPIRank()) + ".msh";
+    meshMshPath = meshFullPath + meshName + "_splitted_" + std::to_string(mpi::getMPIRank()) + ".msh";
     for(unsigned i = 0; i < mpi::getMPISize(); ++i) {
       if(mpi::isItMySubdomain(i)) {
-        gmsh::open(meshName + "_splitted_" + std::to_string(i) + ".msh");
+        gmsh::open(meshMshPath);
       }
     }
   }
+  else {
+    meshMshPath = meshFullPath + meshName + ".msh";
+    gmsh::open(meshMshPath);
+  }
 
-  gmshfem::common::Timer timeLoadMesh, timeCreateEdges, timeCreateFaces;
-  timeLoadMesh.tick();
   if (!useSplitted)
     gmsh::open(meshMshPath);
   example::Mesh myMesh(meshTxtPath);
-  timeLoadMesh.tock();
-  timeCreateEdges.tick();
-  //gmsh::model::mesh::createEdges();
-  timeCreateEdges.tock();
-  timeCreateFaces.tick();
-  //gmsh::model::mesh::createFaces();
-  timeCreateFaces.tock();
-  gmshfem::msg::info << "Time to load mesh on rank, create edges, create faces " << mpi::getMPIRank() << ": " << timeLoadMesh  << ", " << timeCreateEdges << ", " << timeCreateFaces << gmshfem::msg::endl;
 
   bool saveK = false;
   gmshDdm.userDefinedParameter(saveK, "saveK");
