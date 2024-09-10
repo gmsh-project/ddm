@@ -1292,6 +1292,7 @@ namespace gmshddm
 
 
       // Call the AbstractIterativeSolver object
+      gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get());
       _numberOfIterations = solver.absoluteResidual().size();
 
