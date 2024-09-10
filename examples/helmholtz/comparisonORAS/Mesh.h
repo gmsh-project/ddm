@@ -133,6 +133,11 @@ namespace example
       std::map< Point, int > edgesXTag, edgesYTag, edgesZTag;
       std::vector<std::tuple<int, int, int>> sourceTags; // Dom, entity, tag
 
+      // Overlap data
+      std::map< Point, int > volumeOverlapTag;
+      std::map< Point, std::vector< int > > volumeOverlapEntities;
+      std::map< Point, int > surfaceOverlapTag;
+      std::map< Point, std::vector< int > > surfaceOverlapEntities;
     } splitMeshData;
   };
 

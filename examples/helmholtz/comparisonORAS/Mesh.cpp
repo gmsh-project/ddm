@@ -544,9 +544,7 @@ namespace example
     // 6 "faces" cases, 12 edges, and 8 corners to handle
     constexpr int ds[3] = {0, 1, 2};
 
-    std::map<Point, int> volumeOverlapTag;
-    std::map<Point, int> surfaceOverlapTag;
-    
+
 
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny; ++j) {
@@ -939,13 +937,15 @@ namespace example
           }
 
 
-
           // Create entity
           std::string name = "_overlap_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
-          if (volumesInOverlap.empty())
+          if(volumesInOverlap.empty())
             continue;
-          volumeOverlapTag[{i,j,k}] = addPhysicalGroup(3, volumesInOverlap, -1, "volume" + name);
-          surfaceOverlapTag[{i,j,k}] = addPhysicalGroup(2, facesOnOverlapBoundary, -1, "surface" + name);
+          splitMeshData.volumeOverlapTag[{i, j, k}] = addPhysicalGroup(3, volumesInOverlap, -1, "volume" + name);
+          splitMeshData.volumeOverlapEntities[{i, j, k}] = std::move(volumesInOverlap);
+
+          splitMeshData.surfaceOverlapTag[{i, j, k}] = addPhysicalGroup(2, facesOnOverlapBoundary, -1, "surface" + name);
+          splitMeshData.surfaceOverlapEntities[{i, j, k}] = std::move(facesOnOverlapBoundary);
         }
       }
     }
@@ -956,8 +956,9 @@ namespace example
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny; ++j) {
         for(int k = 0; k < geo.nz; ++k) {
-          _domains[geo.domIdx(i, j, k)]._overlap = gmshfem::domain::Domain(3, volumeOverlapTag[{i,j,k}]);
-          _domains[geo.domIdx(i, j, k)]._overlapBoundary = gmshfem::domain::Domain(2, surfaceOverlapTag[{i,j,k}]);
+          _domains[geo.domIdx(i, j, k)]._overlap = gmshfem::domain::Domain(3, splitMeshData.volumeOverlapTag[{i, j, k}]);
+          _domains[geo.domIdx(i, j, k)]._overlapBoundary = gmshfem::domain::Domain(2, splitMeshData.surfaceOverlapTag[{i, j, k}]);
+
         }
       }
     }
@@ -1180,6 +1181,7 @@ namespace example
     int domIdx = 0;
     const Geometry &geo = _geo;
     using Point = std::tuple< int, int, int >;
+    using gmsh::model::addPhysicalGroup;
 
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny; ++j) {
@@ -1187,24 +1189,32 @@ namespace example
           Point idx = {i, j, k};
           domIdx = geo.domIdx(i, j, k);
           gmsh::model::removePhysicalGroups();
-          gmsh::model::addPhysicalGroup(3, splitMeshData.volumeEntities.at(idx), splitMeshData.volumeEntitiesTag.at(idx), "volume_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          addPhysicalGroup(3, splitMeshData.volumeEntities.at(idx), splitMeshData.volumeEntitiesTag.at(idx), "volume_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
 
           // Add surfaces
-          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXY.at(Point(i, j, k)), splitMeshData.domainsXYTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
-          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXY.at(Point(i, j, k+1)), splitMeshData.domainsXYTag.at(Point(i, j, k+1)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k+1));
+          addPhysicalGroup(2, splitMeshData.domainsXY.at(Point(i, j, k)), splitMeshData.domainsXYTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          addPhysicalGroup(2, splitMeshData.domainsXY.at(Point(i, j, k+1)), splitMeshData.domainsXYTag.at(Point(i, j, k+1)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k+1));
 
-          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXZ.at(Point(i, j, k)), splitMeshData.domainsXZTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
-          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsXZ.at(Point(i, j+1, k)), splitMeshData.domainsXZTag.at(Point(i, j+1, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j+1) + "_" + std::to_string(k));
+          addPhysicalGroup(2, splitMeshData.domainsXZ.at(Point(i, j, k)), splitMeshData.domainsXZTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          addPhysicalGroup(2, splitMeshData.domainsXZ.at(Point(i, j+1, k)), splitMeshData.domainsXZTag.at(Point(i, j+1, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j+1) + "_" + std::to_string(k));
 
-          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i, j, k)), splitMeshData.domainsYZTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
-          gmsh::model::addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i+1, j, k)), splitMeshData.domainsYZTag.at(Point(i+1, j, k)), "surface_" + std::to_string(i+1) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i, j, k)), splitMeshData.domainsYZTag.at(Point(i, j, k)), "surface_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k));
+          addPhysicalGroup(2, splitMeshData.domainsYZ.at(Point(i+1, j, k)), splitMeshData.domainsYZTag.at(Point(i+1, j, k)), "surface_" + std::to_string(i+1) + "_" + std::to_string(j) + "_" + std::to_string(k));
 
           // Corners ETC: todo
+
+          // Overlaps
+          {
+            std::string name = "_overlap_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
+            addPhysicalGroup(3, splitMeshData.volumeOverlapEntities.at(Point(i, j, k)), splitMeshData.volumeOverlapTag.at({i, j, k}), "volume" + name);
+            addPhysicalGroup(2, splitMeshData.surfaceOverlapEntities.at(Point(i, j, k)), splitMeshData.surfaceOverlapTag.at({i, j, k}), "surface" + name);
+          }
+
 
           // sources
           for (auto [dom, entity, tag]: splitMeshData.sourceTags) {
             if (dom == domIdx)
-              gmsh::model::addPhysicalGroup(0, {entity}, tag, "source_" + std::to_string(domIdx));
+              addPhysicalGroup(0, {entity}, tag, "source_" + std::to_string(domIdx));
           }
           
           gmsh::model::geo::synchronize();

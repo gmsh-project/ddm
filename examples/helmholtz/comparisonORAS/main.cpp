@@ -347,6 +347,7 @@ int main(int argc, char **argv)
 
   bool useSplitted = false;
   gmshDdm.userDefinedParameter(useSplitted, "useSplitted");
+  gmshDdm.userDefinedParameter(meshFullPath, "meshFullPath");
 
   meshMshPath = meshFullPath + meshName + ".msh";
   meshTxtPath = meshFullPath + meshName + ".txt";
