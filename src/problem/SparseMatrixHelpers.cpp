@@ -138,6 +138,8 @@ namespace gmshddm
 
       PetscCall(KSPAppendOptionsPrefix(ksp, "ddm_sub_"));
       PetscCall(KSPSetReusePreconditioner(ksp, PETSC_TRUE));
+      if (gmshddm::mpi::getMPIRank() == 0)
+        PetscCall(KSPSetFromOptions(ksp));
       PC pc;
       PetscCall(KSPGetPC(ksp, &pc));
       if(mode == "lu") {
@@ -179,6 +181,56 @@ namespace gmshddm
       PetscCall(KSPSetUp(ksp));
 
       *out = ksp;
+      PetscFunctionReturn(0);
+    }
+    PetscErrorCode getSubdomainMemoryEstimate(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, bool useCholesky, gmshfem::common::Memory &mem)
+    {
+      PetscFunctionBeginUser;
+      Mat volume;
+      IS is;
+      PetscCall(ISCreateGeneral(PETSC_COMM_SELF, volumeIndices.size(), volumeIndices.data(), PETSC_COPY_VALUES, &is));
+      PetscCall(MatCreateSubMatrix(volumeProblem, is, is, MAT_INITIAL_MATRIX, &volume));
+
+      Mat matFac;
+      MatGetFactor(volume, MATSOLVERMUMPS, useCholesky ? MAT_FACTOR_CHOLESKY : MAT_FACTOR_LU, &matFac);
+      if(useCholesky) {
+        MatCholeskyFactorSymbolic(matFac, volume, NULL, NULL);
+      }
+      else {
+        MatLUFactorSymbolic(matFac, volume, NULL, NULL, NULL);
+      }
+      PetscInt ival = 0;
+      MatMumpsGetInfog(matFac, 16, &ival);
+      PetscCall(MatDestroy(&matFac));
+
+
+      // Add the complement, i.e. the surface part:
+      Mat surfaceProblem;
+      IS isComplement;
+      PetscInt m, n;
+      MatGetSize(volumeProblem, &m, &n);
+      PetscCall(ISComplement(is, 0, m, &isComplement));
+      PetscCall(MatCreateSubMatrix(volumeProblem, isComplement, isComplement, MAT_INITIAL_MATRIX, &surfaceProblem));
+
+      MatGetFactor(surfaceProblem, MATSOLVERMUMPS, useCholesky ? MAT_FACTOR_CHOLESKY : MAT_FACTOR_LU, &matFac);
+      if(useCholesky) {
+        MatCholeskyFactorSymbolic(matFac, surfaceProblem, NULL, NULL);
+      }
+      else {
+        MatLUFactorSymbolic(matFac, surfaceProblem, NULL, NULL, NULL);
+      }
+      PetscInt ivalSurf = 0;
+      MatMumpsGetInfog(matFac, 16, &ivalSurf);
+      PetscCall(MatDestroy(&matFac));
+
+      PetscCall(MatDestroy(&surfaceProblem));
+      PetscCall(ISDestroy(&isComplement));
+      PetscCall(ISDestroy(&is));
+      PetscCall(MatDestroy(&volume));
+
+      gmshfem::msg::info << "Volume and surface : " << ival << " " << ivalSurf << gmshfem::msg::endl;
+      mem = gmshfem::common::Memory((ival + ivalSurf) * 1e6);
+
       PetscFunctionReturn(0);
     }
   } // namespace problem

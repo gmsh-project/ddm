@@ -2894,6 +2894,9 @@ namespace gmshddm
           }
           PetscLogEventEnd(generate_is, 0, 0, 0, 0);
           PetscCall(getSubdomainSolver(_mats[idom].getPetsc(), indices, &ksp));
+          gmshfem::common::Memory mem;
+          PetscCall(getSubdomainMemoryEstimate(_mats[idom].getPetsc(), indices, true, mem));
+          gmshfem::msg::info << "Subdomain " << idom << " Volume memory estimate (Cholesky): " << mem << gmshfem::msg::endl;
           this->algebraicHelpers.subdomainSolvers[idom] = ksp;
         }
       }
