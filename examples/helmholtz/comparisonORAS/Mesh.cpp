@@ -68,7 +68,7 @@ namespace example
   }
 
 
-  Mesh::Mesh(Geometry geo, double lc, unsigned noverlap, std::vector<std::tuple<double,double,double>> sourcePosition, const std::string &name) :
+  CartesianBoxesMesh::CartesianBoxesMesh(Geometry geo, double lc, unsigned noverlap, std::vector<std::tuple<double,double,double>> sourcePosition, const std::string &name) :
     _geo(geo), _lc(lc), _nOverlap(noverlap)
   {
     using Point = std::tuple< int, int, int >;
@@ -972,7 +972,7 @@ namespace example
     gmsh::write(name + ".msh");
   }
 
-  Mesh::Mesh(const std::string &path)
+  CartesianBoxesMesh::CartesianBoxesMesh(const std::string &path)
   {
     using namespace std;
     ifstream file(path);
@@ -1064,22 +1064,22 @@ namespace example
 
   }
 
-  const Subdomain &Mesh::subdomain(int i, int j, int k) const
+  const Subdomain &CartesianBoxesMesh::subdomain(int i, int j, int k) const
   {
     return subdomain(_geo.domIdx(i,j,k));
   }
 
-  const Subdomain &Mesh::subdomain(int idom) const
+  const Subdomain &CartesianBoxesMesh::subdomain(int idom) const
   {
     return _domains.at(idom);
   }
 
-  const Geometry &Mesh::getGeometry() const
+  const Geometry &CartesianBoxesMesh::getGeometry() const
   {
     return this->_geo;
   }
 
-  std::vector< std::vector< unsigned int > > Mesh::genTopology() const
+  std::vector< std::vector< unsigned int > > CartesianBoxesMesh::genTopology() const
   {
     std::vector< std::vector< unsigned int > > topology(_geo.nDoms());
     for (unsigned idom = 0; idom < topology.size(); ++idom) {
@@ -1091,7 +1091,7 @@ namespace example
     return topology;
   }
 
-  gmshfem::domain::Domain Mesh::getOmegaAll() const
+  gmshfem::domain::Domain CartesianBoxesMesh::getOmegaAll() const
   {
     gmshfem::domain::Domain dom;
     for(const auto &sub : this->_domains) {
@@ -1100,7 +1100,7 @@ namespace example
     return dom;
   }
 
-  gmshfem::domain::Domain Mesh::getGammaAll() const
+  gmshfem::domain::Domain CartesianBoxesMesh::getGammaAll() const
   {
     gmshfem::domain::Domain dom;
     for(const auto &sub : this->_domains) {
@@ -1109,22 +1109,22 @@ namespace example
     return dom;
   }
 
-  gmshfem::domain::Domain Mesh::getGlobalFace(DIR dir) const
+  gmshfem::domain::Domain CartesianBoxesMesh::getGlobalFace(DIR dir) const
   {
     return gmshfem::domain::Domain(2, _globalFaces.at(dir));
   }
 
-  gmshfem::domain::Domain Mesh::getGlobalEdge(EdgeDirectionId id) const
+  gmshfem::domain::Domain CartesianBoxesMesh::getGlobalEdge(EdgeDirectionId id) const
   {
     return gmshfem::domain::Domain(1, _globalEdges.at(id));
   }
 
-  gmshfem::domain::Domain Mesh::getGlobalCorner(CornerDirectionId id) const
+  gmshfem::domain::Domain CartesianBoxesMesh::getGlobalCorner(CornerDirectionId id) const
   {
     return gmshfem::domain::Domain(0, _globalCorners.at(id));
   }
 
-  void Mesh::serialize(const std::string &path) const
+  void CartesianBoxesMesh::serialize(const std::string &path) const
   {
 
     std::ofstream file(path);
@@ -1176,7 +1176,7 @@ namespace example
     file << "end_global_entities" << std::endl;
   }
 
-  void Mesh::saveSplittedMesh(const std::string &path) const
+  void CartesianBoxesMesh::saveSplittedMesh(const std::string &path) const
   {
     int domIdx = 0;
     const Geometry &geo = _geo;
@@ -1224,7 +1224,7 @@ namespace example
     }
   }
 
-  Subdomain::Subdomain(int tag, const Mesh &parentMesh) :
+  Subdomain::Subdomain(int tag, const CartesianBoxesMesh &parentMesh) :
     tag(tag), _parentMesh(parentMesh)
   {
   }
@@ -1418,7 +1418,7 @@ namespace example
   }
 
 
-  Subdomain Subdomain::deserialize(std::ifstream &stream, Mesh& parentMesh)
+  Subdomain Subdomain::deserialize(std::ifstream &stream, CartesianBoxesMesh& parentMesh)
   {
     std::string line;
     std::getline(stream, line); // Read the first line

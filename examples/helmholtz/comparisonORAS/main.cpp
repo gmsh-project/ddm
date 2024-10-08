@@ -114,7 +114,7 @@ static TrilinearDataField readSalt(const std::string &filename = "../salt.dat")
   return field;
 }
 
-void solveORAS(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
+void solveORAS(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
 {
   // ORAS
   auto rank = mpi::getMPIRank();
@@ -144,12 +144,14 @@ void solveORAS(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<st
   formulation.preDistributed();
   formulation.assemble();
   formulation.solveAllDistributed(type, false);
+  formulation.loadSolution(0);
+  save(u_oras, omega, "sol_rank_" + std::to_string(rank));
 }
 
 
 
 
-void solveOSM(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order)
+void solveOSM(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order)
 {
   auto ndom = myMesh.getGeometry().nDoms();
   Subdomain omega(ndom);

@@ -1355,7 +1355,6 @@ namespace gmshddm
           Vec localPhysicalSol;
           MatDenseGetColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
           VecDuplicate(localPhysicalSol, &X);
-          //_volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolume.at(idom), X);
           KSPSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolume.at(idom), X);
           VecScale(X, -1.);
 
@@ -1515,7 +1514,6 @@ namespace gmshddm
 
           Mat X;
           MatDuplicate(_volumePhysicalSols.at(idom), MAT_DO_NOT_COPY_VALUES, &X);
-          //_volume[idom]->solveForPETSc(algebraicHelpers.outgoingGVolumeMat.at(idom), X);
           KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolumeMat.at(idom), X);
           MatScale(X, -1.);
 
@@ -1571,7 +1569,6 @@ namespace gmshddm
             }
             MatDuplicate(RHS, MAT_DO_NOT_COPY_VALUES, &_volumeSols[idom]);
 
-            //_volume[idom]->solveForPETSc(RHS, _volumeSols[idom], true);
             KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), RHS, _volumeSols[idom]);
             MatScale(_volumeSols[idom], -1.);
 
@@ -2314,7 +2311,6 @@ namespace gmshddm
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
         MatScale(x, -1.0);
-        //_volume[idom]->solveForPETSc(b, x);
 
 
         this->_volumePhysicalSols[idom] = x;
@@ -3019,7 +3015,6 @@ namespace gmshddm
           //auto volumeRHS = localRHSs[idom];
           auto volumeRHS = formulation->algebraicHelpers.outgoingGVolume.at(idom);
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
-//          formulation->_volume[idom]->solveForPETSc(volumeRHS, volumeRHS, true);
           KSPSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, volumeRHS);
           VecScale(volumeRHS, -1.);
           sols[idom] = volumeRHS;
@@ -3098,7 +3093,6 @@ namespace gmshddm
           Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
           Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
-          //formulation->_volume[idom]->solveForPETSc(volumeRHS, sol, true);
           KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol);
           MatScale(sol, -1.);
           sols[idom] = sol;

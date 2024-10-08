@@ -25,7 +25,7 @@ using namespace gmshfem::post;
 using namespace gmshddm;
 
 
-gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomain(const example::Mesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order)
+gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomain(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order)
 {
   // Solve on one domain for the first source, and return the field.
   // Only for validation purpose.
@@ -153,7 +153,7 @@ static std::vector< std::array< example::DIR, 3 > > getEdgesAroundCorner(std::ar
 }
 
 
-gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomainHABC(const example::Mesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order, PadeCoefs padeCoefs)
+gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomainHABC(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order, PadeCoefs padeCoefs)
 {
   auto omega = myMesh.getOmegaAll();
   auto gamma = myMesh.getGammaAll();

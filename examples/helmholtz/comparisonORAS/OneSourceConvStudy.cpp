@@ -16,7 +16,7 @@ using example::DIR;
 static const std::complex< double > im(0, 1);
 static const std::string gauss = "Gauss10";
 
-std::optional< gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > > solveSingleORAS(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order,  std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol)
+std::optional< gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > > solveSingleORAS(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order,  std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol)
 {
   // ORAS for one RHS, compare L² with direct solve
   auto rank = mpi::getMPIRank();
@@ -94,7 +94,7 @@ static example::DIR negateDir(example::DIR dir)
   throw gmshfem::common::Exception("Invalid direction");
 }
 
-void solveOSMOnce(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order, int gorder, gmshfem::function::ScalarFunction<std::complex<double>> sol)
+void solveOSMOnce(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order, int gorder, gmshfem::function::ScalarFunction<std::complex<double>> sol)
 {
 
   using namespace gmshddm;

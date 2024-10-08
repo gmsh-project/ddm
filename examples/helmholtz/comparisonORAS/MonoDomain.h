@@ -14,12 +14,12 @@
 
 
 gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > solveSingleMonoDomain(
-  const example::Mesh &myMesh,
+  const example::CartesianBoxesMesh &myMesh,
   gmshfem::function::ScalarFunction< std::complex< double > > k,
   int order);
 
 gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > solveSingleMonoDomainHABC(
-  const example::Mesh &myMesh,
+  const example::CartesianBoxesMesh &myMesh,
   gmshfem::function::ScalarFunction< std::complex< double > > k,
   int order,
   PadeCoefs padeCoefs);

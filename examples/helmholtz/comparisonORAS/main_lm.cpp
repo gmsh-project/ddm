@@ -114,7 +114,7 @@ static TrilinearDataField readSalt(const std::string &filename = "../salt.dat")
   return field;
 }
 
-void solveORAS(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
+void solveORAS(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
 {
   // ORAS
   auto rank = mpi::getMPIRank();
@@ -149,7 +149,7 @@ void solveORAS(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<st
 
 
 
-void solveOSM(const example::Mesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order)
+void solveOSM(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order)
 {
   auto ndom = myMesh.getGeometry().nDoms();
   Subdomain omega(ndom);
@@ -299,7 +299,7 @@ int main(int argc, char **argv)
   {
     if(mpi::getMPIRank() == 0) {
       gmshfem::msg::print << "Creating mesh" << gmshfem::msg::endl;
-      example::Mesh myMesh(geo, lc, 1, sources, meshName);
+      example::CartesianBoxesMesh myMesh(geo, lc, 1, sources, meshName);
       gmshfem::msg::print << "Creating mesh - Done" << gmshfem::msg::endl;
 
       myMesh.serialize(meshName + ".txt");
@@ -325,7 +325,7 @@ int main(int argc, char **argv)
 
 
   gmsh::open(meshName + ".msh");
-  example::Mesh myMesh(meshName + ".txt");
+  example::CartesianBoxesMesh myMesh(meshName + ".txt");
   gmsh::model::mesh::createEdges();
   gmsh::model::mesh::createFaces();
   auto ndom = geo.nDoms();

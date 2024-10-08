@@ -45,11 +45,11 @@ namespace example
     static Geometry deserialize(std::ifstream &stream);
   };
 
-  class Mesh;
+  class CartesianBoxesMesh;
 
   class Subdomain
   {
-    friend class Mesh;
+    friend class CartesianBoxesMesh;
 
    private:
     int tag;
@@ -65,11 +65,11 @@ namespace example
     std::map<CornerDirectionId, gmshfem::domain::Domain> _corners;
     std::map<DIR, gmshfem::domain::Domain> _faces;
 
-    const Mesh& _parentMesh;
+    const CartesianBoxesMesh& _parentMesh;
 
    public:
     Subdomain() = delete;
-    Subdomain(int tag, const Mesh& parentMesh);
+    Subdomain(int tag, const CartesianBoxesMesh& parentMesh);
     gmshfem::domain::Domain getVolume() const;
     gmshfem::domain::Domain getPhysicalBoundary() const;
     gmshfem::domain::Domain getOverlapVolume() const;
@@ -81,10 +81,10 @@ namespace example
     bool isBoundary(DIR dir) const;
     const std::map< int, gmshfem::domain::Domain > &getCoupling() const;
     void serialize(std::ofstream& stream) const;
-    static Subdomain deserialize(std::ifstream& stream, Mesh& parentMesh);
+    static Subdomain deserialize(std::ifstream& stream, CartesianBoxesMesh& parentMesh);
   };
 
-  class Mesh
+  class CartesianBoxesMesh
   {
    private:
     Geometry _geo;
@@ -103,8 +103,8 @@ namespace example
     // TODO: add point sources
 
    public:
-    Mesh(Geometry geo, double lc, unsigned noverlap, std::vector< std::tuple< double, double, double > > sourcePosition, const std::string& name);
-    Mesh(const std::string& path);
+    CartesianBoxesMesh(Geometry geo, double lc, unsigned noverlap, std::vector< std::tuple< double, double, double > > sourcePosition, const std::string& name);
+    CartesianBoxesMesh(const std::string& path);
     const Subdomain &subdomain(int i, int j, int k) const;
     const Subdomain &subdomain(int idom) const;
     const Geometry& getGeometry() const;

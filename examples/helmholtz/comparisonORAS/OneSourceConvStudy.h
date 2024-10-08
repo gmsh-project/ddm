@@ -20,19 +20,19 @@
 // Nothing is returned.
 
 std::optional< gmshfem::field::DistributedField< std::complex< double >, gmshfem::field::Form::Form0 > > solveSingleORAS(
-  const example::Mesh &myMesh,
+  const example::CartesianBoxesMesh &myMesh,
   gmshfem::function::ScalarFunction<std::complex<double>> k,
   int order,
   std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol = std::nullopt);
 
-void solveOSMOnce(const example::Mesh &myMesh,
+void solveOSMOnce(const example::CartesianBoxesMesh &myMesh,
                   gmshfem::function::ScalarFunction<std::complex<double>> k,
                   const AbstractOO2Config &config,
                   int order,
                   int gorder,
                   gmshfem::function::ScalarFunction< std::complex< double > > sol);
 
-void solveOSMOncePade(const example::Mesh &myMesh,
+void solveOSMOncePade(const example::CartesianBoxesMesh &myMesh,
                   gmshfem::function::ScalarFunction<std::complex<double>> k,
                   const PadeCoefs &config,
                   int order,
