@@ -45,6 +45,16 @@ namespace example
     static Geometry deserialize(std::ifstream &stream);
   };
 
+  class AbstractMesh {
+    public:
+      virtual gmshfem::domain::Domain getOmegaAll() const = 0;
+      virtual gmshfem::domain::Domain getGammaAll() const = 0;
+      virtual gmshfem::domain::Domain getOmega(unsigned idom) const = 0;
+      virtual gmshfem::domain::Domain getGamma(unsigned idom) const = 0;
+      virtual std::vector<std::pair<int, gmshfem::domain::Domain> > getNonOverlappingInterfaces(unsigned idom) const = 0;
+      virtual unsigned nDom() const = 0;
+  };
+
   class CartesianBoxesMesh;
 
   class Subdomain
@@ -84,7 +94,7 @@ namespace example
     static Subdomain deserialize(std::ifstream& stream, CartesianBoxesMesh& parentMesh);
   };
 
-  class CartesianBoxesMesh
+  class CartesianBoxesMesh : public AbstractMesh
   {
    private:
     Geometry _geo;
@@ -109,8 +119,13 @@ namespace example
     const Subdomain &subdomain(int idom) const;
     const Geometry& getGeometry() const;
     std::vector< std::vector< unsigned int > > genTopology() const;
-    gmshfem::domain::Domain getOmegaAll() const;
-    gmshfem::domain::Domain getGammaAll() const;
+
+    virtual gmshfem::domain::Domain getOmegaAll() const override;
+    virtual gmshfem::domain::Domain getGammaAll() const override;
+    virtual gmshfem::domain::Domain getOmega(unsigned idom) const override;
+    virtual gmshfem::domain::Domain getGamma(unsigned idom) const override;
+    virtual std::vector< std::pair< int, gmshfem::domain::Domain > > getNonOverlappingInterfaces(unsigned idom) const override;
+    virtual unsigned nDom() const override;
 
     gmshfem::domain::Domain getGlobalFace(DIR dir) const;
     gmshfem::domain::Domain getGlobalEdge(EdgeDirectionId) const;

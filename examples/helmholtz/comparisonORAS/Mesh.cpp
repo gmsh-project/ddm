@@ -1109,6 +1109,31 @@ namespace example
     return dom;
   }
 
+  gmshfem::domain::Domain CartesianBoxesMesh::getOmega(unsigned idom) const
+  {
+    return subdomain(idom).getVolume();
+  }
+
+  gmshfem::domain::Domain CartesianBoxesMesh::getGamma(unsigned idom) const
+  {
+    return subdomain(idom).getPhysicalBoundary();
+  }
+
+  std::vector< std::pair< int, gmshfem::domain::Domain > > CartesianBoxesMesh::getNonOverlappingInterfaces(unsigned idom) const
+  {
+    // Transform map into vector of pair
+    std::vector< std::pair< int, gmshfem::domain::Domain > > result;
+    for (auto& pair : subdomain(idom).getCoupling()) {
+      result.push_back(pair);
+    }
+    return result;
+  }
+
+  unsigned CartesianBoxesMesh::nDom() const
+  {
+    return _geo.nDoms();
+  }
+
   gmshfem::domain::Domain CartesianBoxesMesh::getGlobalFace(DIR dir) const
   {
     return gmshfem::domain::Domain(2, _globalFaces.at(dir));
