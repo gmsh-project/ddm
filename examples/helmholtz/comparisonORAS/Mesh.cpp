@@ -2,6 +2,8 @@
 
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
+#include "CompleteMesh.h"
+#include "Crustal.h"
 #include <map>
 namespace example
 {

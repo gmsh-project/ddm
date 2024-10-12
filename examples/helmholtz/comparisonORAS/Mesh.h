@@ -8,6 +8,8 @@
 #include <fstream>
 #include <optional>
 
+#include "AbstractMesh.h"
+
 namespace example
 {
   // West-East: X, North-South: Y, Bottom-Top: Z
@@ -45,15 +47,6 @@ namespace example
     static Geometry deserialize(std::ifstream &stream);
   };
 
-  class AbstractMesh {
-    public:
-      virtual gmshfem::domain::Domain getOmegaAll() const = 0;
-      virtual gmshfem::domain::Domain getGammaAll() const = 0;
-      virtual gmshfem::domain::Domain getOmega(unsigned idom) const = 0;
-      virtual gmshfem::domain::Domain getGamma(unsigned idom) const = 0;
-      virtual std::vector<std::pair<int, gmshfem::domain::Domain> > getNonOverlappingInterfaces(unsigned idom) const = 0;
-      virtual unsigned nDom() const = 0;
-  };
 
   class CartesianBoxesMesh;
 
@@ -118,7 +111,6 @@ namespace example
     const Subdomain &subdomain(int i, int j, int k) const;
     const Subdomain &subdomain(int idom) const;
     const Geometry& getGeometry() const;
-    std::vector< std::vector< unsigned int > > genTopology() const;
 
     virtual gmshfem::domain::Domain getOmegaAll() const override;
     virtual gmshfem::domain::Domain getGammaAll() const override;
@@ -126,6 +118,16 @@ namespace example
     virtual gmshfem::domain::Domain getGamma(unsigned idom) const override;
     virtual std::vector< std::pair< int, gmshfem::domain::Domain > > getNonOverlappingInterfaces(unsigned idom) const override;
     virtual unsigned nDom() const override;
+    virtual std::vector< std::vector< unsigned int > > genTopology() const override;
+
+    virtual gmshfem::domain::Domain getOmegaOverlap(unsigned idom) const override
+    {
+      return subdomain(idom).getOverlapVolume();
+    }
+    virtual gmshfem::domain::Domain getOverlapBoundary(unsigned idom) const override
+    {
+      return subdomain(idom).getOverlapVolumeBoundary();
+    }
 
     gmshfem::domain::Domain getGlobalFace(DIR dir) const;
     gmshfem::domain::Domain getGlobalEdge(EdgeDirectionId) const;
@@ -134,6 +136,15 @@ namespace example
     {
       return _src;
     }
+    virtual std::vector< gmshfem::domain::Domain > getAllSources() const override
+    {
+      std::vector< gmshfem::domain::Domain > result;
+      for (const auto& src : _src) {
+        result.push_back(src.second);
+      }
+      return result;
+    }
+
 
     void serialize(const std::string &path) const;
     void saveSplittedMesh(const std::string &path) const;
