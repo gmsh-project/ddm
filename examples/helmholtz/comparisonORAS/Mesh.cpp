@@ -70,11 +70,21 @@ namespace example
   }
 
 
-  CartesianBoxesMesh::CartesianBoxesMesh(Geometry geo, double lc, unsigned noverlap, std::vector<std::tuple<double,double,double>> sourcePosition, const std::string &name) :
-    _geo(geo), _lc(lc), _nOverlap(noverlap)
+  CartesianBoxesMesh::CartesianBoxesMesh(Geometry geo, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, unsigned noverlap, std::vector<std::tuple<double,double,double>> sourcePosition, const std::string &name) :
+    _geo(geo),  _nOverlap(noverlap)
   {
     using Point = std::tuple< int, int, int >;
-
+    double lc;
+    AbstractMesh::DensityCallback lcCallback;
+    bool useCallback = false;
+    if (lcOrCallback.index() == 0) {
+      lc = std::get< double >(lcOrCallback);
+    }
+    else {
+      useCallback = true;
+      lcCallback = std::get< AbstractMesh::DensityCallback >(lcOrCallback);
+      lc = lcCallback(0, 0, 0.1, 0, 0, 0);
+    }
 
     gmsh::model::add("cube3D");
     auto nSources = sourcePosition.size();
@@ -965,6 +975,11 @@ namespace example
       }
     }
 
+    // Use heterogeneous meshing:
+    auto& instance = OBS_Crustal::instance();
+    if (useCallback)
+      gmsh::model::mesh::setSizeCallback(lcCallback);
+    gmsh::option::setNumber("Mesh.Algorithm3D", 10);
     gmsh::model::mesh::generate(3);
     gmsh::option::setNumber("Mesh.Binary", 1);
 

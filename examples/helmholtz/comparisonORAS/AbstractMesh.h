@@ -5,6 +5,7 @@
 #include <gmshfem/ScalarFunction.h>
 #include <map>
 #include <tuple>
+#include <functional>
 
 namespace example
 {
@@ -27,6 +28,9 @@ namespace example
     // Additional info for overlapping DDM
     virtual gmshfem::domain::Domain getOmegaOverlap(unsigned idom) const = 0;
     virtual gmshfem::domain::Domain getOverlapBoundary(unsigned idom) const = 0;
+
+    // Useful alias
+    using DensityCallback = std::function<double(int, int, double, double, double, double)>;
   };
 
 } // namespace example

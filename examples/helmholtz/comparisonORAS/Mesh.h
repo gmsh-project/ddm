@@ -2,12 +2,13 @@
 
 #include <gmsh.h>
 #include <gmshfem/Domain.h>
+#include <gmshfem/ScalarFunction.h>
 #include <map>
 #include <tuple>
 #include <vector>
 #include <fstream>
 #include <optional>
-
+#include <variant>
 #include "AbstractMesh.h"
 
 namespace example
@@ -101,12 +102,11 @@ namespace example
     std::map<DIR, int> _globalFaces;
     std::map<EdgeDirectionId, int> _globalEdges;
     std::map<CornerDirectionId, int> _globalCorners;
-    double _lc;
     unsigned _nOverlap;
     // TODO: add point sources
 
    public:
-    CartesianBoxesMesh(Geometry geo, double lc, unsigned noverlap, std::vector< std::tuple< double, double, double > > sourcePosition, const std::string& name);
+    CartesianBoxesMesh(Geometry geo, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, unsigned noverlap, std::vector< std::tuple< double, double, double > > sourcePosition, const std::string& name);
     CartesianBoxesMesh(const std::string& path);
     const Subdomain &subdomain(int i, int j, int k) const;
     const Subdomain &subdomain(int idom) const;
