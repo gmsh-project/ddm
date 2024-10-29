@@ -266,6 +266,11 @@ int main(int argc, char **argv)
 
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
+  bool loadMesh = false;
+  gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
+  if(loadMesh) {
+    mustGenerate = false;
+  }
   if(mustGenerate && mpi::getMPIRank() == 0) {
     if(meshType == "box") {
       gmshfem::msg::info << "Creating Box mesh with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
