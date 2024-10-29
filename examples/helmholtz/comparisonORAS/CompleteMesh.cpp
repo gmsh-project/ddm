@@ -1,0 +1,263 @@
+#include "CompleteMesh.h"
+#include "Crustal.h"
+#include <gmshddm/MPIInterface.h>
+#include <gmshfem/Message.h>
+#include <gmshfem/Post.h>
+#include <gmshddm/Subdomain.h>
+#include <gmshddm/Interface.h>
+
+namespace example
+{
+
+
+  example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
+  {
+    auto rank = gmshddm::mpi::getMPIRank();
+    gmsh::merge(name + "_" + std::to_string(rank + 1) + ".msh");
+    gmshfem::msg::info << "Building omega" << gmshfem::msg::endl;
+    _omega = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("omega"));
+    gmshfem::msg::info << "Building gamma" << gmshfem::msg::endl;
+    _gamma = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("gamma"));
+    gmshfem::msg::info << "Building interfaces" << gmshfem::msg::endl;
+    _interfaces = gmshddm::domain::Interface::buildInterface(_topology);
+    for (auto j: _topology[rank]) {
+      gmshfem::msg::info << rank << " - " << j << gmshfem::msg::endl;
+      for (auto entity: _interfaces(rank, j)) {
+        gmshfem::msg::info << "Entity " << entity.first << ',' << entity.second << gmshfem::msg::endl;
+      }
+    }
+    //gmshfem::post::save(gmshfem::function::ScalarFunction<double>(1.0), _interfaces(rank, 1 - rank), "one_ctor_" + std::to_string(rank), "msh");
+    gmshfem::msg::info << "Building sources" << gmshfem::msg::endl;
+
+    // Use all sources
+    gmsh::vectorpair sources;
+    gmsh::model::getPhysicalGroups(sources, 0);
+    for(auto source : sources) {
+      std::string name;
+      gmsh::model::getPhysicalName(0, source.second, name);
+      if(name.find("source_") == 0) {
+        _allSources.push_back(gmshfem::domain::Domain(name));
+      }
+    }
+
+    // Find overlaps
+    std::vector<int> buffer;
+    auto partition = rank + 1;
+    gmsh::model::mesh::findOverlapEntities(3, 1, partition, buffer);
+    for (int tag: buffer) {
+      _overlapHere.addEntity(3, tag);
+    }
+
+    _overlaps.resize(ndom);
+    _overlapBnds.resize(ndom);
+    for(unsigned r = 0; r < ndom; ++r) {
+      std::vector< int > buffer;
+      gmsh::model::mesh::findOverlapEntities(3, 1, r + 1 , buffer);
+      for(int tag : buffer) {
+        _overlaps[r].addEntity(3, tag);
+      }
+      gmsh::model::mesh::findOverlapBoundariesEntities(3, 1, r + 1, buffer);
+      for(int tag : buffer) {
+        _overlapBnds[r].addEntity(2, tag);
+      }
+      if(r == rank) {
+        gmshfem::msg::info << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
+        gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.0), _overlapBnds[rank], "overlap_" + std::to_string(rank), "msh");
+      }
+    }
+    // Recover sources
+    /*gmsh::vectorpair sources, omegaEntities;
+    gmsh::model::getPhysicalGroups(sources, 0);
+    std::vector< std::string > myNames;
+    for(auto source : sources) {
+      std::string name;
+      gmsh::model::getPhysicalName(0, source.second, name);
+      if(name.find("source_") == 0) {
+        gmshfem::msg::print << "Entity with name " << name << " and tag " << source.second << gmshfem::msg::endl;
+        std::vector< int > tags, partitions;
+        gmsh::model::getEntitiesForPhysicalGroup(source.first, source.second, tags);
+        for(auto tag : tags) {
+          gmsh::model::getPartitions(0, tag, partitions);
+          gmshfem::msg::print << "Entity with tag " << tag << " and partitions " << partitions.size() << gmshfem::msg::endl;
+          for(auto part : partitions) {
+            gmshfem::msg::print << " - " << part << gmshfem::msg::endl;
+            if(part == rank + 1)
+              myNames.push_back(name);
+              _srcInThisDomain.push_back(gmshfem::domain::Domain(name));
+          }
+        }
+      }
+    }
+    gmshfem::msg::print << "Sources in this rank : " << _srcInThisDomain.size() << gmshfem::msg::endl;
+    for(auto name : myNames) {
+      gmshfem::msg::print << " - " << name << gmshfem::msg::endl;
+    }*/
+    /*if (omegaEntities.size() != 1 + ndom)
+      throw gmshfem::common::Exception("Invalid number of entities for omega: " + std::to_string(omegaEntities.size()));
+    for (auto src: sources) {
+      std::vector< int > entities;
+      gmsh::model::getEntitiesForPhysicalGroup(src.first, src.second, entities);
+      for (auto entity: entities) {
+        int parentDim, parentTag;
+        gmsh::model::getParent(0, entity, parentDim, parentTag);
+        gmshfem::msg::print << "Source " << src.second << " in entity " << entity << " with parent tag " << parentTag << gmshfem::msg::endl;
+      }
+    }*/
+    gmshfem::msg::info << "Done constructing mesh object" << gmshfem::msg::endl;
+  }
+
+  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDom)
+  {
+
+    double lc;
+    AbstractMesh::DensityCallback lcCallback;
+    bool useCallback = false;
+    if(lcOrCallback.index() == 0) {
+      lc = std::get< double >(lcOrCallback);
+    }
+    else {
+      useCallback = true;
+      lcCallback = std::get< AbstractMesh::DensityCallback >(lcOrCallback);
+      lc = lcCallback(0, 0, 0.0, 0, 0, 0);
+      gmshfem::msg::info << "Default lc is set to " << lc << gmshfem::msg::endl;
+    }
+
+    gmsh::model::add("cube3D");
+    std::array< int, 8 > corners;
+    double lx = OBS_Crustal::pMax[0];
+    double ly = OBS_Crustal::pMax[1];
+    double lz = OBS_Crustal::pMax[2];
+    corners[0] = gmsh::model::geo::addPoint(0, 0, 0, lc);
+    corners[1] = gmsh::model::geo::addPoint(lx, 0, 0, lc);
+    corners[2] = gmsh::model::geo::addPoint(lx, ly, 0, lc);
+    corners[3] = gmsh::model::geo::addPoint(0, ly, 0, lc);
+    corners[4] = gmsh::model::geo::addPoint(0, 0, lz, lc);
+    corners[5] = gmsh::model::geo::addPoint(lx, 0, lz, lc);
+    corners[6] = gmsh::model::geo::addPoint(lx, ly, lz, lc);
+    corners[7] = gmsh::model::geo::addPoint(0, ly, lz, lc);
+
+    std::array< int, 12 > edges;
+    // Lower
+    edges[0] = gmsh::model::geo::addLine(corners[0], corners[1]);
+    edges[1] = gmsh::model::geo::addLine(corners[1], corners[2]);
+    edges[2] = gmsh::model::geo::addLine(corners[2], corners[3]);
+    edges[3] = gmsh::model::geo::addLine(corners[3], corners[0]);
+    // Vertical edges
+    edges[4] = gmsh::model::geo::addLine(corners[0], corners[4]);
+    edges[5] = gmsh::model::geo::addLine(corners[1], corners[5]);
+    edges[6] = gmsh::model::geo::addLine(corners[2], corners[6]);
+    edges[7] = gmsh::model::geo::addLine(corners[3], corners[7]);
+    // Upper
+    edges[8] = gmsh::model::geo::addLine(corners[4], corners[5]);
+    edges[9] = gmsh::model::geo::addLine(corners[5], corners[6]);
+    edges[10] = gmsh::model::geo::addLine(corners[6], corners[7]);
+    edges[11] = gmsh::model::geo::addLine(corners[7], corners[4]);
+
+    std::array< int, 6 > faces;
+    // Build the faces
+    faces[0] = gmsh::model::geo::addCurveLoop({edges[0], edges[1], edges[2], edges[3]}); // Bottom
+    faces[1] = gmsh::model::geo::addCurveLoop({edges[0], edges[5], -edges[8], -edges[4]}); // x = 0
+    faces[2] = gmsh::model::geo::addCurveLoop({edges[1], edges[6], -edges[9], -edges[5]}); // y = 0
+    faces[3] = gmsh::model::geo::addCurveLoop({edges[2], edges[7], -edges[10], -edges[6]}); // x = Lx
+    faces[4] = gmsh::model::geo::addCurveLoop({edges[3], edges[4], -edges[11], -edges[7]}); // y = Ly
+    faces[5] = gmsh::model::geo::addCurveLoop({edges[8], edges[9], edges[10], edges[11]});
+
+    std::vector< int> surfaces(6);
+    // Define the surface
+    for(int f = 0; f < 6; ++f) {
+      surfaces[f] = gmsh::model::geo::addPlaneSurface({faces[f]}, -1);
+    }
+
+    int volume;
+    // Define the volume
+    volume = gmsh::model::geo::addSurfaceLoop({surfaces[0], surfaces[1], surfaces[2], surfaces[3], surfaces[4], surfaces[5]});
+    volume = gmsh::model::geo::addVolume({volume}, 1);
+
+    gmsh::model::geo::synchronize();
+    gmsh::model::addPhysicalGroup(3, {volume}, 1, "omega");
+    gmsh::model::addPhysicalGroup(2, surfaces, 2, "gamma");
+    gmsh::model::geo::synchronize();
+
+
+    // Add sources
+    std::vector< int > sourcePoints;
+    for(const auto &pos : sourcePosition) {
+      sourcePoints.push_back(gmsh::model::geo::addPoint(std::get< 0 >(pos), std::get< 1 >(pos), std::get< 2 >(pos), lc));
+      gmsh::model::geo::synchronize();
+      gmsh::model::mesh::embed(0, {sourcePoints.back()}, 3, volume);
+    }
+    gmsh::model::geo::synchronize();
+
+    unsigned srcIdx = 0;
+    for (int sourcePoint : sourcePoints) {
+      gmsh::model::addPhysicalGroup(0, {sourcePoint}, -1, "source_" + std::to_string(srcIdx++));
+    }
+
+    if(useCallback)
+      gmsh::model::mesh::setSizeCallback(lcCallback);
+    gmsh::model::geo::synchronize();
+
+    gmsh::option::setNumber("Mesh.Algorithm3D", 10);
+    // save all, as partitioning will create some entities without physical groups
+    gmsh::option::setNumber("Mesh.SaveAll", 1);
+    gmsh::model::mesh::generate(3);
+    gmsh::model::mesh::createEdges();
+    gmsh::model::mesh::createFaces();
+
+
+    gmsh::model::mesh::partition(nDom);
+    // save partitioned mesh in single file for mono-process runs
+    gmsh::model::mesh::generateOverlapForEntity(3, volume);
+    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+    gmsh::write(name + ".msh");
+    // save partitioned mesh in separate files for distributed runs
+    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+    gmsh::write(name + ".msh");
+
+
+    gmsh::clear();
+  }
+
+  gmshfem::domain::Domain CompleteMesh::getOmegaAll() const
+  {
+    return gmshfem::domain::Domain("omega");
+  }
+
+  gmshfem::domain::Domain CompleteMesh::getGammaAll() const
+  {
+    return gmshfem::domain::Domain("gamma");
+  }
+
+  gmshfem::domain::Domain CompleteMesh::getOmega(unsigned idom) const
+  {
+    return _omega(idom);
+  }
+
+  gmshfem::domain::Domain CompleteMesh::getGamma(unsigned idom) const
+  {
+    return _gamma(idom);
+  }
+
+  std::vector< std::pair< int, gmshfem::domain::Domain > > CompleteMesh::getNonOverlappingInterfaces(unsigned idom) const
+  {
+    std::vector< std::pair< int, gmshfem::domain::Domain > > result;
+    for (unsigned j: _topology[idom]) {
+      result.push_back({j, _interfaces(idom, j)});
+    }
+    gmshfem::msg::debug << "getNonOverlappingInterfaces returns " << result.size() << " interfaces" << gmshfem::msg::endl;
+    return result;
+  }
+
+  std::vector< gmshfem::domain::Domain > CompleteMesh::getAllSources() const
+  {
+    return _allSources;
+  }
+
+  std::vector< std::vector< unsigned int > > CompleteMesh::genTopology() const
+  {
+    gmshfem::msg::info << "Getting topology on rank " << gmshddm::mpi::getMPIRank() << " with size " << _topology.size() << gmshfem::msg::endl;
+    return _topology;
+  }
+
+
+} // namespace example
