@@ -119,6 +119,6 @@ endif()
 include_directories(${EXTRA_INCS})
 
 
-add_executable(example main.cpp Mesh.cpp Monitors.cpp MonoDomain.cpp OneSourceConvStudy.cpp ${EXTRA_INCS})
+add_executable(example main.cpp Mesh.cpp Monitors.cpp MonoDomain.cpp OneSourceConvStudy.cpp CompleteMesh.cpp Crustal.cpp ${EXTRA_INCS})
 target_link_libraries(example ${EXTRA_LIBS})
 

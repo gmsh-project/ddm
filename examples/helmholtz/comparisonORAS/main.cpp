@@ -1,6 +1,7 @@
 #include "Mesh.h"
-
+#include "CompleteMesh.h"
 #include "gmsh.h"
+#include "Crustal.h"
 
 #include <gmshddm/Formulation.h>
 #include <gmshddm/FormulationTester.h>
@@ -36,92 +37,20 @@ using namespace gmshfem::post;
 #include "MonoDomain.h"
 #include "OneSourceConvStudy.h"
 
-std::string gauss = "Gauss10";
+std::string gauss = "Gauss4";
 std::complex< double > im(0, 1);
 
-struct TrilinearDataField {
-  std::vector< double > x, y, z;
-  std::vector< std::vector< std::vector< std::complex< double > > > > data;
-  ScalarFunction<std::complex<double>> velocity;
-};
 
-static TrilinearDataField readSalt(const std::string &filename = "../salt.dat")
-{
-  // Read the velocity map
-  std::ifstream file("../salt.dat", std::ios::binary);
-  TrilinearDataField field;
-  auto& x = field.x;
-  auto& y = field.y;
-  auto& z = field.z;
-  auto& data = field.data;
-
-  unsigned int Nx = 0, Ny = 0, Nz = 0;
-  file.read((char *)&Nx, sizeof(unsigned int));
-  file.read((char *)&Ny, sizeof(unsigned int));
-  file.read((char *)&Nz, sizeof(unsigned int));
-  if(gmshddm::mpi::getMPIRank() == 0) {
-    gmshfem::msg::info << "Reading: Nx = " << Nx << ", Ny = " << Ny << ", Nz = " << Nz << "." << gmshfem::msg::endl;
-  }
-
-  x.resize(Nx);
-  y.resize(Ny);
-  z.resize(Nz);
-  file.read((char *)&x[0], Nx * sizeof(double));
-  file.read((char *)&y[0], Ny * sizeof(double));
-  file.read((char *)&z[0], Nz * sizeof(double));
-  for(unsigned int i = 0; i < Nz; ++i) {
-    z[i] += 4180.;
-  }
-
-  // Hack to avoid problem at the boundaries
-  x[0] -= 1e-3;
-  y[0] -= 1e-3;
-  z[0] -= 1e-3;
-  x[Nx - 1] += 1e-3;
-  y[Ny - 1] += 1e-3;
-  z[Nz - 1] += 1e-3;
-
-  data.resize(Nx, std::vector< std::vector< std::complex< double > > >(Ny, std::vector< std::complex< double > >(Nz)));
-  std::vector< double > dataRaw(Nx * Ny * Nz);
-  file.read((char *)&dataRaw[0], Nx * Ny * Nz * sizeof(double));
-
-  for(unsigned int k = 0; k < Nz; ++k) {
-    for(unsigned int j = 0; j < Ny; ++j) {
-      for(unsigned int i = 0; i < Nx; ++i) {
-        data[i][j][k] = dataRaw[k * Nx * Ny + j * Nx + i];
-      }
-    }
-  }
-  file.close();
-
-  const double min = *std::min_element(dataRaw.begin(), dataRaw.end());
-  const double max = *std::max_element(dataRaw.begin(), dataRaw.end());
-  const double xMin = *std::min_element(x.begin(), x.end());
-  const double xMax = *std::max_element(x.begin(), x.end());
-  const double yMin = *std::min_element(y.begin(), y.end());
-  const double yMax = *std::max_element(y.begin(), y.end());
-  const double zMin = *std::min_element(z.begin(), z.end());
-  const double zMax = *std::max_element(z.begin(), z.end());
-  if(gmshddm::mpi::getMPIRank() == 0) {
-    gmshfem::msg::info << "min = " << min << ", max = " << max << gmshfem::msg::endl;
-    gmshfem::msg::info << "xMin = " << xMin << ", xMax = " << xMax << gmshfem::msg::endl;
-    gmshfem::msg::info << "yMin = " << yMin << ", yMax = " << yMax << gmshfem::msg::endl;
-    gmshfem::msg::info << "zMin = " << zMin << ", zMax = " << zMax << gmshfem::msg::endl;
-  }
-
-  field.velocity = gmshfem::function::trilinearInterpolation< std::complex< double > >(&x, &y, &z, &data);
-
-  return field;
-}
-
-void solveORAS(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
+void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
 {
   // ORAS
   auto rank = mpi::getMPIRank();
-  auto omega = myMesh.subdomain(rank).getVolume();
-  auto overlap = myMesh.subdomain(rank).getOverlapVolume();
-  auto gamma = myMesh.subdomain(rank).getPhysicalBoundary();
-  auto overlapBnd = myMesh.subdomain(rank).getOverlapVolumeBoundary();
+  auto omega = myMesh.getOmega(rank);
+  auto overlap = myMesh.getOmegaOverlap(rank);
+  auto gamma = myMesh.getGamma(rank);
+  auto overlapBnd = myMesh.getOverlapBoundary(rank);
+  save(ScalarFunction<double>(1.0), overlapBnd, "ORAS_overlapBnd_" + std::to_string(rank));
+  gmshfem::msg::info << "ORAS with " << overlapBnd.numberOfEntities() << " boundary entities" << gmshfem::msg::endl;
   gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< std::complex< double > > formulation("helmholtzORAS");
 
@@ -131,12 +60,12 @@ void solveORAS(const example::CartesianBoxesMesh &myMesh, gmshfem::function::Sca
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma, gauss); // ABC
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
   int srcIdx = 0;
-  for(const auto &src : myMesh.getSrc()) {
+  for(const auto &src : myMesh.getAllSources()) {
     formulation.setCurrentRHS(srcIdx);
     // Physical source
-    if(rank == src.first) {
-      formulation.integral(-1, tf(u_oras), src.second, gauss);
-    }
+    //if(rank == src.first) {
+      formulation.integral(-1, tf(u_oras), src, gauss);
+    //}
     srcIdx++;
   }
 
@@ -145,28 +74,48 @@ void solveORAS(const example::CartesianBoxesMesh &myMesh, gmshfem::function::Sca
   formulation.assemble();
   formulation.solveAllDistributed(type, false);
   formulation.loadSolution(0);
-  save(u_oras, omega, "sol_rank_" + std::to_string(rank));
+  save(u_oras, omega, "sol_oras_" + std::to_string(rank));
 }
 
 
 
 
-void solveOSM(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order)
+void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order)
 {
-  auto ndom = myMesh.getGeometry().nDoms();
+  auto ndom = myMesh.nDom();
   Subdomain omega(ndom);
   Subdomain gammaOut(ndom);
   Interface sigma(ndom);
+  auto rank = mpi::getMPIRank();
 
   for(unsigned d = 0; d < ndom; ++d) {
-    omega(d) = myMesh.subdomain(d).getVolume();
-    gammaOut(d) = myMesh.subdomain(d).getPhysicalBoundary();
-    for(auto pair : myMesh.subdomain(d).getCoupling()) {
+    omega(d) = myMesh.getOmega(d);
+    gammaOut(d) = myMesh.getGamma(d);
+    for(auto pair : myMesh.getNonOverlappingInterfaces(d)) {
+      gmshfem::msg::debug << "Adding interface " << d << " -> " << pair.first << gmshfem::msg::endl;
       sigma(d, pair.first) = pair.second;
     }
   }
+  gmshfem::msg::info << "Done reading info on rank " << rank << gmshfem::msg::endl;
+
+    //gmshfem::post::save(ScalarFunction<double>(2.0), gammaOut(rank), "border_" + std::to_string(rank), "msh");
+    //gmshfem::post::save(ScalarFunction<double>(1.0), sigma(rank, 1-rank), "one_" + std::to_string(rank), "msh");
+    //gmshfem::post::save(ScalarFunction<double>(1.0), sigma(1-rank, rank), "two_" + std::to_string(rank), "msh");
 
   auto topology = myMesh.genTopology();
+  gmshfem::msg::info << "Got topology" << gmshfem::msg::endl;
+  if (mpi::getMPIRank() == 0) {
+    for (unsigned i = 0; i < ndom; ++i) {
+      gmshfem::msg::info << "Domain " << i << " has " << topology[i].size() << " neighbors" << gmshfem::msg::endl;
+      for (unsigned j = 0; j < topology[i].size(); ++j) {
+        gmshfem::msg::info << " - " << topology[i][j] << gmshfem::msg::endl;
+      }
+    }
+  }
+  mpi::barrier();
+  if (rank == 0)
+    gmshfem::msg::info << "Starting OSM" << gmshfem::msg::endl;
+  mpi::barrier();
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
 
@@ -211,20 +160,23 @@ void solveOSM(const example::CartesianBoxesMesh &myMesh, gmshfem::function::Scal
     }
   }
 
+  gmshfem::msg::info << "Done non-source terms" << gmshfem::msg::endl;
+
   int srcIdx = 0;
-  for(const auto &src : myMesh.getSrc()) {
+  for(const auto &src : myMesh.getAllSources()) {
     for(unsigned int i = 0; i < ndom; ++i) {
       formulation(i).setCurrentRHS(srcIdx);
+      formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
         //formulation(i, j).setCurrentRHS(srcIdx);
       }
     }
     // Physical source
-    if(mpi::isItMySubdomain(src.first)) {
-      formulation(src.first).setCurrentRHS(srcIdx);
-      formulation.physicalSourceTerm(formulation(src.first).integral(-1, tf(u(src.first)), src.second, gauss));
-    }
+    //if(mpi::isItMySubdomain(src.first)) {
+      //formulation(src.first).setCurrentRHS(srcIdx);
+      //formulation.physicalSourceTerm(formulation(src.first).integral(-1, tf(u(src.first)), src.second, gauss));
+    //}
     srcIdx++;
   }
 
@@ -238,6 +190,10 @@ void solveOSM(const example::CartesianBoxesMesh &myMesh, gmshfem::function::Scal
 
   formulation.solveAllAlgebraically(1e-4, 500, true, false);
   bool shouldSave = true;
+  formulation.loadSolution(0);
+  if(shouldSave) {
+    save(u(rank), omega(rank), "sol_osm_rank_" + std::to_string(mpi::getMPIRank()));
+  }
   /*if(shouldSave) {
     save(u.buildUnifiedField(), u.getLocalDomain(), "sol_rank_" + std::to_string(mpi::getMPIRank()));
   }*/
@@ -253,35 +209,26 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(lambda, "lambda");
   double G = 5;
   gmshDdm.userDefinedParameter(G, "G");
-  double lc = lambda / G;
-  gmshDdm.userDefinedParameter(lc, "lc");
+  double freq = 0.5;
+  gmshDdm.userDefinedParameter(freq, "freq");
 
   example::Geometry geo;
 
   int order = 1;
+  double v0 = 1500; // Water in m/s
   gmshDdm.userDefinedParameter(order, "order");
-  gmshfem::function::ScalarFunction<std::complex<double>> rc2 = pow(x<std::complex<double>>() - 0.5, 2) + pow(y<std::complex<double>>() - 0.5, 2);
-  double d = 0.1;
-  double deltak = 1;
-  gmshDdm.userDefinedParameter(d, "d");
-  gmshDdm.userDefinedParameter(deltak, "deltak");
-  //gmshfem::function::ScalarFunction<std::complex<double>> k = 2 * 3.1415 / lambda * (1.0 + deltak * exp(-rc2 / (d * d)));
-  //gmshfem::function::ScalarFunction<std::complex<double>> k = 2 * 3.1415 / lambda * (1.0 + deltak * z<std::complex<double>>() + exp(-rc2 / (d * d)));
-
-  //gmshfem::function::ScalarFunction<std::complex<double>> k = 2 * 3.1415 / lambda * (1.0 + deltak * sin (3.1415 * 8 * z<std::complex<double>>()));
-
 
   geo.nx = 2;
   geo.ny = 2;
   geo.nz = 2;
-  geo.Lx = 13500;
-  geo.Ly = 13500;
-  geo.Lz = 4180;
-  lc = 100;
-  gmshDdm.userDefinedParameter(lc, "lc");
+  geo.Lx = 20.0e3;
+  geo.Ly = 102e3;
+  geo.Lz = 28.3e3;
   gmshDdm.userDefinedParameter(geo.nx, "nx");
   gmshDdm.userDefinedParameter(geo.ny, "ny");
   gmshDdm.userDefinedParameter(geo.nz, "nz");
+  unsigned ndom = geo.nx * geo.ny * geo.nz;
+  gmshDdm.userDefinedParameter(ndom, "ndom");
 
   std::vector< double > xs = {0.175, 0.275, 0.395, 0.475, 0.575, 0.675, 0.775, 0.855};
   std::vector< double > ys = {0.175, 0.275, 0.395, 0.475, 0.575, 0.675, 0.775, 0.855};  
@@ -295,35 +242,99 @@ int main(int argc, char **argv)
       sources.push_back({x, y, geo.Lz - 100});
     }
   }
-  //sources.resize(1);
-
   gmshfem::msg::print << "Number of sources: " << sources.size() << gmshfem::msg::endl;
+  mpi::barrier();
+
   std::string meshName = "mesh";
   bool saveMesh = false;
   gmshDdm.userDefinedParameter(saveMesh, "saveMesh");
-
   // Hack: gmshDdm doesn't return bool for userDefinedParameter
   auto& gmshFem = *gmshfem::common::GmshFem::currentInstance();
+  
+  std::string meshType = "box";
+  gmshDdm.userDefinedParameter(meshType, "meshType");
+  bool useAdaptive = false;
+  gmshDdm.userDefinedParameter(useAdaptive, "useAdaptive");
+
+  // Define mesh step, independantly of the partition type
+  std::variant< double, example::AbstractMesh::DensityCallback > lc = v0 / (freq * G);
+  gmshfem::msg::info << "Default lc is set to " << v0 / (freq * G) << gmshfem::msg::endl;
+  if(useAdaptive) {
+    example::OBS_Crustal::setFrequencyAndG(freq, G);
+    lc = example::OBS_Crustal::callback;
+  }
+
+  std::unique_ptr< example::AbstractMesh > mesh;
+  bool mustGenerate = true;
+  if(mustGenerate && mpi::getMPIRank() == 0) {
+    if(meshType == "box") {
+      gmshfem::msg::info << "Creating Box mesh with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
+      example::CartesianBoxesMesh myMesh(geo, lc, 1, sources, meshName);
+      gmshfem::msg::info << "Creating Box - Done" << gmshfem::msg::endl;
+      myMesh.serialize(meshName + ".txt");
+      myMesh.saveSplittedMesh(meshName + "_splitted");
+    }
+    else if(meshType == "crustal") {
+      gmshfem::msg::info << "Creating Crustal with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
+      example::CompleteMesh::generate("crustal", lc, sources, ndom);
+      gmshfem::msg::info << "Creating Crustal mesh - Done" << gmshfem::msg::endl;
+    }
+    else {
+      gmshfem::msg::error << "Unknown mesh type: " << meshType << gmshfem::msg::endl;
+      return 1;
+    }
+  }
+  mpi::barrier();
+  if(ndom != mpi::getMPISize()) {
+    gmshfem::msg::info << "Number of domains does not match the number of MPI processes, returning." << gmshfem::msg::endl;
+    return 0;
+  }
+
+  // Load mesh
+  if(meshType == "box") {
+    std::string meshFullPath;
+    std::string meshMshPath;
+    std::string meshTxtPath;
+    gmshDdm.userDefinedParameter(meshFullPath, "meshFullPath");
+
+    meshMshPath = meshFullPath + meshName + ".msh";
+    meshTxtPath = meshFullPath + meshName + ".txt";
+
+    meshMshPath = meshFullPath + meshName + "_splitted_" + std::to_string(mpi::getMPIRank()) + ".msh";
+    for(unsigned i = 0; i < mpi::getMPISize(); ++i) {
+      if(mpi::isItMySubdomain(i)) {
+        gmsh::open(meshMshPath);
+      }
+    }
+    
+    mesh = std::make_unique< example::CartesianBoxesMesh >(meshTxtPath);
+  }
+  else if(meshType == "crustal") {
+    mesh = std::make_unique< example::CompleteMesh >("crustal", ndom);
+  }
+  else {
+    gmshfem::msg::error << "Unknown mesh type: " << meshType << gmshfem::msg::endl;
+    return 1;
+  }
+
+
   // Create mesh if no mesh to read OR explicitly asked to save it
-  if (!gmshFem.userDefinedParameter(meshName, "meshName") || saveMesh)
-  {
+  /*if(!gmshFem.userDefinedParameter(meshName, "meshName") || saveMesh) {
     if(mpi::getMPIRank() == 0) {
       gmshfem::msg::print << "Creating mesh" << gmshfem::msg::endl;
-      example::Mesh myMesh(geo, lc, 1, sources, meshName);
+      example::CartesianBoxesMesh myMesh(geo, lc, 1, sources, meshName);
       gmshfem::msg::print << "Creating mesh - Done" << gmshfem::msg::endl;
+
+      auto OBS = example::OBS_Crustal::getInterpolation();
+      save(OBS, myMesh.getOmegaAll(), "velocity_full");
 
       myMesh.serialize(meshName + ".txt");
       myMesh.saveSplittedMesh(meshName + "_splitted");
       //gmshfem::post::save(k, myMesh.getOmegaAll(), "k");
-
-      /*for (unsigned i = 0; i < myMesh.getGeometry().nDoms(); ++i) {
-        gmshfem::post::save(salt.velocity, myMesh.subdomain(i).getVolume(), "velocity_" + std::to_string(i), "pos");
-      }*/
     }
-    mpi::barrier();
-  }
+  }*/
   //auto salt = readSalt();
-
+  /*
   double freq = 2;
   gmshDdm.userDefinedParameter(freq, "freq");
   //auto k = freq * 2 * 3.1415 / salt.velocity;
@@ -369,34 +380,44 @@ int main(int argc, char **argv)
 
   if (!useSplitted)
     gmsh::open(meshMshPath);
-  example::Mesh myMesh(meshTxtPath);
+  example::CartesianBoxesMesh myMesh(meshTxtPath);
 
+  if(mpi::getMPIRank() == 0) {
+    auto OBS = example::OBS_Crustal::getInterpolation();
+    save(OBS, myMesh.subdomain(0).getVolume(), "velocity_0");
+  }
   bool saveK = false;
   gmshDdm.userDefinedParameter(saveK, "saveK");
   if(mpi::getMPIRank() == 0 && saveK) {
     gmshfem::post::save(k, myMesh.getOmegaAll(), "k");
-  }
+  }*/
 
-  auto ndom = geo.nDoms();
-  if(ndom != mpi::getMPISize()) {
-    gmshfem::msg::print << "Number of domains does not match the number of MPI processes" << gmshfem::msg::endl;
-    return 0;
-  }
 
-  std::vector<std::unique_ptr<AbstractOO2Config>> configs;
-  configs.push_back(std::make_unique<TaylorOrderTwo>("oo2_alpha_pi_2", 3.1415/2));
+  std::vector< std::unique_ptr< AbstractOO2Config > > configs;
+  configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2", 3.1415 / 2));
+  configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2_90p", 0.9 * 3.1415 / 2));
+  configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2_80p", 0.8 * 3.1415 / 2));
+  configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2_50p", 0.5 * 3.1415 / 2));
+  configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2_110p", 1.1 * 3.1415 / 2));
+  configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_0", 0));
 
   std::string mode = "oras";
   gmshDdm.userDefinedParameter(mode, "mode");
-  if (mpi::getMPIRank() == 0)
+  if(mpi::getMPIRank() == 0)
     gmshfem::msg::info << "Mode: " << mode << gmshfem::msg::endl;
-    
-  if(mode == "oras")
-    solveORAS(myMesh, k, order);
-  else if(mode == "direct")
-    solveORAS(myMesh, k, order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT);
-  else if(mode == "osm")
-    solveOSM(myMesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415/2), order);
+
+  if(mode == "oras") {
+    ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
+    solveORAS(*mesh, k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
+  }
+  else if(mode == "direct") {
+    //solveORAS(myMesh, k, order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT);
+  }
+  else if(mode == "osm") {
+    //auto k = 0.5 * 2 * 3.1415 / example::OBS_Crustal::getInterpolation();
+    ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
+    solveOSM(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order);
+  }
   /*else if(mode == "pade_test") {
     auto solBasic = solveSingleMonoDomain(myMesh, k, order);
     auto solPade = solveSingleMonoDomainHABC(myMesh, k, order, PadeCoefs(4, 0.8, order));
@@ -404,16 +425,16 @@ int main(int argc, char **argv)
       save(solBasic - solPade, myMesh.getOmegaAll(), "deltaPade");
   }*/
   else if(mode == "oras_conv") {
-    auto directSol = solveSingleORAS(myMesh, k, order, std::nullopt);
+    //auto directSol = solveSingleORAS(myMesh, k, order, std::nullopt);
   }
   else if(mode == "osm_conv") {
-    auto sol = solveSingleORAS(myMesh, k, order, std::nullopt);
+    //auto sol = solveSingleORAS(myMesh, k, order, std::nullopt);
     //for(unsigned nhabc = 1; nhabc <= 8; ++nhabc)
     //  solveOSMOncePade(myMesh, k, PadeCoefs(nhabc, 0.5, order), order, order, sol.value());
 
-    for (auto& confPtr: configs) {
-      for (int gorder = order; gorder <= order; ++gorder) {
-        solveOSMOnce(myMesh, k, *confPtr, order, gorder, sol.value());
+    for(auto &confPtr : configs) {
+      for(int gorder = order; gorder <= order; ++gorder) {
+        //solveOSMOnce(myMesh, k, *confPtr, order, gorder, sol.value());
       }
     }
   }
