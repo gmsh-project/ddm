@@ -203,6 +203,7 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
 int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
+  auto rank = mpi::getMPIRank();
 
   double lambda = 0.2;
   gmshDdm.userDefinedParameter(lambda, "lambda");
@@ -241,7 +242,8 @@ int main(int argc, char **argv)
       sources.push_back({x, y, geo.Lz - 100});
     }
   }
-  gmshfem::msg::print << "Number of sources: " << sources.size() << gmshfem::msg::endl;
+  
+  if (rank == 0) gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
   mpi::barrier();
 
   std::string meshName = "mesh";
@@ -257,7 +259,7 @@ int main(int argc, char **argv)
 
   // Define mesh step, independantly of the partition type
   std::variant< double, example::AbstractMesh::DensityCallback > lc = v0 / (freq * G);
-  gmshfem::msg::info << "Default lc is set to " << v0 / (freq * G) << gmshfem::msg::endl;
+  if (rank == 0) gmshfem::msg::info << "Default lc is set to " << v0 / (freq * G) << gmshfem::msg::endl;
   if(useAdaptive) {
     example::OBS_Crustal::setFrequencyAndG(freq, G);
     lc = example::OBS_Crustal::callback;
@@ -269,9 +271,9 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
   if(loadMesh) {
     mustGenerate = false;
-    gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
+    if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
   }
-  if(mustGenerate && mpi::getMPIRank() == 0) {
+  if(mustGenerate && rank == 0) {
     if(meshType == "box") {
       gmshfem::msg::info << "Creating Box mesh with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
       example::CartesianBoxesMesh myMesh(geo, lc, 1, sources, meshName);
