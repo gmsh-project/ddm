@@ -62,7 +62,6 @@ namespace example
       }
       if(r == rank) {
         gmshfem::msg::info << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
-        gmshfem::post::save(gmshfem::function::ScalarFunction< double >(1.0), _overlapBnds[rank], "overlap_" + std::to_string(rank), "msh");
       }
     }
     // Recover sources
