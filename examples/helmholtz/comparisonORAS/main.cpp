@@ -49,7 +49,6 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
   auto overlap = myMesh.getOmegaOverlap(rank);
   auto gamma = myMesh.getGamma(rank);
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
-  save(ScalarFunction<double>(1.0), overlapBnd, "ORAS_overlapBnd_" + std::to_string(rank));
   gmshfem::msg::info << "ORAS with " << overlapBnd.numberOfEntities() << " boundary entities" << gmshfem::msg::endl;
   gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< std::complex< double > > formulation("helmholtzORAS");
@@ -270,6 +269,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
   if(loadMesh) {
     mustGenerate = false;
+    gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
   }
   if(mustGenerate && mpi::getMPIRank() == 0) {
     if(meshType == "box") {
@@ -410,17 +410,16 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(mode, "mode");
   if(mpi::getMPIRank() == 0)
     gmshfem::msg::info << "Mode: " << mode << gmshfem::msg::endl;
+    ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
 
   if(mode == "oras") {
-    ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
     solveORAS(*mesh, k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
   }
   else if(mode == "direct") {
-    //solveORAS(myMesh, k, order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT);
+    solveORAS(*mesh, k, order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT);
   }
   else if(mode == "osm") {
     //auto k = 0.5 * 2 * 3.1415 / example::OBS_Crustal::getInterpolation();
-    ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
     solveOSM(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order);
   }
   /*else if(mode == "pade_test") {
