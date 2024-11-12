@@ -6,6 +6,7 @@
 #include <tuple>
 
 #include "Mesh.h"
+#include "CompleteMesh.h"
 #include "PadeUtils.h"
 #include "gmshfem/Field.h"
 #include "gmshfem/Formulation.h"
@@ -14,7 +15,7 @@
 
 
 gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > solveSingleMonoDomain(
-  const example::CartesianBoxesMesh &myMesh,
+  const example::AbstractMesh &myMesh,
   gmshfem::function::ScalarFunction< std::complex< double > > k,
   int order);
 

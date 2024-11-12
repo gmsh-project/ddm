@@ -25,7 +25,7 @@ using namespace gmshfem::post;
 using namespace gmshddm;
 
 
-gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomain(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order)
+gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomain(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order)
 {
   // Solve on one domain for the first source, and return the field.
   // Only for validation purpose.
@@ -37,7 +37,7 @@ gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDoma
   formulation.integral(grad(dof(u_mono)), grad(tf(u_mono)), omega, gauss);
   formulation.integral(-k * k * dof(u_mono), tf(u_mono), omega, gauss);
   formulation.integral(-im * k * dof(u_mono), tf(u_mono), gamma, gauss);
-  formulation.integral(-1, tf(u_mono), myMesh.getSrc().at(0).second, gauss);
+  formulation.integral(-1, tf(u_mono), myMesh.getAllSources().at(0), gauss);
 
   formulation.pre();
   formulation.assemble();
