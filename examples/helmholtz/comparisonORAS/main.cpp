@@ -40,6 +40,25 @@ using namespace gmshfem::post;
 std::string gauss = "Gauss8";
 std::complex< double > im(0, 1);
 
+static gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > projectCrustalSlowness(const example::AbstractMesh &myMesh)
+{
+  auto rank = mpi::getMPIRank();
+  auto omega = myMesh.getOmega(rank);
+  auto overlap = myMesh.getOmegaOverlap(rank);
+  gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > slowness("s", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+
+  gmshfem::problem::Formulation< std::complex< double > > formulation("slownessProj");
+  auto vCrustal = example::OBS_Crustal::getInterpolation();
+
+  formulation.integral(dof(slowness), tf(slowness), omega | overlap, gauss);
+  formulation.integral(-1.0 / vCrustal, tf(slowness), omega | overlap, gauss);
+  formulation.pre();
+  formulation.preDistributed();
+  formulation.assemble();
+  formulation.solveDistributed(gmshfem::system::DISTRIBUTED_SOLVE_TYPE::RAS, false);
+
+  return slowness;
+}
 
 void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
 {
@@ -269,6 +288,10 @@ int main(int argc, char **argv)
   bool mustGenerate = true;
   bool loadMesh = false;
   gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
+
+  std::string mode = "oras";
+  gmshDdm.userDefinedParameter(mode, "mode");
+
   if(loadMesh) {
     mustGenerate = false;
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
@@ -310,7 +333,7 @@ int main(int argc, char **argv)
     meshMshPath = meshFullPath + meshName + "_splitted_" + std::to_string(mpi::getMPIRank()) + ".msh";
     for(unsigned i = 0; i < mpi::getMPISize(); ++i) {
       if(mpi::isItMySubdomain(i)) {
-        gmsh::open(meshMshPath);
+        gmsh::merge(meshMshPath);
       }
     }
     
@@ -408,11 +431,14 @@ int main(int argc, char **argv)
   configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2_110p", 1.1 * 3.1415 / 2));
   configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_0", 0));
 
-  std::string mode = "oras";
-  gmshDdm.userDefinedParameter(mode, "mode");
   if(mpi::getMPIRank() == 0)
     gmshfem::msg::info << "Mode: " << mode << gmshfem::msg::endl;
-    ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
+  
+  auto slowness = projectCrustalSlowness(*mesh);
+  gmshfem::post::save(slowness, mesh->getOmega(rank), "slowness_" + std::to_string(rank));
+  //ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
+  ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 * slowness;
+  gmshfem::post::save(k, mesh->getOmega(rank), "k_" + std::to_string(rank));
 
   if(mode == "oras") {
     solveORAS(*mesh, k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
@@ -431,7 +457,9 @@ int main(int argc, char **argv)
       save(solBasic - solPade, myMesh.getOmegaAll(), "deltaPade");
   }*/
   else if(mode == "oras_conv") {
-    //auto directSol = solveSingleORAS(myMesh, k, order, std::nullopt);
+    //auto monoSol = solveSingleMonoDomain(*mesh, k, order);
+    auto directSol = solveSingleORAS(*mesh, k, order, std::nullopt);
+    solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order, order, directSol.value());
   }
   else if(mode == "osm_conv") {
     //auto sol = solveSingleORAS(myMesh, k, order, std::nullopt);

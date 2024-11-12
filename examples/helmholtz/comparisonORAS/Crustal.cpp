@@ -104,7 +104,7 @@ namespace example
         }
       }
       _zAverage[k] = sum / (OBS_Crustal::nx * OBS_Crustal::ny);
-      msg::print << "Average velocity at z = " << zs[k] << " is " << _zAverage[k] << msg::endl;
+      //msg::print << "Average velocity at z = " << zs[k] << " is " << _zAverage[k] << msg::endl;
     }
     _cumultiveSlowness.resize(OBS_Crustal::nz);
     _cumultiveSlowness[0] = 0;

@@ -54,6 +54,8 @@ std::optional< gmshfem::field::DistributedField< std::complex< double >, Form::F
   formulation.pre();
   formulation.preDistributed();
   formulation.assemble();
+  formulation.infoMemoryDistributed(false);
+  formulation.infoMemoryDistributed(true);
 
   decltype(u_oras) sol_direct;
   bool hasSolvedDirectly = false;
