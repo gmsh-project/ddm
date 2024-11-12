@@ -26,7 +26,7 @@ namespace example
     zs[0] -= 1e-0;
     xs.back() += 1e-0;
     ys.back() += 1e-0;
-    zs.back() += 1e-0;
+    zs.back() += 1e-0 + 100;
 
 
     msg::print << "Z min and max " << zs.front() << " " << zs.back() << msg::endl;
