@@ -16,32 +16,38 @@ using example::DIR;
 static const std::complex< double > im(0, 1);
 static const std::string gauss = "Gauss10";
 
-std::optional< gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > > solveSingleORAS(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order,  std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol)
+std::optional< gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > > solveSingleORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order,  std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol)
 {
   // ORAS for one RHS, compare L² with direct solve
   auto rank = mpi::getMPIRank();
-  auto omega = myMesh.subdomain(rank).getVolume();
-  auto overlap = myMesh.subdomain(rank).getOverlapVolume();
-  auto gamma = myMesh.subdomain(rank).getPhysicalBoundary();
-  auto overlapBnd = myMesh.subdomain(rank).getOverlapVolumeBoundary();
+  auto omega = myMesh.getOmega(rank);
+  auto overlap = myMesh.getOmegaOverlap(rank);
+  auto gamma = myMesh.getGamma(rank);
+  auto overlapBnd = myMesh.getOverlapBoundary(rank);
+  auto gammaOvlp = myMesh.getGammaOverlap(rank);
   gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< std::complex< double > > formulation("helmholtzORAS");
 
+  /*gmshfem::post::save(ScalarFunction<double>(1.0), omega, "omega_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction<double>(1.0), overlap, "overlap_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction<double>(1.0), gamma, "gamma_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction<double>(1.0), overlapBnd, "overlapBnd_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction<double>(1.0), gammaOvlp, "gammaOvlp_" + std::to_string(rank), "msh");*/
   //overlapBnd.saveDebug("overlap_bnd_" + std::to_string(rank));
 
 
   formulation.integral(grad(dof(u_oras)), grad(tf(u_oras)), omega | overlap, gauss);
   formulation.integral(-k * k * dof(u_oras), tf(u_oras), omega | overlap, gauss);
-  formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma, gauss); // ABC
+  formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma | gammaOvlp, gauss); // ABC
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
   // TODO: overlap bnd: split between inner and overlap of physical ?
   int srcIdx = 0;
-  for(const auto &src : myMesh.getSrc()) {
+  for(const auto &src : myMesh.getAllSources()) {
     formulation.setCurrentRHS(srcIdx);
     // Physical source
-    if(rank == src.first) {
-      formulation.integral(-1, tf(u_oras), src.second, gauss);
-    }
+    //if(rank == src.first) {
+      formulation.integral(-1, tf(u_oras), src, gauss);
+    //}
     srcIdx++;
   }
 
@@ -94,7 +100,7 @@ static example::DIR negateDir(example::DIR dir)
   throw gmshfem::common::Exception("Invalid direction");
 }
 
-void solveOSMOnce(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order, int gorder, gmshfem::function::ScalarFunction<std::complex<double>> sol)
+void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order, int gorder, gmshfem::function::ScalarFunction<std::complex<double>> sol)
 {
 
   using namespace gmshddm;
@@ -102,18 +108,20 @@ void solveOSMOnce(const example::CartesianBoxesMesh &myMesh, gmshfem::function::
   using namespace gmshddm::field;
 
 
-  auto ndom = myMesh.getGeometry().nDoms();
+  auto ndom = myMesh.nDom();
   Subdomain omega(ndom);
   Subdomain gammaOut(ndom);
   Interface sigma(ndom);
 
   auto rank = gmshddm::mpi::getMPIRank();
+  auto gamma = myMesh.getGamma(rank);
 
 
   for(unsigned d = 0; d < ndom; ++d) {
-    omega(d) = myMesh.subdomain(d).getVolume();
-    gammaOut(d) = myMesh.subdomain(d).getPhysicalBoundary();
-    for(auto pair : myMesh.subdomain(d).getCoupling()) {
+    omega(d) = myMesh.getOmega(d);
+    gammaOut(d) = myMesh.getGamma(d);
+    for(auto pair : myMesh.getNonOverlappingInterfaces(d)) {
+      gmshfem::msg::debug << "Adding interface " << d << " -> " << pair.first << gmshfem::msg::endl;
       sigma(d, pair.first) = pair.second;
     }
   }
@@ -156,7 +164,7 @@ void solveOSMOnce(const example::CartesianBoxesMesh &myMesh, gmshfem::function::
     }
   }
 
-  int srcIdx = 0;
+  /*int srcIdx = 0;
   const auto &src = myMesh.getSrc()[0];
     for(unsigned int i = 0; i < ndom; ++i) {
       formulation(i).setCurrentRHS(srcIdx);
@@ -169,8 +177,21 @@ void solveOSMOnce(const example::CartesianBoxesMesh &myMesh, gmshfem::function::
     if(mpi::isItMySubdomain(src.first)) {
       formulation(src.first).setCurrentRHS(srcIdx);
       formulation.physicalSourceTerm(formulation(src.first).integral(-1, tf(u(src.first)), src.second, gauss));
+    }*/
+
+    int srcIdx = 0;
+    for(const auto &src : myMesh.getAllSources()) {
+      for(unsigned int i = 0; i < ndom; ++i) {
+        formulation(i).setCurrentRHS(srcIdx);
+        formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
+        for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+          const unsigned int j = topology[i][jj];
+          //formulation(i, j).setCurrentRHS(srcIdx);
+        }
+      }
+
+      srcIdx++;
     }
-  
 
 
   formulation.pre(false);

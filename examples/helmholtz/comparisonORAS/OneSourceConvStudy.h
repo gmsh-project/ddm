@@ -5,6 +5,7 @@
 #include <vector>
 #include <tuple>
 
+#include "AbstractMesh.h"
 #include "Mesh.h"
 #include "OO2Configs.h"
 #include "PadeUtils.h"
@@ -20,12 +21,12 @@
 // Nothing is returned.
 
 std::optional< gmshfem::field::DistributedField< std::complex< double >, gmshfem::field::Form::Form0 > > solveSingleORAS(
-  const example::CartesianBoxesMesh &myMesh,
+  const example::AbstractMesh &myMesh,
   gmshfem::function::ScalarFunction<std::complex<double>> k,
   int order,
   std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol = std::nullopt);
 
-void solveOSMOnce(const example::CartesianBoxesMesh &myMesh,
+void solveOSMOnce(const example::AbstractMesh &myMesh,
                   gmshfem::function::ScalarFunction<std::complex<double>> k,
                   const AbstractOO2Config &config,
                   int order,
