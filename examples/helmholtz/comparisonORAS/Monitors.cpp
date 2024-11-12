@@ -59,8 +59,10 @@ MonitorL2ErrorOSM::MonitorL2ErrorOSM(const std::string &name,
   if(rank == 0)
     file = std::make_unique< CSVio >("l2_error_" + name);
   normSol = GmshFem::reductionSum(real(integrate((truth)*conj(truth), dom, "Gauss6")));
-  if(rank == 0)
+  if(rank == 0) {
     msg::info << "Initalize L2 monitor with " << normSol << msg::endl;
+    *file << 1.0 << gmshfem::csv::endl;
+  }
 }
 
 MonitorL2ErrorOSM::~MonitorL2ErrorOSM()
