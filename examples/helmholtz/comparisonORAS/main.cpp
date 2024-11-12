@@ -90,6 +90,10 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
   formulation.pre();
   formulation.preDistributed();
   formulation.assemble();
+  formulation.forceCholesky(true);
+ 
+  //formulation.infoMemoryDistributed(false);
+  //formulation.infoMemoryDistributed(true);
   formulation.solveAllDistributed(type, false);
   formulation.loadSolution(0);
   save(u_oras, omega, "sol_oras_" + std::to_string(rank));
