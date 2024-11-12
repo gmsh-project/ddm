@@ -12,7 +12,7 @@ namespace example
   class CompleteMesh : public AbstractMesh
   {
    public:
-    CompleteMesh(std::string name, unsigned ndom);
+    CompleteMesh(std::string name, unsigned ndom, bool fullMesh = false);
     static void generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned ndom);
 
     // Methods from AbstractMesh
@@ -39,6 +39,8 @@ namespace example
       return _overlapBnds[idom];
     }
 
+    virtual gmshfem::domain::Domain getGammaOverlap(unsigned idom) const override;
+
    private:
     gmshddm::domain::Subdomain _omega, _gamma;
     gmshddm::domain::Interface _interfaces;
@@ -47,6 +49,7 @@ namespace example
     std::vector<gmshfem::domain::Domain> _allSources;
     std::vector<gmshfem::domain::Domain> _overlaps;
     std::vector<gmshfem::domain::Domain> _overlapBnds;
+    std::vector<gmshfem::domain::Domain> _gammaOvlp;
     gmshfem::domain::Domain _overlapHere;
   };
 

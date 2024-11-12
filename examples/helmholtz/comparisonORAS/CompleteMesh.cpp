@@ -10,10 +10,17 @@ namespace example
 {
 
 
-  example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
+  example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom, bool fullMesh) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
   {
     auto rank = gmshddm::mpi::getMPIRank();
-    gmsh::merge(name + "_" + std::to_string(rank + 1) + ".msh");
+    if(fullMesh) {
+      for(unsigned i = 1; i <= ndom; ++i) {
+        gmsh::merge(name + "_" + std::to_string(i) + ".msh");
+      }
+    }
+    else {
+      gmsh::merge(name + "_" + std::to_string(rank + 1) + ".msh");
+    }
     gmshfem::msg::info << "Building omega" << gmshfem::msg::endl;
     _omega = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("omega"));
     gmshfem::msg::info << "Building gamma" << gmshfem::msg::endl;
@@ -50,6 +57,7 @@ namespace example
 
     _overlaps.resize(ndom);
     _overlapBnds.resize(ndom);
+    _gammaOvlp.resize(ndom);
     for(unsigned r = 0; r < ndom; ++r) {
       std::vector< int > buffer;
       gmsh::model::mesh::findOverlapEntities(3, 1, r + 1 , buffer);
@@ -59,6 +67,12 @@ namespace example
       gmsh::model::mesh::findOverlapBoundariesEntities(3, 1, r + 1, buffer);
       for(int tag : buffer) {
         _overlapBnds[r].addEntity(2, tag);
+      }
+      for(int i = 1; i <= 6; ++i) {
+        gmsh::model::mesh::findOverlapEntities(2, i, r + 1, buffer);
+        for(int tag : buffer) {
+          _gammaOvlp[r].addEntity(2, tag);
+        }
       }
       if(r == rank) {
         gmshfem::msg::info << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
@@ -164,7 +178,7 @@ namespace example
     std::vector< int> surfaces(6);
     // Define the surface
     for(int f = 0; f < 6; ++f) {
-      surfaces[f] = gmsh::model::geo::addPlaneSurface({faces[f]}, -1);
+      surfaces[f] = gmsh::model::geo::addPlaneSurface({faces[f]}, f+1);
     }
 
     int volume;
@@ -207,6 +221,9 @@ namespace example
     gmsh::model::mesh::partition(nDom);
     // save partitioned mesh in single file for mono-process runs
     gmsh::model::mesh::generateOverlapForEntity(3, volume);
+    for (auto f: surfaces) {
+      gmsh::model::mesh::generateOverlapForEntity(2, f);
+    }
     gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
     gmsh::write(name + ".msh");
     // save partitioned mesh in separate files for distributed runs
@@ -256,6 +273,11 @@ namespace example
   {
     gmshfem::msg::info << "Getting topology on rank " << gmshddm::mpi::getMPIRank() << " with size " << _topology.size() << gmshfem::msg::endl;
     return _topology;
+  }
+
+  gmshfem::domain::Domain CompleteMesh::getGammaOverlap(unsigned idom) const
+  {
+    return _gammaOvlp.at(idom);
   }
 
 
