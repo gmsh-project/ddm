@@ -129,6 +129,8 @@ namespace example
       return subdomain(idom).getOverlapVolumeBoundary();
     }
 
+    virtual gmshfem::domain::Domain getGammaOverlap(unsigned idom) const override;
+
     gmshfem::domain::Domain getGlobalFace(DIR dir) const;
     gmshfem::domain::Domain getGlobalEdge(EdgeDirectionId) const;
     gmshfem::domain::Domain getGlobalCorner(CornerDirectionId) const;

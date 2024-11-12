@@ -976,7 +976,6 @@ namespace example
     }
 
     // Use heterogeneous meshing:
-    auto& instance = OBS_Crustal::instance();
     if (useCallback)
       gmsh::model::mesh::setSizeCallback(lcCallback);
     gmsh::option::setNumber("Mesh.Algorithm3D", 10);
@@ -1149,6 +1148,12 @@ namespace example
   unsigned CartesianBoxesMesh::nDom() const
   {
     return _geo.nDoms();
+  }
+
+  gmshfem::domain::Domain CartesianBoxesMesh::getGammaOverlap(unsigned idom) const
+  {
+    gmshfem::msg::warning << "getGammaOverlap not implemented" << gmshfem::msg::endl;
+    return gmshfem::domain::Domain();
   }
 
   gmshfem::domain::Domain CartesianBoxesMesh::getGlobalFace(DIR dir) const
