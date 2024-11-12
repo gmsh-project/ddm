@@ -37,7 +37,7 @@ using namespace gmshfem::post;
 #include "MonoDomain.h"
 #include "OneSourceConvStudy.h"
 
-std::string gauss = "Gauss4";
+std::string gauss = "Gauss8";
 std::complex< double > im(0, 1);
 
 
