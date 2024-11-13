@@ -1087,6 +1087,20 @@ namespace gmshddm
 
       _infoNumberOfDofs();
 
+      // Setup communication before assembly
+      PetscLogEvent comm_setup;
+      PetscLogEventRegister("DDMCommSetup", 0, &comm_setup);
+#define USE_ASSEMBLY
+#ifdef USE_ASSEMBLY
+      MPI_Barrier(MPI_COMM_WORLD);
+      PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
+      _preproAlgebraic();
+      _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
+      PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
+      MPI_Barrier(MPI_COMM_WORLD);
+#endif
+
+
       if(mustAssemble) {
 
         assemble();
@@ -1115,23 +1129,11 @@ namespace gmshddm
 
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
-      PetscLogEvent assembly_mat, compute_rhs, sub_setup, comm_setup;
+      PetscLogEvent assembly_mat, compute_rhs, sub_setup;
       PetscLogEventRegister("DDMAssemble", 0, &assembly_mat);
       PetscLogEventRegister("DDMPhysSolve", 0, &compute_rhs);
       PetscLogEventRegister("DDMSubSetup", 0, &sub_setup);
-      PetscLogEventRegister("DDMCommSetup", 0, &comm_setup);
 
-
-#define USE_ASSEMBLY
-#ifdef USE_ASSEMBLY
-      MPI_Barrier(MPI_COMM_WORLD);
-      PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
-      _preproAlgebraic();
-      _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
-      PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
-      MPI_Barrier(MPI_COMM_WORLD);
-
-#endif
 
       _physicalCommutator = true;
       _artificialCommutator = false;

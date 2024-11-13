@@ -102,7 +102,7 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
 
 
 
-void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order)
+void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order, bool preOnly = false)
 {
   auto ndom = myMesh.nDom();
   Subdomain omega(ndom);
@@ -203,12 +203,11 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
   }
 
 
-  formulation.pre(true);
-
-  for(unsigned d = 0; d < ndom; ++d) {
-    if(mpi::isItMySubdomain(d))
-      gmshfem::msg::print << "Memory in domain " << d << ": " << formulation(d).getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
+  formulation.pre(false);
+  if (preOnly) {
+    return;
   }
+  formulation.assemble();
 
   formulation.solveAllAlgebraically(1e-4, 500, true, false);
   bool shouldSave = true;
@@ -452,7 +451,9 @@ int main(int argc, char **argv)
   }
   else if(mode == "osm") {
     //auto k = 0.5 * 2 * 3.1415 / example::OBS_Crustal::getInterpolation();
-    solveOSM(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order);
+    bool preOnly = false;
+    gmshDdm.userDefinedParameter(preOnly, "preOnly");
+    solveOSM(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order, preOnly);
   }
   /*else if(mode == "pade_test") {
     auto solBasic = solveSingleMonoDomain(myMesh, k, order);
