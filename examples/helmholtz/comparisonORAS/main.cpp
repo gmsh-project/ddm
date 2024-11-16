@@ -438,7 +438,7 @@ int main(int argc, char **argv)
     gmshfem::msg::info << "Mode: " << mode << gmshfem::msg::endl;
   
   auto slowness = projectCrustalSlowness(*mesh);
-  gmshfem::post::save(slowness, mesh->getOmega(rank), "slowness_" + std::to_string(rank));
+  //gmshfem::post::save(slowness, mesh->getOmega(rank), "slowness_" + std::to_string(rank));
   //ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
   ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 * slowness;
   gmshfem::post::save(k, mesh->getOmega(rank), "k_" + std::to_string(rank));

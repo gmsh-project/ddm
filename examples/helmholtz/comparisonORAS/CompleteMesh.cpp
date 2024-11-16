@@ -224,8 +224,9 @@ namespace example
     for (auto f: surfaces) {
       gmsh::model::mesh::generateOverlapForEntity(2, f);
     }
-    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-    gmsh::write(name + ".msh");
+    // Full mesh only useful for debug
+    //gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+    //gmsh::write(name + ".msh");
     // save partitioned mesh in separate files for distributed runs
     gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
     gmsh::write(name + ".msh");
