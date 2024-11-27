@@ -209,11 +209,13 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
   gmshfem::post::save(sol, omega(rank), "sol_" + std::to_string(rank));
   //solver.setMonitor(std::move(monitor));
   formulation._monitor = (std::move(monitor));
-  formulation.solve(solver, 1e-4, 100, true, false);
+  formulation.solve(solver, 1e-12, 100, true, false);
   //gmshfem::post::save(u(rank), omega(rank), "solddm_" + std::to_string(rank));
 
   bool shouldSave = true;
   save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(mpi::getMPIRank()));
+  save(abs(u.buildUnifiedField() - sol), u.getLocalDomain(), "delta_osm_" + std::to_string(rank));
+
 }
 /*
 void solveOSMOncePade(const example::Mesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, const PadeCoefs &config, int order, int gorder, gmshfem::function::ScalarFunction< std::complex< double > > sol)
