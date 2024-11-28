@@ -193,7 +193,7 @@ namespace gmshddm
                       if(size) {
                         gmshfem::msg::debug << "MPI_Irecv g rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
                         MPI_Request req;
-                        MPI_Irecv(&((*g_ji[currentSubdomain][currentInterface][currentField])[0]), size, MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
+                        MPI_Irecv(&((*g_ji[currentSubdomain][currentInterface][currentField])[0]), size, MPIU_COMPLEX, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
                         requests.push_back(req);
                       }
                     }
@@ -202,7 +202,7 @@ namespace gmshddm
                       (*itField->first)(idom, j).setUnknownVector(g_ij, gmshfem::dofs::RawOrder::Hash);
                       if(size) {
                         gmshfem::msg::debug << "MPI_Send g rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
-                        MPI_Send(&g_ij[0], size, MPI_C_DOUBLE_COMPLEX, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
+                        MPI_Send(&g_ij[0], size, MPIU_COMPLEX, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
                       }
                     }
 
@@ -1939,6 +1939,7 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::fromPetscToFullSolution(Vec g, bool sameMatrixWithArtificialAndPhysicalSources)
     {
+      PetscFunctionBeginUser;
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
@@ -1948,7 +1949,7 @@ namespace gmshddm
 
       _fromPetscToInterfaceFields(g);
       if (_isAlgebraic()) {
-        _fromPetscToAlgebraicRHS(g);
+        PetscCallVoid(_fromPetscToAlgebraicRHS(g));
       }
       
       for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -1976,6 +1977,8 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
+
+      PetscFunctionReturnVoid();
     }
 
     template< class T_Scalar >

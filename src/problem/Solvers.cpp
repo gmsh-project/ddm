@@ -54,7 +54,7 @@ namespace gmshddm
     {
 
 
-      double r0;
+      PetscReal r0;
       VecNorm(RHS, NORM_2, &r0);
       const double stopCriterion = relTol * r0;
 
