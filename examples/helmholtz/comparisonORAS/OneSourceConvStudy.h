@@ -20,25 +20,26 @@
 // If not provided, the solution is computed and returned. If the solution is provided,
 // Nothing is returned.
 
-std::optional< gmshfem::field::DistributedField< std::complex< double >, gmshfem::field::Form::Form0 > > solveSingleORAS(
+std::optional< gmshfem::field::DistributedField< PetscScalar, gmshfem::field::Form::Form0 > > solveSingleORAS(
   const example::AbstractMesh &myMesh,
-  gmshfem::function::ScalarFunction<std::complex<double>> k,
+  gmshfem::function::ScalarFunction<PetscScalar> k,
+  const AbstractOO2Config &config,
   int order,
-  std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol = std::nullopt);
+  std::optional< gmshfem::function::ScalarFunction< PetscScalar > > sol = std::nullopt);
 
 void solveOSMOnce(const example::AbstractMesh &myMesh,
-                  gmshfem::function::ScalarFunction<std::complex<double>> k,
+                  gmshfem::function::ScalarFunction<PetscScalar> k,
                   const AbstractOO2Config &config,
                   int order,
                   int gorder,
-                  gmshfem::function::ScalarFunction< std::complex< double > > sol);
+                  gmshfem::function::ScalarFunction< PetscScalar > sol);
 
 void solveOSMOncePade(const example::CartesianBoxesMesh &myMesh,
-                  gmshfem::function::ScalarFunction<std::complex<double>> k,
+                  gmshfem::function::ScalarFunction<PetscScalar> k,
                   const PadeCoefs &config,
                   int order,
                   int gorder,
-                  gmshfem::function::ScalarFunction< std::complex< double > > sol);
+                  gmshfem::function::ScalarFunction< PetscScalar > sol);
 
 
 #endif // ONESOURCECONVSTUDY_H

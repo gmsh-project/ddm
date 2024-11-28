@@ -5,11 +5,12 @@
 #include <string>
 #include <cmath>
 #include <gmshfem/ScalarFunction.h>
+#include <petsc.h>
 
 struct PadeCoefs {
   unsigned N, M;
   std::vector<double> c;
-  std::complex<double> eitheta, eitheta2;
+  PetscScalar eitheta, eitheta2;
 
   unsigned fieldOrder;
 
@@ -21,8 +22,8 @@ struct PadeCoefs {
       double newC = std::tan((i+1)* pi / M);
       c.push_back(newC);
     }
-    eitheta = std::complex<double>(cos(theta), sin(theta));
-    eitheta2 = std::complex<double>(cos(theta/2), sin(theta/2));
+    eitheta = PetscScalar(cos(theta), sin(theta));
+    eitheta2 = PetscScalar(cos(theta/2), sin(theta/2));
   }
 };
 

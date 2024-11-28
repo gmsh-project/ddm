@@ -12,7 +12,7 @@
 #include <tuple>
 #include <vector>
 
-static const std::complex< double > im(0, 1);
+static const PetscScalar im(0, 1);
 const std::string gauss = "Gauss10";
 
 using namespace gmshfem;
@@ -25,14 +25,21 @@ using namespace gmshfem::post;
 using namespace gmshddm;
 
 
-gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomain(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order)
+gmshfem::field::Field< PetscScalar, Form::Form0 > solveSingleMonoDomain(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, int order)
 {
   // Solve on one domain for the first source, and return the field.
   // Only for validation purpose.
-  auto omega = myMesh.getOmegaAll();
-  auto gamma = myMesh.getGammaAll();
-  gmshfem::field::Field< std::complex< double >, Form::Form0 > u_mono("u", omega, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  gmshfem::problem::Formulation< std::complex< double > > formulation("helmholtzMONO");
+  auto omega = gmshfem::domain::Domain("omega");
+  auto gamma = gmshfem::domain::Domain("gamma");
+  gmshfem::msg::info << "Omega has " << omega.numberOfEntities() << " entities" << gmshfem::msg::endl;
+  gmshfem::msg::info << "Gamma has " << gamma.numberOfEntities() << " entities" << gmshfem::msg::endl;
+  gmshfem::field::Field< PetscScalar, Form::Form0 > u_mono("u", omega, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzMONO");
+
+  if (mpi::getMPIRank() == 0) {
+    gmshfem::post::save(ScalarFunction<double>(1.0), omega, "omega_mono", "msh");
+    gmshfem::post::save(ScalarFunction<double>(1.0), gamma, "gamma_mono", "msh");
+  }
 
   formulation.integral(grad(dof(u_mono)), grad(tf(u_mono)), omega, gauss);
   formulation.integral(-k * k * dof(u_mono), tf(u_mono), omega, gauss);
@@ -153,17 +160,17 @@ static std::vector< std::array< example::DIR, 3 > > getEdgesAroundCorner(std::ar
 }
 
 
-gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDomainHABC(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, int order, PadeCoefs padeCoefs)
+gmshfem::field::Field< PetscScalar, Form::Form0 > solveSingleMonoDomainHABC(const example::CartesianBoxesMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, int order, PadeCoefs padeCoefs)
 {
   auto omega = myMesh.getOmegaAll();
   auto gamma = myMesh.getGammaAll();
 
   using example::DIR;
-  gmshfem::field::Field< std::complex< double >, Form::Form0 > u_mono("u_mono_habc", omega, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshfem::field::Field< PetscScalar, Form::Form0 > u_mono("u_mono_habc", omega, FunctionSpaceTypeForm0::HierarchicalH1, order);
   auto &u = u_mono;
-  gmshfem::problem::Formulation< std::complex< double > > formulation("helmholtzMonoHABC");
+  gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzMonoHABC");
 
-  using ptrField = std::unique_ptr< gmshfem::field::Field< std::complex< double >, Form::Form0 > >;
+  using ptrField = std::unique_ptr< gmshfem::field::Field< PetscScalar, Form::Form0 > >;
   std::map< DIR, ptrField > v_habc;
   std::map< DIR, std::vector< ptrField > > u_habc;
 
@@ -172,7 +179,7 @@ gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDoma
     DIR dir = static_cast< DIR >(d);
     auto faceDom = myMesh.getGlobalFace(dir);
 
-    v_habc[dir] = std::make_unique< gmshfem::field::Field< std::complex< double >, Form::Form0 > >("v_" + std::to_string(d), faceDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
+    v_habc[dir] = std::make_unique< gmshfem::field::Field< PetscScalar, Form::Form0 > >("v_" + std::to_string(d), faceDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
 
     // v = -du/dn = -ik u
     formulation.integral(dof(*v_habc[dir]), tf(u_mono), faceDom, gauss);
@@ -182,7 +189,7 @@ gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDoma
 
     // Face fields
     for(unsigned int m = 0; m < padeCoefs.N; ++m) {
-      u_habc[dir].push_back(std::make_unique< gmshfem::field::Field< std::complex< double >, Form::Form0 > >("u_" + std::to_string(d) + "_" + std::to_string(m), faceDom, FunctionSpaceTypeForm0::HierarchicalH1, order));
+      u_habc[dir].push_back(std::make_unique< gmshfem::field::Field< PetscScalar, Form::Form0 > >("u_" + std::to_string(d) + "_" + std::to_string(m), faceDom, FunctionSpaceTypeForm0::HierarchicalH1, order));
       auto &uH = *u_habc[dir][m];
       // CHECK COEFFICIENTS
       formulation.integral(im * k * padeCoefs.eitheta2 * 2. / padeCoefs.M * padeCoefs.c[m] * dof(u), tf(*v_habc[dir]), faceDom, gauss);
@@ -218,7 +225,7 @@ gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDoma
     // On both face, there are N Lagrange Multipliers
     for(int l = 0; l < 2; ++l) {
       for(unsigned m = 0; m < padeCoefs.N; ++m) {
-        v_habc_edge[edge][l].push_back(std::make_unique< gmshfem::field::Field< std::complex< double >, Form::Form0 > >("v_edge_" + std::to_string(edge[0]) + "_" + std::to_string(edge[1]) + "_" + std::to_string(edge[2]), edgeDom, FunctionSpaceTypeForm0::HierarchicalH1, order));
+        v_habc_edge[edge][l].push_back(std::make_unique< gmshfem::field::Field< PetscScalar, Form::Form0 > >("v_edge_" + std::to_string(edge[0]) + "_" + std::to_string(edge[1]) + "_" + std::to_string(edge[2]), edgeDom, FunctionSpaceTypeForm0::HierarchicalH1, order));
       }
     }
 
@@ -228,7 +235,7 @@ gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDoma
     for(unsigned m0 = 0; m0 < padeCoefs.N; ++m0) {
       u_habc_edge[edge][m0].resize(padeCoefs.N);
       for(unsigned m1 = 0; m1 < padeCoefs.N; ++m1) {
-        u_habc_edge[edge][m0][m1] = std::make_unique< gmshfem::field::Field< std::complex< double >, Form::Form0 > >("u_edge_" + std::to_string(edge[0]) + "_" + std::to_string(edge[1]) + "_" + std::to_string(edge[2]) + "_" + std::to_string(m0) + "_" + std::to_string(m1), edgeDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
+        u_habc_edge[edge][m0][m1] = std::make_unique< gmshfem::field::Field< PetscScalar, Form::Form0 > >("u_edge_" + std::to_string(edge[0]) + "_" + std::to_string(edge[1]) + "_" + std::to_string(edge[2]) + "_" + std::to_string(m0) + "_" + std::to_string(m1), edgeDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
       }
     }
 
@@ -279,7 +286,7 @@ gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDoma
       for(unsigned m1 = 0; m1 < padeCoefs.N; ++m1) {
         u_habc_corner[id][m0][m1].resize(padeCoefs.N);
         for(unsigned m2 = 0; m2 < padeCoefs.N; ++m2) {
-          u_habc_corner[id][m0][m1][m2] = std::make_unique< gmshfem::field::Field< std::complex< double >, Form::Form0 > >("u_habc_corner_" + std::to_string(i) + "_" + std::to_string(m0) + "_" + std::to_string(m1) + "_" + std::to_string(m2), cornerDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
+          u_habc_corner[id][m0][m1][m2] = std::make_unique< gmshfem::field::Field< PetscScalar, Form::Form0 > >("u_habc_corner_" + std::to_string(i) + "_" + std::to_string(m0) + "_" + std::to_string(m1) + "_" + std::to_string(m2), cornerDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
         }
       }
     }
@@ -332,7 +339,7 @@ gmshfem::field::Field< std::complex< double >, Form::Form0 > solveSingleMonoDoma
         v_habc_corner[id][nEdge][m0].resize(padeCoefs.N);
         gmshfem::msg::print << "Edge " << edge[0] << " " << edge[1] << " " << edge[2] << gmshfem::msg::endl;
         for(unsigned m1 = 0; m1 < padeCoefs.N; ++m1) {
-          v_habc_corner[id][nEdge][m0][m1] = std::make_unique< gmshfem::field::Field< std::complex< double >, Form::Form0 > >("v_habc_corner_" + std::to_string(i) + "_" + std::to_string(m0) + "_" + std::to_string(m1), cornerDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
+          v_habc_corner[id][nEdge][m0][m1] = std::make_unique< gmshfem::field::Field< PetscScalar, Form::Form0 > >("v_habc_corner_" + std::to_string(i) + "_" + std::to_string(m0) + "_" + std::to_string(m1), cornerDom, FunctionSpaceTypeForm0::HierarchicalH1, order);
 
           // Apply the LM to the edge and set the LM as a function of the auxiliary fields
           auto &v = *v_habc_corner[id][nEdge][m0][m1];

@@ -22,14 +22,14 @@ class MonitorL2Error : public gmshfem::system::AbstractMonitor
 
  private:
   gmshfem::domain::Domain dom;
-  gmshfem::function::ScalarFunction < std::complex< double >> field;
-  gmshfem::field::DistributedField< std::complex< double >, gmshfem::field::Form::Form0 > &UnknownField;
+  gmshfem::function::ScalarFunction < PetscScalar> field;
+  gmshfem::field::DistributedField< PetscScalar, gmshfem::field::Form::Form0 > &UnknownField;
   double normSol;
-  gmshfem::problem::Formulation< std::complex< double > > &formulation;
+  gmshfem::problem::Formulation< PetscScalar > &formulation;
   std::unique_ptr< gmshfem::common::CSVio > file;
 
  public:
-  MonitorL2Error(const std::string &name, gmshfem::domain::Domain dom, gmshfem::function::ScalarFunction < std::complex< double >> field, gmshfem::field::DistributedField< std::complex< double >, gmshfem::field::Form::Form0 > &UnknownField, gmshfem::problem::Formulation< std::complex< double > > &form);
+  MonitorL2Error(const std::string &name, gmshfem::domain::Domain dom, gmshfem::function::ScalarFunction < PetscScalar> field, gmshfem::field::DistributedField< PetscScalar, gmshfem::field::Form::Form0 > &UnknownField, gmshfem::problem::Formulation< PetscScalar > &form);
 
   virtual PetscErrorCode Monitor(KSP ksp, PetscInt n, PetscReal rnorm);
 };
@@ -39,16 +39,16 @@ class MonitorL2ErrorOSM : public gmshfem::system::AbstractMonitor
 
  private:
   gmshfem::domain::Domain dom;
-  gmshfem::function::ScalarFunction < std::complex< double >> truth;
-  gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > &toEvaluate;
+  gmshfem::function::ScalarFunction < PetscScalar> truth;
+  gmshfem::field::Field< PetscScalar, gmshfem::field::Form::Form0 > &toEvaluate;
   double normSol;
-  gmshddm::problem::Formulation< std::complex< double > > &formulation;
-  gmshddm::field::SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 > &u;
+  gmshddm::problem::Formulation< PetscScalar > &formulation;
+  gmshddm::field::SubdomainField< PetscScalar, gmshfem::field::Form::Form0 > &u;
   std::unique_ptr< gmshfem::common::CSVio > file;
     std::vector<Vec> intermediates;
 
  public:
-  MonitorL2ErrorOSM(const std::string &name, gmshfem::domain::Domain dom, gmshfem::function::ScalarFunction < std::complex< double >> truth, gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > &field, gmshddm::problem::Formulation< std::complex< double > > &formulation, gmshddm::field::SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 >& u);
+  MonitorL2ErrorOSM(const std::string &name, gmshfem::domain::Domain dom, gmshfem::function::ScalarFunction < PetscScalar> truth, gmshfem::field::Field< PetscScalar, gmshfem::field::Form::Form0 > &field, gmshddm::problem::Formulation< PetscScalar > &formulation, gmshddm::field::SubdomainField< PetscScalar, gmshfem::field::Form::Form0 >& u);
   ~MonitorL2ErrorOSM();
   virtual PetscErrorCode Monitor(KSP ksp, PetscInt n, PetscReal rnorm);
 };

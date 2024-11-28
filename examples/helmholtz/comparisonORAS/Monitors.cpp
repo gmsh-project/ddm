@@ -11,7 +11,7 @@ using namespace gmshfem::post;
 using namespace gmshfem::equation;
 using namespace gmshfem::msg;
 
-MonitorL2Error::MonitorL2Error(const std::string &name, gmshfem::domain::Domain dom, gmshfem::function::ScalarFunction < std::complex< double >> field, gmshfem::field::DistributedField< std::complex< double >, gmshfem::field::Form::Form0 > &UnknownField, gmshfem::problem::Formulation< std::complex< double > > &form) :
+MonitorL2Error::MonitorL2Error(const std::string &name, gmshfem::domain::Domain dom, gmshfem::function::ScalarFunction < PetscScalar> field, gmshfem::field::DistributedField< PetscScalar, gmshfem::field::Form::Form0 > &UnknownField, gmshfem::problem::Formulation< PetscScalar > &form) :
   dom(dom), field(field), UnknownField(UnknownField), formulation(form)
 {
 
@@ -28,7 +28,7 @@ PetscErrorCode MonitorL2Error::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
   auto MPI_Rank = GmshFem::getMPIRank();
   Vec x;
   KSPBuildSolution(ksp, nullptr, &x);
-  std::vector< std::complex< double > > values(formulation.getNumberOfUnknownDof());
+  std::vector< PetscScalar > values(formulation.getNumberOfUnknownDof());
   formulation.getDistributedContext()->readScatteredData(values, x);
   using namespace gmshfem::post;
   formulation.setSolutionIntoFields(values);
@@ -45,10 +45,10 @@ PetscErrorCode MonitorL2Error::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
 
 MonitorL2ErrorOSM::MonitorL2ErrorOSM(const std::string &name,
                                      gmshfem::domain::Domain dom,
-                                     gmshfem::function::ScalarFunction< std::complex< double > > truth,
-                                     gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > &field,
-                                     gmshddm::problem::Formulation< std::complex< double > > &form,
-                                     gmshddm::field::SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 > &u) :
+                                     gmshfem::function::ScalarFunction< PetscScalar > truth,
+                                     gmshfem::field::Field< PetscScalar, gmshfem::field::Form::Form0 > &field,
+                                     gmshddm::problem::Formulation< PetscScalar > &form,
+                                     gmshddm::field::SubdomainField< PetscScalar, gmshfem::field::Form::Form0 > &u) :
   dom(dom),
   truth(truth),
   toEvaluate(field),
@@ -93,13 +93,13 @@ MonitorL2ErrorOSM::~MonitorL2ErrorOSM()
 
 PetscErrorCode MonitorL2ErrorOSM::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
 {
+  PetscFunctionBeginUser;
   auto MPI_Rank = GmshFem::getMPIRank();
   Vec x;
-  KSPBuildSolution(ksp, nullptr, &x);
-
+  PetscCall(KSPBuildSolution(ksp, nullptr, &x));
   Vec dup;
-  VecDuplicate(x, &dup);
-  VecCopy(x, dup);
+  PetscCall(VecDuplicate(x, &dup));
+  PetscCall(VecCopy(x, dup));
   intermediates.push_back(dup);
   formulation.fromPetscToFullSolution(x);
   //  save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(gmshddm::mpi::getMPIRank()) + "_iter_" + std::to_string(n));
@@ -112,5 +112,5 @@ PetscErrorCode MonitorL2ErrorOSM::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
     *file << sqrt(normErr / normSol) << gmshfem::csv::endl;
   }
 
-  return PETSC_SUCCESS;
+  PetscFunctionReturn(0);
 }

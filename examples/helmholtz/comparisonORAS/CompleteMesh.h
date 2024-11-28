@@ -50,7 +50,6 @@ namespace example
     std::vector<gmshfem::domain::Domain> _overlaps;
     std::vector<gmshfem::domain::Domain> _overlapBnds;
     std::vector<gmshfem::domain::Domain> _gammaOvlp;
-    gmshfem::domain::Domain _overlapHere;
   };
 
 

@@ -13,40 +13,45 @@ using namespace gmshddm;
 
 using example::DIR;
 
-static const std::complex< double > im(0, 1);
+static const PetscScalar im(0, 1);
 static const std::string gauss = "Gauss10";
 
-std::optional< gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > > solveSingleORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order,  std::optional< gmshfem::function::ScalarFunction< std::complex< double > > > sol)
+std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > solveSingleORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, const AbstractOO2Config &config, int order, std::optional< gmshfem::function::ScalarFunction< PetscScalar > > sol)
 {
   // ORAS for one RHS, compare L² with direct solve
   auto rank = mpi::getMPIRank();
+
   auto omega = myMesh.getOmega(rank);
   auto overlap = myMesh.getOmegaOverlap(rank);
   auto gamma = myMesh.getGamma(rank);
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
   auto gammaOvlp = myMesh.getGammaOverlap(rank);
-  gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  gmshfem::problem::Formulation< std::complex< double > > formulation("helmholtzORAS");
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
 
-  /*gmshfem::post::save(ScalarFunction<double>(1.0), omega, "omega_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction<double>(1.0), overlap, "overlap_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction<double>(1.0), gamma, "gamma_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction<double>(1.0), overlapBnd, "overlapBnd_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction<double>(1.0), gammaOvlp, "gammaOvlp_" + std::to_string(rank), "msh");*/
+  gmshfem::post::save(ScalarFunction< double >(1.0), omega, "omega_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction< double >(1.0), overlap, "overlap_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction< double >(1.0), gamma, "gamma_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction< double >(1.0), overlapBnd, "overlapBnd_" + std::to_string(rank), "msh");
+  gmshfem::post::save(ScalarFunction< double >(1.0), gammaOvlp, "gammaOvlp_" + std::to_string(rank), "msh");
   //overlapBnd.saveDebug("overlap_bnd_" + std::to_string(rank));
 
+  const auto& S = config.coefs(k).S;
+  const auto& dS = config.coefs(k).dS;
 
   formulation.integral(grad(dof(u_oras)), grad(tf(u_oras)), omega | overlap, gauss);
   formulation.integral(-k * k * dof(u_oras), tf(u_oras), omega | overlap, gauss);
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma | gammaOvlp, gauss); // ABC
-  formulation.integral(-im * k * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
+  formulation.integral(-S * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
+  formulation.integral(-dS * grad(dof(u_oras)), grad(tf(u_oras)), overlapBnd, gauss);
+
   // TODO: overlap bnd: split between inner and overlap of physical ?
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
     formulation.setCurrentRHS(srcIdx);
     // Physical source
     //if(rank == src.first) {
-      formulation.integral(-1, tf(u_oras), src, gauss);
+    formulation.integral(-1, tf(u_oras), src, gauss);
     //}
     srcIdx++;
   }
@@ -102,7 +107,7 @@ static example::DIR negateDir(example::DIR dir)
   throw gmshfem::common::Exception("Invalid direction");
 }
 
-void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order, int gorder, gmshfem::function::ScalarFunction<std::complex<double>> sol)
+void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, const AbstractOO2Config &config, int order, int gorder, gmshfem::function::ScalarFunction< PetscScalar > sol)
 {
 
   using namespace gmshddm;
@@ -129,15 +134,15 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
   }
 
   auto topology = myMesh.genTopology();
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, gorder);
+  SubdomainField< PetscScalar, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  InterfaceField< PetscScalar, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, gorder);
 
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
+  gmshddm::problem::Formulation< PetscScalar > formulation("Helmholtz", topology);
   formulation.addInterfaceField(g);
 
   auto S = config.coefs(k).S;
   auto dS = config.coefs(k).dS;
-  
+
 
   for(unsigned int i = 0; i < ndom; ++i) {
     // VOLUME TERMS
@@ -161,8 +166,7 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i).integral(-2.0 * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
 
-            formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
-
+      formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
   }
 
@@ -181,19 +185,19 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       formulation.physicalSourceTerm(formulation(src.first).integral(-1, tf(u(src.first)), src.second, gauss));
     }*/
 
-    int srcIdx = 0;
-    for(const auto &src : myMesh.getAllSources()) {
-      for(unsigned int i = 0; i < ndom; ++i) {
-        formulation(i).setCurrentRHS(srcIdx);
-        formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
-        for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-          const unsigned int j = topology[i][jj];
-          //formulation(i, j).setCurrentRHS(srcIdx);
-        }
+  int srcIdx = 0;
+  for(const auto &src : myMesh.getAllSources()) {
+    for(unsigned int i = 0; i < ndom; ++i) {
+      formulation(i).setCurrentRHS(srcIdx);
+      formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
+      for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+        const unsigned int j = topology[i][jj];
+        //formulation(i, j).setCurrentRHS(srcIdx);
       }
-
-      srcIdx++;
     }
+
+    srcIdx++;
+  }
 
 
   formulation.pre(false);
@@ -204,21 +208,20 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       gmshfem::msg::print << "Memory in domain " << d << ": " << formulation(d).getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
   }
 
-  auto solver = gmshddm::problem::KSPIterativeSolver< std::complex< double > >("gmres");
+  auto solver = gmshddm::problem::KSPIterativeSolver< PetscScalar >("gmres");
   std::unique_ptr< gmshfem::system::AbstractMonitor > monitor = std::make_unique< MonitorL2ErrorOSM >("ddm_field_" + std::to_string(order) + "_g_" + std::to_string(gorder) + "_" + config.name(), omega(rank), sol, u(rank), formulation, u);
   gmshfem::post::save(sol, omega(rank), "sol_" + std::to_string(rank));
   //solver.setMonitor(std::move(monitor));
   formulation._monitor = (std::move(monitor));
-  formulation.solve(solver, 1e-12, 100, true, false);
+  formulation.solve(solver, 1e-6, 100, true, false);
   //gmshfem::post::save(u(rank), omega(rank), "solddm_" + std::to_string(rank));
 
   bool shouldSave = true;
   save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(mpi::getMPIRank()));
   save(abs(u.buildUnifiedField() - sol), u.getLocalDomain(), "delta_osm_" + std::to_string(rank));
-
 }
 /*
-void solveOSMOncePade(const example::Mesh &myMesh, gmshfem::function::ScalarFunction< std::complex< double > > k, const PadeCoefs &config, int order, int gorder, gmshfem::function::ScalarFunction< std::complex< double > > sol)
+void solveOSMOncePade(const example::Mesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, const PadeCoefs &config, int order, int gorder, gmshfem::function::ScalarFunction< PetscScalar > sol)
 {
   using namespace gmshddm;
   using namespace gmshddm::domain;
@@ -243,10 +246,10 @@ void solveOSMOncePade(const example::Mesh &myMesh, gmshfem::function::ScalarFunc
   }
 
   auto topology = myMesh.genTopology();
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, gorder);
+  SubdomainField< PetscScalar, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  InterfaceField< PetscScalar, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, gorder);
 
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
+  gmshddm::problem::Formulation< PetscScalar > formulation("Helmholtz", topology);
   formulation.addInterfaceField(g);
 
   auto IdxToDir = [&myMesh](unsigned i, unsigned j) {
@@ -288,7 +291,7 @@ void solveOSMOncePade(const example::Mesh &myMesh, gmshfem::function::ScalarFunc
     throw gmshfem::common::Exception("Invalid domain pair " + std::to_string(i) + " " + std::to_string(j));
   };
 
-  using FieldT = gmshfem::field::Field< std::complex< double >, Form::Form0 >;
+  using FieldT = gmshfem::field::Field< PetscScalar, Form::Form0 >;
   std::vector<std::map<DIR, std::unique_ptr<FieldT>>> bu(ndom); // Lagrange multiplier Bu with B the HABC
   std::vector<std::map<DIR, std::vector<std::unique_ptr<FieldT>>>> uHABC(ndom); // Lagrange multiplier Bu with B the HABC
 
@@ -364,7 +367,7 @@ void solveOSMOncePade(const example::Mesh &myMesh, gmshfem::function::ScalarFunc
       gmshfem::msg::print << "Memory in domain " << d << ": " << formulation(d).getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
   }
 
-  auto solver = gmshddm::problem::KSPIterativeSolver< std::complex< double > >("gmres");
+  auto solver = gmshddm::problem::KSPIterativeSolver< PetscScalar >("gmres");
   std::unique_ptr< gmshfem::system::AbstractMonitor > monitor = std::make_unique< MonitorL2ErrorOSM >("ddm_pade_" + std::to_string(config.N), omega(rank), sol, u(rank), formulation);
   gmshfem::post::save(sol, omega(rank), "sol_" + std::to_string(rank));
   solver.setMonitor(std::move(monitor));

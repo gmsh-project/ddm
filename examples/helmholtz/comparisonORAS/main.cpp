@@ -38,16 +38,16 @@ using namespace gmshfem::post;
 #include "OneSourceConvStudy.h"
 
 std::string gauss = "Gauss8";
-std::complex< double > im(0, 1);
+PetscScalar im(0, 1);
 
-static gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > projectCrustalSlowness(const example::AbstractMesh &myMesh)
+static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrustalSlowness(const example::AbstractMesh &myMesh)
 {
   auto rank = mpi::getMPIRank();
   auto omega = myMesh.getOmega(rank);
   auto overlap = myMesh.getOmegaOverlap(rank);
-  gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > slowness("s", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > slowness("s", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, 1);
 
-  gmshfem::problem::Formulation< std::complex< double > > formulation("slownessProj");
+  gmshfem::problem::Formulation< PetscScalar > formulation("slownessProj");
   auto vCrustal = example::OBS_Crustal::getInterpolation();
 
   formulation.integral(dof(slowness), tf(slowness), omega | overlap, gauss);
@@ -60,7 +60,7 @@ static gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > p
   return slowness;
 }
 
-void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
+void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<PetscScalar> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
 {
   // ORAS
   auto rank = mpi::getMPIRank();
@@ -69,8 +69,8 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
   auto gamma = myMesh.getGamma(rank);
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
   gmshfem::msg::info << "ORAS with " << overlapBnd.numberOfEntities() << " boundary entities" << gmshfem::msg::endl;
-  gmshfem::field::DistributedField< std::complex< double >, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  gmshfem::problem::Formulation< std::complex< double > > formulation("helmholtzORAS");
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
 
 
   formulation.integral(grad(dof(u_oras)), grad(tf(u_oras)), omega | overlap, gauss);
@@ -102,7 +102,7 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
 
 
 
-void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<std::complex<double>> k, const AbstractOO2Config& config, int order, bool preOnly = false)
+void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<PetscScalar> k, const AbstractOO2Config& config, int order, bool preOnly = false)
 {
   auto ndom = myMesh.nDom();
   Subdomain omega(ndom);
@@ -138,10 +138,10 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
   if (rank == 0)
     gmshfem::msg::info << "Starting OSM" << gmshfem::msg::endl;
   mpi::barrier();
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< PetscScalar, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  InterfaceField< PetscScalar, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
 
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
+  gmshddm::problem::Formulation< PetscScalar > formulation("Helmholtz", topology);
   formulation.addInterfaceField(g);
 
   auto S = config.coefs(k).S;
@@ -343,7 +343,7 @@ int main(int argc, char **argv)
     mesh = std::make_unique< example::CartesianBoxesMesh >(meshTxtPath);
   }
   else if(meshType == "crustal") {
-    mesh = std::make_unique< example::CompleteMesh >("crustal", ndom);
+    mesh = std::make_unique< example::CompleteMesh >("crustal", ndom, false);
   }
   else {
     gmshfem::msg::error << "Unknown mesh type: " << meshType << gmshfem::msg::endl;
@@ -371,7 +371,7 @@ int main(int argc, char **argv)
   double freq = 2;
   gmshDdm.userDefinedParameter(freq, "freq");
   //auto k = freq * 2 * 3.1415 / salt.velocity;
-  gmshfem::function::ScalarFunction<std::complex<double>> k = freq * 2 * 3.1415 / 2000;
+  gmshfem::function::ScalarFunction<PetscScalar> k = freq * 2 * 3.1415 / 2000;
   bool usesalt = false;
   gmshDdm.userDefinedParameter(usesalt, "salt");
   gmshfem::msg::info << "Using Salt model ? " << usesalt << gmshfem::msg::endl;
@@ -384,7 +384,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(v0, "v0");
   gmshDdm.userDefinedParameter(alpha, "alpha");
   gmshDdm.userDefinedParameter(beta, "beta");
-  auto v = v0 * (1 + alpha * pow(sin(beta * z<std::complex<double>>()), 2));
+  auto v = v0 * (1 + alpha * pow(sin(beta * z<PetscScalar>()), 2));
   k = freq * 2 * 3.1415 / v;
 
   std::string meshFullPath;
@@ -439,8 +439,8 @@ int main(int argc, char **argv)
   
   auto slowness = projectCrustalSlowness(*mesh);
   //gmshfem::post::save(slowness, mesh->getOmega(rank), "slowness_" + std::to_string(rank));
-  //ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 / 1500;
-  ScalarFunction< std::complex< double > > k = freq * 2 * 3.1415 * slowness;
+  //ScalarFunction< PetscScalar > k = freq * 2 * 3.1415 / 1500;
+  ScalarFunction< PetscScalar > k = freq * 2 * 3.1415 * slowness;
   gmshfem::post::save(k, mesh->getOmega(rank), "k_" + std::to_string(rank));
 
   if(mode == "oras") {
@@ -463,7 +463,7 @@ int main(int argc, char **argv)
   }*/
   else if(mode == "oras_conv") {
     //auto monoSol = solveSingleMonoDomain(*mesh, k, order);
-    auto directSol = solveSingleORAS(*mesh, k, order, std::nullopt);
+    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 0.5), order, std::nullopt);
     solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order, order, directSol.value());
   }
   else if(mode == "osm_conv") {

@@ -11,7 +11,7 @@
 #include "Mesh.h"
 #include "PadeUtils.h"
 
-#define FieldT gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >
+#define FieldT gmshfem::field::Field< PetscScalar, gmshfem::field::Form::Form0 >
 
 class Face
 {
@@ -33,7 +33,7 @@ class Face
     
     FieldT* getV() { return _v.get();}
     FieldT* getUHABC(unsigned i) { return _uHABC.at(i).get();}
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, FieldT& u, gmshfem::function::ScalarFunction<std::complex<double>> k);
+    void writeFormulation(gmshfem::problem::Formulation< PetscScalar > &formulation, FieldT& u, gmshfem::function::ScalarFunction<PetscScalar> k);
 };
 
 class Edge {
@@ -58,7 +58,7 @@ class Edge {
 
     FieldT* getV(unsigned i, unsigned j) { return _v.at(i).at(j).get();}
     FieldT* getUHABC_E(unsigned i, unsigned j) { return _uHABC_E.at(i).at(j).get();}
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, gmshfem::function::ScalarFunction<std::complex<double>> k);
+    void writeFormulation(gmshfem::problem::Formulation< PetscScalar > &formulation, gmshfem::function::ScalarFunction<PetscScalar> k);
 };
 
 class Corner {
@@ -83,7 +83,7 @@ class Corner {
 
     FieldT* getV(unsigned i, unsigned j, unsigned k) { return _v.at(i).at(j).at(k).get();}
     FieldT* getUHABC_C(unsigned i, unsigned j, unsigned k) { return _uHABC_C.at(i).at(j).at(k).get();}
-    void writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, gmshfem::function::ScalarFunction<std::complex<double>> k);
+    void writeFormulation(gmshfem::problem::Formulation< PetscScalar > &formulation, gmshfem::function::ScalarFunction<PetscScalar> k);
 };
 
 

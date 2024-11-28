@@ -14,14 +14,14 @@
 #include "gmshfem/GmshFem.h"
 
 
-gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > solveSingleMonoDomain(
+gmshfem::field::Field< PetscScalar, gmshfem::field::Form::Form0 > solveSingleMonoDomain(
   const example::AbstractMesh &myMesh,
-  gmshfem::function::ScalarFunction< std::complex< double > > k,
+  gmshfem::function::ScalarFunction< PetscScalar > k,
   int order);
 
-gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 > solveSingleMonoDomainHABC(
+gmshfem::field::Field< PetscScalar, gmshfem::field::Form::Form0 > solveSingleMonoDomainHABC(
   const example::CartesianBoxesMesh &myMesh,
-  gmshfem::function::ScalarFunction< std::complex< double > > k,
+  gmshfem::function::ScalarFunction< PetscScalar > k,
   int order,
   PadeCoefs padeCoefs);
 

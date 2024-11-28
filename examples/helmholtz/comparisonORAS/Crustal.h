@@ -5,6 +5,7 @@
 #include <array>
 #include <memory>
 #include <gmshfem/ScalarFunction.h>
+#include <petsc.h>
 
 namespace example
 {
@@ -14,7 +15,7 @@ namespace example
     static constexpr std::array< float, 3 > pMin = {0.0, 0.0, 0.0};
     static constexpr std::array< float, 3 > pMax = {20e3, 102e3, 28.4e3};
     static constexpr size_t nx{201}, ny{1021}, nz{284};
-    static gmshfem::function::ScalarFunction< double > getInterpolation();
+    static gmshfem::function::ScalarFunction< float > getInterpolation();
 
 
     static OBS_Crustal &instance();
@@ -24,9 +25,9 @@ namespace example
 
    private:
     static std::unique_ptr< OBS_Crustal > _instance;
-    std::vector< std::vector< std::vector< double > > > _data;
-    std::vector< double > _zAverage;
-    std::vector< double > _cumultiveSlowness;
+    std::vector< std::vector< std::vector< float > > > _data;
+    std::vector< float > _zAverage;
+    std::vector< float > _cumultiveSlowness;
     double G{10}, frequency{0.5};
   };
 } // namespace example

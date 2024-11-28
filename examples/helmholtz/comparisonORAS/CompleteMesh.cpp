@@ -14,17 +14,41 @@ namespace example
   {
     auto rank = gmshddm::mpi::getMPIRank();
     if(fullMesh) {
-      for(unsigned i = 1; i <= ndom; ++i) {
-        gmsh::merge(name + "_" + std::to_string(i) + ".msh");
-      }
+      gmsh::merge(name + ".msh");
     }
     else {
       gmsh::merge(name + "_" + std::to_string(rank + 1) + ".msh");
     }
     gmshfem::msg::info << "Building omega" << gmshfem::msg::endl;
-    _omega = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("omega"));
+    //_omega = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("omega"));
+    _omega = gmshddm::domain::Subdomain(ndom);
+    gmshfem::domain::Domain omegaFull = gmshfem::domain::Domain("omega");
+    gmshfem::msg::info << "omegaFull has " << omegaFull.numberOfEntities() << " entities" << gmshfem::msg::endl;
+    for(unsigned d = 0; d < ndom; ++d) {
+      _omega(d) = gmshfem::domain::Domain();
+      for (auto entity: omegaFull)
+        {
+          std::vector<int> partitions;
+          gmsh::model::getPartitions(entity.first, entity.second, partitions);
+          if (partitions.size() == 1 && partitions[0] == d + 1)
+            _omega(d).addEntity(entity.first, entity.second);
+        }
+    }
+
     gmshfem::msg::info << "Building gamma" << gmshfem::msg::endl;
-    _gamma = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("gamma"));
+    //_gamma = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("gamma"));
+    _gamma = gmshddm::domain::Subdomain(ndom);
+    gmshfem::domain::Domain gammaFull = gmshfem::domain::Domain("gamma");
+    for(unsigned d = 0; d < ndom; ++d) {
+      _gamma(d) = gmshfem::domain::Domain();
+      for (auto entity: gammaFull)
+        {
+          std::vector<int> partitions;
+          gmsh::model::getPartitions(entity.first, entity.second, partitions);
+          if (partitions.size() == 1 && partitions[0] == d + 1)
+            _gamma(d).addEntity(entity.first, entity.second);
+        }
+    }
     gmshfem::msg::info << "Building interfaces" << gmshfem::msg::endl;
     _interfaces = gmshddm::domain::Interface::buildInterface(_topology);
     for (auto j: _topology[rank]) {
@@ -48,32 +72,29 @@ namespace example
     }
 
     // Find overlaps
-    std::vector<int> buffer;
-    auto partition = rank + 1;
-    gmsh::model::mesh::findOverlapEntities(3, 1, partition, buffer);
-    for (int tag: buffer) {
-      _overlapHere.addEntity(3, tag);
-    }
 
     _overlaps.resize(ndom);
     _overlapBnds.resize(ndom);
     _gammaOvlp.resize(ndom);
     for(unsigned r = 0; r < ndom; ++r) {
-      std::vector< int > buffer;
+      std::vector< int > buffer, otherBuffer;
       gmsh::model::mesh::findOverlapEntities(3, 1, r + 1 , buffer);
       for(int tag : buffer) {
         _overlaps[r].addEntity(3, tag);
       }
-      gmsh::model::mesh::findOverlapBoundariesEntities(3, 1, r + 1, buffer);
+      gmsh::model::mesh::findOverlapBoundariesEntities(3, 1, r + 1, buffer, otherBuffer);
       for(int tag : buffer) {
         _overlapBnds[r].addEntity(2, tag);
       }
-      for(int i = 1; i <= 6; ++i) {
+      for (int tag : otherBuffer) {
+        _gammaOvlp[r].addEntity(2, tag);
+      }
+      /*for(int i = 1; i <= 6; ++i) {
         gmsh::model::mesh::findOverlapEntities(2, i, r + 1, buffer);
         for(int tag : buffer) {
           _gammaOvlp[r].addEntity(2, tag);
         }
-      }
+      }*/
       if(r == rank) {
         gmshfem::msg::info << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
       }
@@ -222,11 +243,11 @@ namespace example
     // save partitioned mesh in single file for mono-process runs
     gmsh::model::mesh::generateOverlapForEntity(3, volume);
     for (auto f: surfaces) {
-      gmsh::model::mesh::generateOverlapForEntity(2, f);
+      //gmsh::model::mesh::generateOverlapForEntity(2, f);
     }
     // Full mesh only useful for debug
-    //gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-    //gmsh::write(name + ".msh");
+    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+    gmsh::write(name + ".msh");
     // save partitioned mesh in separate files for distributed runs
     gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
     gmsh::write(name + ".msh");

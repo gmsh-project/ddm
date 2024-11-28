@@ -9,13 +9,13 @@ using namespace gmshfem;
 
 namespace example
 {
-  function::ScalarFunction< double > OBS_Crustal::getInterpolation()
+  function::ScalarFunction< float > OBS_Crustal::getInterpolation()
   {
     std::vector< double > data;
     std::string path = "/home/boris/Downloads/v.bin";
     std::ifstream file(path, std::ios::in | std::ios::binary);
 
-    std::vector< double > xs(OBS_Crustal::nx), ys(OBS_Crustal::ny), zs(OBS_Crustal::nz);
+    std::vector< float > xs(OBS_Crustal::nx), ys(OBS_Crustal::ny), zs(OBS_Crustal::nz);
     std::generate(xs.begin(), xs.end(), [i = 0]() mutable { return OBS_Crustal::h * i++; });
     std::generate(ys.begin(), ys.end(), [i = 0]() mutable { return OBS_Crustal::h * i++; });
     std::generate(zs.begin(), zs.end(), [i = 0]() mutable { return OBS_Crustal::h * i++; });
@@ -31,7 +31,7 @@ namespace example
 
     msg::print << "Z min and max " << zs.front() << " " << zs.back() << msg::endl;
 
-    std::vector< std::vector< std::vector< double > > > values3D(OBS_Crustal::nx, std::vector< std::vector< double > >(OBS_Crustal::ny, std::vector< double >(OBS_Crustal::nz)));
+    std::vector< std::vector< std::vector< float > > > values3D(OBS_Crustal::nx, std::vector< std::vector< float > >(OBS_Crustal::ny, std::vector< float >(OBS_Crustal::nz)));
 
     for(unsigned int i = 0; i < OBS_Crustal::nx; ++i) {
       for(unsigned int j = 0; j < OBS_Crustal::ny; ++j) {
@@ -47,7 +47,7 @@ namespace example
     }
     gmshfem::msg::info << "Reading velocity model is done" << gmshfem::msg::endl; 
 
-    return function::trilinearInterpolation< double >(std::move(xs), std::move(ys), std::move(zs), std::move(values3D));
+    return function::trilinearInterpolation< float >(std::move(xs), std::move(ys), std::move(zs), std::move(values3D));
   }
 
   OBS_Crustal &OBS_Crustal::instance()
@@ -78,7 +78,7 @@ namespace example
     ys.back() += 1e-0;
     zs.back() += 1e-0;
 
-    std::vector< std::vector< std::vector< double > > > values3D(OBS_Crustal::nx, std::vector< std::vector< double > >(OBS_Crustal::ny, std::vector< double >(OBS_Crustal::nz)));
+    std::vector< std::vector< std::vector< float > > > values3D(OBS_Crustal::nx, std::vector< std::vector< float > >(OBS_Crustal::ny, std::vector< float >(OBS_Crustal::nz)));
 
     for(unsigned int i = 0; i < OBS_Crustal::nx; ++i) {
       for(unsigned int j = 0; j < OBS_Crustal::ny; ++j) {

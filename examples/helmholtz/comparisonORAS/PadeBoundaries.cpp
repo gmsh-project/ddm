@@ -1,6 +1,6 @@
 #include "PadeBoundaries.h"
 #include <gmshfem/Formulation.h>
-#define FieldT gmshfem::field::Field< std::complex< double >, gmshfem::field::Form::Form0 >
+#define FieldT gmshfem::field::Field< PetscScalar, gmshfem::field::Form::Form0 >
 
 using namespace gmshfem::problem;
 using namespace gmshfem::field;
@@ -9,9 +9,9 @@ using namespace gmshfem::equation;
 
 #define gauss ("Gauss10")
 static const double pi = 3.141592653589793238462643383279;
-static const std::complex< double > im(0, 1);
+static const PetscScalar im(0, 1);
 
-void Face::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, FieldT& u, gmshfem::function::ScalarFunction<std::complex<double>> k)
+void Face::writeFormulation(gmshfem::problem::Formulation< PetscScalar > &formulation, FieldT& u, gmshfem::function::ScalarFunction<PetscScalar> k)
 {
   auto dom = _owningSubdomain.getFaces().at(_dir);
 
@@ -53,7 +53,7 @@ void Face::writeFormulation(gmshfem::problem::Formulation< std::complex< double 
   }
 }
 
-void Edge::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, gmshfem::function::ScalarFunction< std::complex< double > > k)
+void Edge::writeFormulation(gmshfem::problem::Formulation< PetscScalar > &formulation, gmshfem::function::ScalarFunction< PetscScalar > k)
 {
   auto dom = _owningSubdomain.getEdges().at(_dir);
 
@@ -113,7 +113,7 @@ void Edge::writeFormulation(gmshfem::problem::Formulation< std::complex< double 
   }
 }
 
-void Corner::writeFormulation(gmshfem::problem::Formulation< std::complex< double > > &formulation, gmshfem::function::ScalarFunction< std::complex< double > > k)
+void Corner::writeFormulation(gmshfem::problem::Formulation< PetscScalar > &formulation, gmshfem::function::ScalarFunction< PetscScalar > k)
 {
   auto dom = _owningSubdomain.getCorners().at(_dir);
 
