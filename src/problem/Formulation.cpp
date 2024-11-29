@@ -2780,22 +2780,32 @@ namespace gmshddm
           fieldIdx++;
         }
       }
-      
+
 
       // Exchange with neighbors
       std::vector< MPI_Request > send_requests(offsets.size());
       std::vector< MPI_Request > recv_requests(offsets.size());
+
       unsigned counter = 0;
-      for (auto [rank, keys] : offsets) {
-        auto& recv = offsetReceived[rank];
+
+      // Sort offsets by rank to ensure deterministic communication order
+      std::vector< std::pair< int, std::vector< FieldKey > > > sortedOffsets(offsets.begin(), offsets.end());
+      std::sort(sortedOffsets.begin(), sortedOffsets.end(),
+                [](const auto &a, const auto &b) { return a.first < b.first; });
+
+      for(const auto &[rank, keys] : sortedOffsets) {
+        auto &recv = offsetReceived[rank];
         recv.resize(keys.size());
-        static constexpr int TAG_OFFSET = 8192;
-        // Tag is sender rank + receiver * TAG_OFFSET
-        MPI_Isend(keys.data(), keys.size(), mpiFieldType, rank, myRank + TAG_OFFSET * rank, MPI_COMM_WORLD, &send_requests[counter]);
-        MPI_Irecv(recv.data(), recv.size(), mpiFieldType, rank, rank + TAG_OFFSET * myRank, MPI_COMM_WORLD, &recv_requests[counter]);
+
+        // Tags are directly tied to sender and receiver ranks
+        int sendTag = myRank; // Sender rank
+        int recvTag = rank; // Receiver expects sender's rank
+
+        MPI_Isend(keys.data(), keys.size(), mpiFieldType, rank, sendTag, MPI_COMM_WORLD, &send_requests[counter]);
+        MPI_Irecv(recv.data(), recv.size(), mpiFieldType, rank, recvTag, MPI_COMM_WORLD, &recv_requests[counter]);
+
         ++counter;
       }
-
       MPI_Waitall(send_requests.size(), send_requests.data(), MPI_STATUSES_IGNORE);
       MPI_Waitall(recv_requests.size(), recv_requests.data(), MPI_STATUSES_IGNORE);
 
