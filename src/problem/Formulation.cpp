@@ -2723,6 +2723,7 @@ namespace gmshddm
       }
 
       using Rank = unsigned;
+      auto myRank = mpi::getMPIRank();
 
       // Vectors with correct layout of a g vector
       Vec dummyVecIn, dummyVecOut;
@@ -2788,8 +2789,10 @@ namespace gmshddm
       for (auto [rank, keys] : offsets) {
         auto& recv = offsetReceived[rank];
         recv.resize(keys.size());
-        MPI_Isend(keys.data(), keys.size(), mpiFieldType, rank, 0, MPI_COMM_WORLD, &send_requests[counter]);
-        MPI_Irecv(recv.data(), recv.size(), mpiFieldType, rank, 0, MPI_COMM_WORLD, &recv_requests[counter]);
+        static constexpr int TAG_OFFSET = 8192;
+        // Tag is sender rank + receiver * TAG_OFFSET
+        MPI_Isend(keys.data(), keys.size(), mpiFieldType, rank, myRank + TAG_OFFSET * rank, MPI_COMM_WORLD, &send_requests[counter]);
+        MPI_Irecv(recv.data(), recv.size(), mpiFieldType, rank, rank + TAG_OFFSET * myRank, MPI_COMM_WORLD, &recv_requests[counter]);
         ++counter;
       }
 
