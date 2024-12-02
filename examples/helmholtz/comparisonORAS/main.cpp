@@ -463,7 +463,7 @@ int main(int argc, char **argv)
   }*/
   else if(mode == "oras_conv") {
     //auto monoSol = solveSingleMonoDomain(*mesh, k, order);
-    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 0.5), order, std::nullopt);
+    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 0.0), order, std::nullopt);
     solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order, order, directSol.value());
   }
   else if(mode == "osm_conv") {

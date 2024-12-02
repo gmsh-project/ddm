@@ -94,29 +94,7 @@ namespace example
     }
 
     _data = std::move(values3D);
-
-    _zAverage.resize(OBS_Crustal::nz);
-    for(unsigned int k = 0; k < OBS_Crustal::nz; ++k) {
-      double sum = 0;
-      for(unsigned int i = 0; i < OBS_Crustal::nx; ++i) {
-        for(unsigned int j = 0; j < OBS_Crustal::ny; ++j) {
-          sum += _data[i][j][k];
-        }
-      }
-      _zAverage[k] = sum / (OBS_Crustal::nx * OBS_Crustal::ny);
-      //msg::print << "Average velocity at z = " << zs[k] << " is " << _zAverage[k] << msg::endl;
-    }
-    _cumultiveSlowness.resize(OBS_Crustal::nz);
-    _cumultiveSlowness[0] = 0;
-    for(unsigned k = 1; k < OBS_Crustal::nz; ++k) {
-      _cumultiveSlowness[k] = _cumultiveSlowness[k - 1] + 1 / pow(_zAverage[k], 3);
-      msg::print << "Cumultive slowness at z = " << zs[k] << " is " << _cumultiveSlowness[k] << msg::endl;
-    }
-
-    // Cut point
-    auto cut = std::find_if(_cumultiveSlowness.begin(), _cumultiveSlowness.end(), [this](double x) { return x > 0.5 * this->_cumultiveSlowness.back(); });
-    msg::print << "Cut point is at z = " << zs[std::distance(_cumultiveSlowness.begin(), cut)] << "where it is " << *cut << msg::endl;
-  }
+}
 
   void OBS_Crustal::setFrequencyAndG(double frequency, double G)
   {
