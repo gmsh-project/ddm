@@ -351,81 +351,6 @@ int main(int argc, char **argv)
   }
 
 
-  // Create mesh if no mesh to read OR explicitly asked to save it
-  /*if(!gmshFem.userDefinedParameter(meshName, "meshName") || saveMesh) {
-    if(mpi::getMPIRank() == 0) {
-      gmshfem::msg::print << "Creating mesh" << gmshfem::msg::endl;
-      example::CartesianBoxesMesh myMesh(geo, lc, 1, sources, meshName);
-      gmshfem::msg::print << "Creating mesh - Done" << gmshfem::msg::endl;
-
-      auto OBS = example::OBS_Crustal::getInterpolation();
-      save(OBS, myMesh.getOmegaAll(), "velocity_full");
-
-      myMesh.serialize(meshName + ".txt");
-      myMesh.saveSplittedMesh(meshName + "_splitted");
-      //gmshfem::post::save(k, myMesh.getOmegaAll(), "k");
-    }
-  }*/
-  //auto salt = readSalt();
-  /*
-  double freq = 2;
-  gmshDdm.userDefinedParameter(freq, "freq");
-  //auto k = freq * 2 * 3.1415 / salt.velocity;
-  gmshfem::function::ScalarFunction<PetscScalar> k = freq * 2 * 3.1415 / 2000;
-  bool usesalt = false;
-  gmshDdm.userDefinedParameter(usesalt, "salt");
-  gmshfem::msg::info << "Using Salt model ? " << usesalt << gmshfem::msg::endl;
-  if(!usesalt)
-    k = freq * 2 * 3.1415 / 2000;
-
-  double v0 = 2000;
-  double alpha = 0.5;
-  double beta = 3 * 3.1415 / geo.Lz;
-  gmshDdm.userDefinedParameter(v0, "v0");
-  gmshDdm.userDefinedParameter(alpha, "alpha");
-  gmshDdm.userDefinedParameter(beta, "beta");
-  auto v = v0 * (1 + alpha * pow(sin(beta * z<PetscScalar>()), 2));
-  k = freq * 2 * 3.1415 / v;
-
-  std::string meshFullPath;
-  std::string meshMshPath;
-  std::string meshTxtPath;
-
-  bool useSplitted = false;
-  gmshDdm.userDefinedParameter(useSplitted, "useSplitted");
-  gmshDdm.userDefinedParameter(meshFullPath, "meshFullPath");
-
-  meshMshPath = meshFullPath + meshName + ".msh";
-  meshTxtPath = meshFullPath + meshName + ".txt";
-
-  if(useSplitted) {
-    meshMshPath = meshFullPath + meshName + "_splitted_" + std::to_string(mpi::getMPIRank()) + ".msh";
-    for(unsigned i = 0; i < mpi::getMPISize(); ++i) {
-      if(mpi::isItMySubdomain(i)) {
-        gmsh::open(meshMshPath);
-      }
-    }
-  }
-  else {
-    meshMshPath = meshFullPath + meshName + ".msh";
-    gmsh::open(meshMshPath);
-  }
-
-  if (!useSplitted)
-    gmsh::open(meshMshPath);
-  example::CartesianBoxesMesh myMesh(meshTxtPath);
-
-  if(mpi::getMPIRank() == 0) {
-    auto OBS = example::OBS_Crustal::getInterpolation();
-    save(OBS, myMesh.subdomain(0).getVolume(), "velocity_0");
-  }
-  bool saveK = false;
-  gmshDdm.userDefinedParameter(saveK, "saveK");
-  if(mpi::getMPIRank() == 0 && saveK) {
-    gmshfem::post::save(k, myMesh.getOmegaAll(), "k");
-  }*/
-
-
   std::vector< std::unique_ptr< AbstractOO2Config > > configs;
   configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2", 3.1415 / 2));
   configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2_90p", 0.9 * 3.1415 / 2));
@@ -441,7 +366,7 @@ int main(int argc, char **argv)
   //gmshfem::post::save(slowness, mesh->getOmega(rank), "slowness_" + std::to_string(rank));
   //ScalarFunction< PetscScalar > k = freq * 2 * 3.1415 / 1500;
   ScalarFunction< PetscScalar > k = freq * 2 * 3.1415 * slowness;
-  gmshfem::post::save(k, mesh->getOmega(rank), "k_" + std::to_string(rank));
+  //gmshfem::post::save(k, mesh->getOmega(rank), "k_" + std::to_string(rank));
 
   if(mode == "oras") {
     solveORAS(*mesh, k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
