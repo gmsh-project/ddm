@@ -108,6 +108,7 @@ namespace gmshddm
       if(algebraicHelpers.globalInterfaceScatter) {
         VecScatterDestroy(&algebraicHelpers.globalInterfaceScatter);
       }
+      _clearSubdomainKSP();
     }
 
 
@@ -1159,6 +1160,8 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
+      // TODO in the future: optimize for sequence of problems ?
+      _clearSubdomainKSP();
       _setupSubdomainKSP();
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
@@ -2500,14 +2503,12 @@ namespace gmshddm
 
 
             gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-            algebraicHelpers.rhsMatrices[idom] = sparsifyMatForRhs(A, interfaceDofSet);
             algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
             gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
             
-            MatCreateVecs(algebraicHelpers.rhsMatrices[idom].getPetsc(), &(algebraicHelpers.incomingGVolume[idom]), &(algebraicHelpers.outgoingGVolume[idom]));
-            PetscInt sizex, sizey;
-            VecGetLocalSize(algebraicHelpers.incomingGVolume[idom], &sizex);
-            VecGetLocalSize(algebraicHelpers.outgoingGVolume[idom], &sizey);
+            VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
+            VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
+            
             _volume[idom]->setSystemToZero();
 
 
@@ -2915,6 +2916,18 @@ namespace gmshddm
         }
       }
 
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_clearSubdomainKSP()
+    {
+      PetscFunctionBeginUser;
+      for (auto it = algebraicHelpers.subdomainSolvers.begin(); it != algebraicHelpers.subdomainSolvers.end(); ++it) {
+        PetscCall(KSPDestroy(&it->second));
+      }
+      
+      algebraicHelpers.subdomainSolvers.clear();
       PetscFunctionReturn(0);
     }
 

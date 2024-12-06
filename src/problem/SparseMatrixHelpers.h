@@ -28,9 +28,6 @@ namespace gmshddm
   namespace problem
   {
 
-    template< class T_Scalar >
-    gmshfem::algebra::MatrixCRS< T_Scalar > sparsifyMatForRhs(const gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::set<unsigned long long>& interfaceDofs);
-
     /**
      * @brief Get a rectangular matrix for the right-hand side
      * If A is the RHS generating matrix (square of full size, volume+interface), 

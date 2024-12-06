@@ -94,7 +94,6 @@ namespace gmshddm
         Vec Gread = nullptr;
         Mat GMatBuffer = nullptr;
         std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
-        std::unordered_map< unsigned, gmshfem::algebra::MatrixCRS< T_Scalar > > rhsMatrices;
         std::unordered_map< unsigned, Mat> rhsMatricesSparsified;
 
         // For each (field, i, j) we need to map the values of g_ji to the volume dofs of g_ij
@@ -138,6 +137,7 @@ namespace gmshddm
       void _setupG_ijIndices();
       void _setupGlobalInterfaceScatter();
       PetscErrorCode _setupSubdomainKSP();
+      PetscErrorCode _clearSubdomainKSP();
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
