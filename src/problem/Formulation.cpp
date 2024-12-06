@@ -99,6 +99,12 @@ namespace gmshddm
       if(_B) {
         MatDestroy(&_B);
       }
+      for (auto [idom, mat]: _volumeSols) {
+        MatDestroy(&mat);
+      }
+      for (auto [idom, mat]: _volumePhysicalSols) {
+        MatDestroy(&mat);
+      }
 
       for (auto [idom, mat]: algebraicHelpers.rhsMatricesSparsified) {
         MatDestroy(&mat);
@@ -109,6 +115,9 @@ namespace gmshddm
         VecScatterDestroy(&algebraicHelpers.globalInterfaceScatter);
       }
       _clearSubdomainKSP();
+      if(algebraicHelpers.GMatBuffer) {
+        MatDestroy(&algebraicHelpers.GMatBuffer);
+      }
     }
 
 
@@ -1494,7 +1503,6 @@ namespace gmshddm
       KSPMatSolve(ksp, _B, SOL);
       KSPDestroy(&ksp);
       MatDestroy(&A);
-
      
       // ******************************************************
       // Final solution
@@ -1595,6 +1603,8 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done solving all RHS (" + std::to_string(nRHS) + ") in " << time << "s. Time for final solution: " << timeFinal << "s." << gmshfem::msg::endl;
       }
+
+      MatDestroy(&SOL);
 
       return time;
     }
@@ -2070,23 +2080,6 @@ namespace gmshddm
         auto [shift, endIdx] = _offsetOfDomain(idom);
         size_t domGSize = endIdx - shift;
         size_t bufferSize = domGSize * n;
-        /*std::vector< PetscScalar > dataLocal;
-
-        try {
-          dataLocal.resize(bufferSize);
-        }
-        catch(std::bad_alloc &e) {
-          gmshfem::msg::error << "Failed to allocate buffer on " << idom << gmshfem::msg::endl;
-          throw e;
-        }
-
-
-        for(PetscInt col = 0; col < n; ++col) {
-          size_t offset = algebraicHelpers.localGsize * col;
-          for(size_t k = shift; k < endIdx; ++k) {
-            dataLocal[col * domGSize + k - shift] = petscArray[offset + k];
-          }
-        }*/
 
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         Mat gDom;
@@ -2897,12 +2890,8 @@ namespace gmshddm
               }
             }
           }
-          for (auto intIndex : interfacesIndices) {
-            //gmshfem::msg::print << "Interface dof " << intIndex << gmshfem::msg::endl;
-          }
 
-          //gmshfem::msg::print << "Subdomain " << idom << " has " << interfacesIndices.size() << " interface dofs" << gmshfem::msg::endl;
-          // Take the complemntary set
+          // Take the complemntary set: TODO: ISComplement ?
           std::vector< PetscInt > indices;
           indices.reserve(_volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size());
           for(unsigned i = 0; i < _volume[idom]->getNumberOfUnknownDof(); ++i) {
