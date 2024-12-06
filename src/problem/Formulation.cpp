@@ -1443,7 +1443,7 @@ namespace gmshddm
       MatGetSize(_B, &m, &nRHS);
 
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Solving " << _name << " wtih " << nRHS << " right hand sides." << gmshfem::msg::endl;
+        gmshfem::msg::info << "Solving " << _name << " with " << nRHS << " right hand sides." << gmshfem::msg::endl;
       }
       s_printResources("DDM iterative solver begin");
 
@@ -2911,9 +2911,10 @@ namespace gmshddm
             }
           }
           PetscLogEventEnd(generate_is, 0, 0, 0, 0);
-          PetscCall(getSubdomainSolver(_mats[idom].getPetsc(), indices, &ksp));
+          Mat subdomainMat = _mats[idom].getPetsc();
+          PetscCall(getSubdomainSolver(subdomainMat, indices, &ksp));
           gmshfem::common::Memory mem;
-          PetscCall(getSubdomainMemoryEstimate(_mats[idom].getPetsc(), indices, true, mem));
+          PetscCall(getSubdomainMemoryEstimate(subdomainMat, indices, true, mem));
           gmshfem::msg::info << "Subdomain " << idom << " Volume memory estimate (Cholesky): " << mem << gmshfem::msg::endl;
           this->algebraicHelpers.subdomainSolvers[idom] = ksp;
         }
