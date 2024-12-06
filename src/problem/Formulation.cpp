@@ -2717,8 +2717,9 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void Formulation< T_Scalar >::_setupGlobalInterfaceScatter()
+    PetscErrorCode Formulation< T_Scalar >::_setupGlobalInterfaceScatter()
     {
+      PetscFunctionBeginUser;
       if (algebraicHelpers.localGsize == 0) {
         throw gmshfem::common::Exception("Local G size not set.");
       }
@@ -2728,11 +2729,11 @@ namespace gmshddm
 
       // Vectors with correct layout of a g vector
       Vec dummyVecIn, dummyVecOut;
-      VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn);
-      VecDuplicate(dummyVecIn, &dummyVecOut);
+      PetscCall(VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
+      PetscCall(VecDuplicate(dummyVecIn, &dummyVecOut));
 
       PetscInt rstart, rend;
-      VecGetOwnershipRange(dummyVecIn, &rstart, &rend);
+      PetscCall(VecGetOwnershipRange(dummyVecIn, &rstart, &rend));
       PetscInt localSize = rend - rstart;
   
       if (localSize != static_cast<PetscInt>(algebraicHelpers.localGsize)) {
@@ -2740,7 +2741,7 @@ namespace gmshddm
       }
 
       IS inputIS;
-      ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &inputIS);
+      PetscCall(ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &inputIS));
       IS outputIS;
 
       struct FieldKey {
@@ -2846,18 +2847,20 @@ namespace gmshddm
           fieldIdx++;
         }
       }
-      ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS);
+      PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS));
 
       // Cleanup
       if (algebraicHelpers.globalInterfaceScatter) {
-        VecScatterDestroy(&algebraicHelpers.globalInterfaceScatter);
+        PetscCall(VecScatterDestroy(&algebraicHelpers.globalInterfaceScatter));
       }
-      VecScatterCreate(dummyVecIn, inputIS, dummyVecOut, outputIS, &algebraicHelpers.globalInterfaceScatter);
+      PetscCall(VecScatterCreate(dummyVecIn, inputIS, dummyVecOut, outputIS, &algebraicHelpers.globalInterfaceScatter));
 
-      ISDestroy(&inputIS);
-      ISDestroy(&outputIS);
-      VecDestroy(&dummyVecIn);
-      VecDestroy(&dummyVecOut);
+      PetscCall(ISDestroy(&inputIS));
+      PetscCall(ISDestroy(&outputIS));
+      PetscCall(VecDestroy(&dummyVecIn));
+      PetscCall(VecDestroy(&dummyVecOut));
+
+      PetscFunctionReturn(0);
     }
 
     template< class T_Scalar >

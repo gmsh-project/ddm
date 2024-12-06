@@ -135,7 +135,7 @@ namespace gmshddm
       unsigned int _getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const;
       void _preproAlgebraic();
       void _setupG_ijIndices();
-      void _setupGlobalInterfaceScatter();
+      PetscErrorCode _setupGlobalInterfaceScatter();
       PetscErrorCode _setupSubdomainKSP();
       PetscErrorCode _clearSubdomainKSP();
 
