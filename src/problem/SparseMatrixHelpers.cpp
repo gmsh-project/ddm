@@ -115,15 +115,12 @@ namespace gmshddm
       else if(mode == "cholesky_split" || mode == "lu_split") {
         PetscCall(PCSetType(pc, PCFIELDSPLIT));
         PetscCall(PCFieldSplitSetType(pc, PC_COMPOSITE_MULTIPLICATIVE));
-        //PetscViewerAndFormat *vf;
-        //PetscViewerAndFormatCreate(PETSC_VIEWER_STDOUT_(PETSC_COMM_SELF), PETSC_VIEWER_DEFAULT, &vf);
-        //KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void **))PetscViewerAndFormatDestroy);
-        //PetscViewerAndFormatDestroy(&vf);
 
         IS is;
         PetscCall(ISCreateGeneral(PETSC_COMM_SELF, volumeIndices.size(), volumeIndices.data(), PETSC_COPY_VALUES, &is));
         PetscCall(PCFieldSplitSetIS(pc, "volume_data", is));
         PetscCall(KSPSetUp(ksp));
+        PetscCall(ISDestroy(&is));
 
         KSP *subksp;
         PetscInt nsubksp;

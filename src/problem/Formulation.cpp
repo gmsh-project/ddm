@@ -2079,11 +2079,8 @@ namespace gmshddm
 
         auto [shift, endIdx] = _offsetOfDomain(idom);
         size_t domGSize = endIdx - shift;
-        size_t bufferSize = domGSize * n;
-
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         Mat gDom;
-        //MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, dataLocal.data(), &gDom);
         MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, petscArray + shift, &gDom);
         MatDenseSetLDA(gDom, algebraicHelpers.localGsize);
         PetscCall(MatMatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), gDom, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom)));
@@ -2868,8 +2865,6 @@ namespace gmshddm
       for (unsigned idom = 0; idom < size(); ++idom) {
         if (mpi::isItMySubdomain(idom)) {
           _volume[idom]->getLHS(_mats[idom]);
-          //_mats[idom].save("subdomain_" + std::to_string(idom) + "_lhs");
-          //_mats[idom].saveSpyPlot("subdomain_" + std::to_string(idom) + "_lhs");
           KSP ksp;
           // Generatie IS of the volume
           PetscLogEventBegin(generate_is, 0, 0, 0, 0);
@@ -2879,10 +2874,6 @@ namespace gmshddm
               if(!(*itField->first).isDefined(idom, j)) {
                 continue;
               }
-              const auto &mapping = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
-              /*for (auto val: mapping) {
-                interfacesIndices.insert(val);
-              }*/
               for(auto [dofPtr, val] : (*itField->first)(idom, j)) {
                 if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                   interfacesIndices.insert(dofPtr->numDof() - 1);
@@ -2891,7 +2882,7 @@ namespace gmshddm
             }
           }
 
-          // Take the complemntary set: TODO: ISComplement ?
+          // Easier to build the complement but PETSc seems to want to know the part that is solved first.
           std::vector< PetscInt > indices;
           indices.reserve(_volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size());
           for(unsigned i = 0; i < _volume[idom]->getNumberOfUnknownDof(); ++i) {
