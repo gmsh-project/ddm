@@ -37,7 +37,7 @@ PetscErrorCode MonitorL2Error::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
 
   if(MPI_Rank == 0) {
     msg::info << "Monitor called " << n << " and rnorm " << rnorm << ". Rel L² error is: " << sqrt(normErr / normSol) << msg::endl;
-    *file << sqrt(normErr / normSol) << gmshfem::csv::endl;
+    *file << sqrt(normErr / normSol) << rnorm << gmshfem::csv::endl;
   }
 
   return PETSC_SUCCESS;
@@ -61,7 +61,7 @@ MonitorL2ErrorOSM::MonitorL2ErrorOSM(const std::string &name,
   normSol = GmshFem::reductionSum(real(integrate((truth)*conj(truth), dom, "Gauss6")));
   if(rank == 0) {
     msg::info << "Initalize L2 monitor with " << normSol << msg::endl;
-    *file << 1.0 << gmshfem::csv::endl;
+    //*file << 1.0 <<  1.0 << gmshfem::csv::endl;
   }
 }
 
@@ -109,7 +109,7 @@ PetscErrorCode MonitorL2ErrorOSM::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
 
   if(MPI_Rank == 0) {
     msg::info << "Monitor called " << n << " and rnorm " << rnorm << ". Rel L² error is: " << sqrt(normErr / normSol) << msg::endl;
-    *file << sqrt(normErr / normSol) << gmshfem::csv::endl;
+    *file << sqrt(normErr / normSol) << rnorm << gmshfem::csv::endl;
   }
 
   PetscFunctionReturn(0);
