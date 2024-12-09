@@ -60,6 +60,7 @@ namespace example
     gmshfem::domain::Domain _volume;
     gmshfem::domain::Domain _overlap; // For later
     gmshfem::domain::Domain _overlapBoundary; // For later
+    gmshfem::domain::Domain _gammaBoundary; // For later
     gmshfem::domain::Domain _physicalBoundary;
     std::map< int, gmshfem::domain::Domain > _couplingInterfaces;
     //gmshfem::domain::Domain _src; // Arbitrary point, TMP
@@ -78,6 +79,7 @@ namespace example
     gmshfem::domain::Domain getPhysicalBoundary() const;
     gmshfem::domain::Domain getOverlapVolume() const;
     gmshfem::domain::Domain getOverlapVolumeBoundary() const;
+    gmshfem::domain::Domain getGammaOverlap() const;
     const std::map<EdgeDirectionId, gmshfem::domain::Domain>& getEdges() const;
     std::vector<gmshfem::domain::Domain> getEdges(DIR dir) const; // The 4 edges in the direction dir
     const std::map<CornerDirectionId, gmshfem::domain::Domain>& getCorners() const;
@@ -166,6 +168,8 @@ namespace example
       std::map< Point, std::vector< int > > volumeOverlapEntities;
       std::map< Point, int > surfaceOverlapTag;
       std::map< Point, std::vector< int > > surfaceOverlapEntities;
+      std::map< Point, int > overlapOfGammaTag;
+      std::map< Point, std::vector< int > > overlapOfGammaEntities;
     } splitMeshData;
   };
 

@@ -72,7 +72,7 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   }
 
 
-  std::unique_ptr< system::AbstractMonitor > monitor = std::make_unique< MonitorL2Error >("oras", omega, sol.value(), u_oras, formulation);
+  std::unique_ptr< system::AbstractMonitor > monitor = std::make_unique< MonitorL2Error >("oras_" + config.name(), omega, sol.value(), u_oras, formulation);
   formulation.setMonitor(std::move(monitor));
   formulation.solveDistributed(gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS, false);
   gmshfem::post::save(u_oras, omega, "sol_oras_" + std::to_string(rank));

@@ -705,6 +705,7 @@ namespace example
           * - Up to 4 corners
           */
           std::vector<int> facesOnOverlapBoundary;
+          std::vector<int> facesFromGammaOverlap;
 
           // X-Axis
           std::vector< int > localXofFaces;
@@ -747,17 +748,17 @@ namespace example
           for(auto d : ds) {
             if(!isXmax) {
               int xTangent = 3 * i + 3;
-              if(isYmin) facesOnOverlapBoundary.push_back(facesXZ[{xTangent, 3 * j, 3 * k + d}]);
-              if(isYmax) facesOnOverlapBoundary.push_back(facesXZ[{xTangent, 3 * j + 3, 3 * k + d}]);
-              if(isZmin) facesOnOverlapBoundary.push_back(facesXY[{xTangent, 3 * j + d, 3 * k}]);
-              if(isZmax) facesOnOverlapBoundary.push_back(facesXY[{xTangent, 3 * j + d, 3 * k + 3}]);
+              if(isYmin) facesFromGammaOverlap.push_back(facesXZ[{xTangent, 3 * j, 3 * k + d}]);
+              if(isYmax) facesFromGammaOverlap.push_back(facesXZ[{xTangent, 3 * j + 3, 3 * k + d}]);
+              if(isZmin) facesFromGammaOverlap.push_back(facesXY[{xTangent, 3 * j + d, 3 * k}]);
+              if(isZmax) facesFromGammaOverlap.push_back(facesXY[{xTangent, 3 * j + d, 3 * k + 3}]);
             }
             if(!isXmin) {
               int xTangent = 3 * i - 1;
-              if(isYmin) facesOnOverlapBoundary.push_back(facesXZ[{xTangent, 3 * j, 3 * k + d}]);
-              if(isYmax) facesOnOverlapBoundary.push_back(facesXZ[{xTangent, 3 * j + 3, 3 * k + d}]);
-              if(isZmin) facesOnOverlapBoundary.push_back(facesXY[{xTangent, 3 * j + d, 3 * k}]);
-              if(isZmax) facesOnOverlapBoundary.push_back(facesXY[{xTangent, 3 * j + d, 3 * k + 3}]);
+              if(isYmin) facesFromGammaOverlap.push_back(facesXZ[{xTangent, 3 * j, 3 * k + d}]);
+              if(isYmax) facesFromGammaOverlap.push_back(facesXZ[{xTangent, 3 * j + 3, 3 * k + d}]);
+              if(isZmin) facesFromGammaOverlap.push_back(facesXY[{xTangent, 3 * j + d, 3 * k}]);
+              if(isZmax) facesFromGammaOverlap.push_back(facesXY[{xTangent, 3 * j + d, 3 * k + 3}]);
             }
           }
 
@@ -802,44 +803,44 @@ namespace example
           for(auto d : ds) {
             if(!isYmax) {
               int yTangent = 3 * j + 3;
-              if(isXmin) facesOnOverlapBoundary.push_back(facesYZ[{3 * i, yTangent, 3 * k + d}]);
-              if(isXmax) facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, yTangent, 3 * k + d}]);
-              if(isZmin) facesOnOverlapBoundary.push_back(facesXY[{3 * i + d, yTangent, 3 * k}]);
-              if(isZmax) facesOnOverlapBoundary.push_back(facesXY[{3 * i + d, yTangent, 3 * k + 3}]);
+              if(isXmin) facesFromGammaOverlap.push_back(facesYZ[{3 * i, yTangent, 3 * k + d}]);
+              if(isXmax) facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, yTangent, 3 * k + d}]);
+              if(isZmin) facesFromGammaOverlap.push_back(facesXY[{3 * i + d, yTangent, 3 * k}]);
+              if(isZmax) facesFromGammaOverlap.push_back(facesXY[{3 * i + d, yTangent, 3 * k + 3}]);
             }
             if(!isYmin) {
               int yTangent = 3 * j - 1;
-              if(isXmin) facesOnOverlapBoundary.push_back(facesYZ[{3 * i, yTangent, 3 * k + d}]);
-              if(isXmax) facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, yTangent, 3 * k + d}]);
-              if(isZmin) facesOnOverlapBoundary.push_back(facesXY[{3 * i + d, yTangent, 3 * k}]);
-              if(isZmax) facesOnOverlapBoundary.push_back(facesXY[{3 * i + d, yTangent, 3 * k + 3}]);
+              if(isXmin) facesFromGammaOverlap.push_back(facesYZ[{3 * i, yTangent, 3 * k + d}]);
+              if(isXmax) facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, yTangent, 3 * k + d}]);
+              if(isZmin) facesFromGammaOverlap.push_back(facesXY[{3 * i + d, yTangent, 3 * k}]);
+              if(isZmax) facesFromGammaOverlap.push_back(facesXY[{3 * i + d, yTangent, 3 * k + 3}]);
             }
           }
 
           // Corner XY
           if (!isXmax && !isYmax && isZmax) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i + 3, 3 * j + 3, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i + 3, 3 * j + 3, 3 * k + 3}]);
           }
           if (!isXmax && !isYmax && isZmin) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i + 3, 3 * j + 3, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i + 3, 3 * j + 3, 3 * k + 0}]);
           }
           if (!isXmin && !isYmax && isZmax) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i - 1, 3 * j + 3, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i - 1, 3 * j + 3, 3 * k + 3}]);
           }
           if (!isXmin && !isYmax && isZmin) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i - 1, 3 * j + 3, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i - 1, 3 * j + 3, 3 * k + 0}]);
           }
           if (!isXmax && !isYmin && isZmax) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i + 3, 3 * j - 1, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i + 3, 3 * j - 1, 3 * k + 3}]);
           }
           if (!isXmax && !isYmin && isZmin) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i + 3, 3 * j - 1, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i + 3, 3 * j - 1, 3 * k + 0}]);
           }
           if (!isXmin && !isYmin && isZmax) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i - 1, 3 * j - 1, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i - 1, 3 * j - 1, 3 * k + 3}]);
           }
           if (!isXmin && !isYmin && isZmin) {
-            facesOnOverlapBoundary.push_back(facesXY[{3 * i - 1, 3 * j - 1, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesXY[{3 * i - 1, 3 * j - 1, 3 * k + 0}]);
           }
 
           // Z-Axis
@@ -882,70 +883,70 @@ namespace example
           for(auto d : ds) {
             if(!isZmax) {
               int zTangent = 3 * k + 3;
-              if(isXmin) facesOnOverlapBoundary.push_back(facesYZ[{3 * i, 3 * j + d, zTangent}]);
-              if(isXmax) facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, 3 * j + d, zTangent}]);
-              if(isYmin) facesOnOverlapBoundary.push_back(facesXZ[{3 * i + d, 3 * j, zTangent}]);
-              if(isYmax) facesOnOverlapBoundary.push_back(facesXZ[{3 * i + d, 3 * j + 3, zTangent}]);
+              if(isXmin) facesFromGammaOverlap.push_back(facesYZ[{3 * i, 3 * j + d, zTangent}]);
+              if(isXmax) facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, 3 * j + d, zTangent}]);
+              if(isYmin) facesFromGammaOverlap.push_back(facesXZ[{3 * i + d, 3 * j, zTangent}]);
+              if(isYmax) facesFromGammaOverlap.push_back(facesXZ[{3 * i + d, 3 * j + 3, zTangent}]);
             }
             if(!isZmin) {
               int zTangent = 3 * k - 1;
-              if(isXmin) facesOnOverlapBoundary.push_back(facesYZ[{3 * i, 3 * j + d, zTangent}]);
-              if(isXmax) facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, 3 * j + d, zTangent}]);
-              if(isYmin) facesOnOverlapBoundary.push_back(facesXZ[{3 * i + d, 3 * j, zTangent}]);
-              if(isYmax) facesOnOverlapBoundary.push_back(facesXZ[{3 * i + d, 3 * j + 3, zTangent}]);
+              if(isXmin) facesFromGammaOverlap.push_back(facesYZ[{3 * i, 3 * j + d, zTangent}]);
+              if(isXmax) facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, 3 * j + d, zTangent}]);
+              if(isYmin) facesFromGammaOverlap.push_back(facesXZ[{3 * i + d, 3 * j, zTangent}]);
+              if(isYmax) facesFromGammaOverlap.push_back(facesXZ[{3 * i + d, 3 * j + 3, zTangent}]);
             }
           }
 
           // Corner XZ
           if(!isXmax && !isZmax && isYmax) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i + 3, 3 * j + 3, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i + 3, 3 * j + 3, 3 * k + 3}]);
           }
           if(!isXmax && !isZmax && isYmin) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i + 3, 3 * j + 0, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i + 3, 3 * j + 0, 3 * k + 3}]);
           }
           if(!isXmin && !isZmax && isYmax) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i - 1, 3 * j + 3, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i - 1, 3 * j + 3, 3 * k + 3}]);
           }
           if(!isXmin && !isZmax && isYmin) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i - 1, 3 * j + 0, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i - 1, 3 * j + 0, 3 * k + 3}]);
           }
           if(!isXmax && !isZmin && isYmax) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i + 3, 3 * j + 3, 3 * k - 1}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i + 3, 3 * j + 3, 3 * k - 1}]);
           }
           if(!isXmax && !isZmin && isYmin) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i + 3, 3 * j + 0, 3 * k - 1}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i + 3, 3 * j + 0, 3 * k - 1}]);
           }
           if(!isXmin && !isZmin && isYmax) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i - 1, 3 * j + 3, 3 * k - 1}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i - 1, 3 * j + 3, 3 * k - 1}]);
           }
           if(!isXmin && !isZmin && isYmin) {
-            facesOnOverlapBoundary.push_back(facesXZ[{3 * i - 1, 3 * j + 0, 3 * k - 1}]);
+            facesFromGammaOverlap.push_back(facesXZ[{3 * i - 1, 3 * j + 0, 3 * k - 1}]);
           }
 
           // Corner YZ
           if(!isYmax && !isZmax && isXmax) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, 3 * j + 3, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, 3 * j + 3, 3 * k + 3}]);
           }
           if(!isYmax && !isZmax && isXmin) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 0, 3 * j + 3, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 0, 3 * j + 3, 3 * k + 3}]);
           }
           if(!isYmin && !isZmax && isXmax) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, 3 * j - 1, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, 3 * j - 1, 3 * k + 3}]);
           }
           if(!isYmin && !isZmax && isXmin) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 0, 3 * j - 1, 3 * k + 3}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 0, 3 * j - 1, 3 * k + 3}]);
           }
           if(!isYmax && !isZmin && isXmax) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, 3 * j + 3, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, 3 * j + 3, 3 * k + 0}]);
           }
           if(!isYmax && !isZmin && isXmin) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 0, 3 * j + 3, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 0, 3 * j + 3, 3 * k + 0}]);
           }
           if(!isYmin && !isZmin && isXmax) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 3, 3 * j - 1, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 3, 3 * j - 1, 3 * k + 0}]);
           }
           if(!isYmin && !isZmin && isXmin) {
-            facesOnOverlapBoundary.push_back(facesYZ[{3 * i + 0, 3 * j - 1, 3 * k + 0}]);
+            facesFromGammaOverlap.push_back(facesYZ[{3 * i + 0, 3 * j - 1, 3 * k + 0}]);
           }
 
 
@@ -956,8 +957,11 @@ namespace example
           splitMeshData.volumeOverlapTag[{i, j, k}] = addPhysicalGroup(3, volumesInOverlap, -1, "volume" + name);
           splitMeshData.volumeOverlapEntities[{i, j, k}] = std::move(volumesInOverlap);
 
-          splitMeshData.surfaceOverlapTag[{i, j, k}] = addPhysicalGroup(2, facesOnOverlapBoundary, -1, "surface" + name);
+          splitMeshData.surfaceOverlapTag[{i, j, k}] = addPhysicalGroup(2, facesOnOverlapBoundary, -1, "inner_boundary" + name);
           splitMeshData.surfaceOverlapEntities[{i, j, k}] = std::move(facesOnOverlapBoundary);
+
+          splitMeshData.overlapOfGammaTag[{i, j, k}] = addPhysicalGroup(2, facesFromGammaOverlap, -1, "gamma" + name);
+          splitMeshData.overlapOfGammaEntities[{i, j, k}] = std::move(facesFromGammaOverlap);
         }
       }
     }
@@ -970,6 +974,7 @@ namespace example
         for(int k = 0; k < geo.nz; ++k) {
           _domains[geo.domIdx(i, j, k)]._overlap = gmshfem::domain::Domain(3, splitMeshData.volumeOverlapTag[{i, j, k}]);
           _domains[geo.domIdx(i, j, k)]._overlapBoundary = gmshfem::domain::Domain(2, splitMeshData.surfaceOverlapTag[{i, j, k}]);
+          _domains[geo.domIdx(i, j, k)]._gammaBoundary = gmshfem::domain::Domain(2, splitMeshData.overlapOfGammaTag[{i, j, k}]);
 
         }
       }
@@ -1152,8 +1157,8 @@ namespace example
 
   gmshfem::domain::Domain CartesianBoxesMesh::getGammaOverlap(unsigned idom) const
   {
-    gmshfem::msg::warning << "getGammaOverlap not implemented" << gmshfem::msg::endl;
-    return gmshfem::domain::Domain();
+    gmshfem::msg::warning << "getGammaOverlap not tested" << gmshfem::msg::endl;
+    return subdomain(idom).getGammaOverlap();
   }
 
   gmshfem::domain::Domain CartesianBoxesMesh::getGlobalFace(DIR dir) const
@@ -1255,6 +1260,7 @@ namespace example
             std::string name = "_overlap_" + std::to_string(i) + "_" + std::to_string(j) + "_" + std::to_string(k);
             addPhysicalGroup(3, splitMeshData.volumeOverlapEntities.at(Point(i, j, k)), splitMeshData.volumeOverlapTag.at({i, j, k}), "volume" + name);
             addPhysicalGroup(2, splitMeshData.surfaceOverlapEntities.at(Point(i, j, k)), splitMeshData.surfaceOverlapTag.at({i, j, k}), "surface" + name);
+            addPhysicalGroup(2, splitMeshData.overlapOfGammaEntities.at(Point(i, j, k)), splitMeshData.overlapOfGammaTag.at({i, j, k}), "surface_outer" + name);
           }
 
 
@@ -1294,6 +1300,11 @@ namespace example
   gmshfem::domain::Domain Subdomain::getOverlapVolumeBoundary() const
   {
     return this->_overlapBoundary;
+  }
+
+  gmshfem::domain::Domain Subdomain::getGammaOverlap() const
+  {
+    return this->_gammaBoundary;
   }
 
   const std::map< Subdomain::EdgeDirectionId, gmshfem::domain::Domain > &Subdomain::getEdges() const
@@ -1396,7 +1407,7 @@ namespace example
   void Subdomain::serialize(std::ofstream &stream) const
   {
     // Tag and number of entities in each domain
-    stream << tag << " "  << _volume.numberOfEntities() << " " << _overlap.numberOfEntities() << " " << _overlapBoundary.numberOfEntities() << " " << _physicalBoundary.numberOfEntities() << std::endl;
+    stream << tag << " "  << _volume.numberOfEntities() << " " << _overlap.numberOfEntities() << " " << _overlapBoundary.numberOfEntities() << " " << _physicalBoundary.numberOfEntities() << " " << _gammaBoundary.numberOfEntities() << std::endl;
 
     // Volume
     stream << "volume" << std::endl;
@@ -1413,6 +1424,10 @@ namespace example
     }
     stream << "overlap_boundary" << std::endl;
     for (auto it = _overlapBoundary.cbegin(); it != _overlapBoundary.cend(); ++it) {
+      stream << it->first << " " << it->second << std::endl;
+    }
+    stream << "gamma_overlap" << std::endl;
+    for (auto it = _gammaBoundary.cbegin(); it != _gammaBoundary.cend(); ++it) {
       stream << it->first << " " << it->second << std::endl;
     }
 
@@ -1471,9 +1486,9 @@ namespace example
     std::getline(stream, line); // Read the first line
 
     // Parse the tag and number of entities in each domain
-    int tag, numVolume, numOverlap, numOverlapBoundary, numPhysicalBoundary;
+    int tag, numVolume, numOverlap, numOverlapBoundary, numPhysicalBoundary, numGammaBoundary;
     std::istringstream iss(line);
-    iss >> tag >> numVolume >> numOverlap >> numOverlapBoundary >> numPhysicalBoundary;
+    iss >> tag >> numVolume >> numOverlap >> numOverlapBoundary >> numPhysicalBoundary >> numGammaBoundary;
 
     // Create a new Subdomain object
     Subdomain subdomain(tag, parentMesh);
@@ -1517,7 +1532,7 @@ namespace example
     }
 
     // Read and parse overlap boundary
-    while (std::getline(stream, line)) {
+    while (std::getline(stream, line) && line != "gamma_overlap") {
       if (line == "faces" || line == "end_subdomain") {
         break;
       }
@@ -1528,6 +1543,20 @@ namespace example
     }
     if (subdomain._overlapBoundary.numberOfEntities() != numOverlapBoundary) {
       throw std::runtime_error("Expected " + std::to_string(numOverlapBoundary) + " entities in overlap boundary but got " + std::to_string(subdomain._overlapBoundary.numberOfEntities()));
+    }
+
+    // Read and parse gamma overlap
+    while (std::getline(stream, line)) {
+      if (line == "faces" || line == "end_subdomain") {
+        break;
+      }
+      std::istringstream iss(line);
+      int dim, entity;
+      iss >> dim >> entity;
+      subdomain._gammaBoundary.addEntity(dim, entity);
+    }
+    if (subdomain._gammaBoundary.numberOfEntities() != numGammaBoundary) {
+      throw std::runtime_error("Expected " + std::to_string(numGammaBoundary) + " entities in overlap boundary but got " + std::to_string(subdomain._gammaBoundary.numberOfEntities()));
     }
 
     // Read and parse faces

@@ -68,6 +68,8 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
   auto overlap = myMesh.getOmegaOverlap(rank);
   auto gamma = myMesh.getGamma(rank);
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
+  auto gammaOvlp = myMesh.getGammaOverlap(rank);
+
   gmshfem::msg::info << "ORAS with " << overlapBnd.numberOfEntities() << " boundary entities" << gmshfem::msg::endl;
   gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
@@ -75,7 +77,7 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
 
   formulation.integral(grad(dof(u_oras)), grad(tf(u_oras)), omega | overlap, gauss);
   formulation.integral(-k * k * dof(u_oras), tf(u_oras), omega | overlap, gauss);
-  formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma, gauss); // ABC
+  formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma | gammaOvlp, gauss); // ABC
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
@@ -362,11 +364,17 @@ int main(int argc, char **argv)
   if(mpi::getMPIRank() == 0)
     gmshfem::msg::info << "Mode: " << mode << gmshfem::msg::endl;
   
-  auto slowness = projectCrustalSlowness(*mesh);
-  //gmshfem::post::save(slowness, mesh->getOmega(rank), "slowness_" + std::to_string(rank));
-  //ScalarFunction< PetscScalar > k = freq * 2 * 3.1415 / 1500;
-  ScalarFunction< PetscScalar > k = freq * 2 * 3.1415 * slowness;
-  //gmshfem::post::save(k, mesh->getOmega(rank), "k_" + std::to_string(rank));
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > slowness;
+  ScalarFunction< PetscScalar > k;
+  bool heterogenous = false;
+  gmshDdm.userDefinedParameter(heterogenous, "heterogenous");
+  if (heterogenous) {
+    slowness = projectCrustalSlowness(*mesh);
+    k = freq * 2 * 3.1415 * slowness;
+  }
+  else {
+    k = freq * 2 * 3.1415 / v0;
+  }
 
   if(mode == "oras") {
     solveORAS(*mesh, k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
@@ -388,8 +396,13 @@ int main(int argc, char **argv)
   }*/
   else if(mode == "oras_conv") {
     //auto monoSol = solveSingleMonoDomain(*mesh, k, order);
-    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 0.0), order, std::nullopt);
+    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_0", 0.0), order, std::nullopt);
+    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_0", 0.0), order, directSol);
+    solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_pi_4", 3.1415/4), order, directSol);
+    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_4", 3.1415/4), order, directSol);
+    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415/2), order, directSol);
     solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order, order, directSol.value());
+    solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2", 3.1415 / 2), order, order, directSol.value());
   }
   else if(mode == "osm_conv") {
     //auto sol = solveSingleORAS(myMesh, k, order, std::nullopt);
