@@ -191,16 +191,7 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
     for(unsigned int i = 0; i < ndom; ++i) {
       formulation(i).setCurrentRHS(srcIdx);
       formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
-      for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-        const unsigned int j = topology[i][jj];
-        //formulation(i, j).setCurrentRHS(srcIdx);
-      }
     }
-    // Physical source
-    //if(mpi::isItMySubdomain(src.first)) {
-      //formulation(src.first).setCurrentRHS(srcIdx);
-      //formulation.physicalSourceTerm(formulation(src.first).integral(-1, tf(u(src.first)), src.second, gauss));
-    //}
     srcIdx++;
   }
 
