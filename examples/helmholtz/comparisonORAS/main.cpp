@@ -1,7 +1,8 @@
-#include "Mesh.h"
 #include "CompleteMesh.h"
-#include "gmsh.h"
 #include "Crustal.h"
+#include "Mesh.h"
+
+#include "gmsh.h"
 
 #include <gmshddm/Formulation.h>
 #include <gmshddm/FormulationTester.h>
@@ -51,7 +52,7 @@ static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrust
   auto vCrustal = example::OBS_Crustal::getInterpolation();
 
   formulation.integral(dof(slowness), tf(slowness), omega | overlap, gauss);
-  formulation.integral(-1.0 / vCrustal, tf(slowness), omega | overlap, gauss);
+  formulation.integral(-static_cast<PetscReal> (1.0) / vCrustal, tf(slowness), omega | overlap, gauss);
   formulation.pre();
   formulation.preDistributed();
   formulation.assemble();
@@ -302,7 +303,7 @@ int main(int argc, char **argv)
     }
     else if(meshType == "crustal") {
       gmshfem::msg::info << "Creating Crustal with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
-      example::CompleteMesh::generate("crustal", lc, sources, ndom);
+      example::CompleteMesh::generate("crustal", lc, sources, {ndom, 2*ndom, 3*ndom, 4*ndom});
       gmshfem::msg::info << "Creating Crustal mesh - Done" << gmshfem::msg::endl;
     }
     else {

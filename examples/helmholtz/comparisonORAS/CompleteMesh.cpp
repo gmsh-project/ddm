@@ -14,10 +14,11 @@ namespace example
   {
     auto rank = gmshddm::mpi::getMPIRank();
     if(fullMesh) {
-      gmsh::merge(name + ".msh");
+      throw gmshfem::common::Exception("Full mesh not supported currently");
+      //gmsh::merge(name + ".msh");
     }
     else {
-      gmsh::merge(name + "_" + std::to_string(rank + 1) + ".msh");
+      gmsh::merge(name + "_" + std::to_string(ndom) + "_" + std::to_string(rank + 1) + ".msh");
     }
     gmshfem::msg::info << "Building omega" << gmshfem::msg::endl;
     //_omega = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("omega"));
@@ -140,7 +141,7 @@ namespace example
     gmshfem::msg::info << "Done constructing mesh object" << gmshfem::msg::endl;
   }
 
-  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDom)
+  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, std::vector<unsigned> nDoms)
   {
 
     double lc;
@@ -238,19 +239,24 @@ namespace example
     gmsh::model::mesh::createEdges();
     gmsh::model::mesh::createFaces();
 
-
-    gmsh::model::mesh::partition(nDom);
-    // save partitioned mesh in single file for mono-process runs
-    gmsh::model::mesh::generateOverlapForEntity(3, volume);
-    for (auto f: surfaces) {
-      //gmsh::model::mesh::generateOverlapForEntity(2, f);
-    }
-    // Full mesh only useful for debug
-    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
     gmsh::write(name + ".msh");
+
+    for (auto ndom: nDoms) {
+      gmsh::model::mesh::partition(ndom);
+    gmsh::model::mesh::generateOverlapForEntity(3, volume);
+    
+    // Full mesh only useful for debug
+    //gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+    //gmsh::write(name + ".msh");
     // save partitioned mesh in separate files for distributed runs
     gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
-    gmsh::write(name + ".msh");
+    gmsh::write(name + "_" + std::to_string(ndom) + ".msh");
+    gmsh::model::mesh::unpartition();
+    gmshfem::msg::info << "Done generating mesh with " << ndom << " domains and unpartitioned." << gmshfem::msg::endl;
+    gmsh::clear();
+    gmsh::open(name + ".msh");
+
+    }
 
 
     gmsh::clear();

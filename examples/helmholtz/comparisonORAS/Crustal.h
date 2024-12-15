@@ -15,7 +15,7 @@ namespace example
     static constexpr std::array< float, 3 > pMin = {0.0, 0.0, 0.0};
     static constexpr std::array< float, 3 > pMax = {20e3, 102e3, 28.4e3};
     static constexpr size_t nx{201}, ny{1021}, nz{284};
-    static gmshfem::function::ScalarFunction< float > getInterpolation();
+    static gmshfem::function::ScalarFunction< PetscReal > getInterpolation();
 
 
     static OBS_Crustal &instance();

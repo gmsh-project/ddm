@@ -13,7 +13,7 @@ namespace example
   {
    public:
     CompleteMesh(std::string name, unsigned ndom, bool fullMesh = false);
-    static void generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned ndom);
+    static void generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, std::vector<unsigned> ndom);
 
     // Methods from AbstractMesh
     virtual gmshfem::domain::Domain getOmegaAll() const override;
