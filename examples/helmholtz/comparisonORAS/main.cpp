@@ -41,7 +41,7 @@ using namespace gmshfem::post;
 std::string gauss = "Gauss8";
 PetscScalar im(0, 1);
 
-static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrustalSlowness(const example::AbstractMesh &myMesh)
+static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrustalSlowness(const example::AbstractMesh &myMesh, std::optional<std::pair<int, int>> saveLocation = std::nullopt)
 {
   auto rank = mpi::getMPIRank();
   auto omega = myMesh.getOmega(rank);
@@ -58,10 +58,48 @@ static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrust
   formulation.assemble();
   formulation.solveDistributed(gmshfem::system::DISTRIBUTED_SOLVE_TYPE::RAS, false);
 
+  if (saveLocation.has_value()) {
+    // Serialize
+    std::string path = "slowness_" + std::to_string(saveLocation->first) + "_" + std::to_string(saveLocation->second) + ".bin";
+    std::ofstream file(path, std::ios::binary);
+    if (!file.is_open()) {
+      gmshfem::msg::error << "Could not open file " << path << gmshfem::msg::endl;
+    }
+    else {
+      for (auto& [_, val]: slowness) {
+        file.write(reinterpret_cast<const char*>(&val), sizeof(PetscReal));
+      }
+    }
+  }
+
   return slowness;
 }
 
-void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction<PetscScalar> k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
+static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > deserializeSlowness(const example::AbstractMesh &myMesh, std::pair<int, int> saveLocation)
+{
+  auto rank = mpi::getMPIRank();
+  auto omega = myMesh.getOmega(rank);
+  auto overlap = myMesh.getOmegaOverlap(rank);
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > slowness("s", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, 1);
+  gmshfem::problem::Formulation< PetscScalar > formulation("slownessProj");
+
+  // Dummy integral to get prepro
+  formulation.integral(dof(slowness), tf(slowness), omega | overlap, gauss);
+  formulation.pre();
+  //formulation.preDistributed();
+  std::string path = "slowness_" + std::to_string(saveLocation.first) + "_" + std::to_string(saveLocation.second) + ".bin";
+  std::ifstream file(path, std::ios::binary);
+  for (auto& [dof, val]: slowness) {
+    PetscReal realVal;
+    file.read(reinterpret_cast<char*>(&realVal), sizeof(PetscReal));
+    val = realVal;
+  }
+
+
+  return slowness;
+}
+
+void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
 {
   // ORAS
   auto rank = mpi::getMPIRank();
@@ -355,13 +393,20 @@ int main(int argc, char **argv)
 
   if(mpi::getMPIRank() == 0)
     gmshfem::msg::info << "Mode: " << mode << gmshfem::msg::endl;
-  
+
   gmshfem::field::DistributedField< PetscScalar, Form::Form0 > slowness;
   ScalarFunction< PetscScalar > k;
   bool heterogenous = false;
   gmshDdm.userDefinedParameter(heterogenous, "heterogenous");
-  if (heterogenous) {
-    slowness = projectCrustalSlowness(*mesh);
+  if(heterogenous) {
+    bool loadSerialized = false;
+    gmshDdm.userDefinedParameter(loadSerialized, "loadSerialized");
+    if (!loadSerialized) {
+      slowness = projectCrustalSlowness(*mesh, std::make_pair<int,int>(rank, ndom));
+    }
+    else {
+      slowness = deserializeSlowness(*mesh, std::make_pair<int,int>(rank, ndom));
+    }
     k = freq * 2 * 3.1415 * slowness;
   }
   else {
