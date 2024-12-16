@@ -11,7 +11,11 @@ namespace example
 {
   function::ScalarFunction< PetscReal > OBS_Crustal::getInterpolation()
   {
+    #ifdef CLUSTER
+    std::string path = "/home/users/b/m/bmartin/vCrustal.bin";
+    #else
     std::string path = "/home/boris/Downloads/v.bin";
+    #endif
     std::ifstream file(path, std::ios::in | std::ios::binary);
 
     std::vector< PetscReal > xs(OBS_Crustal::nx), ys(OBS_Crustal::ny), zs(OBS_Crustal::nz);
@@ -61,7 +65,11 @@ namespace example
   OBS_Crustal::OBS_Crustal()
   {
     std::vector< double > data;
+    #ifdef CLUSTER
+    std::string path = "/home/users/b/m/bmartin/vCrustal.bin";
+    #else
     std::string path = "/home/boris/Downloads/v.bin";
+    #endif
     std::ifstream file(path, std::ios::in | std::ios::binary);
 
     std::vector< double > xs(OBS_Crustal::nx), ys(OBS_Crustal::ny), zs(OBS_Crustal::nz);

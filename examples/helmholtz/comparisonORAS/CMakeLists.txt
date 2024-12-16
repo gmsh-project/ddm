@@ -122,3 +122,7 @@ include_directories(${EXTRA_INCS})
 add_executable(example main.cpp Mesh.cpp Monitors.cpp MonoDomain.cpp OneSourceConvStudy.cpp CompleteMesh.cpp Crustal.cpp ${EXTRA_INCS})
 target_link_libraries(example ${EXTRA_LIBS})
 
+# To know where to find datasets
+if(CLUSTER)
+    target_compile_definitions(example PRIVATE CLUSTER)
+endif()
