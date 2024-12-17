@@ -452,6 +452,10 @@ int main(int argc, char **argv)
       }
     }
   }
+  else if(mode == "do_nothing") {
+    if(mpi::getMPIRank() == 0)
+      gmshfem::msg::info << "Doing nothing" << gmshfem::msg::endl;
+  }
   else
     throw gmshfem::common::Exception("Invalid mode : " + mode);
 
