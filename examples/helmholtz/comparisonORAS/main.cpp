@@ -311,14 +311,6 @@ int main(int argc, char **argv)
   bool useAdaptive = false;
   gmshDdm.userDefinedParameter(useAdaptive, "useAdaptive");
 
-  // Define mesh step, independantly of the partition type
-  std::variant< double, example::AbstractMesh::DensityCallback > lc = v0 / (freq * G);
-  if (rank == 0) gmshfem::msg::info << "Default lc is set to " << v0 / (freq * G) << gmshfem::msg::endl;
-  if(useAdaptive) {
-    example::OBS_Crustal::setFrequencyAndG(freq, G);
-    lc = example::OBS_Crustal::callback;
-  }
-
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
   bool loadMesh = false;
@@ -332,6 +324,13 @@ int main(int argc, char **argv)
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
   }
   if(mustGenerate && rank == 0) {
+    // Define mesh step, independantly of the partition type
+    std::variant< double, example::AbstractMesh::DensityCallback > lc = v0 / (freq * G);
+    if(rank == 0) gmshfem::msg::info << "Default lc is set to " << v0 / (freq * G) << gmshfem::msg::endl;
+    if(useAdaptive) {
+      example::OBS_Crustal::setFrequencyAndG(freq, G);
+      lc = example::OBS_Crustal::callback;
+    }
     if(meshType == "box") {
       gmshfem::msg::info << "Creating Box mesh with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
       example::CartesianBoxesMesh myMesh(geo, lc, 1, sources, meshName);

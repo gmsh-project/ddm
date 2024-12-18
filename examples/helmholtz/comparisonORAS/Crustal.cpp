@@ -17,6 +17,9 @@ namespace example
     std::string path = "/home/boris/Downloads/v.bin";
     #endif
     std::ifstream file(path, std::ios::in | std::ios::binary);
+    if (!file.is_open()) {
+      gmshfem::msg::error << "Could not open file " << path << gmshfem::msg::endl;
+    }
 
     std::vector< PetscReal > xs(OBS_Crustal::nx), ys(OBS_Crustal::ny), zs(OBS_Crustal::nz);
     std::generate(xs.begin(), xs.end(), [i = 0]() mutable { return OBS_Crustal::h * i++; });
