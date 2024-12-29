@@ -2529,8 +2529,31 @@ namespace gmshddm
         }
 
         algebraicHelpers.localGsize = currentOffset;
+        algebraicHelpers.allRStarts.resize(mpi::getMPISize());
         VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+        PetscInt rstart;
+        (VecGetOwnershipRange(algebraicHelpers.Gread, &rstart, nullptr)); // TODO: petsccall ?
+        /* Gather all rstart values. MPIU_INT should be PETSCINT */
+        MPI_Allgather(&rstart, 1, MPIU_INT,
+                      algebraicHelpers.allRStarts.data(), 1, MPIU_INT,
+                      MPI_COMM_WORLD);
+        algebraicHelpers.allRStarts.push_back(PETSC_MAX_INT);
+        /*MPI_Barrier(MPI_COMM_WORLD);
+        if(mpi::getMPIRank() == 0) {
+          gmshfem::msg::info << "All rstart values gathered:" << gmshfem::msg::endl;
+          for(auto val : algebraicHelpers.allRStarts) {
+            gmshfem::msg::info << val << " ";
+          }
+          gmshfem::msg::info << gmshfem::msg::endl;
 
+          PetscInt globalSize;
+          VecGetSize(algebraicHelpers.Gread, &globalSize);
+          for (PetscInt l = 0; l < globalSize; ++l) {
+            auto pair = getLocalIndexAndRank(l, algebraicHelpers.allRStarts);
+            gmshfem::msg::info << "Global index " << l << " is local index " << pair.first << " on rank " << pair.second << gmshfem::msg::endl;
+          }
+        }
+        MPI_Barrier(MPI_COMM_WORLD);*/
         // Second loop: actually build all the scatterers, with correct shifts
         // First, remove if any, previous scatterers (if multiple assemblies)
 

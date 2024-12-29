@@ -44,5 +44,7 @@ namespace gmshddm
     // Get estimated memory usage for a subdomain facto
     PetscErrorCode getSubdomainMemoryEstimate(Mat volumeProblem, const std::vector<PetscInt>& volumeIndices, bool useCholesky, gmshfem::common::Memory& mem);
 
+    std::pair<PetscInt, PetscInt> getLocalIndexAndRank(PetscInt globalDof, const std::vector<PetscInt>& rstarts);
+
   }
 } // namespace gmshddm

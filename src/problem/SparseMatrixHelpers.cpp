@@ -196,5 +196,24 @@ namespace gmshddm
 
       PetscFunctionReturn(0);
     }
+    std::pair< PetscInt, PetscInt > getLocalIndexAndRank(PetscInt globalDof, const std::vector< PetscInt > &rstarts)
+    {
+      PetscInt localDof = -1;
+      PetscInt rank = -1;
+      for(PetscInt i = 0; i < rstarts.size() - 1; i++) {
+        if(globalDof >= rstarts[i] && globalDof < rstarts[i + 1]) {
+          localDof = globalDof - rstarts[i];
+          rank = i;
+          break;
+        }
+      }
+      if (localDof == -1) {
+        throw std::runtime_error("Could not find local index for global dof " + std::to_string(globalDof));
+      }
+      if (rank == -1) {
+        throw std::runtime_error("Could not find rank for global dof " + std::to_string(globalDof));
+      }
+      return std::make_pair(localDof, rank);
+    }
   } // namespace problem
 } // namespace gmshddm

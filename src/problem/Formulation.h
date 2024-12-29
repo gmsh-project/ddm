@@ -16,6 +16,8 @@
 #include <map>
 #include <vector>
 
+#include <petsc.h>
+
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
 typedef struct _p_KSP *KSP;
@@ -91,6 +93,8 @@ namespace gmshddm
         unsigned rhsCapacity = 1;
 
         unsigned localGsize = 0; // Local size of a global G vector (sum over owned subs)
+        std::vector<PetscInt> allRStarts; // Shifts for each subdomain
+
         Vec Gread = nullptr;
         Mat GMatBuffer = nullptr;
         std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
