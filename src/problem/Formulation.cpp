@@ -118,6 +118,12 @@ namespace gmshddm
       if(algebraicHelpers.GMatBuffer) {
         MatDestroy(&algebraicHelpers.GMatBuffer);
       }
+      if(algebraicHelpers.blockedGlobalInterfaceScatter) {
+        VecScatterDestroy(&algebraicHelpers.blockedGlobalInterfaceScatter);
+      }
+      if(algebraicHelpers.superG) {
+        VecDestroy(&algebraicHelpers.superG);
+      }
     }
 
 
@@ -2036,9 +2042,10 @@ namespace gmshddm
     PetscErrorCode Formulation< T_Scalar >::_fromPetscToAlgebraicMultiRHS(Mat g)
     {
       PetscFunctionBeginUser;
+      constexpr bool useOptimized = true;
 
       PetscInt m, n;
-      MatGetSize(g, &m, &n);
+      PetscCall(MatGetSize(g, &m, &n));
       PetscLogEvent checkrhscap, dupl, scatter, matmul;
       PetscLogEventRegister("Alg: checkrhscap", 0, &checkrhscap);
       PetscLogEventRegister("Alg: dupl", 0, &dupl);
@@ -2050,15 +2057,28 @@ namespace gmshddm
       PetscLogEventEnd(checkrhscap, 0, 0, 0, 0);
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
+
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
-      for(unsigned col = 0; col < static_cast< size_t >(n); ++col) {
-        Vec gcolin, gcolout;
-        MatDenseGetColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout);
-        MatDenseGetColumnVecRead(g, col, &gcolin);
-        VecScatterBegin(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD);
-        VecScatterEnd(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD);
-        MatDenseRestoreColumnVecRead(g, col, &gcolin);
-        MatDenseRestoreColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout);
+      if constexpr(useOptimized) {
+        Vec gAsAVector;
+        const PetscScalar *petscArray;
+        PetscCall(MatDenseGetArrayRead(g, &petscArray));
+        VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
+        PetscCall(VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(VecDestroy(&gAsAVector));
+        PetscCall(MatDenseRestoreArrayRead(g, &petscArray));
+      }
+      else {
+        for(unsigned col = 0; col < static_cast< size_t >(n); ++col) {
+          Vec gcolin, gcolout;
+          PetscCall(MatDenseGetColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
+          PetscCall(MatDenseGetColumnVecRead(g, col, &gcolin));
+          PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
+          PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
+          PetscCall(MatDenseRestoreColumnVecRead(g, col, &gcolin));
+          PetscCall(MatDenseRestoreColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
+        }
       }
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
@@ -2069,8 +2089,12 @@ namespace gmshddm
       PetscLogEventRegister("Alg: assembly", 0, &assembly);
       PetscLogEventRegister("Alg: matmult", 0, &matmult);
 
-
-      PetscCall(MatDenseGetArray(algebraicHelpers.GMatBuffer, &petscArray));
+      if constexpr(useOptimized) {
+        PetscCall(VecGetArray(algebraicHelpers.superG, &petscArray));
+      }
+      else {
+        PetscCall(MatDenseGetArray(algebraicHelpers.GMatBuffer, &petscArray));
+      }
 
       for(unsigned idom = 0; idom < size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) {
@@ -2087,7 +2111,13 @@ namespace gmshddm
         MatDestroy(&gDom);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
       }
-      MatDenseRestoreArray(algebraicHelpers.GMatBuffer, &petscArray);
+
+      if constexpr (useOptimized) {
+        PetscCall(VecRestoreArray(algebraicHelpers.superG, &petscArray));
+      }
+      else {
+        PetscCall(MatDenseRestoreArray(algebraicHelpers.GMatBuffer, &petscArray));
+      }
 
       PetscFunctionReturn(0);
     }
@@ -2139,6 +2169,41 @@ namespace gmshddm
         PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
       }
 
+
+      // For blocked scattering, create a scatter for supervectors with k columns
+      if (algebraicHelpers.blockedGlobalInterfaceScatter != nullptr) {
+        PetscCall(VecScatterDestroy(&algebraicHelpers.blockedGlobalInterfaceScatter));
+      }
+      if (algebraicHelpers.superG) {
+        PetscCall(VecDestroy(&algebraicHelpers.superG));
+      }
+      PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
+      IS inputIS;
+      Vec blockGdata, outvec;
+      PetscInt rstart, localSize, fullSize;
+      localSize = algebraicHelpers.localGsize;
+      PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * localSize, PETSC_DETERMINE, &blockGdata));
+      PetscCall(VecGetSize(blockGdata, &fullSize));
+      PetscCall(VecDuplicate(blockGdata, &outvec));
+      PetscCall(VecGetOwnershipRange(blockGdata, &rstart, nullptr));
+      PetscCall(ISCreateStride(PETSC_COMM_WORLD, capacity * localSize, rstart, 1, &inputIS));
+      // Create data for the output IS
+      IS outputIS;
+      std::vector<PetscInt> outputISindices(capacity * localSize);
+      for(PetscInt i = 0; i < localSize; ++i) {
+        auto [local, rank] = getLocalIndexAndRank(algebraicHelpers.globalInterfaceScatterIndicesOut.at(i), algebraicHelpers.allRStarts);
+        PetscInt rstart = algebraicHelpers.allRStarts[rank] * capacity;
+        PetscInt localSizeOnThatRank = algebraicHelpers.allRStarts[rank + 1] - algebraicHelpers.allRStarts[rank];
+        for (PetscInt c = 0; c < capacity; ++c) {
+          outputISindices[c * localSize + i] = rstart + local + c * localSizeOnThatRank;
+        }
+      }
+      PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize * capacity, outputISindices.data(), PETSC_COPY_VALUES, &outputIS));
+      PetscCall(VecScatterCreate(blockGdata, inputIS, outvec, outputIS, &algebraicHelpers.blockedGlobalInterfaceScatter));
+      PetscCall(VecDestroy(&blockGdata));
+      PetscCall(VecDestroy(&outvec));
+      PetscCall(ISDestroy(&inputIS));
+      PetscCall(ISDestroy(&outputIS));
       PetscFunctionReturn(0);
     }
 
@@ -2531,14 +2596,15 @@ namespace gmshddm
         algebraicHelpers.localGsize = currentOffset;
         algebraicHelpers.allRStarts.resize(mpi::getMPISize());
         VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
-        PetscInt rstart;
+        PetscInt rstart, fullsize;
         (VecGetOwnershipRange(algebraicHelpers.Gread, &rstart, nullptr)); // TODO: petsccall ?
+        VecGetSize(algebraicHelpers.Gread, &fullsize);
         /* Gather all rstart values. MPIU_INT should be PETSCINT */
         MPI_Allgather(&rstart, 1, MPIU_INT,
                       algebraicHelpers.allRStarts.data(), 1, MPIU_INT,
                       MPI_COMM_WORLD);
-        algebraicHelpers.allRStarts.push_back(PETSC_MAX_INT);
-        /*MPI_Barrier(MPI_COMM_WORLD);
+        algebraicHelpers.allRStarts.push_back(fullsize);
+        MPI_Barrier(MPI_COMM_WORLD);
         if(mpi::getMPIRank() == 0) {
           gmshfem::msg::info << "All rstart values gathered:" << gmshfem::msg::endl;
           for(auto val : algebraicHelpers.allRStarts) {
@@ -2548,12 +2614,12 @@ namespace gmshddm
 
           PetscInt globalSize;
           VecGetSize(algebraicHelpers.Gread, &globalSize);
-          for (PetscInt l = 0; l < globalSize; ++l) {
+          /*for (PetscInt l = 0; l < globalSize; ++l) {
             auto pair = getLocalIndexAndRank(l, algebraicHelpers.allRStarts);
             gmshfem::msg::info << "Global index " << l << " is local index " << pair.first << " on rank " << pair.second << gmshfem::msg::endl;
-          }
+          }*/
         }
-        MPI_Barrier(MPI_COMM_WORLD);*/
+        MPI_Barrier(MPI_COMM_WORLD);
         // Second loop: actually build all the scatterers, with correct shifts
         // First, remove if any, previous scatterers (if multiple assemblies)
 
@@ -2861,7 +2927,8 @@ namespace gmshddm
         }
       }
       PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS));
-
+      //ISView(outputIS, PETSC_VIEWER_STDOUT_WORLD);
+      algebraicHelpers.globalInterfaceScatterIndicesOut = std::move(dataIS);
       // Cleanup
       if (algebraicHelpers.globalInterfaceScatter) {
         PetscCall(VecScatterDestroy(&algebraicHelpers.globalInterfaceScatter));

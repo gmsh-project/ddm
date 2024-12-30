@@ -107,6 +107,10 @@ namespace gmshddm
         std::map<field::InterfaceFieldInterface< T_Scalar > *, unsigned> fieldInterfaceIndices;
 
         VecScatter globalInterfaceScatter = nullptr;
+        // Data to rebuild the global interface scatter
+        std::vector<PetscInt> globalInterfaceScatterIndicesOut; // In is a strided vector
+        VecScatter blockedGlobalInterfaceScatter = nullptr;
+        Vec superG = nullptr;
 
         // Custom KSP instead of gmshFEM, to customiez subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
