@@ -1507,6 +1507,19 @@ namespace gmshddm
 
 
       KSPMatSolve(ksp, _B, SOL);
+      KSPConvergedReason reason;
+      KSPGetConvergedReason(ksp, &reason);
+      if(reason == KSP_DIVERGED_BREAKDOWN) {
+        gmshfem::msg::warning << "The iterative solver diverged. Trying with a scaled RHS" << gmshfem::msg::endl;
+        MatScale(_B, 1024);
+        KSPMatSolve(ksp, _B, SOL);
+        MatScale(_B, 1. / 1024);
+        KSPGetConvergedReason(ksp, &reason);
+        if (reason == KSP_DIVERGED_BREAKDOWN) {
+          throw gmshfem::common::Exception("The iterative solver diverged twice.");
+        }
+      }
+
       KSPDestroy(&ksp);
       MatDestroy(&A);
      
