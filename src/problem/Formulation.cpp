@@ -1505,7 +1505,12 @@ namespace gmshddm
       PetscViewerAndFormatCreate(PETSC_VIEWER_STDOUT_(PETSC_COMM_WORLD), PETSC_VIEWER_DEFAULT, &vf);
       KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void **))PetscViewerAndFormatDestroy);
 
-
+      std::vector< PetscReal > norms(nRHS);
+      MatGetColumnNorms(_B, NORM_1, norms.data());
+      if(MPI_Rank == 0) {
+        for(int o = 0; o < nRHS; ++o)
+          PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e.\n", o, norms.at(o));
+      }
       KSPMatSolve(ksp, _B, SOL);
       KSPConvergedReason reason;
       KSPGetConvergedReason(ksp, &reason);
@@ -2369,44 +2374,44 @@ namespace gmshddm
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         Mat x, b;
         MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &x);
-        MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b);
-        MatZeroEntries(b);
+        PetscCall(MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b));
+        PetscCall(MatZeroEntries(b));
         PetscLogEventBegin(volrhs, 0, 0, 0, 0);
         for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
           Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
           Vec col;
-          MatDenseGetColumnVecWrite(b, i, &col);
-          VecCopy(localrhs, col);
-          MatDenseRestoreColumnVecWrite(b, i, &col);
-          VecDestroy(&localrhs);
+          PetscCall(MatDenseGetColumnVecWrite(b, i, &col));
+          PetscCall(VecCopy(localrhs, col));
+          PetscCall(MatDenseRestoreColumnVecWrite(b, i, &col));
+          PetscCall(VecDestroy(&localrhs));
         }
         PetscLogEventEnd(volrhs, 0, 0, 0, 0);
         PetscLogEventBegin(solve, 0, 0, 0, 0);
         timeFact.tick();
-        KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x);
+        PetscCall(KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x));
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
-        MatScale(x, -1.0);
+        PetscCall(MatScale(x, -1.0));
 
 
         this->_volumePhysicalSols[idom] = x;
-        MatDestroy(&b);
+        PetscCall(MatDestroy(&b));
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
       // Get write access on columns, then loop over domains (to avoid deadlocks)
       for(unsigned col = 0; col < numRhs; ++col) {
         Vec in, out;
-        MatDenseGetColumnVecWrite(_B, col, &out);
+        PetscCall(MatDenseGetColumnVecWrite(_B, col, &out));
 
         for(unsigned idom = 0; idom < size(); ++idom) {
           if(!mpi::isItMySubdomain(idom)) {
             continue;
           }
-          MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in);
-          VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
-          VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD);
-          MatDenseRestoreColumnVecRead(this->_volumePhysicalSols[idom], col, &in);
+          PetscCall(MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
+          PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
+          PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
+          PetscCall(MatDenseRestoreColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
         }
 
         MatDenseRestoreColumnVecWrite(_B, col, &out);
@@ -3211,8 +3216,8 @@ namespace gmshddm
           Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
           Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
-          KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol);
-          MatScale(sol, -1.);
+          PetscCall(KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol));
+          PetscCall(MatScale(sol, -1.));
           sols[idom] = sol;
 
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
@@ -3231,15 +3236,15 @@ namespace gmshddm
             Vec in;
             Vec out;
 
-            MatDenseGetColumnVecRead(sols[idom], c, &in);
-            MatDenseGetColumnVecWrite(local, c, &out);
+            PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
+            PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
 
             // Parallize subdomains
-            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
-            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD);
+            PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+            PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
 
-            MatDenseRestoreColumnVecRead(sols[idom], c, &in);
-            MatDenseRestoreColumnVecWrite(local, c, &out);
+            PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
+            PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
           }
         }
       }
