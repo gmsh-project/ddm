@@ -5,7 +5,6 @@
 #include "gmsh.h"
 
 #include <gmshddm/Formulation.h>
-#include <gmshddm/FormulationTester.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/DistributedField.h>
@@ -132,7 +131,7 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
   formulation.preDistributed();
   formulation.assemble();
   formulation.forceCholesky(true);
- 
+
   //formulation.infoMemoryDistributed(false);
   //formulation.infoMemoryDistributed(true);
   formulation.solveAllDistributed(type, false);
@@ -285,7 +284,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(ndom, "ndom");
 
   std::vector< double > xs = {0.175, 0.275, 0.395, 0.475, 0.575, 0.675, 0.775, 0.855};
-  std::vector< double > ys = {0.175, 0.275, 0.395, 0.475, 0.575, 0.675, 0.775, 0.855};  
+  std::vector< double > ys = {0.175, 0.275, 0.395, 0.475, 0.575, 0.675, 0.775, 0.855};
   for (unsigned i = 0; i < xs.size(); ++i) {
     xs[i] = xs[i] * geo.Lx;
     ys[i] = ys[i] * geo.Ly;
@@ -296,7 +295,7 @@ int main(int argc, char **argv)
       sources.push_back({x, y, geo.Lz - 100});
     }
   }
-  
+
   if (rank == 0) gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
   mpi::barrier();
 
@@ -305,7 +304,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(saveMesh, "saveMesh");
   // Hack: gmshDdm doesn't return bool for userDefinedParameter
   auto& gmshFem = *gmshfem::common::GmshFem::currentInstance();
-  
+
   std::string meshType = "box";
   gmshDdm.userDefinedParameter(meshType, "meshType");
   bool useAdaptive = false;
@@ -370,7 +369,7 @@ int main(int argc, char **argv)
         gmsh::merge(meshMshPath);
       }
     }
-    
+
     mesh = std::make_unique< example::CartesianBoxesMesh >(meshTxtPath);
   }
   else if(meshType == "crustal") {

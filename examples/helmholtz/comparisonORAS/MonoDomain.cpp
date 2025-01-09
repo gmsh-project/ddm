@@ -276,7 +276,7 @@ gmshfem::field::Field< PetscScalar, Form::Form0 > solveSingleMonoDomainHABC(cons
   std::map< std::array< bool, 3 >, std::vector< std::vector< std::vector< ptrField > > > > u_habc_corner;
   std::map< std::array< bool, 3 >, std::array< std::vector< std::vector< ptrField > >, 3 > > v_habc_corner;
   for(int i = 0; i < 8; ++i) {
-    std::array< bool, 3 > id = {i & 0b001, i & 0b010, i & 0b100};
+    std::array< bool, 3 > id = {static_cast<bool>(i & 0b001), static_cast<bool>(i & 0b010), static_cast<bool>(i & 0b100)};
     auto cornerDom = myMesh.getGlobalCorner(id);
 
     // Initialize the auxiliary fields
@@ -295,7 +295,7 @@ gmshfem::field::Field< PetscScalar, Form::Form0 > solveSingleMonoDomainHABC(cons
 
   // Auxiliary equations
   for(int i = 0; i < 8; ++i) {
-    std::array< bool, 3 > id = {i & 0b001, i & 0b010, i & 0b100};
+    std::array< bool, 3 > id = {static_cast<bool>(i & 0b001), static_cast<bool>(i & 0b010), static_cast<bool>(i & 0b100)};
     auto cornerDom = myMesh.getGlobalCorner(id);
 
     for(unsigned m0 = 0; m0 < padeCoefs.N; ++m0) {
@@ -325,7 +325,7 @@ gmshfem::field::Field< PetscScalar, Form::Form0 > solveSingleMonoDomainHABC(cons
 
   // Resize arrays as needed
   for(int i = 0; i < 8; ++i) {
-    std::array< bool, 3 > id = {i & 0b001, i & 0b010, i & 0b100};
+    std::array< bool, 3 > id = {static_cast<bool>(i & 0b001), static_cast<bool>(i & 0b010), static_cast<bool>(i & 0b100)};
     auto cornerDom = myMesh.getGlobalCorner(id);
 
 

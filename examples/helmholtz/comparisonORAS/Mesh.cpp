@@ -218,7 +218,7 @@ namespace example
     }
 
     gmsh::model::geo::synchronize();
-    
+
     // Configure volumes
     for(int i = 0; i < geo.nx; ++i) {
       for(int j = 0; j < geo.ny; ++j) {
@@ -696,7 +696,7 @@ namespace example
                 volumesInOverlap.push_back(volumes[{3 * i + 3, 3 * j + dj, 3 * k + 3}]);
             }
           }
-          
+
 
           /// Boundary of overlap
           /* For the 6 directions, we need
@@ -1202,7 +1202,7 @@ namespace example
       file << _globalFaces.at(dir) << " ";
     }
     file << std::endl;
-    
+
     file << _globalEdges.at({WEST, NORTH, NONE}) << " ";
     file << _globalEdges.at({WEST, SOUTH, NONE}) << " ";
     file << _globalEdges.at({WEST, NONE, TOP}) << " ";
@@ -1216,7 +1216,7 @@ namespace example
     file << _globalEdges.at({NONE, SOUTH, TOP}) << " ";
     file << _globalEdges.at({NONE, SOUTH, BOTTOM}) << " ";
     file << std::endl;
-    
+
     for (bool i : {true, false}) {
       for (bool j : {true, false}) {
         for (bool k : {true, false}) {
@@ -1269,7 +1269,7 @@ namespace example
             if (dom == domIdx)
               addPhysicalGroup(0, {entity}, tag, "source_" + std::to_string(domIdx));
           }
-          
+
           gmsh::model::geo::synchronize();
           gmsh::write(path + "_" + std::to_string(domIdx) + ".msh");
         }
@@ -1446,12 +1446,12 @@ namespace example
       if (_corners.size() != 8) {
         throw std::runtime_error("Invalid number of corners");
       }
-      CornerDirectionId id = {i & 0b001, i & 0b010, i & 0b100};
+      CornerDirectionId id = {static_cast<bool>(i & 0b001), static_cast<bool>(i & 0b010), static_cast<bool>(i & 0b100)};
       if (_corners.at(id).numberOfEntities() != 1) {
           throw std::runtime_error("Invalid number of entities in corner: " + std::to_string(_corners.at(id).numberOfEntities()));
         }
       for (auto it = _corners.at(id).cbegin(); it != _corners.at(id).cend(); ++it) {
-        
+
         stream << it->second << " ";
       }
       stream << std::endl;
@@ -1586,7 +1586,7 @@ namespace example
     // Read and parse corners
     while(std::getline(stream, line) && line != "end_corners") {
       for(unsigned int i = 0; i < 8; ++i) {
-        CornerDirectionId corner = {static_cast< DIR >(i & 0b001), static_cast< DIR >(i & 0b010), static_cast< DIR >(i & 0b100)};
+        CornerDirectionId corner = {static_cast<bool>(i & 0b001), static_cast<bool>(i & 0b010), static_cast<bool>(i & 0b100)};
         std::istringstream iss(line);
         int entity;
         iss >> entity;
@@ -1644,7 +1644,7 @@ namespace example
     } while(line == "coupling");
 
     return subdomain;
-    
+
   }
 
 } // namespace example
