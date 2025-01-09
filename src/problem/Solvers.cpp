@@ -27,15 +27,6 @@ namespace gmshddm
   namespace problem
   {
 
-
-    // Instantiate the required templates
-    template class AbstractIterativeSolver< std::complex< double > >;
-    template class AbstractIterativeSolver< std::complex< float > >;
-    template class JacobiIterativeSolver< std::complex< double > >;
-    template class JacobiIterativeSolver< std::complex< float > >;
-    template class KSPIterativeSolver< std::complex< double > >;
-    template class KSPIterativeSolver< std::complex< float > >;
-
     template< class T_Scalar >
     void AbstractIterativeSolver< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
     {
@@ -128,7 +119,7 @@ namespace gmshddm
       KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, NULL);
       if (monitor) {
         KSPMonitorSet(ksp, [](KSP ksp, PetscInt it, PetscReal rn, void * ctx)
-        {gmshfem::system::AbstractMonitor* monitor= static_cast<gmshfem::system::AbstractMonitor*> (ctx); 
+        {gmshfem::system::AbstractMonitor* monitor= static_cast<gmshfem::system::AbstractMonitor*> (ctx);
         return monitor->Monitor(ksp, it, rn);},  monitor, nullptr);
       }
       KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
@@ -159,6 +150,13 @@ namespace gmshddm
       return ProductType::I_A;
     }
 
+    // Instantiate the required templates
+    template class AbstractIterativeSolver< std::complex< double > >;
+    template class AbstractIterativeSolver< std::complex< float > >;
+    template class JacobiIterativeSolver< std::complex< double > >;
+    template class JacobiIterativeSolver< std::complex< float > >;
+    template class KSPIterativeSolver< std::complex< double > >;
+    template class KSPIterativeSolver< std::complex< float > >;
 
   } // namespace problem
 
