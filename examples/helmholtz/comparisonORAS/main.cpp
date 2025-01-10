@@ -40,6 +40,50 @@ using namespace gmshfem::post;
 std::string gauss = "Gauss8";
 PetscScalar im(0, 1);
 
+void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, int order)
+{
+  // ORAS
+  auto rank = mpi::getMPIRank();
+  auto omega = myMesh.getOmega(rank);
+  auto overlap = myMesh.getOmegaOverlap(rank);
+  auto gamma = myMesh.getGamma(rank);
+  auto overlapBnd = myMesh.getOverlapBoundary(rank);
+  auto gammaOvlp = myMesh.getGammaOverlap(rank);
+
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
+
+
+  formulation.integral(grad(dof(u_oras)), grad(tf(u_oras)), omega | overlap, gauss);
+  formulation.integral(-k * k * dof(u_oras), tf(u_oras), omega | overlap, gauss);
+  formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma | gammaOvlp, gauss); // ABC
+  formulation.integral(-im * k * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
+  int srcIdx = 0;
+  for(const auto &src : myMesh.getAllSources()) {
+    formulation.setCurrentRHS(srcIdx);
+    formulation.integral(-1, tf(u_oras), src, gauss);
+    srcIdx++;
+  }
+
+  auto verbosity = gmshfem::common::Options::instance()->verbose;
+  gmshfem::common::Options::instance()->verbose = 0;
+  formulation.pre();
+  formulation.preDistributed();
+  formulation.assemble();
+  gmshfem::common::Options::instance()->verbose = verbosity;
+
+  for (gmshfem::dofs::Dof* dof : u_oras.getAllOwnedDofs()) {
+    auto entity = dof->entity();
+    auto type = dof->numType() % GMSHFEM_DOF_FIELD_OFFSET;
+    //gmshfem::msg::info << "Entity " << entity << " has a dof of type " << type << gmshfem::msg::endl;
+    if (type != 0) continue;
+    if (entity > 8 && entity <= 72) {
+      gmshfem::msg::info << "Entity " << entity << " has a dof of entity " << entity << " on rank " << rank << gmshfem::msg::endl;
+    }
+  }
+
+}
+
 static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrustalSlowness(const example::AbstractMesh &myMesh, std::optional<std::pair<int, int>> saveLocation = std::nullopt)
 {
   auto rank = mpi::getMPIRank();
@@ -453,6 +497,7 @@ int main(int argc, char **argv)
   else if(mode == "do_nothing") {
     if(mpi::getMPIRank() == 0)
       gmshfem::msg::info << "Doing nothing" << gmshfem::msg::endl;
+    analyseMeshSources(*mesh, k, order);
   }
   else
     throw gmshfem::common::Exception("Invalid mode : " + mode);
