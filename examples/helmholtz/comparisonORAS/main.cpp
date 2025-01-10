@@ -70,7 +70,9 @@ void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::
   formulation.pre();
   formulation.preDistributed();
   formulation.assemble();
+ 
   gmshfem::common::Options::instance()->verbose = verbosity;
+  std::set<int> mySrcs;
 
   for (gmshfem::dofs::Dof* dof : u_oras.getAllOwnedDofs()) {
     auto entity = dof->entity();
@@ -79,6 +81,22 @@ void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::
     if (type != 0) continue;
     if (entity > 8 && entity <= 72) {
       gmshfem::msg::info << "Entity " << entity << " has a dof of entity " << entity << " on rank " << rank << gmshfem::msg::endl;
+    }
+    mySrcs.insert(entity - 9);
+  }
+
+  mpi::barrier();
+   auto blockRHS = formulation.getAllDistributedRHSasPETSc();
+  std::vector< PetscReal > norms(64);
+  MatGetColumnNorms(blockRHS, NORM_1, norms.data());
+  if(rank == 0) {
+    for(int o = 0; o < 64; ++o) {
+      PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e.\n", o, norms.at(o));
+      if (norms.at(o) < 1e-10) {
+        if (mySrcs.find(o) != mySrcs.end()) {
+          PetscPrintf(PETSC_COMM_SELF, "Bad source %d is in rank %d \n", o, rank);
+        }
+      }
     }
   }
 
