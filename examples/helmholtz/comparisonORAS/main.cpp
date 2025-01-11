@@ -98,6 +98,19 @@ void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::
     MPI_Allreduce(MPI_IN_PLACE, &owningRank, 1, MPI_INT, MPIU_MAX, PETSC_COMM_WORLD);
     PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e. Rank is %d\n", o, norms.at(o), owningRank);
     sourceRanks[o] = owningRank;
+
+    if(norms[0] < 1e-4 && rank == owningRank) {
+      std::vector< int > elTypes;
+      std::vector< std::vector< size_t > > elTags, nodeTags;
+      int partitionPointTag = -1;
+      gmsh::vectorpair entities;
+      gmsh::model::getEntitiesForPhysicalName("source_" + std::to_string(o), entities);
+      if (entities.size() != 2)
+        throw std::runtime_error("Expected 2 entities for source " + std::to_string(o) + " but got " + std::to_string(entities.size()));
+      partitionPointTag = std::max_element(entities.begin(), entities.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->second;
+      gmsh::model::mesh::getElements(elTypes, elTags, nodeTags, 0, partitionPointTag);
+      gmshfem::msg::info << "Source " << o << " is on rank " << rank << " with " << elTags.size() << " elements and " << nodeTags.size() << " nodes." << gmshfem::msg::endl;
+    }
   }
 
   mpi::barrier();
