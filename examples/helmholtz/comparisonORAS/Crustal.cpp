@@ -75,7 +75,7 @@ namespace example
     #endif
     std::ifstream file(path, std::ios::in | std::ios::binary);
     if (!file.is_open()) {
-      gmshfem::msg::error << "Could not open file " << path << " in OBS_Crustal()." gmshfem::msg::endl;
+      gmshfem::msg::error << "Could not open file " << path << " in OBS_Crustal()." << gmshfem::msg::endl;
     }
 
     std::vector< double > xs(OBS_Crustal::nx), ys(OBS_Crustal::ny), zs(OBS_Crustal::nz);
