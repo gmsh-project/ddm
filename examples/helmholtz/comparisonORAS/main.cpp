@@ -85,21 +85,25 @@ void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::
     mySrcs.insert(entity - 9);
   }
 
+  std::vector<int> sourceRanks(64, 0);
+
   mpi::barrier();
-   auto blockRHS = formulation.getAllDistributedRHSasPETSc();
+  auto blockRHS = formulation.getAllDistributedRHSasPETSc();
   std::vector< PetscReal > norms(64);
   MatGetColumnNorms(blockRHS, NORM_1, norms.data());
-  if(rank == 0) {
-    for(int o = 0; o < 64; ++o) {
-      PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e.\n", o, norms.at(o));
-      if (norms.at(o) < 1e-10) {
-        if (mySrcs.find(o) != mySrcs.end()) {
-          PetscPrintf(PETSC_COMM_SELF, "Bad source %d is in rank %d \n", o, rank);
-        }
-      }
-    }
+  for(int o = 0; o < 64; ++o) {
+    bool isMine = mySrcs.find(o) != mySrcs.end();
+    //gmshfem::msg::info << "on rank " << rank << " source " << o << " is " << (isMine ? "mine" : "not mine") << gmshfem::msg::endl;
+    int owningRank = isMine ? rank : 0;
+    MPI_Allreduce(MPI_IN_PLACE, &owningRank, 1, MPI_INT, MPIU_MAX, PETSC_COMM_WORLD);
+    PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e. Rank is %d\n", o, norms.at(o), owningRank);
+    sourceRanks[o] = owningRank;
   }
 
+  mpi::barrier();
+  for (int o = 0; o < 64; ++o) {
+    PetscPrintf(PETSC_COMM_WORLD, "Source %d is on rank %d\n", o, sourceRanks[o]);
+  }
 }
 
 static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrustalSlowness(const example::AbstractMesh &myMesh, std::optional<std::pair<int, int>> saveLocation = std::nullopt)
