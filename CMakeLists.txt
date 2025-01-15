@@ -136,6 +136,7 @@ endif()
 
 opt(MPI "Enable MPI" OFF)
 opt(OPENMP "Enable OpenMP" ON)
+opt(MAGMA "Use magma" OFF)
 opt(SYSTEM_CONTRIB "Use system versions of contrib libraries, when possible" OFF)
 
 #----------------------------------
@@ -367,6 +368,32 @@ elseif(APPLE AND EXISTS "/opt/homebrew/opt/libomp")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/opt/homebrew/opt/libomp/include")
   list(APPEND EXTRA_LIBS "-L/opt/homebrew/opt/libomp/lib -lomp")
   set_config_option("OpenMP[Homebrew]" HAVE_OPENMP)
+endif()
+
+# MAGMA
+
+if(ENABLE_MAGMA)
+  SET(MAGMA_LIBRARIES)
+  SET(MAGMA_INCLUDE_DIR)
+
+  find_library(MAGMA_LIB magma
+    HINTS $ENV{MAGMA_DIR} /usr/local
+    PATH_SUFFIXES lib)
+
+  FIND_PATH(MAGMA_INCLUDE_DIR magma_v2.h 
+    HINTS $ENV{MAGMA_HOME} /usr/local
+    PATH_SUFFIXES include)
+  
+  if(MAGMA_LIB AND MAGMA_INCLUDE_DIR)
+    set_config_option("MAGMA" HAVE_MAGMA)
+    list(APPEND EXTRA_LIBS ${MAGMA_LIB})
+    list(APPEND EXTRA_INCS ${MAGMA_INCLUDE_DIR})
+    message(STATUS "Found MAGMA library: ${MAGMA_LIB}")
+    message(STATUS "Found MAGMA include: ${MAGMA_INCLUDE_DIR}")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -lmagma")
+  else()
+    message(WARNING "Could not find MAGMA library. Disabling MAGMA.")
+  endif()
 endif()
 
 #----------------------------------
