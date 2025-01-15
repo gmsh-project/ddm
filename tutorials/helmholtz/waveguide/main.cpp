@@ -4,6 +4,7 @@
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
+#include <gmshfem/gmshfemDefines.h>
 
 using namespace gmshddm;
 using namespace gmshddm::common;
@@ -110,6 +111,9 @@ int main(int argc, char **argv)
   // Build geometry and mesh using gmsh API
   waveguide(nDom, l, L, lc);
 
+  // DUMP EDGE TAGS
+  //gmsh::model::mesh::createEdges();
+
   // Define domain
   Subdomain omega(nDom);
   Subdomain gammaInf(nDom);
@@ -185,22 +189,50 @@ int main(int argc, char **argv)
       const unsigned int j = topology[i][jj];
       formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
       formulation(i).integral(formulation.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
+
+      formulation.algebraicArtificialSourceTerm(formulation(i).integral(-dof(g(i, j)), tf(u(i)), sigma(i, j), gauss));
+
     }
 
     // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i, j).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i, j).integral(2. * im * k * u(i), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(2. * im * k * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+
+      formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
   }
 
+
   // Solve the DDM formulation
   formulation.pre();
+  /*if (!formulation.checkSameMVPonOnes(1)) {
+    gmshfem::msg::error << "The MVPs are not the same on both MVPs." << gmshfem::msg::endl;
+    //auto mat = formulation.computeMatrix();
+    //mat.save("Mymatrix");
+    exit(0);
+  }
+  if (!formulation.checkCorrectMMP(1)) {
+    gmshfem::msg::error << "The MMPs are not the same on both MVPs." << gmshfem::msg::endl;
+    //auto mat = formulation.computeMatrix();
+    //mat.save("Mymatrix");
+    exit(0);
+  }*/
+
+  /*gmshfem::msg::print << "Printing key" << gmshfem::msg::endl;
+  for (unsigned int i = 0; i < nDom; ++i) {
+    for (unsigned j : topology[i]) {
+      gmshfem::msg::print << "i = " << i << ", j = " << j << gmshfem::msg::endl;
+      for (auto [dofptr, val]: g(i,j))
+        gmshfem::msg::print << "dof " << dofptr->numDof() << " has type " << dofptr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " and entity " << dofptr->entity() << gmshfem::msg::endl;
+    }
+    gmshfem::msg::print << "-------" << gmshfem::msg::endl;
+  }*/
   int iterMax = 1000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve("gmres", 1e-6, iterMax);
+  formulation.solve("gmres", 1e-6, iterMax, true);
 
   for(unsigned int i = 0; i < nDom; ++i) {
     if(isItMySubdomain(i)) {
