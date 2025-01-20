@@ -380,7 +380,7 @@ if(ENABLE_MAGMA)
     HINTS $ENV{MAGMA_DIR} /usr/local
     PATH_SUFFIXES lib)
 
-  FIND_PATH(MAGMA_INCLUDE_DIR magma_v2.h 
+  find_path(MAGMA_INCLUDE_DIR magma_v2.h 
     HINTS $ENV{MAGMA_HOME} /usr/local
     PATH_SUFFIXES include)
   
