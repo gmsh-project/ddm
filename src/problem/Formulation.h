@@ -18,6 +18,10 @@
 
 #include <petsc.h>
 
+#ifdef HAVE_MAGMA
+#include "MagmaHelper.h"
+#endif
+
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
 typedef struct _p_KSP *KSP;
@@ -72,6 +76,8 @@ namespace gmshddm
       Mat _B = nullptr; // Multi RHS on the interfaces
       std::unordered_map< unsigned int, Mat > _volumeSols;
       std::unordered_map< unsigned int, Mat > _volumePhysicalSols;
+      std::unordered_map< unsigned int, Mat > _volumeRHSs;
+      bool _useMagma;
     public:
       std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
 
@@ -147,9 +153,16 @@ namespace gmshddm
       PetscErrorCode _setupSubdomainKSP();
       PetscErrorCode _clearSubdomainKSP();
 
+#ifdef HAVE_MAGMA
+      // Magma stuff
+      MagmaHelper<T_Scalar> _magmaHelper;
+#endif
+
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
+      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma);
+      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma);
       ~Formulation();
 
       unsigned int size() const;

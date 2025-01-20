@@ -41,24 +41,56 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false)
     {
       _topology.resize(topology.size());
       for(auto i = 0ULL; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
         _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i)));
       
-      // Save topology with ordering
-      //_topology.push_back({});
-      for (unsigned int j: topology[i]) {
-        _topology[i].insert(j);
+        // Save topology with ordering
+        //_topology.push_back({});
+        for (unsigned int j: topology[i]) {
+          _topology[i].insert(j);
+        }
+      
       }
+    }
+
+    template< class T_Scalar >
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma) :
+      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+    {
+#if defined(HAVE_MAGMA)
+    _useMagma = useMagma;
+#else
+    if(useMagma) {
+      gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAMGA. MAGMA won't be used." << gmshfem::msg::endl;
+    }
+#endif
+      _topology.resize(topology.size());
+      for(auto i = 0ULL; i < topology.size(); ++i) {
+        gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
+        _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i)));
+      
+        // Save topology with ordering
+        //_topology.push_back({});
+        for (unsigned int j: topology[i]) {
+          _topology[i].insert(j);
+        }
       
       }
     }
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
+      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false)
+    {
+      #warning "Still usable ?"
+    }
+
+    template< class T_Scalar >
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma) :
       _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
@@ -166,7 +198,7 @@ namespace gmshddm
         }
       }
       else {
-        std::vector< std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > > > g_ji;
+        std::vector< std::vector< std::vector< gmshfem::algebra::Vector< T_Scalar > * > > > g_ji; // [subdomain][interface][field] mais de quoi ?
         std::vector< MPI_Request > requests;
         std::vector< MPI_Status > status;
 
@@ -1177,7 +1209,8 @@ namespace gmshddm
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
       _clearSubdomainKSP();
-      _setupSubdomainKSP();
+      // Magma : Define the h_A and d_A matrices here ?
+      _setupSubdomainKSP(); // Construct Direct solvers
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 
@@ -1185,6 +1218,7 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
+      // Magma : Define the h_b and d_b vectors here ?
       PetscCallAbort(MPI_COMM_WORLD, _solveAllVolumeAndExtractRhs());
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
 
@@ -1202,7 +1236,7 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::solve(const std::string& solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
-      std::unique_ptr < AbstractIterativeSolver< T_Scalar >> solverObject;
+      std::unique_ptr < AbstractIterativeSolver< T_Scalar >> solverObject; // TODO Comprendre le délire de solver là
       // For backwards compatibility.
       if(solver == "jacobi") {
         solverObject = std::make_unique< JacobiIterativeSolver< T_Scalar > >();
@@ -1329,6 +1363,7 @@ namespace gmshddm
         return time;
       }
 
+      // On repasse dans le système normal ?
       _physicalCommutator = true;
       _artificialCommutator = !_isAlgebraic();
       togglePhysicalAndArtificialSourceTerms();
@@ -1435,6 +1470,7 @@ namespace gmshddm
       return time;
     }
 
+    // Only used once can ignore for now
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::solveAllAlgebraically(const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
@@ -2294,7 +2330,7 @@ namespace gmshddm
             for (unsigned int j : interfaceField.first->neighbors(idom)) {
               interfaceSize[j] += (*interfaceField.first)(idom, j).numberOfUnknownDofs();
             }
-          }
+          } 
 
           for (auto& pair: interfaceSize) {
             totalInterfaceSize += pair.second;
@@ -2336,6 +2372,8 @@ namespace gmshddm
 
     template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
+    // On ne construit pas explicitement le vecteur B, on le construit directement dans la boucle puis on le lie à la matrice LHS directement
+    // C'est pas comme avec les matrices LHS où on a un gros _mats qui fait plz
     {
       PetscFunctionBeginUser;
 
@@ -2386,18 +2424,24 @@ namespace gmshddm
           PetscCall(VecDestroy(&localrhs));
         }
         PetscLogEventEnd(volrhs, 0, 0, 0, 0);
-        PetscLogEventBegin(solve, 0, 0, 0, 0);
-        timeFact.tick();
-        PetscCall(KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x));
-        timeFact.tock();
-        PetscLogEventEnd(solve, 0, 0, 0, 0);
-        PetscCall(MatScale(x, -1.0));
+        if (_useMagma){
+          this->_volumeRHSs[idom] = b;
+        } else {
+          PetscLogEventBegin(solve, 0, 0, 0, 0);
+          timeFact.tick();
+          PetscCall(KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x));
+          timeFact.tock();
+          PetscLogEventEnd(solve, 0, 0, 0, 0);
+          PetscCall(MatScale(x, -1.0));
 
-
-        this->_volumePhysicalSols[idom] = x;
-        PetscCall(MatDestroy(&b));
-        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          
+          this->_volumePhysicalSols[idom] = x; // Techniquement ça ça l'est MAIS on a déjà fait un solve avant faudrait construire ceci avant
+          PetscCall(MatDestroy(&b));
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
       }
+
+      // Construct Magma RHS
 
       // Get write access on columns, then loop over domains (to avoid deadlocks)
       for(unsigned col = 0; col < numRhs; ++col) {
@@ -2972,7 +3016,7 @@ namespace gmshddm
 
       for (unsigned idom = 0; idom < size(); ++idom) {
         if (mpi::isItMySubdomain(idom)) {
-          _volume[idom]->getLHS(_mats[idom]);
+          _volume[idom]->getLHS(_mats[idom]); // J'ai un vecteur avec toutes les matrices banger 
           KSP ksp;
           // Generatie IS of the volume
           PetscLogEventBegin(generate_is, 0, 0, 0, 0);
