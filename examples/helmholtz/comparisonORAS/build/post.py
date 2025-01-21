@@ -29,9 +29,10 @@ for file in csv_files:
 # Add plot details for first entries
 plt.xlabel('Iteration')
 plt.ylabel('Rel L² error')
-plt.title('Error Plots')
+plt.title('L² error over iterations of GMRES(50)')
 plt.legend()
 plt.grid(True)
+plt.savefig("l2_error_over_iterations.png")
 plt.show()
 
 # Plot second entries
@@ -46,18 +47,19 @@ for file in csv_files:
     # Plot the second entries (column 1)
     if 1 in df.columns:  # Check if the second column exists
         if "oras" in filename:
-            plt.semilogy(df.index, df[1]/df[1][0], label=f"{filename} (second entry)", linestyle='--')
+            plt.semilogy(df.index, df[1]/df[1][0], label=f"{filename}", linestyle='--')
         else:
-            plt.semilogy(df.index, df[1]/df[1][0], label=f"{filename} (second entry)")
+            plt.semilogy(df.index, df[1]/df[1][0], label=f"{filename}")
     else:
         print(f"File {filename} does not have a second column.")
 
 # Add plot details for second entries
 plt.xlabel('Iteration')
 plt.ylabel('Relative residual')
-plt.title('Residual Plots')
+plt.title('Residual over iterations of GMRES(50)')
 plt.legend()
 plt.grid(True)
+plt.savefig("residual_over_iterations.png")
 plt.show()
 
 # Plot first entry as a function of the second entry
@@ -71,15 +73,16 @@ for file in csv_files:
     
     # Check if both columns exist
     if 1 in df.columns:
-        plt.loglog(df[1]/df[1][0], df[0], label=f"{filename}")
+        plt.loglog(df[1]/df[1][0], df[0], label=f"{filename}", linestyle="solid" if "oras" not in filename else "dashed")
     else:
         print(f"File {filename} does not have both columns for plotting first vs second.")
 
 # Add plot details for the first entry as a function of the second
-plt.xlabel('Residual')
-plt.ylabel('Error')
-plt.title('Error as a function of the residual')
+plt.xlabel('Relative residual')
+plt.ylabel('Relative error')
+plt.title('L² error as a function of the residual')
 plt.gca().invert_xaxis()  # Flip the x-axis
 plt.legend()
 plt.grid(True)
+plt.savefig("l2_vs_residual.png")
 plt.show()
