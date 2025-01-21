@@ -123,7 +123,6 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
   auto rank = gmshddm::mpi::getMPIRank();
   auto gamma = myMesh.getGamma(rank);
 
-
   for(unsigned d = 0; d < ndom; ++d) {
     omega(d) = myMesh.getOmega(d);
     gammaOut(d) = myMesh.getGamma(d);
@@ -143,7 +142,6 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
   auto S = config.coefs(k).S;
   auto dS = config.coefs(k).dS;
 
-
   for(unsigned int i = 0; i < ndom; ++i) {
     // VOLUME TERMS
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
@@ -155,7 +153,6 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       const unsigned int j = topology[i][jj];
       formulation(i).integral(-S * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
       formulation(i).integral(dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
-      //formulation.artificialSourceTerm(formulation(i).integral(-g(j, i), tf(u(i)), sigma(i, j), gauss));
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(-dof(g(i, j)), tf(u(i)), sigma(i, j), gauss));
     }
 
@@ -165,25 +162,11 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i).integral(-2.0 * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
-
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
   }
 
-  /*int srcIdx = 0;
-  const auto &src = myMesh.getSrc()[0];
-    for(unsigned int i = 0; i < ndom; ++i) {
-      formulation(i).setCurrentRHS(srcIdx);
-      for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
-        const unsigned int j = topology[i][jj];
-        //formulation(i, j).setCurrentRHS(srcIdx);
-      }
-    }
-    // Physical source
-    if(mpi::isItMySubdomain(src.first)) {
-      formulation(src.first).setCurrentRHS(srcIdx);
-      formulation.physicalSourceTerm(formulation(src.first).integral(-1, tf(u(src.first)), src.second, gauss));
-    }*/
+
 
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
@@ -192,7 +175,6 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        //formulation(i, j).setCurrentRHS(srcIdx);
       }
     }
 
@@ -211,14 +193,11 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
   auto solver = gmshddm::problem::KSPIterativeSolver< PetscScalar >("gmres");
   std::unique_ptr< gmshfem::system::AbstractMonitor > monitor = std::make_unique< MonitorL2ErrorOSM >("ddm_field_" + std::to_string(order) + "_g_" + std::to_string(gorder) + "_" + config.name(), omega(rank), sol, u(rank), formulation, u);
   gmshfem::post::save(sol, omega(rank), "sol_" + std::to_string(rank));
-  //solver.setMonitor(std::move(monitor));
   formulation._monitor = (std::move(monitor));
-  formulation.solve(solver, 1e-6, 100, true, false);
-  //gmshfem::post::save(u(rank), omega(rank), "solddm_" + std::to_string(rank));
+  formulation.solve(solver, 1e-6, 500, true, false);
 
-  bool shouldSave = true;
-  save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(mpi::getMPIRank()));
-  save(abs(u.buildUnifiedField() - sol), u.getLocalDomain(), "delta_osm_" + std::to_string(rank));
+  //save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(mpi::getMPIRank()));
+  //save(abs(u.buildUnifiedField() - sol), u.getLocalDomain(), "delta_osm_" + std::to_string(rank));
 }
 /*
 void solveOSMOncePade(const example::Mesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, const PadeCoefs &config, int order, int gorder, gmshfem::function::ScalarFunction< PetscScalar > sol)
