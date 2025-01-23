@@ -11,6 +11,7 @@ endif()
 project(gmshddm CXX)
 
 include(CTest)
+include(CheckLanguage)
 enable_testing()
 
 set(GMSHDDM_MAJOR_VERSION 1)
@@ -385,6 +386,15 @@ if(ENABLE_MAGMA)
     PATH_SUFFIXES include)
   
   if(MAGMA_LIB AND MAGMA_INCLUDE_DIR)
+    find_package(CUDA QUIET)
+    if(CUDA_FOUND)
+      message(STATUS "CUDA found: ${CUDA_VERSION}")
+      set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Ajustez l'architecture selon vos besoins
+      list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
+      list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+    else()
+      message(WARNING "CUDA not found, disabling CUDA support")
+    endif()
     set_config_option("MAGMA" HAVE_MAGMA)
     list(APPEND EXTRA_LIBS ${MAGMA_LIB})
     list(APPEND EXTRA_INCS ${MAGMA_INCLUDE_DIR})

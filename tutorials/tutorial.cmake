@@ -120,4 +120,14 @@ if(MPI_FOUND)
   set(CMAKE_Fortran_COMPILER ${MPI_Fortran_COMPILER})
 endif()
 
+find_package(CUDA QUIET)
+if(CUDA_FOUND)
+	message(STATUS "CUDA found: ${CUDA_VERSION}")
+	set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Ajustez l'architecture selon vos besoins
+	list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
+	list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+else()
+	message(WARNING "CUDA not found, disabling CUDA support")
+endif()
+
 include_directories(${EXTRA_INCS})

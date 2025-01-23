@@ -21,6 +21,7 @@ throw gmshfem::common::Exception("MAGMA is not available");
 #include <map>
 #include <vector>
 #include <complex>
+#include <petsc.h>
 
 /* 
 MAGMA can't use std::complex thus when T_Scalar is a complex type, we need to use MAGMA's own complex type instead
@@ -30,10 +31,10 @@ template<class T_Scalar>
 struct MagmaTypes
 {
   using Magma_Scalar = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  magmaDoubleComplex , 
-                std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>>, magmaFloatComplex , T_Scalar>;
+                std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, magmaFloatComplex , T_Scalar>>;
 
   using Magma_Pointer = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  magmaDoubleComplex_ptr , 
-                std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>>, magmaFloatComplex_ptr , T_Scalar*>;
+                std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, magmaFloatComplex_ptr , T_Scalar*>>;
 };
 
 
@@ -55,7 +56,13 @@ namespace gmshddm
         void convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs);
         void factPlusSolve(); // Premier solve qui donne la factorisation LU pour les matrices
         void solveOnly(); // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
-        void updateRHS(); // Met à jour le RHS (partie "itérative" du solveur DDM en gros)
+        void updateRHS(); // Met à jour le RHS
+        void uploadRHS(std::unordered_map< unsigned, Vec >& _updatedRHS); // Met à jour le RHS
+        void uploadRHS(std::unordered_map< unsigned, Mat >& _updatedRHS); // Met à jour le RHS
+        void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
+        void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
+        void setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified);
+
       
       private:
         unsigned long long _paddedMatrixSize;
@@ -63,19 +70,23 @@ namespace gmshddm
         long long _sizeA, _sizeB, _sizeIPIV, _sizeINFO;
         unsigned long long* _ids;
         unsigned _numRhs;
-
-        // Memory management
-        MagmaMemoryManager _memoryManager;
+        unsigned* _nrhs;
+        PetscInt _rhsMat_m, _rhsMat_n;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
-        Magma_Scalar *_h_A, *_h_B, *_h_X;
-        Magma_Pointer _d_A, _d_B;
+        // h_A -> Matrix of the systems
+        // h_B -> RHS of the systems
+        // h_Mult -> Compute RHS
+        Magma_Scalar *_h_A, *_h_B, *_h_X, *_h_Mult;
+        Magma_Pointer _d_A, _d_B, _d_X, _d_Mult;
         magma_int_t _lda = 0, _ldda = 0, _ldb = 0, _lddb = 0;
         magma_int_t *_ipiv, *_info;
         magma_int_t *_d_ipiv, *_d_info_array;
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_dB_array = NULL;
+        Magma_Scalar **_dX_array = NULL;
+        Magma_Scalar **_d_Mult_array = NULL;
         magma_int_t **_d_ipiv_array = NULL;
         #endif // HAVE_MAGMA      
     };
