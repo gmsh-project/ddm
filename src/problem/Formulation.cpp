@@ -1328,6 +1328,7 @@ namespace gmshddm
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          // Reassemble but on a system basis ?
           if(sameMatrixWithArtificialAndPhysicalSources) {
             _deactivateBilinear(idom);
             _volume[idom]->setRHSToZero();
@@ -1347,7 +1348,7 @@ namespace gmshddm
 
       // Call the AbstractIterativeSolver object
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
-      solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get());
+      solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
       _numberOfIterations = solver.absoluteResidual().size();
 
 
@@ -2069,20 +2070,35 @@ namespace gmshddm
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
 
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) {
-          continue;
+      if (_useMagma){
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          if(!mpi::isItMySubdomain(idom)) {
+            continue;
+          }
+
+          auto [shift, endIdx] = _offsetOfDomain(idom);
+          Vec localg;
+          PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
+          this->_localGs[idom] = localg;
         }
+        _magmaHelper.uploadRHS(_localGs);
+        _magmaHelper.updateRHS();
+      } else {
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          if(!mpi::isItMySubdomain(idom)) {
+            continue;
+          }
 
-        auto [shift, endIdx] = _offsetOfDomain(idom);
+          auto [shift, endIdx] = _offsetOfDomain(idom);
 
-        PetscLogEventBegin(matmult, 0, 0, 0, 0);
-        Vec localg;
-        PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
-        PetscCall(MatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), localg, algebraicHelpers.outgoingGVolume.at(idom)));
-        PetscCall(VecDestroy(&localg));
-        PetscLogEventEnd(matmult, 0, 0, 0, 0);
-        shift = endIdx;
+          PetscLogEventBegin(matmult, 0, 0, 0, 0);
+          Vec localg;
+          PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
+          PetscCall(MatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), localg, algebraicHelpers.outgoingGVolume.at(idom)));
+          PetscCall(VecDestroy(&localg));
+          PetscLogEventEnd(matmult, 0, 0, 0, 0);
+          shift = endIdx;
+        }
       }
 
 
@@ -2440,8 +2456,17 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-
-      // Construct Magma RHS
+      if (_useMagma){
+        _magmaHelper.uploadRHS(this->_volumeRHSs);
+        PetscLogEventBegin(solve, 0, 0, 0, 0);
+        timeFact.tick();
+        _magmaHelper.factPlusSolve();
+        timeFact.tock();
+        PetscLogEventEnd(solve, 0, 0, 0, 0);
+        _magmaHelper.getSolution(this->_volumePhysicalSols);
+        // should already be scaled to -1
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      }
 
       // Get write access on columns, then loop over domains (to avoid deadlocks)
       for(unsigned col = 0; col < numRhs; ++col) {
@@ -3096,7 +3121,7 @@ namespace gmshddm
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           formulation->_volume[idom]->setRHSToZero();
-          formulation->_volume[idom]->assemble();
+          formulation->_volume[idom]->assemble(); // RHS udated here ???
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
@@ -3132,7 +3157,8 @@ namespace gmshddm
           }
         }
       }
-      VecCopy(g_local.getPetsc(), Y);
+      VecCopy(g_local.getPetsc(), Y); // Y updated -> what is g_local ?
+      // is Y local ???
 
       if(IA) {
         VecAYPX(Y, -1., X);
@@ -3163,7 +3189,7 @@ namespace gmshddm
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
-      auto err = formulation->_fromPetscToAlgebraicRHS(X);
+      auto err = formulation->_fromPetscToAlgebraicRHS(X); // On fait un MatMul ici ... H M M M M
       if(err != PETSC_SUCCESS)
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
@@ -3176,18 +3202,33 @@ namespace gmshddm
       std::map<unsigned, Vec> sols;
 
       PetscLogEventBegin(solve, 0, 0, 0, 0);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          //auto volumeRHS = localRHSs[idom];
-          auto volumeRHS = formulation->algebraicHelpers.outgoingGVolume.at(idom);
-          // For Vec we can put the solution into the RHS. Not true for MatSolve !
-          KSPSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, volumeRHS);
-          VecScale(volumeRHS, -1.);
-          sols[idom] = volumeRHS;
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      
+      if (formulation->_useMagma){
+        gmshfem::common::Options::instance()->verbose = innerVerbosity;
+        formulation->_magmaHelper.solveOnly();
+        formulation->_magmaHelper.getSolution(formulation->algebraicHelpers.outgoingGVolume);
+        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            PetscCall(VecScale(formulation->algebraicHelpers.outgoingGVolume[idom], -1.));
+            sols[idom] = formulation->algebraicHelpers.outgoingGVolume[idom];
+          }
+        }
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      } else {
+        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            //auto volumeRHS = localRHSs[idom];
+            auto volumeRHS = formulation->algebraicHelpers.outgoingGVolume.at(idom); // Si c'est donné par référence c'est logique ...
+            // For Vec we can put the solution into the RHS. Not true for MatSolve !
+            KSPSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, volumeRHS); // Il est changé ici !
+            VecScale(volumeRHS, -1.);
+            sols[idom] = volumeRHS;
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          }
         }
       }
+
       PetscLogEventEnd(solve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
@@ -3243,7 +3284,7 @@ namespace gmshddm
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
-      formulation->_fromPetscToAlgebraicMultiRHS(X);
+      formulation->_fromPetscToAlgebraicMultiRHS(X); // On fait matmul ici H M M M M
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
       static int MVPCount = 0;
@@ -3253,20 +3294,34 @@ namespace gmshddm
 
       std::map< unsigned, Mat > sols;
       PetscLogEventBegin(solve, 0, 0, 0, 0);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          //auto volumeRHS = localRHSs[idom];
-          Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
-          Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
-          // For Vec we can put the solution into the RHS. Not true for MatSolve !
-          PetscCall(KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol));
-          PetscCall(MatScale(sol, -1.));
-          sols[idom] = sol;
+      if (formulation->_useMagma){
+        gmshfem::common::Options::instance()->verbose = innerVerbosity;
+        formulation->_magmaHelper.solveOnly();
+        formulation->_magmaHelper.getSolution(formulation->algebraicHelpers.outgoingGVolumeMat);
+        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            PetscCall(MatScale(formulation->algebraicHelpers.outgoingGVolumeMat[idom], -1.));
+            sols[idom] = formulation->algebraicHelpers.outgoingGVolumeMat[idom];
+          }
+        }
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      } else {
+        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            //auto volumeRHS = localRHSs[idom];
+            Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
+            Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
+            // For Vec we can put the solution into the RHS. Not true for MatSolve !
+            PetscCall(KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol));
+            PetscCall(MatScale(sol, -1.));
+            sols[idom] = sol;
 
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          }
         }
       }
+      
       PetscLogEventEnd(solve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);

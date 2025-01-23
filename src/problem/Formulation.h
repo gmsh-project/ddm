@@ -18,9 +18,7 @@
 
 #include <petsc.h>
 
-#ifdef HAVE_MAGMA
 #include "MagmaHelper.h"
-#endif
 
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
@@ -77,8 +75,10 @@ namespace gmshddm
       std::unordered_map< unsigned int, Mat > _volumeSols;
       std::unordered_map< unsigned int, Mat > _volumePhysicalSols;
       std::unordered_map< unsigned int, Mat > _volumeRHSs;
-      bool _useMagma;
+      std::unordered_map< unsigned int, Vec > _localGs; // TODO not do that
+    
     public:
+      bool _useMagma;
       std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
 
       unsigned int _numberOfIterations;
@@ -123,6 +123,9 @@ namespace gmshddm
 
       } algebraicHelpers;
 
+      // Magma stuff
+      MagmaHelper<T_Scalar> _magmaHelper;
+
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
 
      protected:
@@ -152,11 +155,6 @@ namespace gmshddm
       PetscErrorCode _setupGlobalInterfaceScatter();
       PetscErrorCode _setupSubdomainKSP();
       PetscErrorCode _clearSubdomainKSP();
-
-#ifdef HAVE_MAGMA
-      // Magma stuff
-      MagmaHelper<T_Scalar> _magmaHelper;
-#endif
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
