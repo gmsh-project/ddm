@@ -29,13 +29,6 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
 
-  gmshfem::post::save(ScalarFunction< double >(1.0), omega, "omega_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction< double >(1.0), overlap, "overlap_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction< double >(1.0), gamma, "gamma_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction< double >(1.0), overlapBnd, "overlapBnd_" + std::to_string(rank), "msh");
-  gmshfem::post::save(ScalarFunction< double >(1.0), gammaOvlp, "gammaOvlp_" + std::to_string(rank), "msh");
-  //overlapBnd.saveDebug("overlap_bnd_" + std::to_string(rank));
-
   const auto& S = config.coefs(k).S;
   const auto& dS = config.coefs(k).dS;
 
@@ -45,14 +38,10 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   formulation.integral(-S * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
   formulation.integral(-dS * grad(dof(u_oras)), grad(tf(u_oras)), overlapBnd, gauss);
 
-  // TODO: overlap bnd: split between inner and overlap of physical ?
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
     formulation.setCurrentRHS(srcIdx);
-    // Physical source
-    //if(rank == src.first) {
     formulation.integral(-1, tf(u_oras), src, gauss);
-    //}
     srcIdx++;
   }
 
@@ -65,7 +54,9 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   decltype(u_oras) sol_direct;
   bool hasSolvedDirectly = false;
   if(!sol.has_value()) {
-    formulation.solveDistributed(gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT, false);
+    gmshfem::msg::print << "Enforcing rtol" << gmshfem::msg::endl;
+    formulation.solverEnforceRtol(1e-8);
+    formulation.solveDistributed(gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS, false);
     hasSolvedDirectly = true;
     sol_direct = u_oras; // Deep copy
     sol = sol_direct;
