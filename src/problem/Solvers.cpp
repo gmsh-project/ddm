@@ -94,6 +94,7 @@ namespace gmshddm
 #ifndef HAVE_PETSC
       gmshfem::msg::error << "PETSc is required for KSP iterative solvers." << gmshfem::msg::endl;
 #endif
+      std::cout << "Solver solver" << std::endl;
       std::string solverBase = _solverName;
       std::set< std::string > solverMod;
       {
@@ -125,6 +126,7 @@ namespace gmshddm
       KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
       KSPGetPC(ksp, &pc);
       PCSetType(pc, PCNONE);
+      std::cout << "Ici c'est bon" << std::endl;
       if(solverBase == "gmres") {
         KSPGMRESSetRestart(ksp, maxIter);
         if(solverMod.count("mgs")) {
@@ -134,7 +136,9 @@ namespace gmshddm
       }
       else if(solverBase == "bcgsl")
         KSPBCGSLSetEll(ksp, 6);
+      std::cout << "KSP Solve" << std::endl;
       KSPSolve(ksp, RHS, Y);
+      std::cout << "alors là ..." << std::endl;
       KSPDestroy(&ksp);
     }
 

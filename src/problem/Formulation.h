@@ -124,7 +124,7 @@ namespace gmshddm
       } algebraicHelpers;
 
       // Magma stuff
-      MagmaHelper<T_Scalar> _magmaHelper;
+      MagmaHelper<T_Scalar>* _magmaHelper;
 
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
 
