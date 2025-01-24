@@ -156,7 +156,7 @@ int main(int argc, char **argv)
 
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, true);
 
   // Create fields
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
@@ -239,6 +239,8 @@ int main(int argc, char **argv)
       save(u(i), omega(i), "u_" + std::to_string(i));
     }
   }
+
+  // SEG Violation here ????
 
   bool save_matrix = false;
   gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
