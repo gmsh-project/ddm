@@ -25,9 +25,11 @@ MonitorL2Error::MonitorL2Error(const std::string &name, gmshfem::domain::Domain 
 
 PetscErrorCode MonitorL2Error::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
 {
+  PetscFunctionBeginUser;
   auto MPI_Rank = GmshFem::getMPIRank();
   Vec x;
   KSPBuildSolution(ksp, nullptr, &x);
+  // Note: vector x must NOT be destroyed by hand
   std::vector< PetscScalar > values(formulation.getNumberOfUnknownDof());
   formulation.getDistributedContext()->readScatteredData(values, x);
   using namespace gmshfem::post;
@@ -36,11 +38,11 @@ PetscErrorCode MonitorL2Error::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
   double normErr = gmshfem::common::GmshFem::reductionSum(real(integrate((field - UnknownField) * conj(field - UnknownField), dom, "Gauss6")));
 
   if(MPI_Rank == 0) {
-    msg::info << "Monitor called " << n << " and rnorm " << rnorm << ". Rel L² error is: " << sqrt(normErr / normSol) << msg::endl;
+    msg::info << "Monitor (FEM) called " << n << " and rnorm " << rnorm << ". Rel L² error is: " << sqrt(normErr / normSol) << msg::endl;
     *file << sqrt(normErr / normSol) << rnorm << gmshfem::csv::endl;
   }
 
-  return PETSC_SUCCESS;
+  PetscFunctionReturn(PETSC_SUCCESS);
 }
 
 MonitorL2ErrorOSM::MonitorL2ErrorOSM(const std::string &name,
@@ -96,19 +98,20 @@ PetscErrorCode MonitorL2ErrorOSM::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
   PetscFunctionBeginUser;
   auto MPI_Rank = GmshFem::getMPIRank();
   Vec x;
+  // Note: vector x must NOT be destroyed by hand
   PetscCall(KSPBuildSolution(ksp, nullptr, &x));
-  Vec dup;
-  PetscCall(VecDuplicate(x, &dup));
-  PetscCall(VecCopy(x, dup));
-  intermediates.push_back(dup);
-  formulation.fromPetscToFullSolution(x);
+  //Vec dup;
+  //PetscCall(VecDuplicate(x, &dup));
+  //PetscCall(VecCopy(x, dup));
+  //intermediates.push_back(dup);
+  //formulation.fromPetscToFullSolution(x);
   //  save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(gmshddm::mpi::getMPIRank()) + "_iter_" + std::to_string(n));
 
 
   double normErr = gmshfem::common::GmshFem::reductionSum(real(integrate((toEvaluate - truth) * conj(toEvaluate - truth), dom, "Gauss6")));
 
   if(MPI_Rank == 0) {
-    msg::info << "Monitor called " << n << " and rnorm " << rnorm << ". Rel L² error is: " << sqrt(normErr / normSol) << msg::endl;
+    msg::info << "Monitor (OSM) called " << n << " and rnorm " << rnorm << ". Rel L² error is: " << sqrt(normErr / normSol) << msg::endl;
     *file << sqrt(normErr / normSol) << rnorm << gmshfem::csv::endl;
   }
 
