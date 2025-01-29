@@ -104,7 +104,7 @@ PetscErrorCode MonitorL2ErrorOSM::Monitor(KSP ksp, PetscInt n, PetscReal rnorm)
   //PetscCall(VecDuplicate(x, &dup));
   //PetscCall(VecCopy(x, dup));
   //intermediates.push_back(dup);
-  //formulation.fromPetscToFullSolution(x);
+  formulation.fromPetscToFullSolution(x);
   //  save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(gmshddm::mpi::getMPIRank()) + "_iter_" + std::to_string(n));
 
 
