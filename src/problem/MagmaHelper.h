@@ -68,11 +68,12 @@ namespace gmshddm
       private:
         PetscInt _paddedMatrixSize;
         unsigned long long _numMatrices;
-        long long _sizeA, _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
-        unsigned long long* _ids;
-        unsigned _numRhs;
+        unsigned long long _sizeA, _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
+        unsigned _numRhs = 0;
+        unsigned* _ids;
         unsigned* _nrhs;
-        PetscInt _rhsMat_m, _rhsMat_n;
+        PetscInt _rhsMat_m = 0;
+        PetscInt _rhsMat_n = 0;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
