@@ -777,7 +777,7 @@ namespace gmshddm
                     if(dofs.size()) {
                       gmshfem::msg::debug << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << dofs.size() << gmshfem::msg::endl;
                       MPI_Request req;
-                      MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
+                      MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD, &req);
                       requests.push_back(req);
                     }
                   }
@@ -794,7 +794,7 @@ namespace gmshddm
                     (*itField->second)(j, idom).setUnknownDofVector(dofs);
                     if(dofs.size()) {
                       gmshfem::msg::debug << "MPI_Send dofs rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << dofs.size() << gmshfem::msg::endl;
-                      MPI_Send(&myDofKeys[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
+                      MPI_Send(&myDofKeys[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD);
                     }
                   }
 
@@ -932,12 +932,12 @@ namespace gmshddm
                     if(recv) {
                       gmshfem::msg::debug << "MPI_Irecv edges rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
                       MPI_Request req;
-                      MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
+                      MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD, &req);
                       requests.push_back(req);
                     }
                     else {
                       gmshfem::msg::debug << "MPI_Send edges rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
-                      MPI_Send(&edgeTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
+                      MPI_Send(&edgeTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD);
                     }
                   }
 
@@ -982,12 +982,12 @@ namespace gmshddm
                     if(recv) {
                       gmshfem::msg::debug << "MPI_Irecv faces rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
                       MPI_Request req;
-                      MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
+                      MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD, &req);
                       requests.push_back(req);
                     }
                     else {
                       gmshfem::msg::debug << "MPI_Send faces rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
-                      MPI_Send(&faceTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
+                      MPI_Send(&faceTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD);
                     }
                   }
 
@@ -1077,6 +1077,7 @@ namespace gmshddm
                     }
 
                     auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
+                    #warning "Investigate this error happening with reduced BREP in gmsh ?"
                     if(itFind == dofKeys[currentSubdomain][currentInterface][currentField]->end()) {
                       gmshfem::msg::error << "Unable to find the corresponding interface" << gmshfem::msg::endl;
                     }
