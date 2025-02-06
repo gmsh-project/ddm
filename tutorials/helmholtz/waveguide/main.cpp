@@ -73,12 +73,12 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   }
 
   for(unsigned int i = 0; i < sigmas.size(); ++i) {
-    gmsh::model::addPhysicalGroup(1, {sigmas[i]}, 200 + i);
-    gmsh::model::setPhysicalName(1, 200 + i, "sigma_" + std::to_string(i) + "_" + std::to_string(i + 1));
+    gmsh::model::addPhysicalGroup(1, {sigmas[i]}, 10000 + i);
+    gmsh::model::setPhysicalName(1, 10000 + i, "sigma_" + std::to_string(i) + "_" + std::to_string(i + 1));
   }
 
-  gmsh::model::addPhysicalGroup(0, cornerTags, 1000);
-  gmsh::model::setPhysicalName(0, 1000, "corner");
+  gmsh::model::addPhysicalGroup(0, cornerTags, 100000);
+  gmsh::model::setPhysicalName(0, 100000, "corner");
 
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
@@ -99,6 +99,7 @@ int main(int argc, char **argv)
   double k = 2 * pi;
   double kIn = 1.;
   int order = 1;
+  int magma = 0;
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(l, "l");
   gmshDdm.userDefinedParameter(lc, "lc");
@@ -107,6 +108,8 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(order, "order");
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
+  gmshDdm.userDefinedParameter(magma, "magma");
+  bool useMagma = (magma != 0);
 
   // Build geometry and mesh using gmsh API
   waveguide(nDom, l, L, lc);
@@ -136,10 +139,10 @@ int main(int argc, char **argv)
     border(i) = Domain(1, 100 + i);
 
     if(i != 0) {
-      sigma(i, i - 1) = Domain(1, 200 + i - 1);
+      sigma(i, i - 1) = Domain(1, 10000 + i - 1);
     }
     if(i != nDom - 1) {
-      sigma(i, i + 1) = Domain(1, 200 + i);
+      sigma(i, i + 1) = Domain(1, 10000 + i);
     }
   }
 
@@ -156,7 +159,7 @@ int main(int argc, char **argv)
 
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, true);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma);
 
   // Create fields
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
@@ -239,8 +242,6 @@ int main(int argc, char **argv)
       save(u(i), omega(i), "u_" + std::to_string(i));
     }
   }
-
-  // SEG Violation here ????
 
   bool save_matrix = false;
   gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
