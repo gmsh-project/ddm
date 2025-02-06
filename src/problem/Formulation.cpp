@@ -1184,10 +1184,11 @@ namespace gmshddm
 
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
-      PetscLogEvent assembly_mat, compute_rhs, sub_setup;
+      PetscLogEvent assembly_mat, compute_rhs, sub_setup, offsetCompute;
       PetscLogEventRegister("DDMAssemble", 0, &assembly_mat);
       PetscLogEventRegister("DDMPhysSolve", 0, &compute_rhs);
       PetscLogEventRegister("DDMSubSetup", 0, &sub_setup);
+      PetscLogEventRegister("DDMOffsetCompute", 0, &offsetCompute);
 
 
       _physicalCommutator = true;
@@ -1239,6 +1240,15 @@ namespace gmshddm
       // Magma : Define the h_b and d_b vectors here ?
       PetscCallAbort(MPI_COMM_WORLD, _solveAllVolumeAndExtractRhs());
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
+
+      PetscLogEventBegin(offsetCompute, 0, 0, 0, 0);
+      for(unsigned idom = 0; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) {
+          continue;
+        }
+        _offsets[idom] = _offsetOfDomain(idom);
+      }
+      PetscLogEventEnd(offsetCompute, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing end");
@@ -1368,7 +1378,6 @@ namespace gmshddm
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
       _numberOfIterations = solver.absoluteResidual().size();
-      std::cout << "number of iterations : " << _numberOfIterations << std::endl;
 
 
       // ******************************************************
@@ -1486,6 +1495,8 @@ namespace gmshddm
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
+
+      PetscFinalize();
 
       return time;
     }
@@ -2080,28 +2091,41 @@ namespace gmshddm
       PetscFunctionBeginUser;
 
       // Todo : keep buffers of Gmapped, localg. Low overhead for local g ?
-      PetscLogEvent scatter, matmult;
+      PetscLogEvent scatter, matmult, magmaMRHS, offsetStuff, offsetDomain;
       PetscLogEventRegister("Alg: scatter", 0, &scatter);
       PetscLogEventRegister("Alg: matmul", 0, &matmult);
+      PetscLogEventRegister("Magma: uploadMultRHS", 0, &magmaMRHS);
+      PetscLogEventRegister("Alg: offsetStuff", 0, &offsetStuff);
+      PetscLogEventRegister("Alg: offsetDomain", 0, &offsetDomain);
 
+      PetscLogEventBegin(scatter, 0, 0, 0, 0);
       const PetscScalar *petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
+      PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
       if (_useMagma){
+        PetscLogEventBegin(offsetStuff, 0, 0, 0, 0);
+        // AWFULLY INEFFICIENT !!!
         for(unsigned idom = 0; idom < size(); ++idom) {
           if(!mpi::isItMySubdomain(idom)) {
             continue;
           }
-
-          auto [shift, endIdx] = _offsetOfDomain(idom);
+          PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
+          auto [shift, endIdx] = _offsets[idom];;
+          PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
           Vec localg;
           PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
           this->_localGs[idom] = localg;
         }
+        PetscLogEventEnd(offsetStuff, 0, 0, 0, 0);
+        PetscLogEventBegin(magmaMRHS, 0, 0, 0, 0);
         _magmaHelper->uploadMultRHS(_localGs);
+        PetscLogEventEnd(magmaMRHS, 0, 0, 0, 0);
+        PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _magmaHelper->updateRHS();
+        PetscLogEventEnd(matmult, 0, 0, 0, 0);
         if (_hackFixToTestIfThisIsIndeedTheIssueIMustChangeItLaterAndIWillISwear){
           _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
         }
@@ -2110,8 +2134,9 @@ namespace gmshddm
           if(!mpi::isItMySubdomain(idom)) {
             continue;
           }
-
-          auto [shift, endIdx] = _offsetOfDomain(idom);
+          PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
+          auto [shift, endIdx] = _offsets[idom];;
+          PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
 
           PetscLogEventBegin(matmult, 0, 0, 0, 0);
           Vec localg;
@@ -3196,7 +3221,6 @@ namespace gmshddm
         }
       }
       VecCopy(g_local.getPetsc(), Y); // Y updated -> what is g_local ?
-      // is Y local ???
 
       if(IA) {
         VecAYPX(Y, -1., X);
