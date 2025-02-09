@@ -1345,80 +1345,92 @@ namespace gmshddm
           else {
             _volume[idom]->removeSystem();
             _volume[idom]->initSystem();
-            _volume[idom]->pre();
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
           }
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
+      }
+
+       // SolveVolumePDE:
+      if (mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Computing final solution with isAlgebraic = " << _isAlgebraic() << gmshfem::msg::endl;
       }
 
       _fromPetscToInterfaceFields(Y);
       if (_isAlgebraic()) {
         _fromPetscToAlgebraicRHS(Y);
       }
-
-      // SolveVolumePDE:
-      if (mpi::getMPIRank() == 0) {
-        gmshfem::msg::info << "Computing final solution with isAlgebraic = " << _isAlgebraic() << gmshfem::msg::endl;
+      else {
+        for (auto idom = 0ULL; idom < size(); ++idom) {
+          if (mpi::isItMySubdomain(idom)) {
+            _deactivateBilinear(idom);
+            _volume[idom]->assemble();
+            _volume[idom]->solve();
+          }
+        }
       }
 
-      if(sameMatrixWithArtificialAndPhysicalSources) {
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) continue;
-          Vec X;
-          Mat localPhysicalSols;
-          try {
-            localPhysicalSols = _volumePhysicalSols.at(idom);
-          }
-          catch(std::out_of_range &e) {
-            gmshfem::msg::error << "Physical solution not found for subdomain " << idom << gmshfem::msg::endl;
-            throw;
-          }
-          Vec localPhysicalSol;
-          MatDenseGetColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
-          VecDuplicate(localPhysicalSol, &X);
-          KSPSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolume.at(idom), X);
-          VecScale(X, -1.);
+     
+
+      if(_isAlgebraic()) {
+        if(sameMatrixWithArtificialAndPhysicalSources) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
+            if(!mpi::isItMySubdomain(idom)) continue;
+            Vec X;
+            Mat localPhysicalSols;
+            try {
+              localPhysicalSols = _volumePhysicalSols.at(idom);
+            }
+            catch(std::out_of_range &e) {
+              gmshfem::msg::error << "Physical solution not found for subdomain " << idom << gmshfem::msg::endl;
+              throw;
+            }
+            Vec localPhysicalSol;
+            MatDenseGetColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
+            VecDuplicate(localPhysicalSol, &X);
+            KSPSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolume.at(idom), X);
+            VecScale(X, -1.);
 
 
-          VecAYPX(X, 1.0, localPhysicalSol);
-          _volume[idom]->loadPETScSolution(X);
-          MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
-          /*_volumeSols[idom] = X;
+            VecAYPX(X, 1.0, localPhysicalSol);
+            _volume[idom]->loadPETScSolution(X);
+            MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
+            /*_volumeSols[idom] = X;
           Vec rhs0;
           MatDenseGetColumnVecRead(localPhysicalSol, 0, &rhs0);
           _volume[idom]->loadPETScSolution(rhs0);
           MatDenseRestoreColumnVecRead(localPhysicalSol, 0, &rhs0);*/
+          }
         }
-      }
 
-      // To optimize
-      if (!sameMatrixWithArtificialAndPhysicalSources) {
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            if(!sameMatrixWithArtificialAndPhysicalSources) {
-              _activateBilinear(idom);
-              _toggleAlgebraicSourceTerms(false);
-              togglePhysicalAndArtificialSourceTerms();
+        // To optimize
+        if(!sameMatrixWithArtificialAndPhysicalSources) {
+          for(auto idom = 0ULL; idom < size(); ++idom) {
+            if(mpi::isItMySubdomain(idom)) {
+              gmshfem::common::Options::instance()->verbose = innerVerbosity;
+              if(!sameMatrixWithArtificialAndPhysicalSources) {
+                _activateBilinear(idom);
+                _toggleAlgebraicSourceTerms(false);
+                togglePhysicalAndArtificialSourceTerms();
+              }
+              _volume[idom]->setRHSToZero();
+              _volume[idom]->assemble();
+              Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
+              if(_isAlgebraic()) {
+                VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
+              }
+              VecDestroy(&rhs);
+              _volume[idom]->solve(true);
+              if(sameMatrixWithArtificialAndPhysicalSources) {
+                _activateBilinear(idom);
+                _toggleAlgebraicSourceTerms(false);
+                togglePhysicalAndArtificialSourceTerms();
+              }
+              gmshfem::common::Options::instance()->verbose = outerVerbosity;
             }
-            _volume[idom]->setRHSToZero();
-            _volume[idom]->assemble();
-            Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
-            if(_isAlgebraic()) {
-              VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
-            }
-            VecDestroy(&rhs);
-            _volume[idom]->solve(true);
-            if(sameMatrixWithArtificialAndPhysicalSources) {
-              _activateBilinear(idom);
-              _toggleAlgebraicSourceTerms(false);
-              togglePhysicalAndArtificialSourceTerms();
-            }
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
         }
       }
-      
 
       MatDestroy(&A);
       VecDestroy(&X);
@@ -1507,7 +1519,7 @@ namespace gmshddm
       KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void **))PetscViewerAndFormatDestroy);
 
       std::vector< PetscReal > norms(nRHS);
-      MatGetColumnNorms(_B, NORM_1, norms.data());
+      MatGetColumnNorms(_B, NORM_2, norms.data());
       if(MPI_Rank == 0) {
         for(int o = 0; o < nRHS; ++o)
           PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e.\n", o, norms.at(o));
