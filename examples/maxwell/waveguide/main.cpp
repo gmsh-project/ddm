@@ -310,6 +310,8 @@ int main(int argc, char **argv)
       }
     }
 
+    bool algebraic = false;
+
     // Add terms to the formulation
     for(unsigned int i = 0; i < unsigned(nDom); ++i) {
       // VOLUME TERMS
@@ -335,18 +337,34 @@ int main(int argc, char **argv)
                                   sigma(i, j), gauss);*/
         formulation(i).integral(-im * k * dof(E(i)), tf(E(i)), sigma(i, j),
                                 gauss);
-        formulation(i).integral(formulation.artificialSource(g(j, i)), tf(E(i)),
-                                sigma(i, j), gauss);
+
+        if (algebraic)
+        {
+          formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)),
+                                                                            tf(E(i)), sigma(i, j), gauss));
+        }
+        else
+        {
+          formulation(i).integral(formulation.artificialSource(g(j, i)), tf(E(i)),
+                                  sigma(i, j), gauss);
+        }
       }
       // INTERFACE TERMS
       for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
         const unsigned int j = topology[i][jj];
-        formulation(i, j).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j),
-                                   gauss);
-        formulation(i, j).integral(formulation.artificialSource(g(j, i)),
-                                   tf(g(i, j)), sigma(i, j), gauss);
-        formulation(i, j).integral(-2. * im * k * E(i), tf(g(i, j)),
-                                   sigma(i, j), gauss);
+        formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j),
+                                gauss);
+
+        if(algebraic) {
+          formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)),
+                                                                            tf(g(i, j)), sigma(i, j), gauss));
+        }
+        else {
+          formulation(i).integral(formulation.artificialSource(g(j, i)),
+                                  tf(g(i, j)), sigma(i, j), gauss);
+        }
+        formulation(i).integral(-2. * im * k * dof(E(i)), tf(g(i, j)),
+                                sigma(i, j), gauss);
         /*formulation(i, j).integral(-2. * im * k * n % (E(i) % n), tf(g(i, j)),
                                    sigma(i, j), gauss);*/
       }
