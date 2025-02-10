@@ -31,11 +31,18 @@ This struct allows us to keep using templates quite easily
 template<class T_Scalar>
 struct MagmaTypes
 {
+  #ifdef HAVE_MAGMA
   using Magma_Scalar = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  magmaDoubleComplex , 
                 std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, magmaFloatComplex , T_Scalar>>;
 
   using Magma_Pointer = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  magmaDoubleComplex_ptr , 
                 std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, magmaFloatComplex_ptr , T_Scalar*>>;
+  #else
+  // Just put anything it shouldn't matter since it won't be used
+  using Magma_Scalar = T_Scalar;
+  using Magma_Pointer = T_Scalar*;
+  #endif
+
 };
 
 
