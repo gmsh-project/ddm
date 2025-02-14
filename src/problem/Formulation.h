@@ -79,6 +79,7 @@ namespace gmshddm
     
     public:
       bool _useMagma;
+      bool _useGPUMRES;
       std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
 
       unsigned int _numberOfIterations;
@@ -161,8 +162,8 @@ namespace gmshddm
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
-      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma);
-      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma);
+      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma, bool useGPUMRES);
+      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma, bool useGPUMRES);
       ~Formulation();
 
       unsigned int size() const;

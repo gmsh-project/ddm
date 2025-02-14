@@ -41,7 +41,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false)
+      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false), _useGPUMRES(false)
     {
       _topology.resize(topology.size());
       for(auto i = 0ULL; i < topology.size(); ++i) {
@@ -58,11 +58,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma, bool useGPUMRES) :
       _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
 #if defined(HAVE_MAGMA)
     _useMagma = useMagma;
+    _useGPUMRES = useGPUMRES;
     if (_useMagma){
       gmshfem::msg::info << "GMSHDDM has been compiled with MAGMA. MAGMA will be used." << gmshfem::msg::endl;
       _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma);
@@ -88,13 +89,13 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false)
+      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false), _useGPUMRES(false)
     {
       #warning "Still usable ?"
     }
 
     template< class T_Scalar >
-    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma, bool useGPUMRES) :
       _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
@@ -1312,7 +1313,12 @@ namespace gmshddm
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
+      if (_useGPUMRES){
+        VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+      } else {
       VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+      }
+      
       Vec tmp;
       MatDenseGetColumnVecRead(_B, 0, &tmp);
       VecCopy(tmp, RHS);
@@ -3251,7 +3257,7 @@ namespace gmshddm
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
-      auto err = formulation->_fromPetscToAlgebraicRHS(X); // On fait un MatMul ici ... H M M M M
+      auto err = formulation->_fromPetscToAlgebraicRHS(X);
       
       if(err != PETSC_SUCCESS)
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
@@ -3272,8 +3278,6 @@ namespace gmshddm
         formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolume);
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
-            PetscScalar* array;
-            PetscInt volsize;
             PetscCall(VecScale(formulation->algebraicHelpers.outgoingGVolume.at(idom), -1.));
             sols[idom] = formulation->algebraicHelpers.outgoingGVolume.at(idom);
           }

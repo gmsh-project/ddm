@@ -100,6 +100,8 @@ int main(int argc, char **argv)
   double kIn = 1.;
   int order = 1;
   int magma = 0;
+  int gpumres = 0;
+  int savesolution = 1;
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(l, "l");
   gmshDdm.userDefinedParameter(lc, "lc");
@@ -109,7 +111,11 @@ int main(int argc, char **argv)
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
   gmshDdm.userDefinedParameter(magma, "magma");
+  gmshDdm.userDefinedParameter(gpumres, "gpumres");
+  gmshDdm.userDefinedParameter(savesolution, "saveSolution");
   bool useMagma = (magma != 0);
+  bool useGPUMRES = (gpumres != 0);
+  bool saveSolution = (savesolution != 0);
 
   // Build geometry and mesh using gmsh API
   waveguide(nDom, l, L, lc);
@@ -159,7 +165,7 @@ int main(int argc, char **argv)
 
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES);
 
   // Create fields
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
@@ -237,9 +243,13 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(iterMax, "iter");
   formulation.solve("gmres", 1e-6, iterMax, true);
 
+  if (saveSolution){
+    gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
+    gmsh::write("mesh.msh"); 
   for(unsigned int i = 0; i < nDom; ++i) {
     if(isItMySubdomain(i)) {
       save(u(i), omega(i), "u_" + std::to_string(i));
+      }
     }
   }
 
