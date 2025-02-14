@@ -2113,13 +2113,12 @@ namespace gmshddm
 
       if (_useMagma){
         PetscLogEventBegin(offsetStuff, 0, 0, 0, 0);
-        // AWFULLY INEFFICIENT !!!
         for(unsigned idom = 0; idom < size(); ++idom) {
           if(!mpi::isItMySubdomain(idom)) {
             continue;
           }
           PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
-          auto [shift, endIdx] = _offsets[idom];;
+          auto [shift, endIdx] = _offsets[idom];
           PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
           Vec localg;
           PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
