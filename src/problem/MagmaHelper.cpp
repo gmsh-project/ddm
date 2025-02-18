@@ -14,6 +14,7 @@ namespace gmshddm
     {
       #ifdef HAVE_MAGMA
       if (useMagma){
+        magma_init();
         magma_queue_create( 0, &_queue );
       }
       #endif // HAVE_MAGMA
@@ -92,6 +93,7 @@ namespace gmshddm
       std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
       std::cout << " _lda : " << _lda << " _numMatrices : " << _numMatrices << std::endl;
       std::cout << " Size A: " << _sizeA << std::endl;
+      std::cout << " Size of Magma_Scalar : " << sizeof(Magma_Scalar) << std::endl;
       
       size_t avaialbeMemory = 0;
       size_t totalMemory = 0;
@@ -125,15 +127,14 @@ namespace gmshddm
         for(long long unsigned i = 0; i < matrix.size(0); ++i) {
           for(long long unsigned j = matrix_ai.at(i); j < matrix_ai.at(i + 1); ++j) {
             // Ligne i Colonne aj[j] Valeur a[j]
-            PetscScalar value = matrix_a.at(j);
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = MAGMA_Z_MAKE(value.real(), value.imag());
+              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = MAGMA_Z_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = MAGMA_C_MAKE(value.real(), value.imag());
+              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = MAGMA_C_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
             } else if constexpr(std::is_same_v<T_Scalar, double>) {
-              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = value;
+              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = matrix_a.at(j);
             } else {
-              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = value;
+              _h_A[matrix_num*_lda*_lda + matrix_aj.at(j)*_lda + i] = matrix_a.at(j);
             }
           } 
         }
@@ -295,7 +296,6 @@ namespace gmshddm
         auto matrix = _updatedRHS[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
-        std::cout << " - m : " << m << " - n : " << n << std::endl;
         for (PetscInt j = 0; j < m; ++j) {
           for (PetscInt k = 0; k < n; ++k) {
             PetscScalar value;
