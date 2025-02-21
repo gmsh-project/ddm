@@ -41,7 +41,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false), _useGPUMRES(false)
+      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _useMagma(false), _useGPUMRES(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       _topology.resize(topology.size());
       for(auto i = 0ULL; i < topology.size(); ++i) {
@@ -89,7 +89,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false), _useMagma(false), _useGPUMRES(false)
+      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _useMagma(false), _useGPUMRES(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
     }
@@ -2317,7 +2317,7 @@ namespace gmshddm
         auto [local, rank] = getLocalIndexAndRank(algebraicHelpers.globalInterfaceScatterIndicesOut.at(i), algebraicHelpers.allRStarts);
         PetscInt rstart = algebraicHelpers.allRStarts[rank] * capacity;
         PetscInt localSizeOnThatRank = algebraicHelpers.allRStarts[rank + 1] - algebraicHelpers.allRStarts[rank];
-        for (PetscInt c = 0; c < capacity; ++c) {
+        for (unsigned int c = 0; c < capacity; ++c) {
           outputISindices[c * localSize + i] = rstart + local + c * localSizeOnThatRank;
         }
       }
