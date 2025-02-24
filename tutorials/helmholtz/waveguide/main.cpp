@@ -165,15 +165,15 @@ int main(int argc, char **argv)
 
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< float > > formulation("Helmholtz", topology, useMagma, useGPUMRES);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES);
 
   // Create fields
-  SubdomainField< std::complex< float >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
   for(unsigned int i = 0; i < nDom; ++i) {
     u(i).addConstraint(border(i), 0.);
   }
-  u(0).addConstraint(gammaDir(0), sin< std::complex< float > >(pi * y< std::complex< float > >() / l));
-  InterfaceField< std::complex< float >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  u(0).addConstraint(gammaDir(0), sin< std::complex< double > >(pi * y< std::complex< double > >() / l));
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
   for(unsigned int i = 0; i < nDom; ++i) {
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
@@ -181,7 +181,7 @@ int main(int argc, char **argv)
     }
   }
 
-  std::complex< float > im(0., 1.);
+  std::complex< double > im(0., 1.);
 
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);

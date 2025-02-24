@@ -63,7 +63,6 @@ namespace gmshddm
       }
       //std::cout << std::endl;
 
-      size_t pos = 0;
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
         if (matrix.size(0) > (unsigned long long)_paddedMatrixSize) {
@@ -139,8 +138,8 @@ namespace gmshddm
           } 
         }
         // Padd the diagonals that aren't filled with ones
-        if (matrix.size(0) < _lda) {
-          for (long long unsigned i = matrix.size(0); i < _lda; ++i) {
+        if (matrix.size(0) < (long long unsigned)_lda) {
+          for (long long unsigned i = matrix.size(0); i < (long long unsigned)_lda; ++i) {
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
               _h_A[matrix_num*_lda*_lda + i*_lda + i] = MAGMA_Z_MAKE(1.0, 1.0);
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
