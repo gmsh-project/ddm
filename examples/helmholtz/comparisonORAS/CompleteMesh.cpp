@@ -1,5 +1,6 @@
 #include "CompleteMesh.h"
 #include "Crustal.h"
+#include <gmshfem/CSVio.h>
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
 #include <gmshfem/Post.h>
@@ -19,6 +20,7 @@ namespace example
     }
     else {
       gmsh::merge(name + "_" + std::to_string(ndom) + "_" + std::to_string(rank + 1) + ".msh");
+      dumpEdges();
     }
     gmshfem::msg::info << "Building omega" << gmshfem::msg::endl;
     //_omega = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("omega"));
@@ -306,6 +308,21 @@ namespace example
   gmshfem::domain::Domain CompleteMesh::getGammaOverlap(unsigned idom) const
   {
     return _gammaOvlp.at(idom);
+  }
+
+  void CompleteMesh::dumpEdges() const
+  {
+    std::vector< size_t > tags, nodes;
+    auto rank = gmshddm::mpi::getMPIRank();
+    auto ndom = gmshddm::mpi::getMPISize();
+    gmsh::model::mesh::getAllEdges(tags, nodes);
+    gmshfem::common::CSVio out("edges_mesh_" + std::to_string(ndom) + "_" + std::to_string(rank + 1) + ".csv");
+    if(2 * tags.size() !=  nodes.size()) {
+      throw gmshfem::common::Exception("Invalid number of tags and nodes: " + std::to_string(tags.size()) + " and " + std::to_string(nodes.size()));
+    }
+    for(size_t k = 0; k < tags.size(); ++k) {
+      out << tags[k] << nodes[2 * k] << nodes[2 * k + 1] << gmshfem::csv::endl;
+    }
   }
 
 
