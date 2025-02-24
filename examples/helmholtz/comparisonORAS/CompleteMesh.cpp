@@ -312,17 +312,27 @@ namespace example
 
   void CompleteMesh::dumpEdges() const
   {
-    std::vector< size_t > tags, nodes;
-    auto rank = gmshddm::mpi::getMPIRank();
-    auto ndom = gmshddm::mpi::getMPISize();
-    gmsh::model::mesh::getAllEdges(tags, nodes);
-    gmshfem::common::CSVio out("edges_mesh_" + std::to_string(ndom) + "_" + std::to_string(rank + 1) + ".csv");
-    if(2 * tags.size() !=  nodes.size()) {
-      throw gmshfem::common::Exception("Invalid number of tags and nodes: " + std::to_string(tags.size()) + " and " + std::to_string(nodes.size()));
+
+    for (bool completed: {true, false})
+    {
+      if (!completed)
+        gmsh::model::mesh::createEdges();
+      std::vector< size_t > tags, nodes;
+      auto rank = gmshddm::mpi::getMPIRank();
+      auto ndom = gmshddm::mpi::getMPISize();
+      gmsh::model::mesh::getAllEdges(tags, nodes);
+      std::string name = "edges_mesh_";
+      if (!completed)
+        name += "completed_";
+      gmshfem::common::CSVio out(name + std::to_string(ndom) + "_" + std::to_string(rank + 1));
+      if(2 * tags.size() != nodes.size()) {
+        throw gmshfem::common::Exception("Invalid number of tags and nodes: " + std::to_string(tags.size()) + " and " + std::to_string(nodes.size()));
+      }
+      for(size_t k = 0; k < tags.size(); ++k) {
+        out << tags[k] << nodes[2 * k] << nodes[2 * k + 1] << gmshfem::csv::endl;
+      }
     }
-    for(size_t k = 0; k < tags.size(); ++k) {
-      out << tags[k] << nodes[2 * k] << nodes[2 * k + 1] << gmshfem::csv::endl;
-    }
+    
   }
 
 
