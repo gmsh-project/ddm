@@ -1316,7 +1316,7 @@ namespace gmshddm
       if (_useGPUMRES){
         VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
       } else {
-      VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+        VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
       }
       
       Vec tmp;
