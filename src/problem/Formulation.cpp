@@ -3532,7 +3532,6 @@ namespace gmshddm
       std::map< unsigned, Mat > sols;
       PetscLogEventBegin(solve, 0, 0, 0, 0);
       if (formulation->_useMagma){
-        std::cout << "MAGMA" << std::endl;
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         formulation->_magmaHelper->solveOnly();
         formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolumeMat);
