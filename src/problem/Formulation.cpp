@@ -3241,11 +3241,13 @@ namespace gmshddm
       PetscFunctionBegin;
 
       PetscLogEvent assembly, solve, communication;
-      PetscLogEvent volRHS;
+      PetscLogEvent volRHS, getSolution, vecScaleAfterSolution;
       PetscLogEventRegister("DDM MVP: RHS Assembly", 0, &assembly);
       PetscLogEventRegister("DDM MVP: Local Solve", 0, &solve);
       PetscLogEventRegister("DDM MVP: Copying", 0, &communication);
       PetscLogEventRegister("DDM MVP: Alg. Vol. RHS", 0, &volRHS);
+      PetscLogEventRegister("DDM MVP: getSolution", 0, &getSolution);
+      PetscLogEventRegister("DDM MVP: VecScale after solution", 0, &vecScaleAfterSolution);
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
@@ -3274,13 +3276,17 @@ namespace gmshddm
       if (formulation->_useMagma){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         formulation->_magmaHelper->solveOnly();
+        PetscLogEventBegin(getSolution, 0, 0, 0, 0);
         formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolume);
+        PetscLogEventEnd(getSolution, 0, 0, 0, 0);
+        PetscLogEventBegin(vecScaleAfterSolution, 0, 0, 0, 0);
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             PetscCall(VecScale(formulation->algebraicHelpers.outgoingGVolume.at(idom), -1.));
             sols[idom] = formulation->algebraicHelpers.outgoingGVolume.at(idom);
           }
         }
+        PetscLogEventEnd(vecScaleAfterSolution, 0, 0, 0, 0);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
