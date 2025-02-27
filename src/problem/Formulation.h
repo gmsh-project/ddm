@@ -89,7 +89,6 @@ namespace gmshddm
       std::set< unsigned int > _physicalSourceTerms;
       std::set< unsigned int > _artificialSourceTerms;
       std::set< unsigned int > _algebraicArtificialSourceTerms;
-      bool _hackFixToTestIfThisIsIndeedTheIssueIMustChangeItLaterAndIWillISwear = false;
 
       struct {
         std::unordered_map< unsigned, Vec > incomingGVolume;

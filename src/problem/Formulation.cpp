@@ -1247,7 +1247,6 @@ namespace gmshddm
 
       _fromPetscToInterfaceFields(Y);
       if (_isAlgebraic()) {
-        _hackFixToTestIfThisIsIndeedTheIssueIMustChangeItLaterAndIWillISwear = true;
         _fromPetscToAlgebraicRHS(Y);
       }
       else {
@@ -1264,6 +1263,29 @@ namespace gmshddm
 
       if(_isAlgebraic()) {
         if(sameMatrixWithArtificialAndPhysicalSources) {
+          if (_useMagma){
+            _magmaHelper->solveOnly();
+            _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
+            for(auto idom = 0ULL; idom < size(); ++idom) {
+              if(!mpi::isItMySubdomain(idom)) continue;
+              Vec X;
+              X = algebraicHelpers.outgoingGVolume[idom];
+              Mat localPhysicalSols;
+              try {
+                localPhysicalSols = _volumePhysicalSols.at(idom);
+              }
+              catch(std::out_of_range &e) {
+                gmshfem::msg::error << "Physical solution not found for subdomain " << idom << gmshfem::msg::endl;
+                throw;
+              }
+              Vec localPhysicalSol;
+              MatDenseGetColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
+              VecScale(X, -1.);
+              VecAYPX(X, 1.0, localPhysicalSol);
+              _volume[idom]->loadPETScSolution(X);
+              MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
+            }
+          } else {
           for(auto idom = 0ULL; idom < size(); ++idom) {
             if(!mpi::isItMySubdomain(idom)) continue;
             Vec X;
@@ -1291,6 +1313,7 @@ namespace gmshddm
           _volume[idom]->loadPETScSolution(rhs0);
           MatDenseRestoreColumnVecRead(localPhysicalSol, 0, &rhs0);*/
           }
+        }
         }
 
         // To optimize
@@ -2279,9 +2302,6 @@ namespace gmshddm
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _magmaHelper->updateRHS();
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
-        if (_hackFixToTestIfThisIsIndeedTheIssueIMustChangeItLaterAndIWillISwear){
-          _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
-        }
       } else {
       for(unsigned idom = 0; idom < size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) {
@@ -2661,10 +2681,7 @@ namespace gmshddm
           PetscCall(VecDestroy(&localrhs));
         }
         PetscLogEventEnd(volrhs, 0, 0, 0, 0);
-        gmshfem::msg::info << " - 1 " << _volume[idom]->name() << gmshfem::msg::endl;
-        Mat A;
-        Mat P;
-        KSPGetOperators(algebraicHelpers.subdomainSolvers.at(idom), &A, &P);
+
         if (_useMagma){
           this->_volumeRHSs[idom] = b;
           this->_volumePhysicalSols[idom] = b;
