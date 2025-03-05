@@ -1051,6 +1051,9 @@ namespace gmshddm
                   const unsigned int numberOfFaceKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByTriangularFace() + (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByQuadrangularFace();
 #pragma omp parallel for
                   for(auto i = 0ULL; i < myDofs.size(); ++i) {
+                    if (myDofs[i].numType < GMSHFEM_DOF_FIELD_OFFSET * tagJI) {
+                      gmshfem::msg::error << "An unknown key is found (numType = " << myDofs[i].numType << "). Something is very wrong with the offset removal. GMSHFEM_DOF_FIELD_OFFSET is " << GMSHFEM_DOF_FIELD_OFFSET << "." << gmshfem::msg::endl;
+                    }
                     unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
                     if((*itField->first)(idom, j).multiplicity() > 1) { // To deal with compound fields
                       unsigned int multiplicity = 1;
