@@ -1,6 +1,6 @@
 bin/
 bin_/
-build/
+build/*
 build_*/
 lib/
 lib_*/
@@ -13,3 +13,8 @@ lib_*/
 *#
 .DS_Store
 __pycache__/
+/tutorials/helmholtz/waveguide/build/*
+!/tutorials/helmholtz/waveguide/build/*.txt
+!/tutorials/helmholtz/waveguide/build/*.sh
+/tutorials/helmholtz/waveguide/build/CMakeCache.txt
+
