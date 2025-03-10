@@ -199,10 +199,14 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
     //}
     srcIdx++;
   }
-
+  const auto verbosity = gmshfem::common::Options::instance()->verbose;
+  gmshfem::common::Options::instance()->verbose = 0;
   formulation.pre();
+  gmshfem::common::Options::instance()->verbose = verbosity;
   formulation.preDistributed();
+  gmshfem::common::Options::instance()->verbose = 0;
   formulation.assemble();
+  gmshfem::common::Options::instance()->verbose = verbosity;
   formulation.forceCholesky(true);
 
   //formulation.infoMemoryDistributed(false);
