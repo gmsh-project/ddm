@@ -1178,6 +1178,7 @@ namespace gmshddm
 
 
       // Assemble the volumic systems for each subdomain
+      // Can't OMP ?
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
@@ -1266,6 +1267,8 @@ namespace gmshddm
           if (_useMagma){
             _magmaHelper->solveOnly();
             _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
+            // Everything should be independant ? Each thing is at it's own idom ?
+            //#pragma omp parallel for
             for(auto idom = 0ULL; idom < size(); ++idom) {
               if(!mpi::isItMySubdomain(idom)) continue;
               Vec X;
