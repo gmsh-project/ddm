@@ -293,7 +293,7 @@ namespace gmshddm
         auto size = _localGsSize[_ids[i]];
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           auto pointer = reinterpret_cast<const double*>(_localGsCudaPtr[_ids[i]]);
-          _d_B[i*_ldb] = MAGMA_Z_MAKE(pointer[2],pointer[2+1]);
+          magma_copyvector(2 * size, sizeof(double), pointer, 1, _d_B + i*_lddb, 1, _queue);
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
           auto pointer = reinterpret_cast<const float*>(_localGsCudaPtr[_ids[i]]);
           magma_copyvector(2 * size, sizeof(float), pointer, 1, _d_B + i*_lddb, 1, _queue);
@@ -391,8 +391,17 @@ namespace gmshddm
         PetscScalar *petscArray;
         VecGetSize(vector, &n);
         VecCUDAGetArray(vector, &petscArray);
-        auto pointer = reinterpret_cast<float*>(petscArray);
-        magma_copyvector(2 * n, sizeof(float), _d_X + i * _lddx, 1, pointer, 1, _queue);
+        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+          auto pointer = reinterpret_cast<double*>(petscArray);
+          magma_copyvector(2 * n, sizeof(double), _d_X + i * _lddx, 1, pointer, 1, _queue);
+        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          auto pointer = reinterpret_cast<float*>(petscArray);
+          magma_copyvector(2 * n, sizeof(float), _d_X + i * _lddx, 1, pointer, 1, _queue);
+        } else if constexpr(std::is_same_v<T_Scalar, double>) {
+          magma_dgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
+        } else {
+          magma_sgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
+        }
         VecCUDARestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
       #endif
