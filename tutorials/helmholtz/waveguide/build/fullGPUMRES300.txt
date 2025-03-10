@@ -1,0 +1,322 @@
+****************************************************************************************************************************************************************
+***                                WIDEN YOUR WINDOW TO 160 CHARACTERS.  Use 'enscript -r -fCourier9' to print this document                                 ***
+****************************************************************************************************************************************************************
+
+------------------------------------------------------------------ PETSc Performance Summary: ------------------------------------------------------------------
+
+./tuto on a  named ACERolandUbuntu with 1 process and CUDA architecture 89, by roland on Wed Feb 26 10:40:25 2025
+Using 16 OpenMP threads
+Using Petsc Release Version 3.22.3, unknown 
+
+                         Max       Max/Min     Avg       Total
+Time (sec):           2.945e+01     1.000   2.945e+01
+Objects:              0.000e+00     0.000   0.000e+00
+Flops:                1.008e+11     1.000   1.008e+11  1.008e+11
+Flops/sec:            3.422e+09     1.000   3.422e+09  3.422e+09
+MPI Msg Count:        1.000e+00     1.000   1.000e+00  1.000e+00
+MPI Msg Len (bytes):  1.914e+04     1.000   1.914e+04  1.914e+04
+MPI Reductions:       0.000e+00     0.000
+
+Flop counting convention: 1 flop = 1 real number operation of type (multiply/divide/add/subtract)
+                            e.g., VecAXPY() for real vectors of length N --> 2N flops
+                            and VecAXPY() for complex vectors of length N --> 8N flops
+
+Summary of Stages:   ----- Time ------  ----- Flop ------  --- Messages ---  -- Message Lengths --  -- Reductions --
+                        Avg     %Total     Avg     %Total    Count   %Total     Avg         %Total    Count   %Total
+ 0:      Main Stage: 2.9448e+01 100.0%  1.0078e+11 100.0%  1.000e+00 100.0%  1.914e+04      100.0%  0.000e+00   0.0%
+
+------------------------------------------------------------------------------------------------------------------------
+See the 'Profiling' chapter of the users' manual for details on interpreting output.
+Phase summary info:
+   Count: number of times phase was executed
+   Time and Flop: Max - maximum over all processors
+                  Ratio - ratio of maximum to minimum over all processors
+   Mess: number of messages sent
+   AvgLen: average message length (bytes)
+   Reduct: number of global reductions
+   Global: entire computation
+   Stage: stages of a computation. Set stages with PetscLogStagePush() and PetscLogStagePop().
+      %T - percent time in this phase         %F - percent flop in this phase
+      %M - percent messages in this phase     %L - percent message lengths in this phase
+      %R - percent reductions in this phase
+   Total Mflop/s: 10e-6 * (sum of flop over all processors)/(max time over all processors)
+   GPU Mflop/s: 10e-6 * (sum of flop on GPU over all processors)/(max GPU time over all processors)
+   CpuToGpu Count: total number of CPU to GPU copies per processor
+   CpuToGpu Size (Mbytes): 10e-6 * (total size of CPU to GPU copies per processor)
+   GpuToCpu Count: total number of GPU to CPU copies per processor
+   GpuToCpu Size (Mbytes): 10e-6 * (total size of GPU to CPU copies per processor)
+   GPU %F: percent flops on GPU in this event
+------------------------------------------------------------------------------------------------------------------------
+Event                Count      Time (sec)     Flop                              --- Global ---  --- Stage ----  Total   GPU    - CpuToGpu -   - GpuToCpu - GPU
+                   Max Ratio  Max     Ratio   Max  Ratio  Mess   AvgLen  Reduct  %T %F %M %L %R  %T %F %M %L %R Mflop/s Mflop/s Count   Size   Count   Size  %F
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+--- Event Stage 0: Main Stage
+
+BuildTwoSided        901 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatMult              952 1.0  n/a     n/a   5.75e+08 1.0 0.0e+00 0.0e+00 0.0e+00 27  1  0  0  0  27  1  0  0  0  n/a    n/a     301 1.53e+00    0 0.00e+00  100
+MatSolve             600 1.0  n/a     n/a   2.05e+07 1.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatCholFctrSym      1200 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatCholFctrNum       600 1.0  n/a     n/a   2.61e+06 1.0 0.0e+00 0.0e+00 0.0e+00  4  0  0  0  0   4  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatConvert           300 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatScale             300 1.0  n/a     n/a   6.46e+05 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatAssemblyBegin    3000 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatAssemblyEnd      3000 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatCreateSubMats    1500 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatZeroEntries       301 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatMatMultSym        300 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+MatMatMultNum        300 1.0  n/a     n/a   2.08e+06 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+KSPSetUp             301 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+KSPSolve             301 1.0 1.0786e+01 1.0 1.01e+11 1.0 0.0e+00 0.0e+00 0.0e+00 37 100  0  0  0  37 100  0  0  0  9343    n/a    1255 4.76e+00  651 1.70e+00  100
+KSPGMRESOrthog       652 1.0  n/a     n/a   9.98e+10 1.0 0.0e+00 0.0e+00 0.0e+00  5 99  0  0  0   5 99  0  0  0  n/a    n/a     652 1.70e+00  651 1.70e+00  100
+PCSetUp              301 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+PCSetUpOnBlocks      300 1.0  n/a     n/a   2.61e+06 1.0 0.0e+00 0.0e+00 0.0e+00  5  0  0  0  0   5  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+PCApply              953 1.0  n/a     n/a   2.13e+07 1.0 0.0e+00 0.0e+00 0.0e+00  3  0  0  0  0   3  0  0  0  0  n/a    n/a     300 1.29e+00    0 0.00e+00  0
+KSPSolve_FS_0        300 1.0  n/a     n/a   1.91e+07 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+KSPSolve_FS_1        300 1.0  n/a     n/a   1.31e+06 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DDMCommSetup           1 1.0  n/a     n/a   2.08e+06 1.0 1.0e+00 1.9e+04 0.0e+00  4  0 100 100  0   4  0 100 100  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+VecMDot              652 1.0  n/a     n/a   4.99e+10 1.0 0.0e+00 0.0e+00 0.0e+00  5 50  0  0  0   5 50  0  0  0  n/a    n/a       0 0.00e+00  651 1.70e+00  100
+VecNorm              653 1.0  n/a     n/a   1.53e+08 1.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0  n/a    n/a       1 2.34e-01    0 0.00e+00  100
+VecScale          196779 1.0  n/a     n/a   4.90e+08 1.0 0.0e+00 0.0e+00 0.0e+00  2  0  0  0  0   2  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  100
+VecCopy             2207 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+VecSet               303 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+VecAXPY                1 1.0  n/a     n/a   2.34e+05 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  100
+VecAYPX              952 1.0  n/a     n/a   1.54e+08 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  99
+VecMAXPY             653 1.0  n/a     n/a   5.01e+10 1.0 0.0e+00 0.0e+00 0.0e+00  0 50  0  0  0   0 50  0  0  0  n/a    n/a     653 1.71e+00    0 0.00e+00  100
+VecScatterBegin   197753 1.0  n/a     n/a   1.17e+05 1.0 0.0e+00 0.0e+00 0.0e+00  6  0  0  0  0   6  0  0  0  0  n/a    n/a     301 1.53e+00    0 0.00e+00  0
+VecScatterEnd     197753 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+VecNormalize         653 1.0  n/a     n/a   2.21e+08 1.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0  n/a    n/a       1 2.34e-01    0 0.00e+00  100
+VecCUDACopyTo        602 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a     602 3.05e+00    0 0.00e+00  0
+VecCUDACopyFrom      301 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00  301 1.53e+00  0
+SFSetGraph           901 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+SFSetUp              901 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+SFPack            198353 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+SFUnpack          198353 1.0  n/a     n/a   1.17e+05 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DDMAssemble            1 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  8  0  0  0  0   8  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DDMPhysSolve           1 1.0  n/a     n/a   6.46e+05 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DDMSubSetup            1 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  3  0  0  0  0   3  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DDMOffsetCompute       1 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  3  0  0  0  0   3  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DDMSetupIS           300 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+physRhsLoop          300 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+physSolve              1 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+cuBLAS Init            1 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxCreate          5189 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxDestroy         5189 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxSetUp           5189 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxSetDevice         10 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxDuplicate       5187 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxWaitForCtx     10374 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxFork             651 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxJoin             651 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxSync            2205 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DCtxMark            2608 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+DDM MVP: Local Solve     652 1.0  n/a     n/a   4.21e+08 1.0 0.0e+00 0.0e+00 0.0e+00 18  0  0  0  0  18  0  0  0  0  n/a    n/a     300 1.29e+00    0 0.00e+00  100
+DDM MVP: Copying     652 1.0  n/a     n/a   1.53e+08 1.0 0.0e+00 0.0e+00 0.0e+00  4  0  0  0  0   4  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  100
+DDM MVP: Alg. Vol. RHS     652 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  5  0  0  0  0   5  0  0  0  0  n/a    n/a       1 2.34e-01    0 0.00e+00  0
+DDM MVP: getSolution     652 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  6  0  0  0  0   6  0  0  0  0  n/a    n/a     300 1.29e+00    0 0.00e+00  0
+DDM MVP: VecScale after solution     652 1.0  n/a     n/a   4.21e+08 1.0 0.0e+00 0.0e+00 0.0e+00  2  0  0  0  0   2  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  100
+Alg: scatter         653 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       1 2.34e-01    0 0.00e+00  0
+Alg: matmul          653 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+Magma: uploadMultRHS     653 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  5  0  0  0  0   5  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+Alg: offsetStuff     653 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+Alg: offsetDomain  195900 1.0  n/a     n/a   0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  n/a    n/a       0 0.00e+00    0 0.00e+00  0
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Object Type          Creations   Destructions. Reports information only for process 0.
+
+--- Event Stage 0: Main Stage
+
+           Container   312             12
+       Krylov Solver  1201              1
+              Matrix  6902           3601
+      Preconditioner  1201              1
+              Vector  5516           3114
+           Index Set  2402           1802
+   Star Forest Graph   903              2
+  PetscDeviceContext    10              0
+    Distributed Mesh     1              1
+     Discrete System     1              1
+           Weak Form     1              1
+========================================================================================================================
+Average time to get PetscTime(): 2.3e-08
+#PETSc Option Table entries:
+-gpumres 1 # (source: command line)
+-L 50 # (source: command line)
+-log_view :perfs.txt # (source: command line)
+-magma 1 # (source: command line)
+-nDom 300 # (source: command line)
+-saveSolution 1 # (source: command line)
+#End of PETSc Option Table entries
+Compiled without FORTRAN kernels
+Compiled with single precision PetscScalar and PetscReal
+Compiled with full precision matrices (default)
+sizeof(short) 2 sizeof(int) 4 sizeof(long) 8 sizeof(void*) 8 sizeof(PetscScalar) 8 sizeof(PetscInt) 4
+Configure options: -download-mumps --with-scalar-type=complex -download-scalapack -download-parmetis -download-metis -download-ptscotch -march=native --with-openmp --with-debugging=0 --with-precision=single --download-bison --prefix=/usr/local/petsc-simple --with-cuda PETSC_ARCH=linux-gnu-simple-pres
+-----------------------------------------
+Libraries compiled on 2025-02-17 13:06:04 on ACERolandUbuntu 
+Machine characteristics: Linux-6.11.0-17-generic-x86_64-with-glibc2.39
+Using PETSc directory: /usr/local/petsc-simple
+Using PETSc arch: 
+-----------------------------------------
+
+Using C compiler: mpicc  -fPIC -Wall -Wwrite-strings -Wno-unknown-pragmas -Wno-lto-type-mismatch -Wno-stringop-overflow -fstack-protector -fvisibility=hidden -Wall -Wwrite-strings -Wno-unknown-pragmas -Wno-lto-type-mismatch -Wno-stringop-overflow -fstack-protector -fvisibility=hidden -g -O  -fopenmp 
+Using Fortran compiler: mpif90  -fPIC -Wall -ffree-line-length-none -ffree-line-length-0 -Wno-lto-type-mismatch -Wno-unused-dummy-argument -Wall -ffree-line-length-none -ffree-line-length-0 -Wno-lto-type-mismatch -Wno-unused-dummy-argument -g -O   -fopenmp   -fopenmp
+-----------------------------------------
+
+Using include paths: -I/usr/local/petsc-simple/include -I/usr/local/cuda/include
+-----------------------------------------
+
+Using C linker: mpicc
+Using Fortran linker: mpif90
+Using libraries: -Wl,-rpath,/usr/local/petsc-simple/lib -L/usr/local/petsc-simple/lib -lpetsc -Wl,-rpath,/usr/local/petsc-simple/lib -L/usr/local/petsc-simple/lib -Wl,-rpath,/usr/local/cuda/lib64 -L/usr/local/cuda/lib64 -L/usr/local/cuda/lib64/stubs -Wl,-rpath,/opt/openmpi/lib -L/opt/openmpi/lib -Wl,-rpath,/opt/OpenBLAS/lib -L/opt/OpenBLAS/lib -Wl,-rpath,/usr/local/petsc/lib -L/usr/local/petsc/lib -Wl,-rpath,/usr/local/cuda/lib -L/usr/local/cuda/lib -Wl,-rpath,/usr/local/lib -L/usr/local/lib -Wl,-rpath,/usr/lib/gcc/x86_64-linux-gnu/13 -L/usr/lib/gcc/x86_64-linux-gnu/13 -Wl,-rpath,/home/roland/Source/petsc -L/home/roland/Source/petsc -lcmumps -lmumps_common -lpord -lpthread -lscalapack -lopenblas -lptesmumps -lptscotchparmetisv3 -lptscotch -lptscotcherr -lesmumps -lscotch -lscotcherr -lparmetis -lmetis -lm -lcudart -lnvToolsExt -lcufft -lcublas -lcusparse -lcusolver -lcurand -lcuda -lX11 -lmpi_usempif08 -lmpi_usempi_ignore_tkr -lmpi_mpifh -lmpi -lgfortran -lm -lgfortran -lm -lgcc_s -lquadmath -lstdc++ -lrt -lquadmath
+-----------------------------------------
+
+ Time (%)  Total Time (ns)  Instances    Avg (ns)      Med (ns)    Min (ns)      Max (ns)      StdDev (ns)    Style                 Range              
+ --------  ---------------  ---------  ------------  ------------  ---------  --------------  -------------  -------  ---------------------------------
+     26.2   19,551,092,059        901  21,699,325.3     289,885.0    175,480  17,552,355,946  584,689,696.6  PushPop  :KSPSolve                        
+     18.5   13,794,782,379        948  14,551,458.2  15,804,406.5      1,402     448,143,094   18,462,479.1  PushPop  :MatMult   *2                      
+     11.2    8,373,847,094        648  12,922,603.5  11,352,706.0  7,478,127      35,870,806    4,807,516.2  PushPop  :DDM MVP: Local Solve   *2 ???         
+      4.3    3,242,070,642        648   5,003,195.4   4,288,468.0  2,120,773      24,447,522    2,715,866.3  PushPop  :DDM MVP: getSolution    +2.3s !!! *3
+      4.2    3,131,165,836        648   4,832,046.0   4,180,529.5    221,838      28,044,102    3,802,783.7  PushPop  :KSPGMRESOrthog    SAME       
+      3.9    2,916,063,673        648   4,500,098.3   3,917,820.5    174,639      27,634,251    3,528,364.6  PushPop  :VecMDot             SAME            
+      3.8    2,812,519,464    196,249      14,331.4       4,859.0      1,143      13,069,233      155,445.7  PushPop  :VecScatterBegin  +2.5s !!!! 
+      3.7    2,788,643,246        648   4,303,461.8   3,026,933.5  2,168,653      23,408,927    3,002,238.8  PushPop  :DDM MVP: Alg. Vol. RHS     +1.7 s !!!     
+      3.5    2,590,701,064        648   3,997,995.5   2,398,274.5  1,259,040     421,551,576   16,668,011.8  PushPop  :DDM MVP: Copying  +1.7s AUSSI ??? (mais ils sont pas STACK ????)              
+      3.4    2,539,786,004        649   3,913,383.7   2,717,035.0  2,036,704      22,995,659    2,910,907.1  PushPop  :Magma: uploadMultRHS            
+      2.7    2,035,186,751      1,549   1,313,871.4     195,027.0      8,536      31,884,493    2,810,771.0  PushPop  :PCApply   *4 ???                      
+      2.6    1,934,580,711        300   6,448,602.4   5,187,571.0  3,928,315      36,693,435    3,684,516.6  PushPop  :PCSetUpOnBlocks -0.5s                
+      2.6    1,931,886,671        601   3,214,453.7   2,408,053.0      6,151      31,501,061    2,451,213.6  PushPop  :PCSetUp              -0.5s           
+      2.1    1,582,057,835        600   2,636,763.1   1,824,274.0  1,357,756      25,398,452    2,168,338.0  PushPop  :MatCholFctrNum      -0.2s             
+      1.6    1,220,492,021        648   1,883,475.3   1,524,509.5    958,124      12,905,274    1,397,396.5  PushPop  :DDM MVP: VecScale after solution +1 s
+      1.3      966,179,859    195,584       4,940.0       3,877.0        330      11,051,534       64,692.6  PushPop  :VecScale                        
+      0.7      490,298,857        600     817,164.8     249,419.0    172,535      13,683,399    2,036,147.0  PushPop  :MatSolve     *2                   
+      0.5      340,010,311        649     523,898.8     366,770.0     30,948      11,720,815      892,753.3  PushPop  :VecNormalize                    
+      0.4      328,931,634        649     506,828.4     358,695.0     27,612      11,649,230      879,964.8  PushPop  :VecNorm                         
+      0.4      308,719,046        600     514,531.7     484,016.5    286,660       8,001,903      584,378.1  PushPop  :MatCholFctrSym                  
+      0.4      275,175,584        300     917,251.9     197,411.5    176,723      13,692,476    2,219,158.7  PushPop  :KSPSolve_FS_1                   
+      0.3      223,106,812    196,249       1,136.9         842.0        240       7,019,334       29,213.0  PushPop  :VecScatterEnd                   
+      0.3      220,738,267        300     735,794.2     269,377.0    240,443      13,693,407    1,847,679.4  PushPop  :KSPSolve_FS_0                   
+      0.2      182,626,431        649     281,396.7     152,457.0     18,284      11,389,060      791,977.6  PushPop  :VecMAXPY                        
+      0.2      161,088,380        649     248,210.1     182,093.0     83,597       7,537,239      411,854.0  PushPop  :Alg: offsetStuff                
+      0.1       95,149,524    196,849         483.4         230.0         50       4,009,528       18,819.6  PushPop  :SFPack                          
+      0.1       84,182,507    194,700         432.4         251.0         60       7,069,748       19,032.0  PushPop  :Alg: offsetDomain               
+      0.1       78,588,890        647     121,466.6      38,001.0     15,910       3,403,908      429,303.9  PushPop  :DCtxJoin                        
+      0.1       62,376,090    196,849         316.9         231.0         50       5,009,360       16,817.5  PushPop  :SFUnpack                        
+      0.1       49,882,497      1,899      26,267.8      11,161.0        381       4,182,493      160,306.6  PushPop  :VecCopy                         
+      0.1       47,633,577      2,197      21,681.2       8,506.0        752       2,450,123       62,216.2  PushPop  :DCtxSync                        
+      0.1       44,364,376        647      68,569.4      49,954.0     24,536       4,073,278      247,509.2  PushPop  :DCtxFork                        
+      0.0       33,750,761        649      52,004.3      17,012.0      6,542       7,130,422      411,209.7  PushPop  :Alg: scatter                    
+      0.0       31,551,977     10,310       3,060.3       1,864.0      1,092       3,021,258       42,093.6  PushPop  :DCtxWaitForCtx                  
+      0.0       31,446,502      2,592      12,132.1       3,030.5        892       6,035,953      156,225.7  PushPop  :DCtxMark                        
+      0.0       22,609,646      5,155       4,386.0       2,625.0        821       4,028,473       62,503.5  PushPop  :DCtxDuplicate                   
+      0.0       17,322,252        948      18,272.4      14,728.0        631       3,464,682      113,142.4  PushPop  :VecAYPX                         
+      0.0       12,855,863      5,156       2,493.4       1,092.0        170       4,015,669       62,302.9  PushPop  :DCtxCreate                      
+      0.0       11,579,607      5,157       2,245.4         471.0        130       3,013,654       42,095.4  PushPop  :DCtxDestroy                     
+      0.0       11,063,694        649      17,047.3      13,416.0      4,469         620,959       25,619.7  PushPop  :Alg: matmul               
+      0.0        8,364,219        602      13,894.1       9,758.5      2,454         112,282       13,056.4  PushPop  :VecCUDACopyTo                   
+      0.0        7,159,107        601      11,912.0         571.0        180       6,790,273      276,956.1  PushPop  :KSPSetUp                        
+      0.0        5,421,033        301      18,010.1      16,691.0      7,794         507,565       30,448.6  PushPop  :VecCUDACopyFrom                 
+      0.0        4,096,958      5,157         794.4         692.0        321          32,631          632.3  PushPop  :DCtxSetUp                       
+      0.0          525,421        303       1,734.1         701.0        370         147,988        9,601.3  PushPop  :VecSet                          
+      0.0          406,866          1     406,866.0     406,866.0    406,866         406,866            0.0  PushPop  :cuBLAS Init                     
+      0.0           59,079         10       5,907.9         936.5        120          51,527       16,033.3  PushPop  :DCtxSetDevice                   
+      0.0            8,336          1       8,336.0       8,336.0      8,336           8,336            0.0  PushPop  :VecAXPY                         
+
+[4/7] Executing 'cuda_api_sum' stats report
+
+ Time (%)  Total Time (ns)  Num Calls    Avg (ns)    Med (ns)   Min (ns)   Max (ns)   StdDev (ns)                  Name               
+ --------  ---------------  ---------  ------------  ---------  --------  ----------  ------------  ----------------------------------
+     49.8    6,687,909,916    392,083      17,057.4    4,178.0       501  29,441,203     242,692.4  cudaStreamSynchronize             
+     24.6    3,309,236,817    843,317       3,924.1    2,945.0     1,703  13,066,277      64,608.5  cudaLaunchKernel                  
+     16.9    2,271,973,566    393,774       5,769.7    3,556.0     2,194  11,523,242      85,795.6  cudaMemcpyAsync                   
+      3.3      441,302,625      4,799      91,957.2   10,330.0     1,212   8,488,599     536,470.2  cudaMalloc                        
+      1.2      157,573,571  1,054,625         149.4      120.0       100   7,014,104      10,779.5  cudaStreamGetCaptureInfo_v2_v11030
+      1.1      151,762,078    225,123         674.1      471.0       280   7,024,925      24,522.1  cudaEventRecord                   
+      0.9      121,572,064  1,197,975         101.5       70.0        40  11,017,781      12,820.8  cuMemRetainAllocationHandle       
+      0.8      102,447,497      1,302      78,684.7   15,759.0     1,373   8,670,653     342,717.6  cudaFree                          
+      0.7       89,667,008          6  14,944,501.3  586,088.5    41,448  78,424,293  31,337,208.9  cudaMemcpy2DAsync                 
+      0.3       41,571,002        949      43,805.1   24,627.0     7,524  13,184,078     427,972.7  cudaMemcpy                        
+      0.1       12,909,804      1,741       7,415.2    1,022.0       140   6,018,520     173,153.1  cudaEventCreateWithFlags          
+      0.1       10,449,477      1,300       8,038.1    1,668.0       230   7,654,280     212,241.9  cudaFreeAsync_v11020              
+      0.1       10,062,989     10,721         938.6      431.0       300   3,010,547      29,082.1  cudaStreamWaitEvent               
+      0.1        9,129,055        649      14,066.3   10,470.0     4,107     100,319      10,990.0  cudaMemsetAsync                   
+      0.1        7,832,346        652      12,012.8    9,478.0     3,978      67,227       8,108.6  cudaMemset                        
+      0.0        1,495,537          5     299,107.4   21,892.0     3,457   1,135,308     485,717.1  cudaMallocHost                    
+      0.0          702,112          1     702,112.0  702,112.0   702,112     702,112           0.0  cuLibraryLoadData                 
+      0.0          302,241      1,200         251.9       80.0        70       7,013         513.0  cuEventCreate                     
+      0.0          282,542      1,222         231.2      190.0        40       4,478         221.9  cuGetProcAddress_v2               
+      0.0          224,072          1     224,072.0  224,072.0   224,072     224,072           0.0  cuMemHostRegister_v2              
+      0.0          101,481          1     101,481.0  101,481.0   101,481     101,481           0.0  cudaMemGetInfo                    
+      0.0           98,054          1      98,054.0   98,054.0    98,054      98,054           0.0  cudaDeviceSynchronize             
+      0.0           62,428          3      20,809.3   14,197.0     3,206      45,025      21,679.5  cuMemcpyAsync                     
+      0.0           61,015          3      20,338.3   17,923.0     6,052      37,040      15,634.6  cudaFreeHost                      
+      0.0           32,962          1      32,962.0   32,962.0    32,962      32,962           0.0  cudaStreamCreate                  
+      0.0           17,875          4       4,468.8    1,814.0     1,683      12,564       5,397.2  cuStreamCreate                    
+      0.0           14,606          3       4,868.7    1,142.0       400      13,064       7,107.1  cuStreamSynchronize               
+      0.0            7,896          4       1,974.0    1,833.5       562       3,667       1,414.1  cuInit                            
+      0.0            5,390          1       5,390.0    5,390.0     5,390       5,390           0.0  cudaMemPoolSetAttribute_v11020    
+      0.0            3,998          1       3,998.0    3,998.0     3,998       3,998           0.0  cudaDeviceGetMemPool_v11020       
+      0.0            3,056          1       3,056.0    3,056.0     3,056       3,056           0.0  cudaEventQuery                    
+      0.0            2,143          4         535.8      215.0       140       1,573         692.5  cuModuleGetLoadingMode            
+      0.0            1,663          1       1,663.0    1,663.0     1,663       1,663           0.0  cuLibraryGetKernel                
+      0.0              791          2         395.5      395.5       330         461          92.6  cudaGetDriverEntryPoint_v11030    
+
+[5/7] Executing 'cuda_gpu_kern_sum' stats report
+
+ Time (%)  Total Time (ns)  Instances   Avg (ns)     Med (ns)    Min (ns)   Max (ns)   StdDev (ns)                                                  Name                                                
+ --------  ---------------  ---------  -----------  -----------  ---------  ---------  -----------  ----------------------------------------------------------------------------------------------------
+     27.2    1,393,852,528        649  2,147,692.6  2,079,409.0  1,867,662  2,642,485    224,225.5  void ctrsv_notrans_kernel_outplace_batched<(int)128, (int)128, (int)1, (int)1000000, (int)0, (magma…
+     26.3    1,345,222,842        649  2,072,762.5  2,005,007.0  1,793,422  2,573,844    230,347.9  void ctrsv_notrans_kernel_outplace_batched<(int)128, (int)128, (int)1, (int)1000000, (int)0, (magma…
+     13.1      670,558,730    210,276      3,188.9      3,136.0      2,400    158,401        479.6  void dot_kernel<float2, (int)128, (int)1, cublasDotParams<cublasGemvTensor<const float2>, cublasGem…
+      7.9      407,086,593        649    627,252.1    603,941.0    553,284    911,303     68,215.9  void gemvn_kernel_batched<float2, (int)512, (int)1, (int)512>(int, int, T1, const T1 *const *, cons…
+      7.4      377,535,161    210,275      1,795.4      1,792.0      1,759      2,144         21.6  void reduce_1Block_kernel<float2, (int)128, (int)7, cublasGemvTensorStridedBatched<float2>, cublasG…
+      6.7      342,848,054    195,049      1,757.8      1,760.0      1,535    165,793        794.9  void Petsc::sf::cupm::kernels::d_ScatterAndOp<thrust::THRUST_200500_890_NS::complex<float>, Petsc::…
+      5.4      276,648,460     26,082     10,606.9     10,337.0      3,104     13,440      1,964.0  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      5.2      265,725,675    195,632      1,358.3      1,344.0      1,279      2,432         53.1  void scal_kernel_val<float2, float2>(cublasScalParamsVal<T1, T2>)                                   
+      0.4       17,969,065         12  1,497,422.1    782,422.0     81,792  7,905,885  2,233,341.2  void gemm_template_batched_nn_kernel<float2, (int)16, (int)16, (int)48, (int)32, (int)16, (int)16, …
+      0.1        4,354,752         18    241,930.7    195,393.5     33,632    569,604    185,164.0  void gemm_template_batched_nn_kernel<float2, (int)16, (int)16, (int)32, (int)32, (int)16, (int)16, …
+      0.0        2,533,389         65     38,975.2     14,688.0      6,880    161,441     44,650.1  void trsm_template_batched_lNL_kernel<float2, (int)16, (int)32>(magma_diag_t, int, int, T1, T1 **, …
+      0.0        2,240,944         15    149,396.3    175,457.0     49,217    204,961     51,117.2  void cgetf2_nopiv_batched_kernel<(int)32, (int)32>(int, float2 **, int, int, int, int *, int, int)  
+      0.0        2,010,452        649      3,097.8      3,104.0      2,944      4,320         83.3  void nrm2_kernel<float2, float, float, (int)1, (int)1, (int)128>(cublasNrm2Params<int, T1, T2>)     
+      0.0        1,934,965        649      2,981.5      2,912.0      2,847      4,800        199.2  void nrm2_kernel<float, float, float, (int)1, (int)0, (int)128>(cublasNrm2Params<int, T1, T2>)      
+      0.0        1,846,165        649      2,844.6      2,912.0      2,369      3,616        274.9  void axpy_kernel_val<float2, float2>(cublasAxpyParamsVal<T1, T1, T2>)                               
+      0.0        1,094,062        653      1,675.4      1,664.0      1,568      2,432         59.5  kernel_cset_pointer(float2 **, float2 *, int, int, int, int)                                        
+      0.0        1,041,321          4    260,330.3    259,554.5    254,882    267,330      5,832.1  ampere_cgemm_64x64_nn                                                                               
+      0.0        1,039,181        590      1,761.3      1,664.0      1,439      2,400        227.3  void Petsc::sf::cupm::kernels::d_Pack<thrust::THRUST_200500_890_NS::complex<float>, (int)1, (int)0>…
+      0.0          866,340         18     48,130.0     45,536.0      6,368    118,497     32,596.2  void trsm_template_batched_rNU_kernel<float2, (int)16, (int)32>(magma_diag_t, int, int, T1, T1 **, …
+      0.0          854,854         16     53,428.4     43,264.5     18,976    126,593     34,289.1  ampere_cgemm_32x64_nn                                                                               
+      0.0          684,551          8     85,568.9     74,289.0     23,361    231,810     64,457.7  ampere_cgemm_64x32_nn                                                                               
+      0.0          672,646         81      8,304.3      9,344.0      3,135     11,649      2,836.7  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      0.0          597,445         81      7,375.9      8,224.0      3,008     10,273      2,425.9  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      0.0          525,321         81      6,485.4      7,200.0      2,816      9,056      2,032.9  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      0.0          446,338         81      5,510.3      6,080.0      2,464      7,456      1,619.4  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      0.0          371,937         81      4,591.8      4,960.0      2,272      6,175      1,216.8  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      0.0          293,281         81      3,620.8      3,840.0      2,080      4,928        806.1  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      0.0          234,884         13     18,068.0     18,400.0     13,888     24,288      3,355.9  ampere_cgemm_32x32_nn                                                                               
+      0.0          229,150        123      1,863.0      1,760.0      1,728      6,113        414.9  zdisplace_pointers_kernel(float2 **, float2 **, int, int, int)                                      
+      0.0          217,120         81      2,680.5      2,784.0      1,824      3,456        441.0  void Petsc::vec::cupm::impl::kernels::MAXPY_kernel<const thrust::THRUST_200500_890_NS::complex<floa…
+      0.0          184,545          2     92,272.5     92,272.5     84,289    100,256     11,290.4  void cgetf2_nopiv_batched_kernel<(int)16, (int)16>(int, float2 **, int, int, int, int *, int, int)  
+      0.0           72,225          2     36,112.5     36,112.5     28,544     43,681     10,703.5  void gemm_template_batched_nn_kernel<float2, (int)8, (int)8, (int)24, (int)16, (int)8, (int)8, (int…
+      0.0           21,728          1     21,728.0     21,728.0     21,728     21,728          0.0  void cgetf2_nopiv_batched_kernel<(int)27, (int)32>(int, float2 **, int, int, int, int *, int, int)  
+      0.0            2,048          1      2,048.0      2,048.0      2,048      2,048          0.0  void reduce_1Block_kernel<float2, (int)128, (int)7, cublasGemvTensorStridedBatched<float2>, cublasG…
+      0.0            1,952          1      1,952.0      1,952.0      1,952      1,952          0.0  magma_iset_pointer_kernel(int **, int *, int, int, int, int)                                        
+
+[6/7] Executing 'cuda_gpu_mem_time_sum' stats report
+
+ Time (%)  Total Time (ns)   Count   Avg (ns)  Med (ns)  Min (ns)   Max (ns)   StdDev (ns)            Operation           
+ --------  ---------------  -------  --------  --------  --------  ----------  -----------  ------------------------------
+     83.1      480,328,886  390,396   1,230.4   1,216.0     1,119     159,713        409.9  [CUDA memcpy Device-to-Device]
+     15.5       89,705,049    2,143  41,859.6     544.0       351  78,296,735  1,704,737.3  [CUDA memcpy Host-to-Device]  
+      0.9        5,082,513    2,192   2,318.7   1,408.0       512     121,217      4,173.5  [CUDA memcpy Device-to-Host]  
+      0.5        2,992,924    1,301   2,300.5   2,272.0       512       5,440      1,051.9  [CUDA memset]                 
+
+[7/7] Executing 'cuda_gpu_mem_size_sum' stats report
+
+ Total (MB)   Count   Avg (MB)  Med (MB)  Min (MB)  Max (MB)  StdDev (MB)            Operation           
+ ----------  -------  --------  --------  --------  --------  -----------  ------------------------------
+  1,293.430  390,396     0.003     0.004     0.000     0.234        0.013  [CUDA memcpy Device-to-Device]
+    992.152    1,301     0.763     0.234     0.001     1.294        0.530  [CUDA memset]                 
+    831.142    2,143     0.388     0.002     0.000   697.250       15.307  [CUDA memcpy Host-to-Device]  
+      7.070    2,192     0.003     0.001     0.000     1.294        0.039  [CUDA memcpy Device-to-Host]  
+
+

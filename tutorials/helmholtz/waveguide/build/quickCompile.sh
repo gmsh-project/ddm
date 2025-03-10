@@ -3,4 +3,5 @@ sudo make install
 cd ~/Source/ddm/tutorials/helmholtz/waveguide/build
 rm ./u*
 make
-./tuto -nDom 600 -L 25 -magma 1 -gpumres 1 -log_view :perfs.txt -saveSolution 1
+./tuto -nDom 50 -L 25 -magma 1 -gpumres 1 -log_view :perfs.txt -saveSolution 1
+# 2.06GB -> 2.35 GB : +300MO pour 600 iterations ?
