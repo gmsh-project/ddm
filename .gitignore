@@ -13,6 +13,7 @@ lib_*/
 *#
 .DS_Store
 __pycache__/
+#Stupid stuff 
 /tutorials/helmholtz/waveguide/build/*
 !/tutorials/helmholtz/waveguide/build/*.txt
 !/tutorials/helmholtz/waveguide/build/*.sh
