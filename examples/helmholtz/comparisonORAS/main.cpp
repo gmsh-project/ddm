@@ -77,10 +77,9 @@ void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::
   for (gmshfem::dofs::Dof* dof : u_oras.getAllOwnedDofs()) {
     auto entity = dof->entity();
     auto type = dof->numType() % GMSHFEM_DOF_FIELD_OFFSET;
-    //gmshfem::msg::info << "Entity " << entity << " has a dof of type " << type << gmshfem::msg::endl;
     if (type != 0) continue;
     if (entity > 8 && entity <= 72) {
-      gmshfem::msg::info << "Entity " << entity << " has a dof of entity " << entity << " on rank " << rank << gmshfem::msg::endl;
+      gmshfem::msg::warning << "Entity " << entity << " has a dof of entity " << entity << " on rank " << rank << gmshfem::msg::endl;
     }
     mySrcs.insert(entity - 9);
   }
@@ -93,7 +92,6 @@ void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::
   MatGetColumnNorms(blockRHS, NORM_1, norms.data());
   for(int o = 0; o < 64; ++o) {
     bool isMine = mySrcs.find(o) != mySrcs.end();
-    //gmshfem::msg::info << "on rank " << rank << " source " << o << " is " << (isMine ? "mine" : "not mine") << gmshfem::msg::endl;
     int owningRank = isMine ? rank : 0;
     MPI_Allreduce(MPI_IN_PLACE, &owningRank, 1, MPI_INT, MPIU_MAX, PETSC_COMM_WORLD);
     PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e. Rank is %d\n", o, norms.at(o), owningRank);
@@ -107,9 +105,6 @@ void analyseMeshSources(const example::AbstractMesh &myMesh, gmshfem::function::
       gmsh::model::getEntitiesForPhysicalName("source_" + std::to_string(o), entities);
       if (entities.size() != 2)
         throw std::runtime_error("Expected 2 entities for source " + std::to_string(o) + " but got " + std::to_string(entities.size()));
-      partitionPointTag = std::max_element(entities.begin(), entities.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->second;
-      gmsh::model::mesh::getElements(elTypes, elTags, nodeTags, 0, partitionPointTag);
-      gmshfem::msg::info << "Source " << o << " is on rank " << rank << " with " << elTags.size() << " elements and " << nodeTags.size() << " nodes." << gmshfem::msg::endl;
     }
   }
 
@@ -187,7 +182,6 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
   auto gammaOvlp = myMesh.getGammaOverlap(rank);
 
-  gmshfem::msg::info << "ORAS with " << overlapBnd.numberOfEntities() << " boundary entities" << gmshfem::msg::endl;
   gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
 
@@ -237,25 +231,15 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
       sigma(d, pair.first) = pair.second;
     }
   }
-  gmshfem::msg::info << "Done reading info on rank " << rank << gmshfem::msg::endl;
 
     //gmshfem::post::save(ScalarFunction<double>(2.0), gammaOut(rank), "border_" + std::to_string(rank), "msh");
     //gmshfem::post::save(ScalarFunction<double>(1.0), sigma(rank, 1-rank), "one_" + std::to_string(rank), "msh");
     //gmshfem::post::save(ScalarFunction<double>(1.0), sigma(1-rank, rank), "two_" + std::to_string(rank), "msh");
 
   auto topology = myMesh.genTopology();
-  gmshfem::msg::info << "Got topology" << gmshfem::msg::endl;
-  if (mpi::getMPIRank() == 0) {
-    for (unsigned i = 0; i < ndom; ++i) {
-      gmshfem::msg::info << "Domain " << i << " has " << topology[i].size() << " neighbors" << gmshfem::msg::endl;
-      for (unsigned j = 0; j < topology[i].size(); ++j) {
-        gmshfem::msg::info << " - " << topology[i][j] << gmshfem::msg::endl;
-      }
-    }
-  }
   mpi::barrier();
   if (rank == 0)
-    gmshfem::msg::info << "Starting OSM" << gmshfem::msg::endl;
+    gmshfem::msg::info << "Starting OSM." << gmshfem::msg::endl;
   mpi::barrier();
   SubdomainField< PetscScalar, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
   InterfaceField< PetscScalar, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
@@ -301,7 +285,6 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
     }
   }
 
-  gmshfem::msg::info << "Done non-source terms" << gmshfem::msg::endl;
 
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
@@ -427,10 +410,7 @@ int main(int argc, char **argv)
     }
   }
   mpi::barrier();
-  if(ndom != mpi::getMPISize()) {
-    gmshfem::msg::info << "Number of domains does not match the number of MPI processes, returning." << gmshfem::msg::endl;
-    return 0;
-  }
+  
 
   // Load mesh
   if(meshType == "box") {
@@ -459,6 +439,10 @@ int main(int argc, char **argv)
     return 1;
   }
 
+  if(ndom != mpi::getMPISize()) {
+    gmshfem::msg::info << "Number of domains does not match the number of MPI processes, returning." << gmshfem::msg::endl;
+    return 0;
+  }
 
   std::vector< std::unique_ptr< AbstractOO2Config > > configs;
   configs.push_back(std::make_unique< TaylorOrderTwo >("oo2_alpha_pi_2", 3.1415 / 2));
