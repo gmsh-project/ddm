@@ -68,9 +68,10 @@ namespace gmshddm
         void uploadMultRHS(std::unordered_map< unsigned, Vec >& _updatedRHS); // Met à jour le RHS de la multiplication
         void uploadMultRHS(std::unordered_map< unsigned, Mat >& _updatedRHS); // Met à jour le RHS de la multiplication
         void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
+        void getSolutionGPUMRES(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
         void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
         void setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified);
-
+        void setMultRHS(std::unordered_map< unsigned int, const PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
       
       private:
         PetscInt _paddedMatrixSize;
