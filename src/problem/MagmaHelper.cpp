@@ -285,6 +285,30 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void MagmaHelper<T_Scalar>::setMultRHS(std::unordered_map< unsigned int, const PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize){
+      #ifndef HAVE_MAGMA
+      throw gmshfem::common::Exception("MAGMA is not available");
+      #else
+      for (size_t i = 0; i < _numMatrices; ++i) {
+        auto size = _localGsSize[_ids[i]];
+        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+          auto pointer = reinterpret_cast<const double*>(_localGsCudaPtr[_ids[i]]);
+          _d_B[i*_ldb] = MAGMA_Z_MAKE(pointer[2],pointer[2+1]);
+        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          auto pointer = reinterpret_cast<const float*>(_localGsCudaPtr[_ids[i]]);
+          magma_copyvector(2 * size, sizeof(float), pointer, 1, _d_B + i*_lddb, 1, _queue);
+        } else if constexpr(std::is_same_v<T_Scalar, double>) {
+          auto pointer = _localGsCudaPtr[_ids[i]];
+          _d_B[i*_ldb] = pointer[i];
+        } else {
+          auto pointer = _localGsCudaPtr[_ids[i]];
+          _d_B[i*_ldb] = pointer[i];
+        }
+      }
+      #endif
+    }
+
+    template< class T_Scalar >
     void MagmaHelper<T_Scalar>::uploadMultRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
     {
       #ifndef HAVE_MAGMA
@@ -351,6 +375,25 @@ namespace gmshddm
           petscArray[j] = PetscScalar(_h_X[i*_ldx + j].x, _h_X[i*_ldx + j].y);
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
+      }
+      #endif
+    }
+
+    template< class T_Scalar >
+    void MagmaHelper<T_Scalar>::getSolutionGPUMRES(std::unordered_map< unsigned, Vec >& _whereToPutIt)
+    {
+      #ifndef HAVE_MAGMA
+      throw gmshfem::common::Exception("MAGMA is not available");
+      #else
+      for (size_t i = 0; i < _numMatrices; ++i) {
+        auto vector = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
+        PetscInt n;
+        PetscScalar *petscArray;
+        VecGetSize(vector, &n);
+        VecCUDAGetArray(vector, &petscArray);
+        auto pointer = reinterpret_cast<float*>(petscArray);
+        magma_copyvector(2 * n, sizeof(float), _d_X + i * _lddx, 1, pointer, 1, _queue);
+        VecCUDARestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
       #endif
     }
