@@ -1521,12 +1521,6 @@ namespace gmshddm
       PetscViewerAndFormatCreate(PETSC_VIEWER_STDOUT_(PETSC_COMM_WORLD), PETSC_VIEWER_DEFAULT, &vf);
       KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void **))PetscViewerAndFormatDestroy);
 
-      std::vector< PetscReal > norms(nRHS);
-      MatGetColumnNorms(_B, NORM_2, norms.data());
-      if(MPI_Rank == 0) {
-        for(int o = 0; o < nRHS; ++o)
-          PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e.\n", o, norms.at(o));
-      }
       KSPMatSolve(ksp, _B, SOL);
       KSPConvergedReason reason;
       KSPGetConvergedReason(ksp, &reason);

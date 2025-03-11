@@ -22,11 +22,8 @@ namespace example
       gmsh::merge(name + "_" + std::to_string(ndom) + "_" + std::to_string(rank + 1) + ".msh");
       dumpEdges();
     }
-    gmshfem::msg::info << "Building omega" << gmshfem::msg::endl;
-    //_omega = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("omega"));
     _omega = gmshddm::domain::Subdomain(ndom);
     gmshfem::domain::Domain omegaFull = gmshfem::domain::Domain("omega");
-    gmshfem::msg::info << "omegaFull has " << omegaFull.numberOfEntities() << " entities" << gmshfem::msg::endl;
     for(unsigned d = 0; d < ndom; ++d) {
       _omega(d) = gmshfem::domain::Domain();
       for (auto entity: omegaFull)
@@ -37,9 +34,6 @@ namespace example
             _omega(d).addEntity(entity.first, entity.second);
         }
     }
-
-    gmshfem::msg::info << "Building gamma" << gmshfem::msg::endl;
-    //_gamma = gmshddm::domain::Subdomain::buildSubdomainOf(gmshfem::domain::Domain("gamma"));
     _gamma = gmshddm::domain::Subdomain(ndom);
     gmshfem::domain::Domain gammaFull = gmshfem::domain::Domain("gamma");
     for(unsigned d = 0; d < ndom; ++d) {
@@ -52,16 +46,7 @@ namespace example
             _gamma(d).addEntity(entity.first, entity.second);
         }
     }
-    gmshfem::msg::info << "Building interfaces" << gmshfem::msg::endl;
     _interfaces = gmshddm::domain::Interface::buildInterface(_topology);
-    for (auto j: _topology[rank]) {
-      gmshfem::msg::info << rank << " - " << j << gmshfem::msg::endl;
-      for (auto entity: _interfaces(rank, j)) {
-        gmshfem::msg::info << "Entity " << entity.first << ',' << entity.second << gmshfem::msg::endl;
-      }
-    }
-    //gmshfem::post::save(gmshfem::function::ScalarFunction<double>(1.0), _interfaces(rank, 1 - rank), "one_ctor_" + std::to_string(rank), "msh");
-    gmshfem::msg::info << "Building sources" << gmshfem::msg::endl;
 
     // Use all sources
     gmsh::vectorpair sources;
@@ -92,14 +77,8 @@ namespace example
       for (int tag : otherBuffer) {
         _gammaOvlp[r].addEntity(2, tag);
       }
-      /*for(int i = 1; i <= 6; ++i) {
-        gmsh::model::mesh::findOverlapEntities(2, i, r + 1, buffer);
-        for(int tag : buffer) {
-          _gammaOvlp[r].addEntity(2, tag);
-        }
-      }*/
       if(r == rank) {
-        gmshfem::msg::info << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
+        gmshfem::msg::debug << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
       }
     }
     // Recover sources
@@ -140,7 +119,9 @@ namespace example
         gmshfem::msg::print << "Source " << src.second << " in entity " << entity << " with parent tag " << parentTag << gmshfem::msg::endl;
       }
     }*/
-    gmshfem::msg::info << "Done constructing mesh object" << gmshfem::msg::endl;
+    gmshddm::mpi::barrier();
+    if (rank == 0)
+      gmshfem::msg::info << "All ranks are done constructing mesh objec of type CompleteMesh." << gmshfem::msg::endl;
   }
 
   void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, std::vector<unsigned> nDoms)
