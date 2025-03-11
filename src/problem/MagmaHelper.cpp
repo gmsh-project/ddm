@@ -4,6 +4,7 @@
 #include <iostream>
 #include <iomanip>
 #include <limits>
+#include <petsc.h>
 
 namespace gmshddm 
 {
@@ -41,6 +42,8 @@ namespace gmshddm
       magma_free( _d_ipiv_array );
       magma_free( _d_Mult_array );
       magma_finalize();
+      delete _ids;
+      delete _vectorSize;
       #endif // HAVE_MAGMA
     }
 
@@ -54,6 +57,7 @@ namespace gmshddm
       _paddedMatrixSize = 0;
       _numMatrices = _mats.size();
       _ids = new unsigned[_numMatrices];
+      _vectorSize = new unsigned[_numMatrices];
       // Get the max square matrix size
 
       for (auto it = _mats.begin(); it != _mats.end(); ++it) {
@@ -65,6 +69,7 @@ namespace gmshddm
 
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
+        _vectorSize[i] = matrix.size(1); // Pur pari
         if (matrix.size(0) > (unsigned long long)_paddedMatrixSize) {
           _paddedMatrixSize = matrix.size(0);
         } else if (matrix.size(1) > (unsigned long long)_paddedMatrixSize) {
@@ -385,18 +390,25 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      PetscLogEvent getVec, copyVec;
+      PetscLogEventRegister("GPUMRES: Get Vector", 0, &getVec);
+      PetscLogEventRegister("GPUMRES: copy Vector", 0, &copyVec);
+
       for (size_t i = 0; i < _numMatrices; ++i) {
+        PetscLogEventBegin(getVec, 0, 0, 0, 0);
         auto vector = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
-        PetscInt n;
+        PetscInt n = _vectorSize[_ids[i]];
         PetscScalar *petscArray;
-        VecGetSize(vector, &n);
         VecCUDAGetArray(vector, &petscArray);
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           auto pointer = reinterpret_cast<double*>(petscArray);
-          magma_copyvector(2 * n, sizeof(double), _d_X + i * _lddx, 1, pointer, 1, _queue);
+          PetscLogEventEnd(getVec, 0, 0, 0, 0);
+          PetscLogEventBegin(copyVec, 0, 0, 0, 0);
+          magma_copyvector_async(2 * n, sizeof(double), _d_X + i * _lddx, 1, pointer, 1, _queue);
+          PetscLogEventEnd(copyVec, 0, 0, 0, 0);
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
           auto pointer = reinterpret_cast<float*>(petscArray);
-          magma_copyvector(2 * n, sizeof(float), _d_X + i * _lddx, 1, pointer, 1, _queue);
+          magma_copyvector_async(2 * n, sizeof(float), _d_X + i * _lddx, 1, pointer, 1, _queue);
         } else if constexpr(std::is_same_v<T_Scalar, double>) {
           magma_dgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
         } else {

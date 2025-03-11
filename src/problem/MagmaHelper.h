@@ -79,6 +79,7 @@ namespace gmshddm
         unsigned long long _sizeA, _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
         unsigned _numRhs = 0;
         unsigned* _ids;
+        unsigned* _vectorSize;
         unsigned* _nrhs;
         PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
