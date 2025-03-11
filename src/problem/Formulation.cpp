@@ -1283,7 +1283,7 @@ namespace gmshddm
               }
               Vec localPhysicalSol;
               MatDenseGetColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
-              VecScale(X, -1.);
+              //VecScale(X, -1.);
               VecAYPX(X, 1.0, localPhysicalSol);
               _volume[idom]->loadPETScSolution(X);
               MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
@@ -3467,7 +3467,7 @@ namespace gmshddm
         PetscLogEventBegin(vecScaleAfterSolution, 0, 0, 0, 0);
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
-            PetscCall(VecScale(formulation->algebraicHelpers.outgoingGVolume.at(idom), -1.));
+            //PetscCall(VecScale(formulation->algebraicHelpers.outgoingGVolume.at(idom), -1.));
             sols[idom] = formulation->algebraicHelpers.outgoingGVolume.at(idom);
           }
         }

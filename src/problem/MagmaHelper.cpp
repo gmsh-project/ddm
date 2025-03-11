@@ -616,8 +616,10 @@ namespace gmshddm
       magma_int_t info;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         info = magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, _ldda, _dX_array, _lddx, _d_info_array, _numMatrices ,_queue);
+        magma_zdscal(_numMatrices * _lddx, -1.0, _d_X, 1, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         info = magma_cgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, _ldda, _dX_array, _lddx, _d_info_array, _numMatrices ,_queue);
+        magma_cdscal(_numMatrices * _lddx, -1.0, _d_X, 1, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, double>) {
         info = magma_dgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, _ldda, _dX_array, _lddx, _d_info_array, _numMatrices ,_queue);
       } else {
