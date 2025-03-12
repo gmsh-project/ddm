@@ -497,15 +497,18 @@ int main(int argc, char **argv)
       save(solBasic - solPade, myMesh.getOmegaAll(), "deltaPade");
   }*/
   else if(mode == "oras_conv") {
+    std::string postfix = "_ndom_" + std::to_string(ndom);
     //auto monoSol = solveSingleMonoDomain(*mesh, k, order);
-    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_0", 0.0), order, std::nullopt);
-    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_0", 0.0), order, directSol);
-    solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_pi_4", 3.1415/4), order, directSol);
-    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_4", 3.1415/4), order, directSol);
-    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415/2), order, directSol);
-    solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2", 3.1415 / 2), order, order, directSol.value());
-    solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2", 3.1415 / 2), order, order, directSol.value());
+    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_0" + postfix, 0.0), order, std::nullopt);
+    solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2" + postfix, 3.1415/2), order, directSol);
+    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2" + postfix, 3.1415/2), order, directSol);
+    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_0" + postfix, 0), order, directSol);
+    solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2" + postfix, 3.1415 / 2), order, order, directSol.value());
+    solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_0" + postfix, 0), order, order, directSol.value());
+    solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2" + postfix, 3.1415 / 2), order, order, directSol.value());
+    solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_0" + postfix, 0), order, order, directSol.value());
   }
+
   else if(mode == "osm_conv") {
     //auto sol = solveSingleORAS(myMesh, k, order, std::nullopt);
     //for(unsigned nhabc = 1; nhabc <= 8; ++nhabc)
