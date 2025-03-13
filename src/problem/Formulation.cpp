@@ -1994,7 +1994,10 @@ namespace gmshddm
       _artificialCommutator = !_isAlgebraic();
       togglePhysicalAndArtificialSourceTerms();
 
-      _fromPetscToInterfaceFields(g);
+      if (!_isAlgebraic()) {
+        throw gmshfem::common::Exception("This method is only available for algebraic formulations.");
+        _fromPetscToInterfaceFields(g);
+      }
       if (_isAlgebraic()) {
         PetscCallVoid(_fromPetscToAlgebraicRHS(g));
       }
