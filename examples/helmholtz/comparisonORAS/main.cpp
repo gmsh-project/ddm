@@ -329,6 +329,7 @@ int main(int argc, char **argv)
   double G = 5;
   gmshDdm.userDefinedParameter(G, "G");
   double freq = 0.5;
+  constexpr double pi = 3.14159265358979323846;
   gmshDdm.userDefinedParameter(freq, "freq");
 
   example::Geometry geo;
@@ -507,6 +508,36 @@ int main(int argc, char **argv)
     solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_0" + postfix, 0), order, order, directSol.value());
     solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2" + postfix, 3.1415 / 2), order, order, directSol.value());
     solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_0" + postfix, 0), order, order, directSol.value());
+  }
+  else if (mode == "angle_optimization_oras" || mode == "angle_optimization_osm") {
+    std::string postfix = "_ndom_" + std::to_string(ndom);
+    auto sol = solveSingleORAS(*mesh, k, TaylorOrderZero("ref", 0.0), order, std::nullopt);
+    std::string angle_names[] = {
+      "0.0_pi",
+      "0.1_pi",
+      "0.2_pi",
+      "0.3_pi",
+      "0.4_pi",
+      "0.5_pi",
+    };
+    double angles[] = {
+      0.0 * pi,
+      0.1 * pi,
+      0.2 * pi,
+      0.3 * pi,
+      0.4 * pi,
+      0.5 * pi,
+    };
+    for (int i = 0; i < 6; ++i) {
+      if(mode == "angle_optimization_oras") {
+        solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
+        solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
+      }
+      else {
+        solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
+        solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
+      }
+    }
   }
 
   else if(mode == "osm_conv") {
