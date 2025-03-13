@@ -183,9 +183,9 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
 
   auto solver = gmshddm::problem::KSPIterativeSolver< PetscScalar >("gmres");
   std::unique_ptr< gmshfem::system::AbstractMonitor > monitor = std::make_unique< MonitorL2ErrorOSM >("ddm_field_" + std::to_string(order) + "_g_" + std::to_string(gorder) + "_" + config.name(), omega(rank), sol, u(rank), formulation, u);
-  gmshfem::post::save(sol, omega(rank), "sol_" + std::to_string(rank));
+  //gmshfem::post::save(sol, omega(rank), "sol_" + std::to_string(rank));
   formulation._monitor = (std::move(monitor));
-  formulation.solve(solver, 1e-6, 500, true, false);
+  formulation.solve(solver, 1e-6, 100, true, true);
 
   //save(u.buildUnifiedField(), u.getLocalDomain(), "sol_osm_rank_" + std::to_string(mpi::getMPIRank()));
   //save(abs(u.buildUnifiedField() - sol), u.getLocalDomain(), "delta_osm_" + std::to_string(rank));
