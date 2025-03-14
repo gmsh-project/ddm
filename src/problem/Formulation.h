@@ -76,6 +76,8 @@ namespace gmshddm
       std::unordered_map< unsigned int, Mat > _volumePhysicalSols;
       std::unordered_map< unsigned int, Mat > _volumeRHSs;
       std::unordered_map< unsigned int, Vec > _localGs; // TODO not do that
+      std::unordered_map< unsigned int, PetscScalar*> _localGsCudaPtr;
+      std::unordered_map< unsigned int, unsigned int> _localGsSize;
     
     public:
       bool _useMagma;

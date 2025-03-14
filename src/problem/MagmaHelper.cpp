@@ -38,6 +38,7 @@ namespace gmshddm
       magma_free( _d_info_array );
       magma_free( _dA_array );
       magma_free( _dB_array );
+      magma_free( _hB_array );
       magma_free( _dX_array );
       magma_free( _d_ipiv_array );
       magma_free( _d_Mult_array );
@@ -178,6 +179,22 @@ namespace gmshddm
       return true;
       #endif
     }
+
+    template< class T_Scalar >
+    void MagmaHelper<T_Scalar>::createOutgoingGVolumes(std::unordered_map< unsigned, Vec > &outgoingGVolume)
+    {
+      #ifndef HAVE_MAGMA
+      throw gmshfem::common::Exception("MAGMA is not available");
+      #else
+      for (size_t i = 0; i < _numMatrices; i++){
+        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+          VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolume[_ids[i]]);
+        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          // ?
+        }
+      }
+      #endif
+    }
     
     template< class T_Scalar >
     void MagmaHelper<T_Scalar>::convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
@@ -196,6 +213,7 @@ namespace gmshddm
       magma_malloc( (magma_ptr*) &_d_X, _lddx*numRhs*_numMatrices*sizeof(Magma_Scalar) );
       magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc( (magma_ptr*) &_d_B, _lddb*numRhs*_numMatrices*sizeof(Magma_Scalar) );
+      magma_malloc_cpu( (void**) &_hB_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc( (void**) &_dB_array,    _numMatrices * sizeof(Magma_Scalar*) );
 
       std::cout << "Vectors allocated." << std::endl;
@@ -290,26 +308,16 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::setMultRHS(std::unordered_map< unsigned int, const PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize){
+    void MagmaHelper<T_Scalar>::setMultRHS(std::unordered_map< unsigned int, PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize){
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       for (size_t i = 0; i < _numMatrices; ++i) {
-        auto size = _localGsSize[_ids[i]];
-        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-          auto pointer = reinterpret_cast<const double*>(_localGsCudaPtr[_ids[i]]);
-          magma_copyvector(2 * size, sizeof(double), pointer, 1, _d_B + i*_lddb, 1, _queue);
-        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-          auto pointer = reinterpret_cast<const float*>(_localGsCudaPtr[_ids[i]]);
-          magma_copyvector(2 * size, sizeof(float), pointer, 1, _d_B + i*_lddb, 1, _queue);
-        } else if constexpr(std::is_same_v<T_Scalar, double>) {
-          auto pointer = _localGsCudaPtr[_ids[i]];
-          _d_B[i*_ldb] = pointer[i];
-        } else {
-          auto pointer = _localGsCudaPtr[_ids[i]];
-          _d_B[i*_ldb] = pointer[i];
-        }
+        auto pointer = reinterpret_cast<Magma_Scalar*>(_localGsCudaPtr[_ids[i]]);
+        // Yes, I'm technically doing a segfault and yes I don't care 😎
+        _hB_array[i] = pointer;
       }
+      magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hB_array, 1, _dB_array, 1, _queue);
       #endif
     }
 
@@ -397,7 +405,7 @@ namespace gmshddm
       for (size_t i = 0; i < _numMatrices; ++i) {
         PetscLogEventBegin(getVec, 0, 0, 0, 0);
         auto vector = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
-        PetscInt n = _vectorSize[_ids[i]];
+        PetscInt n = _vectorSize[i];
         PetscScalar *petscArray;
         VecCUDAGetArray(vector, &petscArray);
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -479,9 +487,6 @@ namespace gmshddm
       std::cout << " - rhsMat_n :  " << _rhsMat_n << std::endl;
       
       if (_rhsMat_m != _paddedMatrixSize) {
-        std::cout << " - padded size :  " << _paddedMatrixSize << std::endl;
-        std::cout << " - rhsMat_m :  " << _rhsMat_m << std::endl;
-        std::cout << " - rhsMat_n :  " << _rhsMat_n << std::endl;
         throw gmshfem::common::Exception("Je comprends pas comment c'est possible HAHAHA Roland tu dois réfléchir !");
       }
       

@@ -71,7 +71,8 @@ namespace gmshddm
         void getSolutionGPUMRES(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
         void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
         void setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified);
-        void setMultRHS(std::unordered_map< unsigned int, const PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
+        void setMultRHS(std::unordered_map< unsigned int, PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
+        void createOutgoingGVolumes(std::unordered_map< unsigned, Vec > &outgoingGVolumes);
       
       private:
         PetscInt _paddedMatrixSize;
@@ -97,8 +98,12 @@ namespace gmshddm
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_dB_array = NULL;
         Magma_Scalar **_dX_array = NULL;
+
         Magma_Scalar **_d_Mult_array = NULL;
+        Magma_Scalar **_hB_array = NULL;
+
         magma_int_t **_d_ipiv_array = NULL;
+
         #endif // HAVE_MAGMA
         // Ordre des opérations : dMult * dB = dX puis gesv(dA, dX) = dX
     };

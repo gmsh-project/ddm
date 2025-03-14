@@ -1160,6 +1160,9 @@ namespace gmshddm
       if(mustAssemble) {
 
         assemble();
+        if (_useGPUMRES){
+          _magmaHelper->createOutgoingGVolumes(algebraicHelpers.outgoingGVolume);
+        }
         time.tock();
         if(MPI_Rank == 0) {
           gmshfem::msg::info << "Done pre-processing and assembling in " << time << "s" << gmshfem::msg::endl;
@@ -1383,6 +1386,12 @@ namespace gmshddm
 
       // Call the AbstractIterativeSolver object
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
+      if (_useGPUMRES){
+        VecSetType(algebraicHelpers.Gread, VECMPICUDA);
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          VecSetType(algebraicHelpers.outgoingGVolume[idom], VECCUDA);
+        }
+      }
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
       _numberOfIterations = solver.absoluteResidual().size();
 
@@ -1431,9 +1440,12 @@ namespace gmshddm
       }
 
       if(sameMatrixWithArtificialAndPhysicalSources) {
+        // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_useMagma){
           _magmaHelper->solveOnly();
-          _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
+          if(!_useGPUMRES){
+            _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
+          }
           // Everything should be independant ? Each thing is at it's own idom ?
           //#pragma omp parallel for
           for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -1487,6 +1499,7 @@ namespace gmshddm
       }
 
       // To optimize
+      // Not done
       if (!sameMatrixWithArtificialAndPhysicalSources) {
         for(auto idom = 0ULL; idom < size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
@@ -2131,10 +2144,15 @@ namespace gmshddm
       PetscLogEventRegister("Alg: offsetDomain", 0, &offsetDomain);
 
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
-      const PetscScalar *petscArray;
+      PetscScalar *petscNCArray;
+      const PetscScalar * petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
-      PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
+      if (_useGPUMRES){
+        PetscCall(VecCUDAGetArray(algebraicHelpers.Gread, &petscNCArray));
+      } else {
+        PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
+      }
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
       if (_useMagma){
@@ -2146,13 +2164,22 @@ namespace gmshddm
           PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
           auto [shift, endIdx] = _offsets[idom];
           PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
-          Vec localg;
-          PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
-          this->_localGs[idom] = localg;
+          if (_useGPUMRES){
+            this->_localGsCudaPtr[idom] = petscNCArray + shift;
+            this->_localGsSize[idom] = endIdx - shift;
+          } else {
+            Vec localg;
+            PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
+            this->_localGs[idom] = localg;
+          }
         }
         PetscLogEventEnd(offsetStuff, 0, 0, 0, 0);
         PetscLogEventBegin(magmaMRHS, 0, 0, 0, 0);
-        _magmaHelper->uploadMultRHS(_localGs);
+        if (_useGPUMRES){
+          _magmaHelper->setMultRHS(_localGsCudaPtr, _localGsSize);
+        } else {
+          _magmaHelper->uploadMultRHS(_localGs);
+        }
         PetscLogEventEnd(magmaMRHS, 0, 0, 0, 0);
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _magmaHelper->updateRHS();
@@ -2176,8 +2203,12 @@ namespace gmshddm
           shift = endIdx;
         }
       }
-
-      VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray);
+      if (_useGPUMRES){
+        VecCUDARestoreArray(algebraicHelpers.Gread, &petscNCArray);
+      } else {
+        VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray);
+      }
+      
       //VecDestroy(&Gmapped);
 
       PetscFunctionReturn(0);
@@ -2736,7 +2767,12 @@ namespace gmshddm
             gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
             
             VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
-            VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
+            // Will PROBABLY destroy the code if too much VRAM is used
+            if (_useMagma && _useGPUMRES){
+              // HMMMMMMM
+            } else {
+              VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
+            }
             
             _volume[idom]->setSystemToZero();
 
@@ -2808,13 +2844,21 @@ namespace gmshddm
         algebraicHelpers.fromVolumeToInterfaceScatters.clear();
 
         Vec localgout;
-        VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+        if (_useGPUMRES){
+          VecCreateSeqCUDA(MPI_COMM_SELF, currentOffset, &localgout);
+        } else {
+          VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+        }
         for(unsigned idom = 0; idom < size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             IS shiftedIdentity;
             ISCreateStride(MPI_COMM_SELF, interfaceSizes[idom], interfaceOffsets[idom], 1, &shiftedIdentity);
             Vec dummyIn;
-            VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+            if (_useGPUMRES){
+              VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+            } else {
+              VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+            }
             VecScatterCreate(dummyIn, interfaceIndices[idom], localgout, shiftedIdentity, &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
             VecDestroy(&dummyIn);
             ISDestroy(&shiftedIdentity);
@@ -3279,7 +3323,6 @@ namespace gmshddm
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
       auto err = formulation->_fromPetscToAlgebraicRHS(X);
-      
       if(err != PETSC_SUCCESS)
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
@@ -3296,13 +3339,15 @@ namespace gmshddm
       if (formulation->_useMagma){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         formulation->_magmaHelper->solveOnly();
-        PetscLogEventBegin(getSolution, 0, 0, 0, 0);
-        formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolume);
-        PetscLogEventEnd(getSolution, 0, 0, 0, 0);
+        
+        if (!formulation->_useGPUMRES){
+          PetscLogEventBegin(getSolution, 0, 0, 0, 0);
+          formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolume);
+          PetscLogEventEnd(getSolution, 0, 0, 0, 0);
+        }
         PetscLogEventBegin(vecScaleAfterSolution, 0, 0, 0, 0);
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
-            //PetscCall(VecScale(formulation->algebraicHelpers.outgoingGVolume.at(idom), -1.));
             sols[idom] = formulation->algebraicHelpers.outgoingGVolume.at(idom);
           }
         }
@@ -3330,16 +3375,30 @@ namespace gmshddm
 
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       Vec local;
-      VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          PetscInt volsize;
-          VecGetSize(sols[idom], &volsize);
-          // Begin all then end all ?
-          VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
-          VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
+      if (formulation->_useGPUMRES){
+        VecCreateSeqCUDA(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+      } else {
+        VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+      }
+
+      if (formulation->_useMagma){
+        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            // Begin all then end all ?
+            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+          }
+        }
+      } else {
+        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            // Begin all then end all ?
+            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
+            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
+          }
         }
       }
+      
       // Optim: scatter globally to distributed vec
       VecCopy(local, Y);
       VecDestroy(&local);
