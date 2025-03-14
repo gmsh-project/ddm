@@ -3345,13 +3345,6 @@ namespace gmshddm
           formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolume);
           PetscLogEventEnd(getSolution, 0, 0, 0, 0);
         }
-        PetscLogEventBegin(vecScaleAfterSolution, 0, 0, 0, 0);
-        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            sols[idom] = formulation->algebraicHelpers.outgoingGVolume.at(idom);
-          }
-        }
-        PetscLogEventEnd(vecScaleAfterSolution, 0, 0, 0, 0);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
