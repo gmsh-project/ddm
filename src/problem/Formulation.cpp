@@ -1528,6 +1528,8 @@ namespace gmshddm
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
+      PetscFinalize();
+
       return time;
     }
 
