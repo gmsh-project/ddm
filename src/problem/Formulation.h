@@ -109,6 +109,8 @@ namespace gmshddm
         std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
         std::unordered_map< unsigned, Mat> rhsMatricesSparsified;
 
+        VecScatter fromVolumeToInterfaceScatter;
+
         // For each (field, i, j) we need to map the values of g_ji to the volume dofs of g_ij
         // For each subdomain (i) we have a map from (field, j) to the local dofs of g_ij
         using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
@@ -121,8 +123,15 @@ namespace gmshddm
         VecScatter blockedGlobalInterfaceScatter = nullptr;
         Vec superG = nullptr;
 
+        Vec superOutgoingGVolume = nullptr;
+
         // Custom KSP instead of gmshFEM, to customiez subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
+
+        std::map<unsigned, IS> interfaceIndices;
+        std::map<unsigned, IS> shiftedIdentity;
+
+        std::unordered_map< unsigned, unsigned > interfaceSizes;
 
       } algebraicHelpers;
 

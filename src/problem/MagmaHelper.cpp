@@ -181,18 +181,53 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::createOutgoingGVolumes(std::unordered_map< unsigned, Vec > &outgoingGVolume)
+    void MagmaHelper<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGsize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      // Create "Full" PetscMPIVector
+      VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       for (size_t i = 0; i < _numMatrices; i++){
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-          VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolume[_ids[i]]);
+          VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
           // ?
         }
       }
+      // Create global scatter
+      IS superInterfaceIndices;
+      IS superShiftedIdentity;
+      Vec localGout;
+      std::vector<PetscInt> interfIndices;
+      std::vector<PetscInt> shiftedIndices;
+      VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
+      for (size_t i = 0; i < _numMatrices; i++){
+        IS currentInterface = _interfaceIndices[_ids[i]];
+        const PetscInt* indices;
+        ISGetIndices(currentInterface, &indices);
+        for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++)
+          interfIndices.push_back(indices[j] + i*_lddx);
+        ISRestoreIndices(currentInterface, &indices);
+
+        IS currentShift = _shiftedIdentity[_ids[i]];
+        ISGetIndices(currentShift, &indices);
+        for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++)
+          shiftedIndices.push_back(indices[j]);
+        ISRestoreIndices(currentShift, &indices);
+
+        ISDestroy(&currentInterface);
+        ISDestroy(&currentShift);
+      }
+
+      ISCreateGeneral(MPI_COMM_SELF, interfIndices.size(), interfIndices.data(), PETSC_COPY_VALUES, &superInterfaceIndices);
+      ISCreateGeneral(MPI_COMM_SELF, shiftedIndices.size(), shiftedIndices.data(), PETSC_COPY_VALUES, &superShiftedIdentity);
+
+      VecScatterCreate(outgoingGVolumeVec, superInterfaceIndices, localGout, superShiftedIdentity, &fromVolumeToInterfaceScatter);
+
+      ISDestroy(&superInterfaceIndices);
+      ISDestroy(&superShiftedIdentity);
+
       #endif
     }
     
@@ -497,6 +532,8 @@ namespace gmshddm
       _sizeMult = (unsigned long long)_ldMult * (unsigned long long)_rhsMat_n * (unsigned long long)_numMatrices; // Ici on a une matrice rectangulaire !!!
       _ldb = _rhsMat_n;
       _lddb = magma_roundup(_rhsMat_n, 32);
+      std::cout << " - ldb :  " << _ldb << std::endl;
+      std::cout << " - lddb :  " << _lddb << std::endl;
       std::cout << " - ldMult :  " << _ldMult << std::endl;
       std::cout << " - lddMult :  " << _lddMult << std::endl;
       std::cout << " - sizeMult :  " << _sizeMult << std::endl;
