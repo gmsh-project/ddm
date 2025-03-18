@@ -414,7 +414,7 @@ namespace gmshddm
             gmshfem::msg::print << "Recreating system" << gmshfem::msg::endl;
             _volume[idom]->removeSystem();
             _volume[idom]->initSystem();
-            _volume[idom]->pre();
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
             _volume[idom]->assemble();
             gmshfem::algebra::MatrixCRS< T_Scalar > A;
             _volume[idom]->getLHS(A);
@@ -534,7 +534,7 @@ namespace gmshddm
           else {
             _volume[idom]->removeSystem();
             _volume[idom]->initSystem();
-            _volume[idom]->pre();
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
             _volume[idom]->assemble();
             _deactivateBilinear(idom);
           }
@@ -1161,7 +1161,7 @@ namespace gmshddm
 
         assemble();
         if (_useGPUMRES){
-          _magmaHelper->createOutgoingGVolumes(algebraicHelpers.outgoingGVolume);
+          _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
         }
         time.tock();
         if(MPI_Rank == 0) {
@@ -1371,7 +1371,7 @@ namespace gmshddm
           else {
             _volume[idom]->removeSystem();
             _volume[idom]->initSystem();
-            _volume[idom]->pre();
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
             _volume[idom]->assemble();
             _deactivateBilinear(idom);
           }
@@ -1384,9 +1384,6 @@ namespace gmshddm
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
       if (_useGPUMRES){
         VecSetType(algebraicHelpers.Gread, VECMPICUDA);
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          VecSetType(algebraicHelpers.outgoingGVolume[idom], VECCUDA);
-        }
       }
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
       _numberOfIterations = solver.absoluteResidual().size();
@@ -1419,7 +1416,7 @@ namespace gmshddm
           else {
             _volume[idom]->removeSystem();
             _volume[idom]->initSystem();
-            _volume[idom]->pre();
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
           }
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
@@ -1683,7 +1680,7 @@ namespace gmshddm
             else {
               _volume[idom]->removeSystem();
               _volume[idom]->initSystem();
-              _volume[idom]->pre();
+              _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
             }
             gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
@@ -1803,7 +1800,7 @@ namespace gmshddm
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         _volume[idom]->removeSystem();
         _volume[idom]->initSystem();
-        _volume[idom]->pre();
+        _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
         _volume[idom]->assemble();
         _deactivateBilinear(idom);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
@@ -1952,7 +1949,7 @@ namespace gmshddm
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         _volume[idom]->removeSystem();
         _volume[idom]->initSystem();
-        _volume[idom]->pre();
+        _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
         _volume[idom]->assemble();
         _deactivateBilinear(idom);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
@@ -2186,7 +2183,7 @@ namespace gmshddm
             continue;
           }
           PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
-          auto [shift, endIdx] = _offsets[idom];;
+          auto [shift, endIdx] = _offsets[idom];
           PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
 
           PetscLogEventBegin(matmult, 0, 0, 0, 0);
@@ -2430,7 +2427,7 @@ namespace gmshddm
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          _volume[idom]->pre();
+          _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
@@ -2689,10 +2686,8 @@ namespace gmshddm
 
       // Keep track of where each subdomain starts in the global G vector
       unsigned currentOffset = 0;
-      std::map<unsigned, IS> interfaceIndices;
       std::map<unsigned, unsigned> interfaceOffsets;
 
-      std::unordered_map< unsigned, unsigned > interfaceSizes;
       _setupG_ijIndices();
       if (mpi::getMPIRank() == 0)
         gmshfem::msg::info << "_setupG_ijIndices done." << gmshfem::msg::endl;
@@ -2793,15 +2788,20 @@ namespace gmshddm
 
             IS is;
             ISCreateGeneral(MPI_COMM_SELF, interfaceSize, indices.data(), PETSC_COPY_VALUES, &is);
-            interfaceIndices[idom] = is;
+            algebraicHelpers.interfaceIndices[idom] = is;
 
-            interfaceSizes[idom] = interfaceSize;
+            algebraicHelpers.interfaceSizes[idom] = interfaceSize;
           }
         }
 
         algebraicHelpers.localGsize = currentOffset;
         algebraicHelpers.allRStarts.resize(mpi::getMPISize());
-        VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+        if (_useGPUMRES){
+          VecCreateMPICUDA(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+        } else {
+          VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+        }
+        
         PetscInt rstart, fullsize;
         (VecGetOwnershipRange(algebraicHelpers.Gread, &rstart, nullptr)); // TODO: petsccall ?
         VecGetSize(algebraicHelpers.Gread, &fullsize);
@@ -2847,20 +2847,19 @@ namespace gmshddm
         }
         for(unsigned idom = 0; idom < size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
-            IS shiftedIdentity;
-            ISCreateStride(MPI_COMM_SELF, interfaceSizes[idom], interfaceOffsets[idom], 1, &shiftedIdentity);
+            ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
             Vec dummyIn;
             if (_useGPUMRES){
               VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
             } else {
               VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
             }
-            VecScatterCreate(dummyIn, interfaceIndices[idom], localgout, shiftedIdentity, &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
+            VecScatterCreate(dummyIn, algebraicHelpers.interfaceIndices[idom], localgout, algebraicHelpers.shiftedIdentity[idom], &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
             VecDestroy(&dummyIn);
-            ISDestroy(&shiftedIdentity);
-            ISDestroy(&interfaceIndices[idom]);
+            //ISDestroy(&shiftedIdentity);
+            //ISDestroy(&interfaceIndices[idom]);
+          }
         }
-      }
       VecDestroy(&localgout);
 
 
@@ -3022,7 +3021,12 @@ namespace gmshddm
 
       // Vectors with correct layout of a g vector
       Vec dummyVecIn, dummyVecOut;
-      PetscCall(VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
+      if (_useGPUMRES){
+        PetscCall(VecCreateMPICUDA(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
+      } else {
+        PetscCall(VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
+      }
+      
       PetscCall(VecDuplicate(dummyVecIn, &dummyVecOut));
 
       PetscInt rstart, rend;
@@ -3371,11 +3375,16 @@ namespace gmshddm
       }
 
       if (formulation->_useMagma){
-        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            // Begin all then end all ?
-            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
-            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+        if(formulation->_useGPUMRES){
+          VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, local, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, local, INSERT_VALUES, SCATTER_FORWARD);
+        } else {
+          for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+            if(mpi::isItMySubdomain(idom)) {
+              // Begin all then end all ?
+              VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+              VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+            }
           }
         }
       } else {

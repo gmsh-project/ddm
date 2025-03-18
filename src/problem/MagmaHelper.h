@@ -72,7 +72,7 @@ namespace gmshddm
         void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
         void setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified);
         void setMultRHS(std::unordered_map< unsigned int, PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
-        void createOutgoingGVolumes(std::unordered_map< unsigned, Vec > &outgoingGVolumes);
+        void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes);
       
       private:
         PetscInt _paddedMatrixSize;
