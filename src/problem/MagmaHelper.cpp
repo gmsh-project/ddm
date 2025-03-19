@@ -189,11 +189,7 @@ namespace gmshddm
       // Create "Full" PetscMPIVector
       VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       for (size_t i = 0; i < _numMatrices; i++){
-        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-          VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
-        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-          // ?
-        }
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
       }
       // Create global scatter
       IS superInterfaceIndices;
