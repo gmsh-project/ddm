@@ -1179,7 +1179,7 @@ namespace gmshddm
       }
     }
 
-
+    // Takes some time
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::assemble()
     {
@@ -1534,7 +1534,7 @@ namespace gmshddm
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
-      PetscFinalize();
+      //PetscFinalize();
 
       return time;
     }
@@ -2673,6 +2673,7 @@ namespace gmshddm
       return shift;
     }
 
+    // Takes way less time than assemble (and doesn't seem to be easily //isable since it deals with the global vector G)
     template< class T_Scalar >
     void Formulation< T_Scalar >::_preproAlgebraic()
     {
