@@ -187,9 +187,23 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       // Create "Full" PetscMPIVector
+      #ifdef USE_CUDA
       VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      #elif defined(USE_HIP)
+      VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      #else
+      // Should not be possible and will break itself in like 15 instructions
+      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+      #endif
       for (size_t i = 0; i < _numMatrices; i++){
+        #ifdef USE_CUDA
         VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
+        #else
+        // Should be even less possible
+        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+        #endif
       }
       // Create global scatter
       IS superInterfaceIndices;
@@ -197,6 +211,14 @@ namespace gmshddm
       Vec localGout;
       std::vector<PetscInt> interfIndices;
       std::vector<PetscInt> shiftedIndices;
+      #ifdef USE_CUDA
+      VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
+      #elif defined(USE_HIP)
+      VecCreateSeqHIP(MPI_COMM_SELF, localGsize, &localGout);
+      #else
+      // Should be even less possible
+      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+      #endif
       VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
       for (size_t i = 0; i < _numMatrices; i++){
         IS currentInterface = _interfaceIndices[_ids[i]];

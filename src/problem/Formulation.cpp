@@ -63,7 +63,14 @@ namespace gmshddm
     {
 #if defined(HAVE_MAGMA)
     _useMagma = useMagma;
+    #if defined(USE_CUDA) || defined(USE_HIP)
     _useGPUMRES = useGPUMRES;
+    #else
+    if (useGPUMRES){
+      gmshfem::msg::warning << "Neither CUDA nor HIP found ! PETSC GPU support won't be used." << gmshfem::msg::endl;
+    }
+      
+    #endif
     if (_useMagma){
       gmshfem::msg::info << "GMSHDDM has been compiled with MAGMA. MAGMA will be used." << gmshfem::msg::endl;
       _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma);
@@ -1052,7 +1059,7 @@ namespace gmshddm
         } else {
           // Too little VRAM available -> Don't use Magma
           _useMagma = false;
-          gmshfem::msg::warning << "Not enough VRAM available to use Magma. Switching to CPU PETSc." << gmshfem::msg::endl;
+          gmshfem::msg::warning << "Not enough VRAM available to use Magma. Switching to CPU PETSc for direct solving." << gmshfem::msg::endl;
         }
       }
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
@@ -1137,7 +1144,13 @@ namespace gmshddm
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
+      #ifdef USE_CUDA
         VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+      #elif defined(USE_HIP)
+      VecCreateMPIHIP(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+      #else
+      VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+      #endif
       
       Vec tmp;
       MatDenseGetColumnVecRead(_B, 0, &tmp);
@@ -2292,7 +2305,16 @@ namespace gmshddm
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       if (_useGPUMRES){
+        #ifdef USE_CUDA
         PetscCall(VecCUDAGetArray(algebraicHelpers.Gread, &petscNCArray));
+        #elif defined(USE_HIP)
+        PetscCall(VecHIPGetArray(algebraicHelpers.Gread, &petscNCArray));
+        #else
+        // Something is wrong should warn about it
+        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        _useGPUMRES = false;
+        PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
+        #endif
       } else {
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
       }
@@ -2347,7 +2369,16 @@ namespace gmshddm
       }
       }
       if (_useGPUMRES){
-        VecCUDARestoreArray(algebraicHelpers.Gread, &petscNCArray);
+        #ifdef USE_CUDA
+        PetscCall(VecCUDARestoreArray(algebraicHelpers.Gread, &petscNCArray));
+        #elif defined(USE_HIP)
+        PetscCall(VecHIPRestoreArray(algebraicHelpers.Gread, &petscNCArray));
+        #else
+        // Something is wrong should warn about it
+        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        _useGPUMRES = false;
+        PetscCall(VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray));
+        #endif
       } else {
       VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray);
       }
@@ -2965,8 +2996,17 @@ namespace gmshddm
 
         algebraicHelpers.localGsize = currentOffset;
         algebraicHelpers.allRStarts.resize(mpi::getMPISize());
-        if (_useGPUMRES){
+        if (_useGPUMRES){ // USE_CUDA OR USE_HIP SHOULD be defined (I hope)
+          #ifdef USE_CUDA
           VecCreateMPICUDA(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+          #elif defined(USE_HIP)
+          VecCreateMPIHIP(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+          #else
+          // Something is wrong should warn about it
+          gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+          _useGPUMRES = false;
+          VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+          #endif
         } else {
         VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
         }
@@ -3010,7 +3050,16 @@ namespace gmshddm
 
         Vec localgout;
         if (_useGPUMRES){
+          #ifdef USE_CUDA
           VecCreateSeqCUDA(MPI_COMM_SELF, currentOffset, &localgout);
+          #elif defined(USE_HIP)
+          VecCreateSeqHIP(MPI_COMM_SELF, currentOffset, &localgout);
+          #else
+          // Something is wrong should warn about it
+          gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+          _useGPUMRES = false;
+          VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+          #endif
         } else {
         VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
         }
@@ -3019,7 +3068,16 @@ namespace gmshddm
             ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
             Vec dummyIn;
             if (_useGPUMRES){
+              #ifdef USE_CUDA
               VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+              #elif defined(USE_HIP)
+              VecCreateSeqHIP(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+              #else
+              // Something is wrong should warn about it
+              gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+              _useGPUMRES = false;
+              VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+              #endif
             } else {
             VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
             }
@@ -3191,7 +3249,16 @@ namespace gmshddm
       // Vectors with correct layout of a g vector
       Vec dummyVecIn, dummyVecOut;
       if (_useGPUMRES){
+        #ifdef USE_CUDA
         PetscCall(VecCreateMPICUDA(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
+        #elif defined(USE_HIP)
+        PetscCall(VecCreateMPIHIP(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
+        #else
+        // Something is wrong should warn about it
+        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        _useGPUMRES = false;
+        PetscCall(VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
+        #endif
       } else {
       PetscCall(VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
       }
@@ -3537,7 +3604,16 @@ namespace gmshddm
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       Vec local;
       if (formulation->_useGPUMRES){
+        #ifdef USE_CUDA
         VecCreateSeqCUDA(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIP(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+        #else
+        // Something is wrong should warn about it
+        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        formulation->_useGPUMRES = false;
+        VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+        #endif
       } else {
       VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }

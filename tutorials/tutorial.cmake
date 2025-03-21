@@ -120,14 +120,45 @@ if(MPI_FOUND)
   set(CMAKE_Fortran_COMPILER ${MPI_Fortran_COMPILER})
 endif()
 
-find_package(CUDA QUIET)
-if(CUDA_FOUND)
-	message(STATUS "CUDA found: ${CUDA_VERSION}")
-	set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Ajustez l'architecture selon vos besoins
-	list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
-	list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+SET(MAGMA_LIBRARIES)
+SET(MAGMA_INCLUDE_DIR)
+
+find_library(MAGMA_LIB magma
+  HINTS $ENV{MAGMA_DIR} /usr/local
+  PATH_SUFFIXES lib QUIET)
+
+find_path(MAGMA_INCLUDE_DIR magma_v2.h 
+  HINTS $ENV{MAGMA_HOME} /usr/local
+  PATH_SUFFIXES include QUIET)
+
+if(MAGMA_LIB AND MAGMA_INCLUDE_DIR)
+  find_package(CUDA QUIET)
+  if(CUDA_FOUND)
+    message(STATUS "CUDA found: ${CUDA_VERSION}")
+    set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Ajustez l'architecture selon vos besoins
+    list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
+    list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+  else()
+    message(STATUS "CUDA not found, searching for HIP")
+    find_package( HIP QUIET)
+    if (HIP_FOUND)
+      message( STATUS "Found HIP ${HIP_VERSION}" )
+      message( STATUS "    HIP_INCLUDE_DIRS:   ${HIP_INCLUDE_DIRS}"   )
+      message( STATUS "GPU_TARGET:  ${GPU_TARGET}"   )
+
+      list(APPEND EXTRA_INCS ${HIP_INCLUDE_DIRS})
+      list(APPEND EXTRA_LIBS ${HIP_LIBRARIES})
+    else()
+      message(WARNING "Neither CUDA nor HIP found ! Magma might not link properly ! Continuing ...")
+    endif()
+  endif()
+  list(APPEND EXTRA_LIBS ${MAGMA_LIB})
+  list(APPEND EXTRA_INCS ${MAGMA_INCLUDE_DIR})
+  message(STATUS "Found MAGMA library: ${MAGMA_LIB}")
+  message(STATUS "Found MAGMA include: ${MAGMA_INCLUDE_DIR}")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -lmagma")
 else()
-	message(WARNING "CUDA not found, disabling CUDA support")
+  message(WARNING "Could not find MAGMA library. Disabling MAGMA.")
 endif()
 
 include_directories(${EXTRA_INCS})

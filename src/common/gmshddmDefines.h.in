@@ -12,6 +12,8 @@
 #cmakedefine HAVE_PETSC
 #cmakedefine HAVE_MPI
 #cmakedefine HAVE_MAGMA
+#cmakedefine USE_CUDA
+#cmakedefine USE_HIP
 
 #define GMSHDDM_MAJOR_VERSION     ${GMSHDDM_MAJOR_VERSION}
 #define GMSHDDM_MINOR_VERSION     ${GMSHDDM_MINOR_VERSION}
