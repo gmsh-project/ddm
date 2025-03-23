@@ -62,7 +62,7 @@ class TaylorOrderTwo : public AbstractOO2Config
   OO2 coefs(gmshfem::function::ScalarFunction<PetscScalar> k) const override
   {
     return {im * k * cos(_alpha / 2),
-            im / (2.0 * k) * PetscScalar(cos(_alpha / 2), -sin(_alpha / 2))};
+            im / (2.0 * k) * PetscScalar(cos(_alpha / 2), +sin(-_alpha / 2))};
   }
 };
 

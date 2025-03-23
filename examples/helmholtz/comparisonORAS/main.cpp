@@ -172,7 +172,7 @@ static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > deserializeS
   return slowness;
 }
 
-void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
+void solveORAS(const example::AbstractMesh &myMesh, const AbstractOO2Config& config, gmshfem::function::ScalarFunction< PetscScalar > k, int order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE type = gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS)
 {
   // ORAS
   auto rank = mpi::getMPIRank();
@@ -185,11 +185,15 @@ void solveORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFun
   gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
 
+  auto S = config.coefs(k).S;
+  auto dS = config.coefs(k).dS;
+
 
   formulation.integral(grad(dof(u_oras)), grad(tf(u_oras)), omega | overlap, gauss);
   formulation.integral(-k * k * dof(u_oras), tf(u_oras), omega | overlap, gauss);
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma | gammaOvlp, gauss); // ABC
-  formulation.integral(-im * k * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
+  formulation.integral(-S * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
+  formulation.integral(+dS * grad(dof(u_oras)), grad(tf(u_oras)), overlapBnd, gauss); // ABC as transmission condition
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
     formulation.setCurrentRHS(srcIdx);
@@ -480,10 +484,10 @@ int main(int argc, char **argv)
   }
 
   if(mode == "oras") {
-    solveORAS(*mesh, k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
+    solveORAS(*mesh, TaylorOrderTwo("oo2_basic", pi/2), k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
   }
   else if(mode == "direct") {
-    solveORAS(*mesh, k, order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT);
+    solveORAS(*mesh, TaylorOrderZero("oo0_basic", 0.0), k, order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT);
   }
   else if(mode == "osm") {
     //auto k = 0.5 * 2 * 3.1415 / example::OBS_Crustal::getInterpolation();

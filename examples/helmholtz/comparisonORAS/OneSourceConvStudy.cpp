@@ -36,7 +36,7 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   formulation.integral(-k * k * dof(u_oras), tf(u_oras), omega | overlap, gauss);
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma | gammaOvlp, gauss); // ABC
   formulation.integral(-S * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
-  formulation.integral(-dS * grad(dof(u_oras)), grad(tf(u_oras)), overlapBnd, gauss);
+  formulation.integral(+dS * grad(dof(u_oras)), grad(tf(u_oras)), overlapBnd, gauss);
 
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
@@ -143,7 +143,7 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation(i).integral(-S * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-      formulation(i).integral(-dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
+      formulation(i).integral(dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(-dof(g(i, j)), tf(u(i)), sigma(i, j), gauss));
     }
 
@@ -152,7 +152,7 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       const unsigned int j = topology[i][jj];
       formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
       formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i).integral(2.0 * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
+      formulation(i).integral(-2.0 * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
   }
