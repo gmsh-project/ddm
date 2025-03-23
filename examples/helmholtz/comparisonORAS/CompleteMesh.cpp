@@ -20,7 +20,6 @@ namespace example
     }
     else {
       gmsh::merge(name + "_" + std::to_string(ndom) + "_" + std::to_string(rank + 1) + ".msh");
-      dumpEdges();
     }
     _omega = gmshddm::domain::Subdomain(ndom);
     gmshfem::domain::Domain omegaFull = gmshfem::domain::Domain("omega");
