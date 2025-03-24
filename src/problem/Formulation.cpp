@@ -1253,12 +1253,7 @@ namespace gmshddm
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
 
       PetscLogEventBegin(offsetCompute, 0, 0, 0, 0);
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) {
-          continue;
-        }
-        _offsets[idom] = _offsetOfDomain(idom);
-      }
+      _offsetOfDomain();
       PetscLogEventEnd(offsetCompute, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
@@ -2301,7 +2296,7 @@ namespace gmshddm
           continue;
         }
 
-        auto [shift, endIdx] = _offsetOfDomain(idom);
+        auto [shift, endIdx] = _offsets[idom];
         size_t domGSize = endIdx - shift;
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         Mat gDom;
@@ -2409,12 +2404,8 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    std::pair< unsigned long long, unsigned long long > Formulation< T_Scalar >::_offsetOfDomain(const unsigned long long target) const
+    void Formulation< T_Scalar >::_offsetOfDomain()
     {
-      if(!mpi::isItMySubdomain(target)) {
-        throw gmshfem::common::Exception("Wrong domain looked for: " + std::to_string(target));
-      }
-
       unsigned long long shift = 0;
 
       for(unsigned idom = 0; idom < size(); ++idom) {
@@ -2432,14 +2423,11 @@ namespace gmshddm
           }
         }
 
-        if(idom == target) {
-          return std::make_pair(shift, endIdx);
-        }
+        _offsets[idom] = std::make_pair(shift, endIdx);
+
         shift = endIdx;
       }
-
-
-      throw gmshfem::common::Exception("Wrong domain looked for: " + std::to_string(target));
+      
     }
 
     template< class T_Scalar >
