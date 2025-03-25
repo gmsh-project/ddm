@@ -1227,11 +1227,12 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
-      _clearSubdomainKSP();
-      // Magma : Define the h_A and d_A matrices here ?
-      _setupSubdomainKSP(); // Construct Direct solvers
+      
       if (_useMagma){
-        // For all matrices in _mats
+        // Fill _mats
+        for (auto idom = 0ULL; idom < size(); ++idom)
+          if(mpi::isItMySubdomain(idom))
+            _volume[idom]->getLHS(_mats[idom]);
         bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats);
         if (mem) {
           _magmaHelper->setRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
@@ -1240,6 +1241,10 @@ namespace gmshddm
           _useMagma = false;
           gmshfem::msg::warning << "Not enough VRAM available to use Magma. Switching to CPU PETSc for direct solving." << gmshfem::msg::endl;
         }
+      } else {
+        _clearSubdomainKSP();
+        // Magma : Define the h_A and d_A matrices here ?
+        _setupSubdomainKSP(); // Construct Direct solvers
       }
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
