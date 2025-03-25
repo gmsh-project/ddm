@@ -16,7 +16,7 @@ using example::DIR;
 static const PetscScalar im(0, 1);
 static const std::string gauss = "Gauss10";
 
-std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > solveSingleORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, const AbstractOO2Config &config, int order, std::optional< gmshfem::function::ScalarFunction< PetscScalar > > sol)
+std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > solveSingleORAS(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, std::string name, bool taylor2,  double alpha, int order, std::optional< gmshfem::function::ScalarFunction< PetscScalar > > sol)
 {
   // ORAS for one RHS, compare L² with direct solve
   auto rank = mpi::getMPIRank();
@@ -26,17 +26,41 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   auto gamma = myMesh.getGamma(rank);
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
   auto gammaOvlp = myMesh.getGammaOverlap(rank);
-  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega | gamma, overlap | overlapBnd | gammaOvlp, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");
 
-  const auto& S = config.coefs(k).S;
-  const auto& dS = config.coefs(k).dS;
+  gmshfem::post::save(ScalarFunction< PetscScalar >(1.0), gamma, "gamma_" + std::to_string(rank));
+  gmshfem::post::save(ScalarFunction< PetscScalar >(1.0), gammaOvlp, "gammaOvlp_" + std::to_string(rank));
+  gmshfem::post::save(ScalarFunction< PetscScalar >(1.0), overlapBnd, "overlapBnd_" + std::to_string(rank));
+
+  //auto coefs = config.coefs(k);
+  /*const auto& S = config.coefs(k).S;
+  const auto dS = config.coefs(k).dS;
+  double _alpha = 0.5 * 3.1415;
+  auto myDs = im / (2.0 * k) * PetscScalar(cos(_alpha / 2), +sin(-_alpha / 2));*/
+  ScalarFunction< PetscScalar > S, dS;
+  if (taylor2) {
+    S = im * k * cos(alpha / 2);
+    dS = 0.5 * im / k * (cos(alpha/2) - sin(alpha / 2));
+  }
+  else {
+    S = im * k * (cos(alpha/2) + im * sin(-alpha/2));
+    dS = 0.0;
+  }
 
   formulation.integral(grad(dof(u_oras)), grad(tf(u_oras)), omega | overlap, gauss);
   formulation.integral(-k * k * dof(u_oras), tf(u_oras), omega | overlap, gauss);
   formulation.integral(-im * k * dof(u_oras), tf(u_oras), gamma | gammaOvlp, gauss); // ABC
-  formulation.integral(-S * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
-  formulation.integral(+dS * grad(dof(u_oras)), grad(tf(u_oras)), overlapBnd, gauss);
+  //formulation.integral(-S * dof(u_oras), tf(u_oras), overlapBnd, gauss); // ABC as transmission condition
+  if (taylor2) {
+    formulation.integral(-im * k * cos(alpha/2) * dof(u_oras), tf(u_oras), overlapBnd, gauss);
+    PetscScalar eia2(cos(alpha/2), -sin(alpha/2));
+    formulation.integral((0.5 * eia2 * im / k) * grad(dof(u_oras)), grad(tf(u_oras)), overlapBnd, gauss); // ABC as transmission condition
+  }
+  else {
+    PetscScalar eia2(cos(alpha/2), +sin(alpha/2));
+    formulation.integral(-im * k * eia2 * dof(u_oras), tf(u_oras), overlapBnd, gauss);
+  }
 
   int srcIdx = 0;
   for(const auto &src : myMesh.getAllSources()) {
@@ -63,7 +87,7 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   }
 
 
-  std::unique_ptr< system::AbstractMonitor > monitor = std::make_unique< MonitorL2Error >("oras_" + config.name(), omega, sol.value(), u_oras, formulation);
+  std::unique_ptr< system::AbstractMonitor > monitor = std::make_unique< MonitorL2Error >("oras_" + name, omega, sol.value(), u_oras, formulation);
   formulation.setMonitor(std::move(monitor));
   formulation.solveDistributed(gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS, false);
   gmshfem::post::save(u_oras, omega, "sol_oras_" + std::to_string(rank));
