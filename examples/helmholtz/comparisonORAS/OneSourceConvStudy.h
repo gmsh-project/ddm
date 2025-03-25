@@ -30,8 +30,10 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, gmshfem::field::Fo
   std::optional< gmshfem::function::ScalarFunction< PetscScalar > > sol = std::nullopt);
 
 void solveOSMOnce(const example::AbstractMesh &myMesh,
-                  gmshfem::function::ScalarFunction<PetscScalar> k,
-                  const AbstractOO2Config &config,
+                  gmshfem::function::ScalarFunction< PetscScalar > k,
+                  std::string name,
+                  bool taylor2,
+                  double alpha,
                   int order,
                   int gorder,
                   gmshfem::function::ScalarFunction< PetscScalar > sol);

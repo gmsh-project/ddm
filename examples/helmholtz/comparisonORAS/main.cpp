@@ -484,7 +484,7 @@ int main(int argc, char **argv)
   }
 
   if(mode == "oras") {
-    solveORAS(*mesh, TaylorOrderTwo("oo2_basic", pi/2), k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
+    solveORAS(*mesh, TaylorOrderTwo("oo2_basic", pi*0.5), k, order, system::DISTRIBUTED_SOLVE_TYPE::ORAS);
   }
   else if(mode == "direct") {
     solveORAS(*mesh, TaylorOrderZero("oo0_basic", 0.0), k, order, gmshfem::system::DISTRIBUTED_SOLVE_TYPE::DIRECT);
@@ -504,42 +504,55 @@ int main(int argc, char **argv)
   else if(mode == "oras_conv") {
     std::string postfix = "_ndom_" + std::to_string(ndom);
     //auto monoSol = solveSingleMonoDomain(*mesh, k, order);
-    auto directSol = solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_0" + postfix, 0.0), order, std::nullopt);
-    solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2" + postfix, 3.1415/2), order, directSol);
-    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2" + postfix, 3.1415/2), order, directSol);
-    solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_0" + postfix, 0), order, directSol);
-    solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2" + postfix, 3.1415 / 2), order, order, directSol.value());
-    solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_0" + postfix, 0), order, order, directSol.value());
-    solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2" + postfix, 3.1415 / 2), order, order, directSol.value());
-    solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_0" + postfix, 0), order, order, directSol.value());
+    //auto directSol = solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_0" + postfix, 0.0), order, std::nullopt);
+    //solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2" + postfix, 3.1415/2), order, directSol);
+    //solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2" + postfix, 3.1415/2), order, directSol);
+    //solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_0" + postfix, 0), order, directSol);
+    //solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_pi_2" + postfix, 3.1415 / 2), order, order, directSol.value());
+    //solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_0" + postfix, 0), order, order, directSol.value());
+    //solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_pi_2" + postfix, 3.1415 / 2), order, order, directSol.value());
+    //solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_0" + postfix, 0), order, order, directSol.value());
   }
   else if (mode == "angle_optimization_oras" || mode == "angle_optimization_osm") {
     std::string postfix = "_ndom_" + std::to_string(ndom);
-    auto sol = solveSingleORAS(*mesh, k, TaylorOrderZero("ref", 0.0), order, std::nullopt);
+    auto sol = solveSingleORAS(*mesh, k, "ref", false, 0.0, order, std::nullopt);
     std::string angle_names[] = {
       "0.0_pi",
       "0.1_pi",
       "0.2_pi",
       "0.3_pi",
       "0.4_pi",
-      "0.5_pi",
+      "0.5_pi"
+      /*"2.5_pi",
+      //"0.1_pi_neg",
+      "0.2_pi_neg",
+      //"0.3_pi_neg",
+      //"0.4_pi_neg",
+      "0.5_pi_neg",*/
     };
-    double angles[] = {
+    constexpr double angles[] = {
       0.0 * pi,
       0.1 * pi,
       0.2 * pi,
       0.3 * pi,
       0.4 * pi,
-      0.5 * pi,
+      0.5 * pi/*
+      2.5 * pi,
+      //-0.1 * pi,
+      -0.2 * pi,
+      //-0.3 * pi
+      //-0.4 * pi,
+      -0.5 * pi*/
     };
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < sizeof(angles)/sizeof(double); ++i) {
       if(mode == "angle_optimization_oras") {
-        solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
-        solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
+        solveSingleORAS(*mesh, k, "oo2_alpha_" + angle_names[i] + postfix, true, angles[i], order, sol);
+        //solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
       }
       else {
-        solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
-        solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
+        solveOSMOnce(*mesh, k, "oo2_alpha_" + angle_names[i] + postfix, angles[i], true, order, order, sol.value());
+        //solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
+        //solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
       }
     }
   }
