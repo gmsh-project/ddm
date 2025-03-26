@@ -1082,7 +1082,7 @@ namespace gmshddm
                     auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
                     #warning "Investigate this error happening with reduced BREP in gmsh ?"
                     if(itFind == dofKeys[currentSubdomain][currentInterface][currentField]->end()) {
-                      gmshfem::msg::error << "Unable to find the corresponding interface" << gmshfem::msg::endl;
+                      //gmshfem::msg::error << "Unable to find the corresponding interface" << gmshfem::msg::endl;
                     }
                     _interfaceMapping[tagIJ][i] = std::distance(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), itFind);
                   }

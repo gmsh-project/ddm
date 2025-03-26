@@ -72,8 +72,6 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   formulation.pre();
   formulation.preDistributed();
   formulation.assemble();
-  formulation.infoMemoryDistributed(false);
-  formulation.infoMemoryDistributed(true);
 
   decltype(u_oras) sol_direct;
   bool hasSolvedDirectly = false;
@@ -90,9 +88,9 @@ std::optional< gmshfem::field::DistributedField< PetscScalar, Form::Form0 > > so
   std::unique_ptr< system::AbstractMonitor > monitor = std::make_unique< MonitorL2Error >("oras_" + name, omega, sol.value(), u_oras, formulation);
   formulation.setMonitor(std::move(monitor));
   formulation.solveDistributed(gmshfem::system::DISTRIBUTED_SOLVE_TYPE::ORAS, false);
-  gmshfem::post::save(u_oras, omega, "sol_oras_" + std::to_string(rank));
-  gmshfem::post::save(sol.value(), omega, "ref_oras_" + std::to_string(rank));
-  gmshfem::post::save(abs(u_oras - sol.value()), omega | overlap, "delta_oras_" + std::to_string(rank));
+  //gmshfem::post::save(u_oras, omega, "sol_oras_" + std::to_string(rank));
+  //gmshfem::post::save(sol.value(), omega, "ref_oras_" + std::to_string(rank));
+  //gmshfem::post::save(abs(u_oras - sol.value()), omega | overlap, "delta_oras_" + std::to_string(rank));
 
   if(!hasSolvedDirectly) {
     return std::nullopt;

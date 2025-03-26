@@ -217,6 +217,7 @@ namespace example
     gmsh::option::setNumber("Mesh.Algorithm3D", 10);
     // save all, as partitioning will create some entities without physical groups
     gmsh::option::setNumber("Mesh.SaveAll", 1);
+    gmsh::option::setNumber("Mesh.SaveFullBrep", 0);
     gmsh::model::mesh::generate(3);
     gmsh::model::mesh::createEdges();
     gmsh::model::mesh::createFaces();

@@ -217,7 +217,7 @@ void solveORAS(const example::AbstractMesh &myMesh, const AbstractOO2Config& con
   //formulation.infoMemoryDistributed(true);
   formulation.solveAllDistributed(type, false);
   formulation.loadSolution(0);
-  save(u_oras, omega, "sol_oras_" + std::to_string(rank));
+  //save(u_oras, omega, "sol_oras_" + std::to_string(rank));
 }
 
 
@@ -311,7 +311,7 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
   formulation.assemble();
 
   formulation.solveAllAlgebraically(1e-4, 500, true, false);
-  bool shouldSave = true;
+  bool shouldSave = false;
   formulation.loadSolution(0);
   if(shouldSave) {
     save(u(rank), omega(rank), "sol_osm_rank_" + std::to_string(mpi::getMPIRank()));
