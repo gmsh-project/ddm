@@ -42,6 +42,30 @@ class TaylorOrderZero : public AbstractOO2Config
   }
 };
 
+class TaylorOrderZeroReal : public AbstractOO2Config
+{
+ public:
+  double _alpha = 0;
+  std::string _name;
+
+  TaylorOrderZeroReal(std::string name, double alpha) :
+    _alpha(alpha), _name(name)
+  {
+  }
+
+  std::string name() const override
+  {
+    return _name;
+  }
+
+
+  OO2 coefs(gmshfem::function::ScalarFunction<PetscScalar> k) const override
+  {
+    return {im * k * cos(_alpha/2), 0.0};
+  }
+};
+
+
 class TaylorOrderTwo : public AbstractOO2Config
 {
  public:

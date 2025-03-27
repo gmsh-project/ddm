@@ -23,9 +23,7 @@
 std::optional< gmshfem::field::DistributedField< PetscScalar, gmshfem::field::Form::Form0 > > solveSingleORAS(
   const example::AbstractMesh &myMesh,
   gmshfem::function::ScalarFunction<PetscScalar> k,
-  std::string name,
-  bool taylor2,
-  double alpha,
+  const AbstractOO2Config& config,
   int order,
   std::optional< gmshfem::function::ScalarFunction< PetscScalar > > sol = std::nullopt);
 

@@ -515,7 +515,7 @@ int main(int argc, char **argv)
   }
   else if (mode == "angle_optimization_oras" || mode == "angle_optimization_osm") {
     std::string postfix = "_ndom_" + std::to_string(ndom);
-    auto sol = solveSingleORAS(*mesh, k, "ref", false, 0.0, order, std::nullopt);
+    auto sol = solveSingleORAS(*mesh, k, TaylorOrderZero("ref", 0.0), order, std::nullopt);
     std::string angle_names[] = {
       "0.0_pi",
       "0.1_pi",
@@ -546,8 +546,9 @@ int main(int argc, char **argv)
     };
     for (int i = 0; i < sizeof(angles)/sizeof(double); ++i) {
       if(mode == "angle_optimization_oras") {
-        solveSingleORAS(*mesh, k, "oo2_alpha_" + angle_names[i] + postfix, true, angles[i], order, sol);
-        //solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
+        solveSingleORAS(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
+        solveSingleORAS(*mesh, k, TaylorOrderZeroReal("oo0_real_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
+        solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
       }
       else {
         solveOSMOnce(*mesh, k, "oo2_alpha_" + angle_names[i] + postfix, angles[i], true, order, order, sol.value());
