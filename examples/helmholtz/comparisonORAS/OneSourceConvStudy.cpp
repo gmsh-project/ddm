@@ -102,9 +102,7 @@ static example::DIR negateDir(example::DIR dir)
 }
 
 void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunction< PetscScalar > k, 
-                  std::string name,
-                  bool taylor2,
-                  double alpha, int order, int gorder, gmshfem::function::ScalarFunction< PetscScalar > sol)
+                  const AbstractOO2Config& config, int order, int gorder, gmshfem::function::ScalarFunction< PetscScalar > sol)
 {
 
   using namespace gmshddm;
@@ -136,8 +134,8 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
   gmshddm::problem::Formulation< PetscScalar > formulation("Helmholtz", topology);
   formulation.addInterfaceField(g);
 
-  //auto S = config.coefs(k).S;
-  //auto dS = config.coefs(k).dS;
+  auto S = config.coefs(k).S;
+  auto dS = config.coefs(k).dS;
 
   for(unsigned int i = 0; i < ndom; ++i) {
     // VOLUME TERMS
@@ -151,18 +149,9 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(-dof(g(i, j)), tf(u(i)), sigma(i, j), gauss));
 
-      // Taylor 0
-      //formulation(i).integral(-S * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-      //formulation(i).integral(dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
-      if(!taylor2) {
-        PetscScalar eia2 = PetscScalar(cos(alpha / 2), sin(+alpha / 2));
-        formulation(i).integral(-im * k * eia2 * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-      }
-      {
-        PetscScalar eia2 = PetscScalar(cos(alpha / 2), sin(-alpha / 2));
-        formulation(i).integral(im * k * cos(alpha / 2) * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-        formulation(i).integral((0.5 * eia2 * im / k) * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
-      }
+      formulation(i).integral(-S * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
+      formulation(i).integral(dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
+
     }
 
     // INTERFACE TERMS
@@ -170,17 +159,8 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
       const unsigned int j = topology[i][jj];
       formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
-      //formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
-      //formulation(i).integral(-2.0 * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
-      if(!taylor2) {
-        PetscScalar eia2 = PetscScalar(cos(alpha / 2), sin(+alpha / 2));
-        formulation(i).integral(2. * im * k * eia2 * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
-      }
-      else {
-        PetscScalar eia2 = PetscScalar(cos(alpha / 2), sin(-alpha / 2));
-        formulation(i).integral(2. * im * k * cos(alpha / 2) * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
-        formulation(i).integral(-2.0 * (0.5 * eia2 * im / k) * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
-      }
+      formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(-2.0 * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
     }
   }
 
@@ -209,7 +189,7 @@ void solveOSMOnce(const example::AbstractMesh &myMesh, gmshfem::function::Scalar
   }
 
   auto solver = gmshddm::problem::KSPIterativeSolver< PetscScalar >("gmres");
-  std::unique_ptr< gmshfem::system::AbstractMonitor > monitor = std::make_unique< MonitorL2ErrorOSM >("ddm_field_" + std::to_string(order) + "_g_" + std::to_string(gorder) + "_" + name, omega(rank), sol, u(rank), formulation, u);
+  std::unique_ptr< gmshfem::system::AbstractMonitor > monitor = std::make_unique< MonitorL2ErrorOSM >("ddm_field_" + std::to_string(order) + "_g_" + std::to_string(gorder) + "_" + config.name(), omega(rank), sol, u(rank), formulation, u);
   //gmshfem::post::save(sol, omega(rank), "sol_" + std::to_string(rank));
   formulation._monitor = (std::move(monitor));
   formulation.solve(solver, 1e-6, 100, true, true);

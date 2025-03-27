@@ -551,9 +551,9 @@ int main(int argc, char **argv)
         solveSingleORAS(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, sol);
       }
       else {
-        solveOSMOnce(*mesh, k, "oo2_alpha_" + angle_names[i] + postfix, angles[i], true, order, order, sol.value());
-        //solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
-        //solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
+        //solveOSMOnce(*mesh, k, "oo2_alpha_" + angle_names[i] + postfix, angles[i], true, order, order, sol.value());
+        solveOSMOnce(*mesh, k, TaylorOrderTwo("oo2_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
+        solveOSMOnce(*mesh, k, TaylorOrderZero("oo0_alpha_" + angle_names[i] + postfix, angles[i]), order, order, sol.value());
       }
     }
   }
