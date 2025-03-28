@@ -18,6 +18,7 @@
 #include <gmshfem/Message.h>
 #include <gmshfem/Vector.h>
 #include <gmshfem/VectorFactory.h>
+#include <gmshfem/Options.h>
 
 #include <regex>
 #include <gmshfem/SolverMonitor.h>
@@ -630,6 +631,7 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
     {
+#pragma omp parallel for if(_useGPUMRES)
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -703,6 +705,14 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
 
+      // If magma -> we suppose that we have lots of small domains -> //ise on the whole set of domains instead of per domains
+      if (_useGPUMRES){
+        gmshfem::common::Options::instance()->maxThreads = 1;
+        omp_set_max_active_levels(2);
+      }
+
+      // The next part seems quite long ...
+
       gmshfem::common::Timer time;
       time.tick();
 
@@ -714,6 +724,9 @@ namespace gmshddm
       }
       s_printResources("DDM pre-processing begin", true);
 
+      PetscLogEvent prepro;
+      PetscLogEventRegister("DDM PreProcessing", 0, &prepro);
+      PetscLogEventBegin(prepro, 0, 0, 0, 0);
       // Build interface field mapping
       if(MPI_Size != 1) {
         const unsigned int nDom = size();
@@ -1150,6 +1163,8 @@ namespace gmshddm
 
       _infoNumberOfDofs();
 
+      PetscLogEventEnd(prepro, 0, 0, 0, 0);
+
       // Setup communication before assembly
       PetscLogEvent comm_setup;
       PetscLogEventRegister("DDMCommSetup", 0, &comm_setup);
@@ -1208,6 +1223,7 @@ namespace gmshddm
       this->_toggleAlgebraicSourceTerms(false);
 
       // Clear volume
+#pragma omp parallel for if(_useGPUMRES)
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           // Clear formulation
@@ -1230,9 +1246,10 @@ namespace gmshddm
       
       if (_useMagma){
         // Fill _mats
-        for (auto idom = 0ULL; idom < size(); ++idom)
+        for (auto idom = 0ULL; idom < size(); ++idom){
           if(mpi::isItMySubdomain(idom))
             _volume[idom]->getLHS(_mats[idom]);
+        }
         bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats);
         if (mem) {
           _magmaHelper->setRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
@@ -1370,25 +1387,53 @@ namespace gmshddm
 
       // Assemble the volumic systems for each subdomain
       // Can't OMP ?
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          // Reassemble but on a system basis ?
-          if(sameMatrixWithArtificialAndPhysicalSources) {
-            _deactivateBilinear(idom);
-            _volume[idom]->setRHSToZero();
-            _volume[idom]->assemble();
+
+      if(_useGPUMRES){
+        gmshfem::common::Options::instance()->verbose = innerVerbosity;
+#pragma omp parallel for
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+            
+            // Reassemble but on a system basis ?
+            if(sameMatrixWithArtificialAndPhysicalSources) {
+              _deactivateBilinear(idom); // Hope this doens't break anything when //sed
+              _volume[idom]->setRHSToZero();
+              _volume[idom]->assemble();
+            }
+            else {
+              _volume[idom]->removeSystem();
+              _volume[idom]->initSystem();
+              _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+              _volume[idom]->assemble();
+              _deactivateBilinear(idom);
+            }
+            //gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
-          else {
-            _volume[idom]->removeSystem();
-            _volume[idom]->initSystem();
-            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
-            _volume[idom]->assemble();
-            _deactivateBilinear(idom);
+        }
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      } else {
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            // Reassemble but on a system basis ?
+            if(sameMatrixWithArtificialAndPhysicalSources) {
+              _deactivateBilinear(idom);
+              _volume[idom]->setRHSToZero();
+              _volume[idom]->assemble();
+            }
+            else {
+              _volume[idom]->removeSystem();
+              _volume[idom]->initSystem();
+              _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+              _volume[idom]->assemble();
+              _deactivateBilinear(idom);
+            }
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
@@ -1453,7 +1498,7 @@ namespace gmshddm
             _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
           }
           // Everything should be independant ? Each thing is at it's own idom ?
-          //#pragma omp parallel for
+          //#pragma omp parallel for -> breaks everything ? But why 
           for(auto idom = 0ULL; idom < size(); ++idom) {
             if(!mpi::isItMySubdomain(idom)) continue;
             Vec X;
@@ -2448,6 +2493,17 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
+      if (_useGPUMRES){
+        gmshfem::common::Options::instance()->verbose = innerVerbosity;
+        
+#pragma omp parallel for
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+        }
+      }
+      gmshfem::common::Options::instance()->verbose = outerVerbosity;
+    } else {
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -2455,6 +2511,7 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
+    }
     }
 
     template< class T_Scalar >
@@ -2493,17 +2550,29 @@ namespace gmshddm
     {
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
-
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::msg::info << " - Assembling " << _volume[idom]->name() << gmshfem::msg::endl;
-          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          _volume[idom]->assemble();
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          if(gmshddm::common::Options::instance()->memory) {
-            gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
+      if (_useGPUMRES){
+        gmshfem::common::Options::instance()->verbose = 0;
+#pragma omp parallel for
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+            _volume[idom]->assemble();
+          }
+        }
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+      } else {
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            gmshfem::msg::info << " - Assembling " << _volume[idom]->name() << gmshfem::msg::endl;
+            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+            gmshfem::common::Options::instance()->verbose = innerVerbosity;
+            _volume[idom]->assemble();
+            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+            if(gmshddm::common::Options::instance()->memory) {
+              gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
+            }
           }
         }
       }
