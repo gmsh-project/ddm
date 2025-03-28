@@ -1,5 +1,7 @@
 #include "gmsh.h"
 
+#include <fstream>
+
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/MPIInterface.h>
@@ -82,7 +84,13 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
 
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
-  //gmsh::write("test.msh");
+  std::string meshName = "WaveguideMesh";
+  meshName += std::to_string(nDom);
+  meshName += "-";
+  meshName += std::to_string(l);
+  meshName += "-";
+  meshName += std::to_string(L);
+  gmsh::write(meshName + ".msh");
 }
 
 int main(int argc, char **argv)
@@ -118,7 +126,18 @@ int main(int argc, char **argv)
   bool saveSolution = (savesolution != 0);
 
   // Build geometry and mesh using gmsh API
-  waveguide(nDom, l, L, lc);
+  std::string meshName = "WaveguideMesh";
+  meshName += std::to_string(nDom);
+  meshName += "-";
+  meshName += std::to_string(l);
+  meshName += "-";
+  meshName += std::to_string(L);
+  std::ifstream file(meshName + ".msh");
+  if (file.fail()){
+    waveguide(nDom, l, L, lc);
+  } else {
+    gmsh::open(meshName + ".msh");
+  }
 
   // DUMP EDGE TAGS
   //gmsh::model::mesh::createEdges();
@@ -245,7 +264,7 @@ int main(int argc, char **argv)
 
   if (saveSolution){
     gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
-    gmsh::write("mesh.msh"); 
+    gmsh::write("mesh.msh");
   for(unsigned int i = 0; i < nDom; ++i) {
     if(isItMySubdomain(i)) {
       save(u(i), omega(i), "u_" + std::to_string(i));
