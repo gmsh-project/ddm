@@ -23,6 +23,8 @@ using namespace gmshfem::field;
 using namespace gmshfem::function;
 using namespace gmshfem::post;
 
+unsigned int order = 1;
+
 void waveguide(const unsigned int nDom, const double l, const double L, const double lc)
 {
   if(nDom < 2) {
@@ -84,12 +86,15 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
 
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
+  gmsh::model::mesh::setOrder(order);
   std::string meshName = "WaveguideMesh";
   meshName += std::to_string(nDom);
   meshName += "-";
   meshName += std::to_string(l);
   meshName += "-";
   meshName += std::to_string(L);
+  meshName += "-";
+  meshName += std::to_string(order);
   gmsh::write(meshName + ".msh");
 }
 
@@ -132,6 +137,8 @@ int main(int argc, char **argv)
   meshName += std::to_string(l);
   meshName += "-";
   meshName += std::to_string(L);
+  meshName += "-";
+  meshName += std::to_string(order);
   std::ifstream file(meshName + ".msh");
   if (file.fail()){
     waveguide(nDom, l, L, lc);
@@ -187,12 +194,14 @@ int main(int argc, char **argv)
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES);
 
   // Create fields
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+ // SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange);
   for(unsigned int i = 0; i < nDom; ++i) {
     u(i).addConstraint(border(i), 0.);
   }
   u(0).addConstraint(gammaDir(0), sin< std::complex< double > >(pi * y< std::complex< double > >() / l));
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  //InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange);
   for(unsigned int i = 0; i < nDom; ++i) {
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
