@@ -1388,9 +1388,12 @@ namespace gmshddm
       // Assemble the volumic systems for each subdomain
       // Can't OMP ?
 
+      PetscLogEvent assemble3;
+      PetscLogEventRegister("DDM Assemble before solve", 0, &assemble3);
+      PetscLogEventBegin(assemble3, 0, 0, 0, 0);
       if(_useGPUMRES){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-#pragma omp parallel for
+#pragma omp parallel for if (_useGPUMRES)
         for(auto idom = 0ULL; idom < size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
@@ -1436,6 +1439,7 @@ namespace gmshddm
           }
         }
       }
+      PetscLogEventEnd(assemble3, 0, 0, 0, 0);
 
 
       // Call the AbstractIterativeSolver object
@@ -2661,6 +2665,7 @@ namespace gmshddm
         PetscLogEventEnd(solve, 0, 0, 0, 0);
         _magmaHelper->getSolution(this->_volumePhysicalSols);
         // Scale the solution
+        // ToDo Not do that
         for(auto idom = 0ULL; idom < size(); ++idom) {
           if(!mpi::isItMySubdomain(idom)) {
             continue;
