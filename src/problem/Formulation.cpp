@@ -2208,6 +2208,12 @@ namespace gmshddm
       if (algebraicHelpers.superG) {
         PetscCall(VecDestroy(&algebraicHelpers.superG));
       }
+      constexpr size_t maxIntSize = std::numeric_limits<PetscInt>::max();
+      const size_t capacityLarge = capacity * algebraicHelpers.localGsize;
+      const size_t numRanks = mpi::getMPISize();
+      if (capacityLarge * numRanks > maxIntSize) {
+        gmshfem::msg::warning << "The estimted size of the global vector is too large for a PetscInt. The blocked scatter could fail. Estimation: " << capacityLarge * numRanks  << gmshfem::msg::endl;
+      }
       PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
       IS inputIS;
       Vec blockGdata, outvec;
