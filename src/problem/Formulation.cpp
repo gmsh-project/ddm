@@ -66,6 +66,12 @@ namespace gmshddm
     _useMagma = useMagma;
     #if defined(USE_CUDA) || defined(USE_HIP)
     _useGPUMRES = useGPUMRES;
+      #ifdef USE_CUDA
+      gmshfem::msg::print << "Using CUDA." << gmshfem::msg::endl;
+      #endif
+      #ifdef USE_HIP
+      gmshfem::msg::print << "Using HIP." << gmshfem::msg::endl;
+      #endif
     #else
     if (useGPUMRES){
       gmshfem::msg::warning << "Neither CUDA nor HIP found ! PETSC GPU support won't be used." << gmshfem::msg::endl;
@@ -706,9 +712,10 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
 
       // If magma -> we suppose that we have lots of small domains -> //ise on the whole set of domains instead of per domains
+      // Not necessary if FEM compiled without OpenMP
       if (_useGPUMRES){
         gmshfem::common::Options::instance()->maxThreads = 1;
-        omp_set_max_active_levels(2);
+        //omp_set_max_active_levels(2);
       }
 
       // The next part seems quite long ...
@@ -1444,9 +1451,6 @@ namespace gmshddm
 
       // Call the AbstractIterativeSolver object
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
-      if (_useGPUMRES){
-        VecSetType(algebraicHelpers.Gread, VECMPICUDA);
-      }
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
       _numberOfIterations = solver.absoluteResidual().size();
 
