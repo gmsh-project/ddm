@@ -6,13 +6,14 @@
 #include <gmshddm/Interface.h>
 #include <gmshddm/Subdomain.h>
 #include <variant>
+#include <optional>
 
 namespace example
 {
   class CompleteMesh : public AbstractMesh
   {
    public:
-    CompleteMesh(std::string name, unsigned ndom, bool fullMesh = false);
+    CompleteMesh(std::string name, unsigned ndom, std::optional<int> rank = std::nullopt, bool fullMesh = false);
     static void generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, std::vector<unsigned> ndom);
 
     // Methods from AbstractMesh

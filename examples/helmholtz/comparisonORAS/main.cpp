@@ -148,6 +148,31 @@ static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > projectCrust
   return slowness;
 }
 
+void logDofSplit(const example::AbstractMesh& mesh, int rank, std::string name, int order) {
+  auto omega = mesh.getOmega(rank);
+  auto overlap = mesh.getOmegaOverlap(rank);
+  gmshfem::field::DistributedField< PetscScalar, Form::Form0 > dummyField("dummy", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  gmshfem::problem::Formulation< PetscScalar > formulation("dummyProj");
+  formulation.integral(dof(dummyField), tf(dummyField), omega | overlap, gauss);
+  formulation.pre();
+  auto [owned, interface, shared, _] = dummyField.computeDofsSubsets();
+
+  gmshfem::common::CSVio outOwned(name + "_owned");
+  gmshfem::common::CSVio outInterface(name + "_interface");
+  gmshfem::common::CSVio outShared(name + "_shared");
+
+  for (auto dof: owned) {
+    outOwned << dof->numType() << dof->entity() << gmshfem::csv::endl;
+  }
+  for (auto dof: interface) {
+    outInterface << dof->numType() << dof->entity() << gmshfem::csv::endl;
+  }
+  for (auto dof: shared) {
+    outShared << dof->numType() << dof->entity() << gmshfem::csv::endl;
+  }
+ 
+}
+
 static gmshfem::field::DistributedField< PetscScalar, Form::Form0 > deserializeSlowness(const example::AbstractMesh &myMesh, std::pair<int, int> saveLocation)
 {
   auto rank = mpi::getMPIRank();
@@ -441,7 +466,7 @@ int main(int argc, char **argv)
     mesh = std::make_unique< example::CartesianBoxesMesh >(meshTxtPath);
   }
   else if(meshType == "crustal") {
-    mesh = std::make_unique< example::CompleteMesh >("crustal", ndom, false);
+    mesh = std::make_unique< example::CompleteMesh >("crustal", ndom, std::nullopt, false);
   }
   else {
     gmshfem::msg::error << "Unknown mesh type: " << meshType << gmshfem::msg::endl;
@@ -449,6 +474,15 @@ int main(int argc, char **argv)
   }
 
   if(ndom != mpi::getMPISize()) {
+    if (mode == "log_one_rank") {
+      int rankToLog;
+      gmshDdm.userDefinedParameter(rankToLog, "rankToLog");
+      gmshfem::msg::info << "Doing log of rank " << rankToLog << gmshfem::msg::endl;
+      gmsh::clear();
+      mesh = std::make_unique< example::CompleteMesh >("crustal", ndom, rankToLog, false);
+      logDofSplit(*mesh, rankToLog, "low_order_rank_" + std::to_string(rankToLog), order);
+      return 0;
+    }
     gmshfem::msg::info << "Number of domains does not match the number of MPI processes, returning." << gmshfem::msg::endl;
     return 0;
   }
@@ -570,9 +604,9 @@ int main(int argc, char **argv)
     }
   }
   else if(mode == "do_nothing") {
+    logDofSplit(*mesh, rank, "low_order_rank_" + std::to_string(rank), order);
     if(mpi::getMPIRank() == 0)
       gmshfem::msg::info << "Doing nothing" << gmshfem::msg::endl;
-    analyseMeshSources(*mesh, k, order);
   }
   else
     throw gmshfem::common::Exception("Invalid mode : " + mode);

@@ -11,15 +11,17 @@ namespace example
 {
 
 
-  example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom, bool fullMesh) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
+  example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom, std::optional<int> rank, bool fullMesh) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
   {
-    auto rank = gmshddm::mpi::getMPIRank();
+    if (!rank.has_value()) {
+      rank = gmshddm::mpi::getMPIRank();
+    }
     if(fullMesh) {
       throw gmshfem::common::Exception("Full mesh not supported currently");
       //gmsh::merge(name + ".msh");
     }
     else {
-      gmsh::merge(name + "_" + std::to_string(ndom) + "_" + std::to_string(rank + 1) + ".msh");
+      gmsh::merge(name + "_" + std::to_string(ndom) + "_" + std::to_string(*rank + 1) + ".msh");
     }
     _omega = gmshddm::domain::Subdomain(ndom);
     gmshfem::domain::Domain omegaFull = gmshfem::domain::Domain("omega");
@@ -76,7 +78,7 @@ namespace example
       for (int tag : otherBuffer) {
         _gammaOvlp[r].addEntity(2, tag);
       }
-      if(r == rank) {
+      if(r == *rank) {
         gmshfem::msg::debug << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
       }
     }
@@ -119,7 +121,7 @@ namespace example
       }
     }*/
     gmshddm::mpi::barrier();
-    if (rank == 0)
+    if (*rank == 0)
       gmshfem::msg::info << "All ranks are done constructing mesh objec of type CompleteMesh." << gmshfem::msg::endl;
   }
 
