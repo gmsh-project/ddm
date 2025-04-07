@@ -190,7 +190,9 @@ namespace gmshddm
         return vector;
       }
       gmshfem::algebra::Vector< T_Scalar > newVector(vector.size());
+#ifdef ENABLE_OPENMP     
 #pragma omp parallel for
+#endif
       for(auto i = 0ULL; i < vector.size(); ++i) {
         newVector[i] = vector[it->second[i]];
       }
@@ -637,7 +639,9 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
     {
+#ifdef ENABLE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
+#endif
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
@@ -724,7 +728,7 @@ namespace gmshddm
       time.tick();
 
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Pre-processing " << _name << "..." << gmshfem::msg::endl;
+        gmshfem::msg::info << "Pre-processing " << _name << "..." << gmshfem::msg::endl; // Issue probably here
       }
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
@@ -850,7 +854,9 @@ namespace gmshddm
                   }
                   else {
                     std::vector< gmshfem::dofs::RawDofKey > myDofKeys(dofs.size());
+#ifdef ENABLE_OPENMP
 #pragma omp parallel for
+#endif
                     for(auto i = 0ULL; i < dofs.size(); ++i) {
                       myDofKeys[i].numType = dofs[i].numType;
                       myDofKeys[i].entity = dofs[i].entity;
@@ -1116,7 +1122,9 @@ namespace gmshddm
                   const unsigned int numberOfNodeKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByNode();
                   const unsigned int numberOfEdgeKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByEdge();
                   const unsigned int numberOfFaceKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByTriangularFace() + (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByQuadrangularFace();
+#ifdef ENABLE_OPENMP
 #pragma omp parallel for
+#endif
                   for(auto i = 0ULL; i < myDofs.size(); ++i) {
                     unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
                     if((*itField->first)(idom, j).multiplicity() > 1) { // To deal with compound fields
@@ -1168,7 +1176,7 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-      _infoNumberOfDofs();
+      _infoNumberOfDofs(); // PROBLEME DEJA ICI
 
       PetscLogEventEnd(prepro, 0, 0, 0, 0);
 
@@ -1179,7 +1187,7 @@ namespace gmshddm
 #ifdef USE_ASSEMBLY
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
-      _preproAlgebraic();
+      _preproAlgebraic(); // PLANTE ICI 
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
       PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
@@ -1230,7 +1238,9 @@ namespace gmshddm
       this->_toggleAlgebraicSourceTerms(false);
 
       // Clear volume
+#ifdef ENABLE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
+#endif
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           // Clear formulation
@@ -1400,7 +1410,9 @@ namespace gmshddm
       PetscLogEventBegin(assemble3, 0, 0, 0, 0);
       if(_useGPUMRES){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
+#ifdef ENABLE_OPENMP
 #pragma omp parallel for if (_useGPUMRES)
+#endif
         for(auto idom = 0ULL; idom < size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
@@ -1600,7 +1612,7 @@ namespace gmshddm
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
-      //PetscFinalize();
+      PetscFinalize();
 
       return time;
     }
@@ -2503,8 +2515,9 @@ namespace gmshddm
 
       if (_useGPUMRES){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-        
+#ifdef ENABLE_OPENMP     
 #pragma omp parallel for
+#endif
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
@@ -2560,7 +2573,9 @@ namespace gmshddm
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
       if (_useGPUMRES){
         gmshfem::common::Options::instance()->verbose = 0;
+#ifdef ENABLE_OPENMP
 #pragma omp parallel for
+#endif
         for(auto idom = 0ULL; idom < size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
@@ -2791,9 +2806,9 @@ namespace gmshddm
       unsigned currentOffset = 0;
       std::map<unsigned, unsigned> interfaceOffsets;
 
-      _setupG_ijIndices();
+      _setupG_ijIndices(); 
       if (mpi::getMPIRank() == 0)
-        gmshfem::msg::info << "_setupG_ijIndices done." << gmshfem::msg::endl;
+        gmshfem::msg::info << "_setupG_ijIndices done." << gmshfem::msg::endl; // ENTRE ICI ET 
       MPI_Barrier(MPI_COMM_WORLD);
 
       // DEBUG: look at where the fields start
@@ -2924,7 +2939,7 @@ namespace gmshddm
         algebraicHelpers.allRStarts.push_back(fullsize);
         MPI_Barrier(MPI_COMM_WORLD);
         if(mpi::getMPIRank() == 0) {
-          gmshfem::msg::info << "All rstart values gathered:" << gmshfem::msg::endl;
+          gmshfem::msg::info << "All rstart values gathered:" << gmshfem::msg::endl; // ET ICI
           for(auto val : algebraicHelpers.allRStarts) {
             gmshfem::msg::info << val << " ";
           }
