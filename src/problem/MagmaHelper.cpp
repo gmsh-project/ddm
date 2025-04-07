@@ -219,7 +219,6 @@ namespace gmshddm
       // Should be even less possible
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
       #endif
-      VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
       for (size_t i = 0; i < _numMatrices; i++){
         IS currentInterface = _interfaceIndices[_ids[i]];
         const PetscInt* indices;
