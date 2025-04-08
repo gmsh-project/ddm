@@ -66,17 +66,17 @@ namespace gmshddm
     _useMagma = useMagma;
     #if defined(USE_CUDA) || defined(USE_HIP)
     _useGPUMRES = useGPUMRES;
-    #ifdef USE_CUDA
-    gmshfem::msg::print << "Using CUDA." << gmshfem::msg::endl;
-    #endif
-    #ifdef USE_HIP
-    gmshfem::msg::print << "Using HIP." << gmshfem::msg::endl;
-    #endif
     #else
     if (useGPUMRES){
       gmshfem::msg::warning << "Neither CUDA nor HIP found ! PETSC GPU support won't be used." << gmshfem::msg::endl;
     }
-      
+    #endif
+    #ifdef USE_CUDA
+    gmshfem::msg::print << "Using CUDA." << gmshfem::msg::endl;
+    #elif defined(USE_HIP)
+    gmshfem::msg::print << "Using HIP." << gmshfem::msg::endl;
+    #else
+    gmshfem::msg::print << "Elif broken" << gmshfem::msg::endl;
     #endif
     if (_useMagma){
       gmshfem::msg::info << "GMSHDDM has been compiled with MAGMA. MAGMA will be used." << gmshfem::msg::endl;
@@ -1612,7 +1612,7 @@ namespace gmshddm
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
-      PetscFinalize();
+      //PetscFinalize();
 
       return time;
     }
