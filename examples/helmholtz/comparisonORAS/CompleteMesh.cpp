@@ -125,7 +125,7 @@ namespace example
       gmshfem::msg::info << "All ranks are done constructing mesh objec of type CompleteMesh." << gmshfem::msg::endl;
   }
 
-  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, std::vector<unsigned> nDoms, bool partitionCoarse)
+  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDoms, bool partitionCoarse)
   {
 
     double lc;
@@ -226,8 +226,10 @@ namespace example
     // save all, as partitioning will create some entities without physical groups
     gmsh::option::setNumber("Mesh.SaveAll", 1);
     gmsh::option::setNumber("Mesh.SaveFullBrep", 0);
+    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+
     //gmsh::model::mesh::setOrder(3);
-    gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
+    //gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
     gmsh::model::mesh::generate(3);
 
     // If partitionCoarse, we create edges after partitioning + refining
@@ -235,24 +237,17 @@ namespace example
       gmsh::model::mesh::createEdges();
       gmsh::model::mesh::createFaces();
     }
-    gmsh::write(name + ".msh");
 
-    for (auto ndom: nDoms) {
-      gmsh::model::mesh::partition(ndom);
-      if (partitionCoarse) {
-        gmsh::model::mesh::refine();
-        gmsh::model::mesh::createEdges();
-        gmsh::model::mesh::createFaces();
-      }
-      gmsh::model::mesh::generateOverlapForEntity(3, volume);
-      
-      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
-      gmsh::write(name + "_" + std::to_string(ndom) + ".msh");
-      gmsh::model::mesh::unpartition();
-      gmshfem::msg::info << "Done generating mesh with " << ndom << " domains and unpartitioned." << gmshfem::msg::endl;
-      gmsh::clear();
-      gmsh::open(name + ".msh");
+    gmsh::model::mesh::partition(nDoms);
+    if(partitionCoarse) {
+      gmsh::model::mesh::refine();
+
+      gmsh::model::mesh::createEdges();
+      gmsh::model::mesh::createFaces();
     }
+    gmsh::model::mesh::generateOverlapForEntity(3, volume);
+    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+    gmsh::write(name + "_" + std::to_string(nDoms) + ".msh");
 
 
     gmsh::clear();

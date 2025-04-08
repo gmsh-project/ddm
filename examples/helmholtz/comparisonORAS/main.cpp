@@ -440,7 +440,7 @@ int main(int argc, char **argv)
     }
     else if(meshType == "crustal") {
       gmshfem::msg::info << "Creating Crustal with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
-      example::CompleteMesh::generate("crustal", lc, sources, {ndom, 2*ndom, 3*ndom, 4*ndom}, coarseBeforePartition);
+      example::CompleteMesh::generate("crustal", lc, sources, ndom, coarseBeforePartition);
       gmshfem::msg::info << "Creating Crustal mesh - Done" << gmshfem::msg::endl;
     }
     else {
