@@ -2364,22 +2364,26 @@ namespace gmshddm
       PetscLogEventRegister("Alg: offsetStuff", 0, &offsetStuff);
       PetscLogEventRegister("Alg: offsetDomain", 0, &offsetDomain);
 
+      // TODO GET LOCAL SIZE, COPY GREAD TO DB, RECREATE GREAD FROM DB TO HAVE CORRECT SIZE
+
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
       PetscScalar *petscNCArray;
       const PetscScalar * petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       if (_useGPUMRES){
-        #ifdef USE_CUDA
-        PetscCall(VecCUDAGetArray(algebraicHelpers.Gread, &petscNCArray));
-        #elif defined(USE_HIP)
-        PetscCall(VecHIPGetArray(algebraicHelpers.Gread, &petscNCArray));
-        #else
-        // Something is wrong should warn about it
-        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        _useGPUMRES = false;
-        PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
-        #endif
+        _magmaHelper->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize);
+
+        // #ifdef USE_CUDA
+        // PetscCall(VecCUDAGetArray(algebraicHelpers.Gread, &petscNCArray));
+        // #elif defined(USE_HIP)
+        // PetscCall(VecHIPGetArray(algebraicHelpers.Gread, &petscNCArray));
+        // #else
+        // // Something is wrong should warn about it
+        // gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        // _useGPUMRES = false;
+        // PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
+        // #endif
       } else {
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
       }
@@ -2395,7 +2399,8 @@ namespace gmshddm
           auto [shift, endIdx] = _offsets[idom];
           PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
           if (_useGPUMRES){
-            this->_localGsCudaPtr[idom] = petscNCArray + shift;
+            //Get array pointer
+            this->_localGsCudaPtr[idom] = shift;
             this->_localGsSize[idom] = endIdx - shift;
           } else {
           Vec localg;

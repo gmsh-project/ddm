@@ -248,6 +248,7 @@ namespace gmshddm
       #endif
     }
     
+    // Never Tested since it's for multiRHS matrices !!!
     template< class T_Scalar >
     void MagmaHelper<T_Scalar>::convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
     {
@@ -360,12 +361,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::setMultRHS(std::unordered_map< unsigned int, PetscScalar*> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize){
+    void MagmaHelper<T_Scalar>::setMultRHS(std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize){
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       for (size_t i = 0; i < _numMatrices; ++i) {
-        auto pointer = reinterpret_cast<Magma_Scalar*>(_localGsCudaPtr[_ids[i]]);
+        auto pointer = reinterpret_cast<Magma_Scalar*>(_d_B + _localGsCudaPtr[_ids[i]]);
         // Yes, I'm technically doing a segfault and yes I don't care 😎
         _hB_array[i] = pointer;
       }
@@ -444,28 +445,22 @@ namespace gmshddm
       #endif
     }
 
+    // Unused
     template< class T_Scalar >
     void MagmaHelper<T_Scalar>::getSolutionGPUMRES(std::unordered_map< unsigned, Vec >& _whereToPutIt)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      PetscLogEvent getVec, copyVec;
-      PetscLogEventRegister("GPUMRES: Get Vector", 0, &getVec);
-      PetscLogEventRegister("GPUMRES: copy Vector", 0, &copyVec);
 
       for (size_t i = 0; i < _numMatrices; ++i) {
-        PetscLogEventBegin(getVec, 0, 0, 0, 0);
         auto vector = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
         PetscInt n = _vectorSize[i];
         PetscScalar *petscArray;
         VecCUDAGetArray(vector, &petscArray);
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           auto pointer = reinterpret_cast<double*>(petscArray);
-          PetscLogEventEnd(getVec, 0, 0, 0, 0);
-          PetscLogEventBegin(copyVec, 0, 0, 0, 0);
           magma_copyvector_async(2 * n, sizeof(double), _d_X + i * _lddx, 1, pointer, 1, _queue);
-          PetscLogEventEnd(copyVec, 0, 0, 0, 0);
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
           auto pointer = reinterpret_cast<float*>(petscArray);
           magma_copyvector_async(2 * n, sizeof(float), _d_X + i * _lddx, 1, pointer, 1, _queue);
@@ -562,6 +557,8 @@ namespace gmshddm
         auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
+        // Would love to do a MatGetValues directly into _h_Mult but I don't think I can do std::complex -> Magma_Scalar ?
+        // Also _h_Mult must be padded pffffff
         for (PetscInt k = 0; k < n; ++k) {
           for (PetscInt j = 0; j < m; ++j) {
             PetscScalar value;
@@ -684,6 +681,34 @@ namespace gmshddm
       } else {
         info = magma_sgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, _ldda, _dX_array, _lddx, _d_info_array, _numMatrices ,_queue);
       }
+      #endif
+    }
+
+    // Allocate the GRead matrix so that I don't do outofbounds access (oups) 
+    template< class T_Scalar >
+    void MagmaHelper<T_Scalar>::allocateGread(Vec& Gread, unsigned localGSize)
+    {
+      #ifndef HAVE_MAGMA
+      throw gmshfem::common::Exception("MAGMA is not available");
+      #else
+      PetscScalar *petscArray;
+      // Get array
+      #ifdef USE_CUDA
+      VecCUDAGetArray(Gread, &petscArray);
+      #endif
+      #ifdef USE_HIP
+      VecHIPGetArray(Gread, &petscArray);
+      #endif
+      // Copy to _dB
+      magma_copyvector_async(2 * localGSize, sizeof(double), petscArray, 1, _d_B, 1, _queue);
+      // Create new GSize
+      VecDestroy(&Gread);
+      #ifdef USE_CUDA
+      VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
+      #endif
+      #ifdef USE_HIP
+      VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
+      #endif
       #endif
     }
     
