@@ -190,7 +190,7 @@ namespace gmshddm
         return vector;
       }
       gmshfem::algebra::Vector< T_Scalar > newVector(vector.size());
-#ifdef ENABLE_OPENMP     
+#ifdef HAVE_OPENMP     
 #pragma omp parallel for
 #endif
       for(auto i = 0ULL; i < vector.size(); ++i) {
@@ -653,7 +653,7 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
     {
-#ifdef ENABLE_OPENMP
+#ifdef HAVE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
 #endif
       for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -868,7 +868,7 @@ namespace gmshddm
                   }
                   else {
                     std::vector< gmshfem::dofs::RawDofKey > myDofKeys(dofs.size());
-#ifdef ENABLE_OPENMP
+#ifdef HAVE_OPENMP
 #pragma omp parallel for
 #endif
                     for(auto i = 0ULL; i < dofs.size(); ++i) {
@@ -937,7 +937,7 @@ namespace gmshddm
                   const unsigned int numberOfNodeKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByNode();
                   const unsigned int numberOfEdgeKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByEdge();
                   const unsigned int numberOfFaceKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByTriangularFace() + (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByQuadrangularFace();
-#ifdef ENABLE_OPENMP
+#ifdef HAVE_OPENMP
 #pragma omp parallel for
 #endif
                   for(auto i = 0ULL; i < myDofs.size(); ++i) {
@@ -1059,7 +1059,7 @@ namespace gmshddm
       this->_toggleAlgebraicSourceTerms(false);
 
       // Clear volume
-#ifdef ENABLE_OPENMP
+#ifdef HAVE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
 #endif
       for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -1231,7 +1231,7 @@ namespace gmshddm
       PetscLogEventBegin(assemble3, 0, 0, 0, 0);
       if(_useGPUMRES){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-#ifdef ENABLE_OPENMP
+#ifdef HAVE_OPENMP
 #pragma omp parallel for if (_useGPUMRES)
 #endif
         for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -2671,7 +2671,7 @@ namespace gmshddm
 
       if (_useGPUMRES){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-#ifdef ENABLE_OPENMP     
+#ifdef HAVE_OPENMP     
 #pragma omp parallel for
 #endif
       for(auto idom = 0ULL; idom < size(); ++idom) {
@@ -2741,7 +2741,7 @@ namespace gmshddm
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
       if (_useGPUMRES){
         gmshfem::common::Options::instance()->verbose = 0;
-#ifdef ENABLE_OPENMP
+#ifdef HAVE_OPENMP
 #pragma omp parallel for
 #endif
         for(auto idom = 0ULL; idom < size(); ++idom) {
