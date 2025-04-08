@@ -226,30 +226,32 @@ namespace example
     // save all, as partitioning will create some entities without physical groups
     gmsh::option::setNumber("Mesh.SaveAll", 1);
     gmsh::option::setNumber("Mesh.SaveFullBrep", 0);
+    //gmsh::model::mesh::setOrder(3);
     gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
     gmsh::model::mesh::generate(3);
-    if (partitionCoarse)
-      gmsh::model::mesh::refine();
-    gmsh::model::mesh::createEdges();
-    gmsh::model::mesh::createFaces();
 
+    // If partitionCoarse, we create edges after partitioning + refining
+    if(!partitionCoarse) {
+      gmsh::model::mesh::createEdges();
+      gmsh::model::mesh::createFaces();
+    }
     gmsh::write(name + ".msh");
 
     for (auto ndom: nDoms) {
       gmsh::model::mesh::partition(ndom);
-    gmsh::model::mesh::generateOverlapForEntity(3, volume);
-    
-    // Full mesh only useful for debug
-    //gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-    //gmsh::write(name + ".msh");
-    // save partitioned mesh in separate files for distributed runs
-    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
-    gmsh::write(name + "_" + std::to_string(ndom) + ".msh");
-    gmsh::model::mesh::unpartition();
-    gmshfem::msg::info << "Done generating mesh with " << ndom << " domains and unpartitioned." << gmshfem::msg::endl;
-    gmsh::clear();
-    gmsh::open(name + ".msh");
-
+      if (partitionCoarse) {
+        gmsh::model::mesh::refine();
+        gmsh::model::mesh::createEdges();
+        gmsh::model::mesh::createFaces();
+      }
+      gmsh::model::mesh::generateOverlapForEntity(3, volume);
+      
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+      gmsh::write(name + "_" + std::to_string(ndom) + ".msh");
+      gmsh::model::mesh::unpartition();
+      gmshfem::msg::info << "Done generating mesh with " << ndom << " domains and unpartitioned." << gmshfem::msg::endl;
+      gmsh::clear();
+      gmsh::open(name + ".msh");
     }
 
 
