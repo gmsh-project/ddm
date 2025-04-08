@@ -125,7 +125,7 @@ namespace example
       gmshfem::msg::info << "All ranks are done constructing mesh objec of type CompleteMesh." << gmshfem::msg::endl;
   }
 
-  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, std::vector<unsigned> nDoms)
+  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::vector< std::tuple< double, double, double > > sourcePosition, std::vector<unsigned> nDoms, bool partitionCoarse)
   {
 
     double lc;
@@ -133,10 +133,16 @@ namespace example
     bool useCallback = false;
     if(lcOrCallback.index() == 0) {
       lc = std::get< double >(lcOrCallback);
+      if (partitionCoarse)
+        lc = lc * 2;
     }
     else {
       useCallback = true;
       lcCallback = std::get< AbstractMesh::DensityCallback >(lcOrCallback);
+      if (partitionCoarse)
+        lcCallback = [lcCallback](double x, double y, double z, int dim, int tag, int entity) {
+          return lcCallback(x, y, z, dim, tag, entity) * 2;
+        };
       lc = lcCallback(0, 0, 0.0, 0, 0, 0);
       gmshfem::msg::info << "Default lc is set to " << lc << gmshfem::msg::endl;
     }
@@ -220,7 +226,10 @@ namespace example
     // save all, as partitioning will create some entities without physical groups
     gmsh::option::setNumber("Mesh.SaveAll", 1);
     gmsh::option::setNumber("Mesh.SaveFullBrep", 0);
+    gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
     gmsh::model::mesh::generate(3);
+    if (partitionCoarse)
+      gmsh::model::mesh::refine();
     gmsh::model::mesh::createEdges();
     gmsh::model::mesh::createFaces();
 
