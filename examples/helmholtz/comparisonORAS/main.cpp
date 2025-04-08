@@ -414,6 +414,9 @@ int main(int argc, char **argv)
   std::string mode = "oras";
   gmshDdm.userDefinedParameter(mode, "mode");
 
+  bool coarseBeforePartition = false;
+  gmshDdm.userDefinedParameter(coarseBeforePartition, "coarseBeforePartition");
+
   if(loadMesh) {
     mustGenerate = false;
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
@@ -427,6 +430,8 @@ int main(int argc, char **argv)
       lc = example::OBS_Crustal::callback;
     }
     if(meshType == "box") {
+      if (coarseBeforePartition)
+        gmshfem::msg::warning << "Coarse before partitioning is not implemented yet for box mesh, using default lc" << gmshfem::msg::endl;
       gmshfem::msg::info << "Creating Box mesh with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
       example::CartesianBoxesMesh myMesh(geo, lc, 1, sources, meshName);
       gmshfem::msg::info << "Creating Box - Done" << gmshfem::msg::endl;
@@ -435,7 +440,7 @@ int main(int argc, char **argv)
     }
     else if(meshType == "crustal") {
       gmshfem::msg::info << "Creating Crustal with adaptive meshing set to: " << (useAdaptive ? "yes (crustal)" : "no") << gmshfem::msg::endl;
-      example::CompleteMesh::generate("crustal", lc, sources, {ndom, 2*ndom, 3*ndom, 4*ndom});
+      example::CompleteMesh::generate("crustal", lc, sources, {ndom, 2*ndom, 3*ndom, 4*ndom}, coarseBeforePartition);
       gmshfem::msg::info << "Creating Crustal mesh - Done" << gmshfem::msg::endl;
     }
     else {
