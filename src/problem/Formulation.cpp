@@ -3468,7 +3468,7 @@ namespace gmshddm
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
-      Vec vec = formulation->algebraicHelpers.outgoingGVolume[1];
+      Vec vec = formulation->algebraicHelpers.Gread;
       VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
       static int MVPCount = 0;
