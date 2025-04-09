@@ -1460,6 +1460,18 @@ namespace gmshddm
       }
       PetscLogEventEnd(assemble3, 0, 0, 0, 0);
 
+      // NO NEED TO CALL ALLOCATEGREAD AND SETMULTRHS AFTER THIS POINT !!!
+      if (_useMagma && _useGPUMRES){
+        _magmaHelper->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize);
+        for (auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            auto [shift, endIdx] = _offsets[idom];
+            _localGsSize[idom] = endIdx - shift;
+            _localGsCudaPtr[idom] = shift;
+          }
+        }
+        _magmaHelper->setMultRHS(_localGsCudaPtr, _localGsSize);
+      }
 
       // Call the AbstractIterativeSolver object
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
@@ -2217,26 +2229,17 @@ namespace gmshddm
       // TODO GET LOCAL SIZE, COPY GREAD TO DB, RECREATE GREAD FROM DB TO HAVE CORRECT SIZE
 
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
-      PetscScalar *petscNCArray;
       const PetscScalar * petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       if (_useGPUMRES){
-        _magmaHelper->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize);
+        PetscLogEventBegin(matmult, 0, 0, 0, 0);
+        _magmaHelper->updateRHS();
+        PetscLogEventEnd(matmult, 0, 0, 0, 0);
+        PetscFunctionReturn(0);
+      } 
 
-        // #ifdef USE_CUDA
-        // PetscCall(VecCUDAGetArray(algebraicHelpers.Gread, &petscNCArray));
-        // #elif defined(USE_HIP)
-        // PetscCall(VecHIPGetArray(algebraicHelpers.Gread, &petscNCArray));
-        // #else
-        // // Something is wrong should warn about it
-        // gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        // _useGPUMRES = false;
-        // PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
-        // #endif
-      } else {
-        PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
-      }
+      PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
       if (_useMagma){
@@ -2248,23 +2251,13 @@ namespace gmshddm
           PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
           auto [shift, endIdx] = _offsets[idom];
           PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
-          if (_useGPUMRES){
-            //Get array pointer
-            this->_localGsCudaPtr[idom] = shift;
-            this->_localGsSize[idom] = endIdx - shift;
-          } else {
-            Vec localg;
-            PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
-            this->_localGs[idom] = localg;
-          }
+          Vec localg;
+          PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
+          this->_localGs[idom] = localg;
         }
         PetscLogEventEnd(offsetStuff, 0, 0, 0, 0);
         PetscLogEventBegin(magmaMRHS, 0, 0, 0, 0);
-        if (_useGPUMRES){
-          _magmaHelper->setMultRHS(_localGsCudaPtr, _localGsSize);
-        } else {
-          _magmaHelper->uploadMultRHS(_localGs);
-        }
+        _magmaHelper->uploadMultRHS(_localGs);
         PetscLogEventEnd(magmaMRHS, 0, 0, 0, 0);
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _magmaHelper->updateRHS();
@@ -2288,20 +2281,8 @@ namespace gmshddm
           shift = endIdx;
         }
       }
-      if (_useGPUMRES){
-        #ifdef USE_CUDA
-        PetscCall(VecCUDARestoreArray(algebraicHelpers.Gread, &petscNCArray));
-        #elif defined(USE_HIP)
-        PetscCall(VecHIPRestoreArray(algebraicHelpers.Gread, &petscNCArray));
-        #else
-        // Something is wrong should warn about it
-        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        _useGPUMRES = false;
-        PetscCall(VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray));
-        #endif
-      } else {
-        VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray);
-      }
+
+      VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray);
       
       //VecDestroy(&Gmapped);
 
