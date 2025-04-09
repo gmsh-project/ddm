@@ -1482,6 +1482,7 @@ namespace gmshddm
       // ******************************************************
       // Final solution
       // ******************************************************
+
       if(skipFinalSolutionComputation) {
         time.tock();
         MatDestroy(&A);
@@ -1624,7 +1625,7 @@ namespace gmshddm
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
-      //PetscFinalize();
+      PetscFinalize();
 
       return time;
     }
@@ -3467,6 +3468,9 @@ namespace gmshddm
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
+      Vec vec = formulation->algebraicHelpers.outgoingGVolume[1];
+      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+
       static int MVPCount = 0;
       if(mpi::getMPIRank() == 0)
         gmshfem::msg::debug << "Doing MVP (algebraic) " << MVPCount++ << gmshfem::msg::endl;
@@ -3502,9 +3506,11 @@ namespace gmshddm
         }
       }
 
-      Vec vec = formulation->algebraicHelpers.outgoingGVolume[1];
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
-      
+      // OUTGOING WRONG HERE ALREADY
+
+      // Vec vec = formulation->algebraicHelpers.outgoingGVolume[1];
+      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+
       PetscLogEventEnd(solve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
