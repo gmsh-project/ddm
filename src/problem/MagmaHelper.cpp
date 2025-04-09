@@ -191,7 +191,7 @@ namespace gmshddm
       VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
       std::cout << "createOutgoingGVolumes HIP" << std::endl;
-      PetscCall(VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec));
+      VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
@@ -201,7 +201,7 @@ namespace gmshddm
         VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
         #elif defined(USE_HIP)
         std::cout << "createOutgoingGVolumes 2 HIP" << std::endl;
-        PetscCall(VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]));
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
         #else
         // Should be even less possible
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
@@ -712,7 +712,7 @@ namespace gmshddm
       #endif
       #ifdef USE_HIP
       std::cout << "allocate Gread HIP" << std::endl;
-      PetscCall(VecHIPGetArray(Gread, &petscArray));
+      VecHIPGetArray(Gread, &petscArray);
       #endif
       // Copy to _dB
       magma_copyvector_async(2 * localGSize, sizeof(double), petscArray, 1, _d_B, 1, _queue);
@@ -722,7 +722,7 @@ namespace gmshddm
       VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
       #endif
       #ifdef USE_HIP
-      PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread));
+      VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
       #endif
       #endif
     }
