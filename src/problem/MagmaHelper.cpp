@@ -577,10 +577,6 @@ namespace gmshddm
             MatGetValue(matrix, j, k, &value);
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
               _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = MAGMA_Z_MAKE(value.real(), value.imag());
-              if (_ids[i] == 1){
-                std::cout << " - _h_Mult : " << _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j].x << " " << _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j].y << std::endl;
-                std::cout << " - value : " << value.real() << " " << value.imag() << std::endl;
-              }
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
               _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = MAGMA_C_MAKE(value.real(), value.imag());
             } else if constexpr(std::is_same_v<T_Scalar, double>) {
