@@ -366,7 +366,7 @@ namespace gmshddm
       #else
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto pointer = reinterpret_cast<Magma_Scalar*>(_d_B + _localGsCudaPtr[_ids[i]]);
-        // Yes, I'm technically doing a out of bounds acces and yes I don't care 😎 -> I'm not anymore (I think ???)
+        // Yes, I'm technically doing a out of bounds access and yes I don't care 😎 -> I'm not anymore (I think ???)
         _hB_array[i] = pointer;
       }
       magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hB_array, 1, _dB_array, 1, _queue);
@@ -616,6 +616,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      std::cout << "updateRHS" << std::endl;
       // Juste faire d_Mult * d_B -> d_X (avec d_B uploaded from host)
       // Should I use vbatched ???
 
@@ -676,6 +677,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      std::cout << "solveOnly" << std::endl;
       magma_int_t info;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         info = magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, _ldda, _dX_array, _lddx, _d_info_array, _numMatrices ,_queue);
