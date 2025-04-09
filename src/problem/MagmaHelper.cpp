@@ -38,7 +38,7 @@ namespace gmshddm
       magma_free( _d_info_array );
       magma_free( _dA_array );
       magma_free( _dB_array );
-      magma_free( _hB_array );
+      magma_free_cpu( _hB_array );
       magma_free( _dX_array );
       magma_free( _d_ipiv_array );
       magma_free( _d_Mult_array );
@@ -248,7 +248,6 @@ namespace gmshddm
       #endif
     }
     
-    // Never Tested since it's for multiRHS matrices !!!
     template< class T_Scalar >
     void MagmaHelper<T_Scalar>::convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
     {
@@ -367,7 +366,7 @@ namespace gmshddm
       #else
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto pointer = reinterpret_cast<Magma_Scalar*>(_d_B + _localGsCudaPtr[_ids[i]]);
-        // Yes, I'm technically doing a segfault and yes I don't care 😎
+        // Yes, I'm technically doing a out of bounds acces and yes I don't care 😎 -> I'm not anymore (I think ???)
         _hB_array[i] = pointer;
       }
       magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hB_array, 1, _dB_array, 1, _queue);
@@ -457,7 +456,11 @@ namespace gmshddm
         auto vector = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
         PetscInt n = _vectorSize[i];
         PetscScalar *petscArray;
+        #ifdef USE_CUDA
         VecCUDAGetArray(vector, &petscArray);
+        #elif defined(USE_HIP)
+        VecHIPGetArray(vector, &petscArray);
+        #endif
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           auto pointer = reinterpret_cast<double*>(petscArray);
           magma_copyvector_async(2 * n, sizeof(double), _d_X + i * _lddx, 1, pointer, 1, _queue);
@@ -469,7 +472,11 @@ namespace gmshddm
         } else {
           magma_sgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
         }
+        #ifdef USE_CUDA
         VecCUDARestoreArray(_whereToPutIt[_ids[i]], &petscArray);
+        #elif defined(USE_HIP)
+        VecHIPRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
+        #endif
       }
       #endif
     }
