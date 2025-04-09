@@ -190,6 +190,7 @@ namespace gmshddm
       #ifdef USE_CUDA
       VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
+      std::cout << "createOutgoingGVolumes HIP" << std::endl;
       VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
@@ -199,6 +200,7 @@ namespace gmshddm
         #ifdef USE_CUDA
         VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
         #elif defined(USE_HIP)
+        std::cout << "createOutgoingGVolumes 2 HIP" << std::endl;
         VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
         #else
         // Should be even less possible
@@ -214,6 +216,7 @@ namespace gmshddm
       #ifdef USE_CUDA
       VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
       #elif defined(USE_HIP)
+      std::cout << "createOutgoingGVolumes 3 HIP" << std::endl;
       VecCreateSeqHIP(MPI_COMM_SELF, localGsize, &localGout);
       #else
       // Should be even less possible
@@ -459,6 +462,7 @@ namespace gmshddm
         #ifdef USE_CUDA
         VecCUDAGetArray(vector, &petscArray);
         #elif defined(USE_HIP)
+        std::cout << "getSolutionGPUMRES HIP" << std::endl;
         VecHIPGetArray(vector, &petscArray);
         #endif
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -475,6 +479,7 @@ namespace gmshddm
         #ifdef USE_CUDA
         VecCUDARestoreArray(_whereToPutIt[_ids[i]], &petscArray);
         #elif defined(USE_HIP)
+        std::cout << "getSolutionGPUMRES HIP 2" << std::endl;
         VecHIPRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
         #endif
       }
@@ -706,6 +711,7 @@ namespace gmshddm
       VecCUDAGetArray(Gread, &petscArray);
       #endif
       #ifdef USE_HIP
+      std::cout << "allocate Gread HIP" << std::endl;
       VecHIPGetArray(Gread, &petscArray);
       #endif
       // Copy to _dB
