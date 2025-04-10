@@ -2232,8 +2232,7 @@ namespace gmshddm
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
 
-      Vec vec = algebraicHelpers.Gread;
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      // BROKEN HERE !!!
 
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
@@ -2682,6 +2681,7 @@ namespace gmshddm
           PetscCall(MatAssemblyEnd(this->_volumePhysicalSols[idom], MAT_FINAL_ASSEMBLY));
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
         }
+        MatView(this->_volumePhysicalSols[0], PETSC_VIEWER_STDOUT_WORLD);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
@@ -2976,7 +2976,7 @@ namespace gmshddm
             Vec dummyIn;
             if (_useGPUMRES){
               #ifdef USE_CUDA
-              VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+              VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn); // Breaks when FEM bugs out on Lumi OPENMP since there are 0 dofs for some reason
               #elif defined(USE_HIP)
               VecCreateSeqHIP(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
               #else
