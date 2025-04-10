@@ -122,6 +122,13 @@ namespace gmshddm
       magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc( (void**) &_d_ipiv_array, _numMatrices * sizeof(magma_int_t*) );
 
+      void* zeroedA = calloc(sizeof(Magma_Scalar), _ldda*_paddedMatrixSize*_numMatrices);
+      if (zeroedA == NULL) {
+        throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
+      }
+      magma_setvector(_ldda*_paddedMatrixSize*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
+      free(zeroedA);
+
       // Fill the arrays
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
@@ -272,22 +279,22 @@ namespace gmshddm
 
       std::cout << "Vectors allocated." << std::endl;
 
-      // 0 fill ?
-      for (size_t i = 0; i < _numMatrices; ++i) {
-        for (size_t j = 0; j < numRhs; ++j) {
-          for (size_t k = 0; k < _ldx; ++k) {
-            if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_Z_MAKE(0.0, 0.0);
-            } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_C_MAKE(0.0, 0.0);
-            } else if constexpr(std::is_same_v<T_Scalar, double>) {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = 0.0;
-            } else {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = 0.0;
-            }
-          }
-        }
+      // Stupid fix I hate everything
+      void* zeroedDX = calloc(sizeof(Magma_Scalar), _lddx*numRhs*_numMatrices);
+      if (zeroedDX == NULL) {
+        throw gmshfem::common::Exception("Failed to allocate memory for zeroedDX");
       }
+      magma_setvector(_lddx*numRhs*_numMatrices, sizeof(Magma_Scalar), zeroedDX, 1, _d_X, 1, _queue);
+      free(zeroedDX);
+
+      void* zeroedDB = calloc(sizeof(Magma_Scalar), _lddb*numRhs*_numMatrices);
+      if (zeroedDB == NULL) {
+        throw gmshfem::common::Exception("Failed to allocate memory for zeroedDB");
+      }
+      magma_setvector(_lddb*numRhs*_numMatrices, sizeof(Magma_Scalar), zeroedDB, 1, _d_B, 1, _queue);
+      free(zeroedDB);
+
+      std::cout << "Zeroed vectors." << std::endl;
 
       // Fill the arrays
       for (size_t i = 0; i < _numMatrices; ++i) {
@@ -610,6 +617,13 @@ namespace gmshddm
       magma_malloc( (void**) &_d_Mult_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc( (magma_ptr*) &_d_B, _lddb*_numRhs*_numMatrices*sizeof(Magma_Scalar) );
       magma_malloc( (void**) &_dB_array,    _numMatrices * sizeof(Magma_Scalar*) );
+
+      void* zeroedDMULT = calloc(sizeof(Magma_Scalar), _lddMult*_rhsMat_n*_numMatrices);
+      if (zeroedDMULT == NULL) {
+        throw gmshfem::common::Exception("Failed to allocate memory for zeroedDMULT");
+      }
+      magma_setvector(_lddMult*_rhsMat_n*_numMatrices, sizeof(Magma_Scalar), zeroedDMULT, 1, _d_Mult, 1, _queue);
+      free(zeroedDMULT);
       
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zsetmatrix( _ldMult, _rhsMat_n*_numMatrices, _h_Mult, _ldMult, _d_Mult, _lddMult, _queue );
