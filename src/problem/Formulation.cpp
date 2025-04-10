@@ -3477,8 +3477,8 @@ namespace gmshddm
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
       // GREAD BROKEN HERE ????
-      Vec vec = formulation->algebraicHelpers.Gread;
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      // Vec vec = formulation->algebraicHelpers.Gread;
+      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
       static int MVPCount = 0;
       if(mpi::getMPIRank() == 0)
