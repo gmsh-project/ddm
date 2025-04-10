@@ -1474,7 +1474,7 @@ namespace gmshddm
       MatGetSize(_B, &m, &nRHS);
 
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Solving " << _name << " with " << nRHS << " right hand sides." << gmshfem::msg::endl;
+        gmshfem::msg::info << "Solving " << _name << " with " << nRHS << " right hand sides. Substructured problem size is " << m << "." << gmshfem::msg::endl;
       }
       s_printResources("DDM iterative solver begin");
 
