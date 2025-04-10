@@ -212,7 +212,7 @@ namespace gmshddm
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
         #endif
       }
-      VecView(outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
+      //VecView(outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
       // Create global scatter
       IS superInterfaceIndices;
       IS superShiftedIdentity;
@@ -502,7 +502,6 @@ namespace gmshddm
         #ifdef USE_CUDA
         VecCUDARestoreArray(_whereToPutIt[_ids[i]], &petscArray);
         #elif defined(USE_HIP)
-        std::cout << "getSolutionGPUMRES HIP 2" << std::endl;
         VecHIPRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
         #endif
       }
