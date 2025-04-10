@@ -654,6 +654,13 @@ namespace gmshddm
       // Juste faire d_Mult * d_B -> d_X (avec d_B uploaded from host)
       // Should I use vbatched ???
 
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        magma_zprint_gpu(_lddMult, _rhsMat_n, _d_Mult, _lddMult, _queue);
+        magma_zprint_gpu(_lddb, _numRhs*_numMatrices, _d_B, _lddb, _queue);
+      }
+
+
+
       if (_numRhs == 1){
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           magmablas_zgemv_batched(MagmaNoTrans, _ldMult, _rhsMat_n, MAGMA_Z_MAKE(1.0,0.0), _d_Mult_array, _lddMult, _dB_array, 1, MAGMA_Z_MAKE(0.0,0.0), _dX_array, 1, _numMatrices, _queue);
