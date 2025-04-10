@@ -1200,6 +1200,7 @@ namespace gmshddm
         if (_useGPUMRES){
           _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
         }
+        VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD);
         time.tock();
         if(MPI_Rank == 0) {
           gmshfem::msg::info << "Done pre-processing and assembling in " << time << "s" << gmshfem::msg::endl;
@@ -2667,7 +2668,7 @@ namespace gmshddm
         _magmaHelper->convertRHSVectorToBatchedRHSMatrix(this->_volumeRHSs, numRhs);
         PetscLogEventBegin(solve, 0, 0, 0, 0);
         timeFact.tick();
-        _magmaHelper->factPlusSolve();
+        _magmaHelper->factPlusSolve(); // Works on HIP !
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
         _magmaHelper->getSolution(this->_volumePhysicalSols);
@@ -2681,7 +2682,6 @@ namespace gmshddm
           PetscCall(MatAssemblyEnd(this->_volumePhysicalSols[idom], MAT_FINAL_ASSEMBLY));
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
         }
-        MatView(this->_volumePhysicalSols[0], PETSC_VIEWER_STDOUT_WORLD);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
