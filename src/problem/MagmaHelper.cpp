@@ -614,8 +614,6 @@ namespace gmshddm
       // Allocate device memory
       magma_malloc( (magma_ptr*) &_d_Mult, _lddMult*_rhsMat_n*_numMatrices*sizeof(Magma_Scalar) );
       magma_malloc( (void**) &_d_Mult_array,    _numMatrices * sizeof(Magma_Scalar*) );
-      magma_malloc( (magma_ptr*) &_d_B, _lddb*_numRhs*_numMatrices*sizeof(Magma_Scalar) );
-      magma_malloc( (void**) &_dB_array,    _numMatrices * sizeof(Magma_Scalar*) );
 
       void* zeroedDMULT = calloc(sizeof(Magma_Scalar), _lddMult*_rhsMat_n*_numMatrices);
       if (zeroedDMULT == NULL) {
@@ -652,10 +650,10 @@ namespace gmshddm
       #else
       std::cout << "updateRHS" << std::endl;
       // Juste faire d_Mult * d_B -> d_X (avec d_B uploaded from host)
-      // Should I use vbatched ???
+      // Should I use vbatched ??? 
+      //DB EST FAUX MANGEUR DE FOUTRE
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zprint_gpu(_lddMult, _rhsMat_n, _d_Mult, _lddMult, _queue);
         magma_zprint_gpu(_lddb, _numRhs*_numMatrices, _d_B, _lddb, _queue);
       }
 
@@ -694,7 +692,6 @@ namespace gmshddm
       #else
       magma_int_t info;
       // Just call zgesv_batched
-      // je le fais sur dB pcq c'est plus simple
       std::cout << " - MAGMA NUMRHS :  " << _numRhs << std::endl;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         info = magma_zgesv_nopiv_batched(_paddedMatrixSize, _numRhs, _dA_array, _ldda, _dX_array, _lddx, _d_info_array, _numMatrices,_queue);
