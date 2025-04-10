@@ -272,6 +272,23 @@ namespace gmshddm
 
       std::cout << "Vectors allocated." << std::endl;
 
+      // 0 fill ?
+      for (size_t i = 0; i < _numMatrices; ++i) {
+        for (size_t j = 0; j < numRhs; ++j) {
+          for (size_t k = 0; k < _ldx; ++k) {
+            if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_Z_MAKE(0.0, 0.0);
+            } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_C_MAKE(0.0, 0.0);
+            } else if constexpr(std::is_same_v<T_Scalar, double>) {
+              _h_X[i*_ldx*numRhs + j*_ldx + k] = 0.0;
+            } else {
+              _h_X[i*_ldx*numRhs + j*_ldx + k] = 0.0;
+            }
+          }
+        }
+      }
+
       // Fill the arrays
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
