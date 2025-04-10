@@ -1200,7 +1200,7 @@ namespace gmshddm
         if (_useGPUMRES){
           _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
         }
-        VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD);
+        //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); // KINDA BROKEN HERE HMMMMMMMMM
         time.tock();
         if(MPI_Rank == 0) {
           gmshfem::msg::info << "Done pre-processing and assembling in " << time << "s" << gmshfem::msg::endl;
