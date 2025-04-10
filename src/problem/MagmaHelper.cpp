@@ -190,7 +190,6 @@ namespace gmshddm
       #ifdef USE_CUDA
       VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
-      std::cout << "createOutgoingGVolumes HIP" << std::endl;
       VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
@@ -200,7 +199,6 @@ namespace gmshddm
         #ifdef USE_CUDA
         VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
         #elif defined(USE_HIP)
-        std::cout << "createOutgoingGVolumes 2 HIP" << std::endl;
         VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
         #else
         // Should be even less possible
@@ -285,7 +283,7 @@ namespace gmshddm
             PetscScalar value;
             MatGetValue(matrix, k, j, &value);
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_Z_MAKE((double)value.real(), (double)value.imag());
+              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_Z_MAKE(value.real(), value.imag());
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
               _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_C_MAKE(value.real(), value.imag());
             } else if constexpr(std::is_same_v<T_Scalar, double>) {
