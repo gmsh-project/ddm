@@ -2228,7 +2228,7 @@ namespace gmshddm
       PetscLogEventRegister("Alg: offsetStuff", 0, &offsetStuff);
       PetscLogEventRegister("Alg: offsetDomain", 0, &offsetDomain);
 
-      PetscLogEventBegin(scatter, 0, 0, 0, 0);
+      PetscLogEventBegin(scatter, 0, 0, 0, 0); // Scatter Breaks GRead ???
       const PetscScalar * petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));

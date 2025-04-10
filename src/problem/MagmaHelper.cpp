@@ -756,12 +756,10 @@ namespace gmshddm
       VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
       #endif
       #ifdef USE_HIP
-      VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread); // The issue is here ...
+      VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread); // This doesn't directly break _d_B ... ????
       #endif
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zprint_gpu(localGSize, 1, _d_B, localGSize, _queue);
-      }
       #endif
+      // d_B has the correct value here !!!
     }
     
     template class MagmaHelper<std::complex<double>>;
