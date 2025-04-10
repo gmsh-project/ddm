@@ -2227,12 +2227,14 @@ namespace gmshddm
       PetscLogEventRegister("Alg: offsetStuff", 0, &offsetStuff);
       PetscLogEventRegister("Alg: offsetDomain", 0, &offsetDomain);
 
-      // TODO GET LOCAL SIZE, COPY GREAD TO DB, RECREATE GREAD FROM DB TO HAVE CORRECT SIZE
-
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
       const PetscScalar * petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
+
+      Vec vec = algebraicHelpers.Gread;
+      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _magmaHelper->updateRHS();
@@ -3463,9 +3465,9 @@ namespace gmshddm
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
 
-
-      Vec vec = formulation->algebraicHelpers.Gread;
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      // GRead doesn't seem broken here (but it just full of 0s)
+      // Vec vec = formulation->algebraicHelpers.Gread;
+      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
 
       // It is our responsibility to destroy the vectors afterwards
