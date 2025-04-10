@@ -3462,14 +3462,21 @@ namespace gmshddm
 
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
+
+
+      Vec vec = formulation->algebraicHelpers.Gread;
+      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+
+
       // It is our responsibility to destroy the vectors afterwards
       auto err = formulation->_fromPetscToAlgebraicRHS(X);
       if(err != PETSC_SUCCESS)
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
-      Vec vec = formulation->algebraicHelpers.Gread;
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      // GREAD BROKEN HERE ????
+      // Vec vec = formulation->algebraicHelpers.Gread;
+      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
       static int MVPCount = 0;
       if(mpi::getMPIRank() == 0)
