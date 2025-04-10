@@ -750,16 +750,17 @@ namespace gmshddm
       // Copy to _dB
       magma_copyvector_async(2 * localGSize, sizeof(double), petscArray, 1, _d_B, 1, _queue);
       // Create new GSize
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zprint_gpu(localGSize, 1, _d_B, localGSize, _queue);
-      }
+      
       VecDestroy(&Gread);
       #ifdef USE_CUDA
       VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
       #endif
       #ifdef USE_HIP
-      VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
+      VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread); // The issue is here ...
       #endif
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        magma_zprint_gpu(localGSize, 1, _d_B, localGSize, _queue);
+      }
       #endif
     }
     
