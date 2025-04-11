@@ -2379,10 +2379,9 @@ namespace gmshddm
       PetscLogEventRegister("Alg: offsetDomain", 0, &offsetDomain);
 
       PetscLogEventBegin(scatter, 0, 0, 0, 0); // Scatter Breaks GRead ???
-      const PetscScalar * petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
-
+      PetscLogEventEnd(scatter, 0, 0, 0, 0);
       // BROKEN HERE !!!
 
       if (_useGPUMRES){
@@ -2392,8 +2391,9 @@ namespace gmshddm
         PetscFunctionReturn(0);
       }
 
+      const PetscScalar * petscArray;
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
-      PetscLogEventEnd(scatter, 0, 0, 0, 0);
+      
 
       if (_useMagma){
         PetscLogEventBegin(offsetStuff, 0, 0, 0, 0);
@@ -2870,8 +2870,6 @@ namespace gmshddm
 
         MatDenseRestoreColumnVecWrite(_B, col, &out);
       }
-
-      MatView(_B, PETSC_VIEWER_STDOUT_WORLD);
 
       time.tock();
       gmshfem::msg::print << "_solveAllVolumeAndExtractRhs: fact done in " << timeFact << "s on rank " << mpi::getMPIRank() << "." << gmshfem::msg::endl;
@@ -3458,7 +3456,7 @@ namespace gmshddm
         }
       }
       PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS));
-      //ISView(outputIS, PETSC_VIEWER_STDOUT_WORLD);
+      ISView(outputIS, PETSC_VIEWER_STDOUT_WORLD);
       algebraicHelpers.globalInterfaceScatterIndicesOut = std::move(dataIS);
       // Cleanup
       if (algebraicHelpers.globalInterfaceScatter) {
