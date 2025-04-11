@@ -1358,11 +1358,12 @@ namespace gmshddm
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
+      // THIS IS WHAT BREAKS GPUMRES ???
       if(_useGPUMRES) {
         #ifdef USE_CUDA
         VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
         #elif defined(USE_HIP)
-        VecCreateMPIHIP(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+        VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
         #else
         VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
         #endif
