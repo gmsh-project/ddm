@@ -290,6 +290,54 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    std::pair< size_t, size_t > Formulation< T_Scalar >::getNumNNZandIntegers(unsigned int idom) const
+    {
+      if(!mpi::isItMySubdomain(idom)) {
+        throw gmshfem::common::Exception("getNumNNZandIntegers() called on a non-local subdomain");
+      }
+
+      KSP localSolver = algebraicHelpers.subdomainSolvers.at(idom);
+      PC pc;
+      size_t cumulativeNNZ = 0, cumulativeIntegers = 0;
+      auto append = [&cumulativeNNZ, &cumulativeIntegers](PC pc) {
+        PetscInt nnz, integers;
+        Mat F;
+        PCType type;
+        PCGetType(pc, &type);
+        if (strcmp(type, "lu") && strcmp(type, "cholesky")) {
+          throw gmshfem::common::Exception("getNumNNZandIntegers()::append called on a bad PC type: " + std::string(type));
+        }
+        PCFactorGetMatrix(pc, &F);
+        MatMumpsGetInfo(F, 9, &nnz);
+        MatMumpsGetInfo(F, 10, &integers);
+        cumulativeNNZ += nnz > 0 ? nnz : -1000000*nnz;
+        cumulativeIntegers += integers > 0 ? integers : -1000000*integers;
+      };
+
+      KSPGetPC(localSolver, &pc);
+      PCType type;
+
+      PCGetType(pc, &type);
+      if(strcmp(type, "fieldsplit") == 0) {
+        KSP *subksp;
+        PetscInt nsubksp;
+        PCFieldSplitGetSubKSP(pc, &nsubksp, &subksp);
+        for(PetscInt i = 0; i < nsubksp; i++) {
+          KSPGetPC(subksp[i], &pc);
+          append(pc);
+        }
+      }
+      else if(strcmp(type, "lu") == 0 || strcmp(type, "cholesky") == 0) {
+        append(pc);
+      }
+      else {
+        throw gmshfem::common::Exception("getNumNNZandIntegers() called on a bad PC type: " + std::string(type));
+      }
+      
+      return std::make_pair(cumulativeNNZ, cumulativeIntegers);
+    }
+
+    template< class T_Scalar >
     const gmshfem::function::ScalarFunction< T_Scalar > Formulation< T_Scalar >::physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f)
     {
       return commutator(f, &_physicalCommutator);
