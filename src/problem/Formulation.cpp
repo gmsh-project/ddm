@@ -1358,13 +1358,17 @@ namespace gmshddm
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
-      #ifdef USE_CUDA
-      VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
-      #elif defined(USE_HIP)
-      VecCreateMPIHIP(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
-      #else
-      VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
-      #endif
+      if(_useGPUMRES) {
+        #ifdef USE_CUDA
+        VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+        #elif defined(USE_HIP)
+        VecCreateMPIHIP(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+        #else
+        VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+        #endif
+      } else {
+        VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+      }
       
       Vec tmp;
       MatDenseGetColumnVecRead(_B, 0, &tmp);
@@ -3288,7 +3292,7 @@ namespace gmshddm
         }
       }
       PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS));
-      ISView(outputIS, PETSC_VIEWER_STDOUT_WORLD);
+      //ISView(outputIS, PETSC_VIEWER_STDOUT_WORLD); -> correct on lumi 
       algebraicHelpers.globalInterfaceScatterIndicesOut = std::move(dataIS);
       // Cleanup
       if (algebraicHelpers.globalInterfaceScatter) {
