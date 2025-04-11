@@ -46,5 +46,8 @@ namespace gmshddm
 
     std::pair<PetscInt, PetscInt> getLocalIndexAndRank(PetscInt globalDof, const std::vector<PetscInt>& rstarts);
 
+    // Get memory stored after the setup
+    PetscErrorCode getActualMemory(KSP subSolver, size_t& nnz, size_t& nintegers);
+
   }
 } // namespace gmshddm

@@ -154,7 +154,7 @@ namespace gmshddm
 
       unsigned int size() const;
       unsigned int size(unsigned int i) const;
-      std::pair<size_t, size_t> getNumNNZandIntegers(unsigned int i) const;
+      std::tuple<size_t, size_t, size_t> getNumNNZandIntegers(unsigned int i) const;
 
       const gmshfem::function::ScalarFunction< T_Scalar > physicalSource(const gmshfem::function::ScalarFunction< T_Scalar > &f);
       const gmshfem::function::VectorFunction< T_Scalar > physicalSource(const gmshfem::function::VectorFunction< T_Scalar > &f);
