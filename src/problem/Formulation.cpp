@@ -3466,8 +3466,8 @@ namespace gmshddm
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
 
       // GRead doesn't seem broken here (but it just full of 0s)
-      Vec vec = formulation->algebraicHelpers.Gread;
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      //Vec vec = formulation->algebraicHelpers.Gread;
+      VecView(X, PETSC_VIEWER_STDOUT_WORLD);
 
 
       // It is our responsibility to destroy the vectors afterwards
