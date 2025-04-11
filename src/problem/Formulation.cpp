@@ -1200,7 +1200,7 @@ namespace gmshddm
         if (_useGPUMRES){
           _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
         }
-        //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); // KINDA BROKEN HERE HMMMMMMMMM
+        //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); 
         time.tock();
         if(MPI_Rank == 0) {
           gmshfem::msg::info << "Done pre-processing and assembling in " << time << "s" << gmshfem::msg::endl;
@@ -2234,8 +2234,6 @@ namespace gmshddm
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
 
       // BROKEN HERE !!!
-
-      VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
 
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
@@ -3468,8 +3466,8 @@ namespace gmshddm
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
 
       // GRead doesn't seem broken here (but it just full of 0s)
-      // Vec vec = formulation->algebraicHelpers.Gread;
-      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      Vec vec = formulation->algebraicHelpers.Gread;
+      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
 
       // It is our responsibility to destroy the vectors afterwards
