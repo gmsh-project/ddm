@@ -2703,6 +2703,8 @@ namespace gmshddm
         MatDenseRestoreColumnVecWrite(_B, col, &out);
       }
 
+      MatView(_B, PETSC_VIEWER_STDOUT_WORLD);
+
       time.tock();
       gmshfem::msg::print << "_solveAllVolumeAndExtractRhs: fact done in " << timeFact << "s on rank " << mpi::getMPIRank() << "." << gmshfem::msg::endl;
       PetscFunctionReturn(0);
@@ -3467,7 +3469,9 @@ namespace gmshddm
 
       // GRead doesn't seem broken here (but it just full of 0s)
       //Vec vec = formulation->algebraicHelpers.Gread;
-      VecView(X, PETSC_VIEWER_STDOUT_WORLD);
+      //VecView(X, PETSC_VIEWER_STDOUT_WORLD);
+
+      // BOTH GRead and X are correct here !!!
 
 
       // It is our responsibility to destroy the vectors afterwards
