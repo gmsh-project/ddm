@@ -39,7 +39,7 @@ namespace gmshddm
 
 
     // Get the KSP object for the input matrix and build the preconditioner.
-    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector<PetscInt>& volumeIndices, KSP* out);
+    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector<PetscInt>& volumeIndices, KSP* out, size_t& mb);
 
     // Get estimated memory usage for a subdomain facto
     PetscErrorCode getSubdomainMemoryEstimate(Mat volumeProblem, const std::vector<PetscInt>& volumeIndices, bool useCholesky, gmshfem::common::Memory& mem);

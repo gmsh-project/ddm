@@ -87,7 +87,7 @@ namespace gmshddm
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     
     #define USE_FULL_LU_ON_FIELDSPLIT
-    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, KSP* out)
+    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, KSP* out, size_t& outMegaByte)
     {
       PetscFunctionBeginUser;
 
@@ -111,6 +111,12 @@ namespace gmshddm
       if(mode == "lu") {
         PetscCall(PCSetType(pc, PCLU));
         PetscCall(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
+        PetscCall(KSPSetUp(ksp));
+        Mat F;
+        PetscCall(PCFactorGetMatrix(pc, &F));
+        PetscInt ival = 0;
+        PetscCall(MatMumpsGetInfo(F, 16, &ival));
+        outMegaByte = ival;
       }
       else if(mode == "cholesky_split" || mode == "lu_split") {
         PetscCall(PCSetType(pc, PCFIELDSPLIT));
@@ -134,14 +140,22 @@ namespace gmshddm
           PetscCall(PCFactorSetMatSolverType(subpc, MATSOLVERMUMPS));
           PetscCall(KSPSetTolerances(subksp[i], 1e-6, PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
           PetscCall(KSPSetFromOptions(subksp[i]));
+          PetscCall(KSPSetUp(subksp[i]));
         }
+        PC pc0;
+        PetscCall(KSPGetPC(subksp[0], &pc0));
+        Mat F;
+        PetscCall(PCFactorGetMatrix(pc0, &F));
+        PetscInt ival = 0;
+        PetscCall(MatMumpsGetInfo(F, 16, &ival));
+        outMegaByte = ival;
       }
       else {
         throw std::runtime_error("Unknown subdomain solver type: " + mode);
       }
 
 
-      PetscCall(KSPSetUp(ksp));
+      //PetscCall(KSPSetUp(ksp));
 
       *out = ksp;
       PetscFunctionReturn(0);
