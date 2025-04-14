@@ -146,6 +146,7 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_fillG(const T_Scalar *array)
     {
+      gmshfem::msg::warning << "Deprecated function _fillG" << gmshfem::msg::endl;
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
       if(MPI_Size == 1) {
@@ -834,203 +835,9 @@ namespace gmshddm
         MPI_Barrier(MPI_COMM_WORLD);
 
         // Generate the EdgeTags and FaceTags vectors
-        constexpr bool assumeMatchingTags = true;
+        constexpr bool assumeMatchingTags = false;
         std::vector< std::vector< std::vector< std::vector< unsigned long long > > > > edgeTags, edgeTagsNeighbor, faceTags, faceTagsNeighbor;
-        if (!assumeMatchingTags)
-        {
-          // This is only useful for Dofs associated to edges, in case a global
-          // numbering of edges is not available. We might want to detect when
-          // this communication step is actually necessary.
-
-          unsigned int currentSubdomain = 0;
-          unsigned int currentInterface = 0;
-          unsigned int currentField = 0;
-          for(auto idom = 0ULL; idom < size(); ++idom) {
-            if(mpi::isItMySubdomain(idom)) {
-              edgeTags.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
-              edgeTagsNeighbor.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
-              faceTags.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
-              faceTagsNeighbor.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
-
-
-              for (unsigned j : _topology[idom]) {
-                //unsigned j = it->first;
-                if(mpi::isItMySubdomain(j)) continue;
-                edgeTags[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
-                edgeTagsNeighbor[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
-                faceTags[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
-                faceTagsNeighbor[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
-                for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-                  if(!(*itField->first).isDefined(idom, j)) continue;
-                  edgeTags[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
-                  edgeTagsNeighbor[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
-                  faceTags[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
-                  faceTagsNeighbor[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
-
-                  // build the interface map
-                  const gmshfem::domain::Domain domain = (*itField->first)(idom, j).domain();
-                  for(auto itEntity = domain.cbegin(); itEntity != domain.cend(); ++itEntity) {
-                    // edge case
-                    if((*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByEdge()) {
-                      std::vector< int > elementTypes, orientations;
-                      std::vector< std::size_t > edgeNodes, localEdgeTags;
-                      gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
-                      for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
-                        gmsh::model::mesh::getElementEdgeNodes(elementTypes[iElementType], edgeNodes, itEntity->second, true);
-                        gmsh::model::mesh::getEdges(edgeNodes, localEdgeTags, orientations);
-                        edgeTags[currentSubdomain][currentInterface][currentField].reserve(edgeTags[currentSubdomain][currentInterface][currentField].size() + localEdgeTags.size());
-                        for(auto i = 0ULL; i < localEdgeTags.size(); ++i) {
-                          edgeTags[currentSubdomain][currentInterface][currentField].push_back(localEdgeTags[i]);
-                        }
-                      }
-                    }
-                    // face (triangle) case
-                    if((*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByTriangularFace()) {
-                      std::vector< int > elementTypes, orientations;
-                      std::vector< std::size_t > faceNodes, localFaceTags;
-                      gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
-                      for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
-                        gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
-                        gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
-                        faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
-                        for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
-                          faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
-                        }
-                      }
-                    }
-                    // face (quadrangle) case
-                    if((*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByQuadrangularFace()) {
-                      std::vector< int > elementTypes, orientations;
-                      std::vector< std::size_t > faceNodes, localFaceTags;
-                      gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
-                      for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
-                        gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
-                        gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
-                        faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
-                        for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
-                          faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
-                        }
-                      }
-                    }
-                  }
-                  edgeTagsNeighbor[currentSubdomain][currentInterface][currentField].resize(edgeTags[currentSubdomain][currentInterface][currentField].size());
-                  faceTagsNeighbor[currentSubdomain][currentInterface][currentField].resize(faceTags[currentSubdomain][currentInterface][currentField].size());
-
-                  currentField += 1;
-                }
-                currentField = 0;
-                currentInterface += 1;
-              }
-
-              currentInterface = 0;
-              currentSubdomain += 1;
-            }
-          }
-        }
-
-        if(!assumeMatchingTags) {
-          for(auto recv : {true, false}) {
-            unsigned int currentSubdomain = 0;
-            unsigned int currentInterface = 0;
-            unsigned int currentField = 0;
-            for(auto idom = 0ULL; idom < size(); ++idom) {
-              if(mpi::isItMySubdomain(idom)) {
-                for(unsigned j : _topology[idom]) {
-                  if(mpi::isItMySubdomain(j)) continue;
-                  for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-                    if(!(*itField->first).isDefined(idom, j)) continue;
-
-                    auto size = edgeTags[currentSubdomain][currentInterface][currentField].size();
-                    if(size) {
-                      const unsigned int tagIJ = (*itField->first)(idom, j).tag();
-                      const unsigned int tagJI = (*itField->second)(j, idom).tag();
-                      if(recv) {
-                        gmshfem::msg::debug << "MPI_Irecv edges rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
-                        MPI_Request req;
-                        MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD, &req);
-                        requests.push_back(req);
-                      }
-                      else {
-                        gmshfem::msg::debug << "MPI_Send edges rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
-                        MPI_Send(&edgeTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD);
-                      }
-                    }
-
-                    currentField += 1;
-                  }
-                  currentField = 0;
-                  currentInterface += 1;
-                }
-                currentInterface = 0;
-                currentSubdomain += 1;
-              }
-            }
-          }
-          // wait until we receive the data
-          gmshfem::msg::debug << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
-          status.resize(requests.size());
-          MPI_Waitall(requests.size(), &requests[0], &status[0]);
-          for(auto s : status)
-            if(s.MPI_ERROR != MPI_SUCCESS)
-              gmshfem::msg::warning << "MPI_WaitAll edges status " << s.MPI_ERROR << gmshfem::msg::endl;
-          requests.clear();
-          status.clear();
-          gmshfem::msg::debug << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
-          MPI_Barrier(MPI_COMM_WORLD);
-        }
-
-        // Send the FaceTags vectors
-        if (!assumeMatchingTags)
-        {
-          for(auto recv : {true, false}) {
-            unsigned int currentSubdomain = 0;
-            unsigned int currentInterface = 0;
-            unsigned int currentField = 0;
-            for(auto idom = 0ULL; idom < size(); ++idom) {
-              if(mpi::isItMySubdomain(idom)) {
-                for(unsigned j : _topology[idom]) {
-                  if(mpi::isItMySubdomain(j)) continue;
-                  for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-                    if(!(*itField->first).isDefined(idom, j)) continue;
-
-                    auto size = faceTags[currentSubdomain][currentInterface][currentField].size();
-                    if(size) {
-                      const unsigned int tagIJ = (*itField->first)(idom, j).tag();
-                      const unsigned int tagJI = (*itField->second)(j, idom).tag();
-                      if(recv) {
-                        gmshfem::msg::debug << "MPI_Irecv faces rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
-                        MPI_Request req;
-                        MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD, &req);
-                        requests.push_back(req);
-                      }
-                      else {
-                        gmshfem::msg::debug << "MPI_Send faces rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
-                        MPI_Send(&faceTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD);
-                      }
-                    }
-
-                    currentField += 1;
-                  }
-                  currentField = 0;
-                  currentInterface += 1;
-                }
-                currentInterface = 0;
-                currentSubdomain += 1;
-              }
-            }
-          }
-          // wait until we receive the data
-          gmshfem::msg::debug << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
-          status.resize(requests.size());
-          MPI_Waitall(requests.size(), &requests[0], &status[0]);
-          for(auto s : status)
-            if(s.MPI_ERROR != MPI_SUCCESS)
-              gmshfem::msg::warning << "MPI_WaitAll faces status " << s.MPI_ERROR << gmshfem::msg::endl;
-          requests.clear();
-          status.clear();
-          gmshfem::msg::debug << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
-          MPI_Barrier(MPI_COMM_WORLD);
-        }
+        
         // Generate the interface mapping
         {
           unsigned int currentSubdomain = 0;
@@ -1046,20 +853,9 @@ namespace gmshddm
                   const unsigned int tagJI = (*itField->second)(j, idom).tag();
 
                   // build maps
-                  std::unordered_map< unsigned long long, unsigned long long > edgeToEdge;
-                  std::unordered_map< unsigned long long, unsigned long long > faceToFace;
+                  const auto& edgeToEdge = this->EdgeAndFaceTagsMap.edgeMap[std::make_tuple(idom, j, itField->first)];
+                  const auto& faceToFace = this->EdgeAndFaceTagsMap.faceMap[std::make_tuple(idom, j, itField->first)];
 
-                  if(!assumeMatchingTags) {
-                    const unsigned long long numberOfEdges = edgeTags[currentSubdomain][currentInterface][currentField].size();
-                    const unsigned long long numberOfFaces = faceTags[currentSubdomain][currentInterface][currentField].size();
-
-                    for(auto i = 0U; i < numberOfEdges; ++i) {
-                      edgeToEdge.insert(std::make_pair(edgeTags[currentSubdomain][currentInterface][currentField][i], edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][i]));
-                    }
-                    for(auto i = 0U; i < numberOfFaces; ++i) {
-                      faceToFace.insert(std::make_pair(faceTags[currentSubdomain][currentInterface][currentField][i], faceTagsNeighbor[currentSubdomain][currentInterface][currentField][i]));
-                    }
-                  }
                   std::vector< gmshfem::dofs::RawDof > myDofs;
                   (*itField->second)(j, idom).getUnknownDofVector(myDofs);
 
@@ -1085,17 +881,19 @@ namespace gmshddm
                       firstKey--;
                     }
 
-                    if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
-                      // nothing to do (note that we might want to handle meshes with different node tags on both sides)
-                    }
-                    else if(firstKey >= numberOfNodeKey && firstKey < numberOfNodeKey + numberOfEdgeKey) { // if the dof is assocated to a edge
-                      //myDofs[i].entity = edgeToEdge[myDofs[i].entity];
-                    }
-                    else if(firstKey >= numberOfNodeKey + numberOfEdgeKey && firstKey < numberOfNodeKey + numberOfEdgeKey + numberOfFaceKey) { // if the dof is assocated to a face
-                      //myDofs[i].entity = faceToFace[myDofs[i].entity];
-                    }
-                    else {
-                      gmshfem::msg::error << "An unknown key is found (firstKey = " << firstKey << ")" << gmshfem::msg::endl;
+                    if constexpr(!assumeMatchingTags) {
+                      if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
+                        // nothing to do (note that we might want to handle meshes with different node tags on both sides)
+                      }
+                      else if(firstKey >= numberOfNodeKey && firstKey < numberOfNodeKey + numberOfEdgeKey) { // if the dof is assocated to a edge
+                        myDofs[i].entity = edgeToEdge.at(myDofs[i].entity);
+                      }
+                      else if(firstKey >= numberOfNodeKey + numberOfEdgeKey && firstKey < numberOfNodeKey + numberOfEdgeKey + numberOfFaceKey) { // if the dof is assocated to a face
+                        myDofs[i].entity = faceToFace.at(myDofs[i].entity);
+                      }
+                      else {
+                        gmshfem::msg::error << "An unknown key is found (firstKey = " << firstKey << ")" << gmshfem::msg::endl;
+                      }
                     }
 
                     auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
@@ -2000,6 +1798,326 @@ namespace gmshddm
       _fillG(array);
       PetscInterface< T_Scalar, PetscScalar, PetscInt >::freeArray(array);
       VecRestoreArrayRead(G, &petscArray);
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_buildEdgeAndFaceTagsMap()
+    {
+      auto MPI_Rank = mpi::getMPIRank();
+      std::vector< MPI_Request > requests;
+      std::vector< MPI_Status > status;
+      std::vector< std::vector< std::vector< std::vector< unsigned long long > > > > edgeTags, edgeTagsNeighbor, faceTags, faceTagsNeighbor;
+      {
+        // This is only useful for Dofs associated to edges, in case a global
+        // numbering of edges is not available. We might want to detect when
+        // this communication step is actually necessary.
+
+        unsigned int currentSubdomain = 0;
+        unsigned int currentInterface = 0;
+        unsigned int currentField = 0;
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            edgeTags.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
+            edgeTagsNeighbor.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
+            faceTags.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
+            faceTagsNeighbor.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
+
+
+            for(unsigned j : _topology[idom]) {
+              //unsigned j = it->first;
+              if(mpi::isItMySubdomain(j)) continue;
+              edgeTags[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
+              edgeTagsNeighbor[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
+              faceTags[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
+              faceTagsNeighbor[currentSubdomain].push_back(std::vector< std::vector< unsigned long long > >());
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                if(!(*itField->first).isDefined(idom, j)) continue;
+                edgeTags[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
+                edgeTagsNeighbor[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
+                faceTags[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
+                faceTagsNeighbor[currentSubdomain][currentInterface].push_back(std::vector< unsigned long long >());
+
+                // build the interface map
+                const gmshfem::domain::Domain domain = (*itField->first)(idom, j).domain();
+                for(auto itEntity = domain.cbegin(); itEntity != domain.cend(); ++itEntity) {
+                  // edge case
+                  if((*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByEdge()) {
+                    std::vector< int > elementTypes, orientations;
+                    std::vector< std::size_t > edgeNodes, localEdgeTags;
+                    gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
+                    for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
+                      gmsh::model::mesh::getElementEdgeNodes(elementTypes[iElementType], edgeNodes, itEntity->second, true);
+                      gmsh::model::mesh::getEdges(edgeNodes, localEdgeTags, orientations);
+                      edgeTags[currentSubdomain][currentInterface][currentField].reserve(edgeTags[currentSubdomain][currentInterface][currentField].size() + localEdgeTags.size());
+                      for(auto i = 0ULL; i < localEdgeTags.size(); ++i) {
+                        edgeTags[currentSubdomain][currentInterface][currentField].push_back(localEdgeTags[i]);
+                      }
+                    }
+                  }
+                  // face (triangle) case
+                  if((*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByTriangularFace()) {
+                    std::vector< int > elementTypes, orientations;
+                    std::vector< std::size_t > faceNodes, localFaceTags;
+                    gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
+                    for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
+                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
+                      gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
+                      faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
+                      for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
+                        faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
+                      }
+                    }
+                  }
+                  // face (quadrangle) case
+                  if((*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByQuadrangularFace()) {
+                    std::vector< int > elementTypes, orientations;
+                    std::vector< std::size_t > faceNodes, localFaceTags;
+                    gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
+                    for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
+                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
+                      gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
+                      faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
+                      for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
+                        faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
+                      }
+                    }
+                  }
+                }
+                edgeTagsNeighbor[currentSubdomain][currentInterface][currentField].resize(edgeTags[currentSubdomain][currentInterface][currentField].size());
+                faceTagsNeighbor[currentSubdomain][currentInterface][currentField].resize(faceTags[currentSubdomain][currentInterface][currentField].size());
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+      }
+
+      // Edge tags
+      for(auto recv : {true, false}) {
+        unsigned int currentSubdomain = 0;
+        unsigned int currentInterface = 0;
+        unsigned int currentField = 0;
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(unsigned j : _topology[idom]) {
+              if(mpi::isItMySubdomain(j)) continue;
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                if(!(*itField->first).isDefined(idom, j)) continue;
+
+                auto size = edgeTags[currentSubdomain][currentInterface][currentField].size();
+                if(size) {
+                  const unsigned int tagIJ = (*itField->first)(idom, j).tag();
+                  const unsigned int tagJI = (*itField->second)(j, idom).tag();
+                  if(recv) {
+                    gmshfem::msg::debug << "MPI_Irecv edges rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
+                    MPI_Request req;
+                    MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD, &req);
+                    requests.push_back(req);
+                  }
+                  else {
+                    gmshfem::msg::debug << "MPI_Send edges rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
+                    MPI_Send(&edgeTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD);
+                  }
+                }
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+      }
+      // wait until we receive the data
+      gmshfem::msg::debug << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
+      status.resize(requests.size());
+      MPI_Waitall(requests.size(), &requests[0], &status[0]);
+      for(auto s : status)
+        if(s.MPI_ERROR != MPI_SUCCESS)
+          gmshfem::msg::warning << "MPI_WaitAll edges status " << s.MPI_ERROR << gmshfem::msg::endl;
+      requests.clear();
+      status.clear();
+      gmshfem::msg::debug << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
+      MPI_Barrier(MPI_COMM_WORLD);
+
+      // Face tags
+      for(auto recv : {true, false}) {
+        unsigned int currentSubdomain = 0;
+        unsigned int currentInterface = 0;
+        unsigned int currentField = 0;
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(unsigned j : _topology[idom]) {
+              if(mpi::isItMySubdomain(j)) continue;
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                if(!(*itField->first).isDefined(idom, j)) continue;
+
+                auto size = faceTags[currentSubdomain][currentInterface][currentField].size();
+                if(size) {
+                  const unsigned int tagIJ = (*itField->first)(idom, j).tag();
+                  const unsigned int tagJI = (*itField->second)(j, idom).tag();
+                  if(recv) {
+                    gmshfem::msg::debug << "MPI_Irecv faces rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
+                    MPI_Request req;
+                    MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD, &req);
+                    requests.push_back(req);
+                  }
+                  else {
+                    gmshfem::msg::debug << "MPI_Send faces rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
+                    MPI_Send(&faceTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), currentField, MPI_COMM_WORLD);
+                  }
+                }
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+      }
+      // wait until we receive the data
+      gmshfem::msg::debug << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
+      status.resize(requests.size());
+      MPI_Waitall(requests.size(), &requests[0], &status[0]);
+      for(auto s : status)
+        if(s.MPI_ERROR != MPI_SUCCESS)
+          gmshfem::msg::warning << "MPI_WaitAll faces status " << s.MPI_ERROR << gmshfem::msg::endl;
+      requests.clear();
+      status.clear();
+      gmshfem::msg::debug << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
+      MPI_Barrier(MPI_COMM_WORLD);
+
+
+      // Build the dicts
+      unsigned int currentSubdomain = 0;
+      unsigned int currentInterface = 0;
+      unsigned int currentField = 0;
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          for(unsigned j : _topology[idom]) {
+            if(mpi::isItMySubdomain(j)) continue;
+            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+              if(!(*itField->first).isDefined(idom, j)) continue;
+              const unsigned int tagIJ = (*itField->first)(idom, j).tag();
+              const unsigned int tagJI = (*itField->second)(j, idom).tag();
+              auto &edgeDict = this->EdgeAndFaceTagsMap.edgeMap[std::make_tuple(idom, j, itField->first)];
+              auto &faceDict = this->EdgeAndFaceTagsMap.faceMap[std::make_tuple(idom, j, itField->first)];
+
+              const unsigned long long numberOfEdges = edgeTags[idom][currentInterface][currentField].size();
+              const unsigned long long numberOfFaces = faceTags[currentSubdomain][currentInterface][currentField].size();
+
+              for(auto i = 0U; i < numberOfEdges; ++i) {
+                edgeDict.insert(std::make_pair(edgeTags[currentSubdomain][currentInterface][currentField][i], edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][i]));
+              }
+              for(auto i = 0U; i < numberOfFaces; ++i) {
+                faceDict.insert(std::make_pair(faceTags[currentSubdomain][currentInterface][currentField][i], faceTagsNeighbor[currentSubdomain][currentInterface][currentField][i]));
+              }
+            }
+            currentField += 1;
+          }
+          currentField = 0;
+          currentInterface += 1;
+        }
+        currentInterface = 0;
+        currentSubdomain += 1;
+      }
+      // Generate the interface mapping
+      /*{
+        unsigned int currentSubdomain = 0;
+        unsigned int currentInterface = 0;
+        unsigned int currentField = 0;
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(unsigned j : _topology[idom]) {
+              if(mpi::isItMySubdomain(j)) continue;
+              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+                if(!(*itField->first).isDefined(idom, j)) continue;
+                const unsigned int tagIJ = (*itField->first)(idom, j).tag();
+                const unsigned int tagJI = (*itField->second)(j, idom).tag();
+
+                // build maps
+                std::unordered_map< unsigned long long, unsigned long long > edgeToEdge;
+                std::unordered_map< unsigned long long, unsigned long long > faceToFace;
+
+                if(!assumeMatchingTags) {
+                  const unsigned long long numberOfEdges = edgeTags[currentSubdomain][currentInterface][currentField].size();
+                  const unsigned long long numberOfFaces = faceTags[currentSubdomain][currentInterface][currentField].size();
+
+                  for(auto i = 0U; i < numberOfEdges; ++i) {
+                    edgeToEdge.insert(std::make_pair(edgeTags[currentSubdomain][currentInterface][currentField][i], edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][i]));
+                  }
+                  for(auto i = 0U; i < numberOfFaces; ++i) {
+                    faceToFace.insert(std::make_pair(faceTags[currentSubdomain][currentInterface][currentField][i], faceTagsNeighbor[currentSubdomain][currentInterface][currentField][i]));
+                  }
+                }
+                std::vector< gmshfem::dofs::RawDof > myDofs;
+                (*itField->second)(j, idom).getUnknownDofVector(myDofs);
+
+                _interfaceMapping.insert(std::make_pair(tagIJ, std::vector< unsigned long long >(myDofs.size())));
+
+                const unsigned int numberOfNodeKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByNode();
+                const unsigned int numberOfEdgeKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByEdge();
+                const unsigned int numberOfFaceKey = (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByTriangularFace() + (*itField->first)(idom, j).getFunctionSpace()->getNumberOfKeysByQuadrangularFace();
+#pragma omp parallel for
+                for(auto i = 0ULL; i < myDofs.size(); ++i) {
+                  if(myDofs[i].numType < GMSHFEM_DOF_FIELD_OFFSET * tagJI) {
+                    gmshfem::msg::error << "An unknown key is found (numType = " << myDofs[i].numType << "). Something is very wrong with the offset removal. GMSHFEM_DOF_FIELD_OFFSET is " << GMSHFEM_DOF_FIELD_OFFSET << "." << gmshfem::msg::endl;
+                  }
+                  unsigned int firstKey = myDofs[i].numType - GMSHFEM_DOF_FIELD_OFFSET * tagJI;
+                  if((*itField->first)(idom, j).multiplicity() > 1) { // To deal with compound fields
+                    unsigned int multiplicity = 1;
+                    while(firstKey >= GMSHFEM_DOF_FIELD_OFFSET || multiplicity < (*itField->first)(idom, j).multiplicity()) {
+                      firstKey -= GMSHFEM_DOF_FIELD_OFFSET;
+                      ++multiplicity;
+                    }
+                  }
+                  if(numberOfNodeKey == 0) { // 1-Form as the firstKey for edges always starts with value '1', even if there is no node keys.
+                    firstKey--;
+                  }
+
+                  if(firstKey < numberOfNodeKey) { // if the dof is assocated to a node
+                    // nothing to do (note that we might want to handle meshes with different node tags on both sides)
+                  }
+                  else if(firstKey >= numberOfNodeKey && firstKey < numberOfNodeKey + numberOfEdgeKey) { // if the dof is assocated to a edge
+                    //myDofs[i].entity = edgeToEdge[myDofs[i].entity];
+                  }
+                  else if(firstKey >= numberOfNodeKey + numberOfEdgeKey && firstKey < numberOfNodeKey + numberOfEdgeKey + numberOfFaceKey) { // if the dof is assocated to a face
+                    //myDofs[i].entity = faceToFace[myDofs[i].entity];
+                  }
+                  else {
+                    gmshfem::msg::error << "An unknown key is found (firstKey = " << firstKey << ")" << gmshfem::msg::endl;
+                  }
+
+                  auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
+#warning "Investigate this error happening with reduced BREP in gmsh ?"
+                  if(itFind == dofKeys[currentSubdomain][currentInterface][currentField]->end()) {
+                    //gmshfem::msg::error << "Unable to find the corresponding interface" << gmshfem::msg::endl;
+                  }
+                  _interfaceMapping[tagIJ][i] = std::distance(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), itFind);
+                }
+                delete dofKeys[currentSubdomain][currentInterface][currentField];
+
+                currentField += 1;
+              }
+              currentField = 0;
+              currentInterface += 1;
+            }
+            currentInterface = 0;
+            currentSubdomain += 1;
+          }
+        }
+      }*/
     }
 
     template< class T_Scalar >

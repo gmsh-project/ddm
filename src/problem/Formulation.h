@@ -117,6 +117,13 @@ namespace gmshddm
 
       } algebraicHelpers;
 
+      struct {
+        // Keys are i, j, field
+        std::map<std::tuple<unsigned, unsigned, field::InterfaceFieldInterface< T_Scalar > *>, std::unordered_map< unsigned long long, unsigned long long > > edgeMap;
+        std::map<std::tuple<unsigned, unsigned, field::InterfaceFieldInterface< T_Scalar > *>, std::unordered_map< unsigned long long, unsigned long long > > faceMap;
+
+      } EdgeAndFaceTagsMap;
+
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
 
      protected:
@@ -124,6 +131,7 @@ namespace gmshddm
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
+      void _buildEdgeAndFaceTagsMap();
 
       PetscErrorCode _fromPetscToAlgebraicRHS(Vec g);
       PetscErrorCode _fromPetscToAlgebraicMultiRHS(Mat g);
