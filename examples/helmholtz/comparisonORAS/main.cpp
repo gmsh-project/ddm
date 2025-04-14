@@ -336,6 +336,12 @@ void solveOSM(const example::AbstractMesh &myMesh, gmshfem::function::ScalarFunc
   formulation.assemble();
 
   formulation.solveAllAlgebraically(1e-4, 500, true, false);
+
+
+  auto [nnz, numInt, MBtot] = formulation.getNumNNZandIntegers(rank);
+  double GB = (double)nnz * sizeof(PetscScalar) / (1024*1024*1024);
+  
+  gmshfem::msg::info << "Rank " << rank << " has " << nnz << " nonzeros and " << numInt << " integers. That's about " << GB << " GB for floating points."<< gmshfem::msg::endl;
   bool shouldSave = false;
   formulation.loadSolution(0);
   if(shouldSave) {
