@@ -2316,6 +2316,8 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_infoNumberOfDofs() const
     {
+      std::vector<unsigned long long> interfaceSizesOnThisRank;
+
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::msg::info << " - Subdomain " << idom << ":" << gmshfem::msg::endl;
@@ -2333,13 +2335,23 @@ namespace gmshddm
           }
 
           // Inner volume = size of the formulation - size of the interfaces
-          gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() - totalInterfaceSize << " dofs" << gmshfem::msg::endl;
+          gmshfem::msg::info << "  * Subdomain size: " << _volume[idom]->getNumberOfUnknownDof() - totalInterfaceSize << " dofs and " << _volume[idom]->getCurrentMatrixNNZ() << " entries." << gmshfem::msg::endl;
           gmshfem::msg::info << "  * Interface size: " << totalInterfaceSize << " dofs:" << gmshfem::msg::endl;
+          interfaceSizesOnThisRank.push_back(totalInterfaceSize);
           for (auto& pair: interfaceSize) {
             gmshfem::msg::info << "   · Interface 'g(" << idom << ", " << pair.first << ")' size: " << pair.second << " dofs" << gmshfem::msg::endl;
           }
         }
       }
+
+      unsigned long long maxInterfaceSize = *std::max_element(interfaceSizesOnThisRank.begin(), interfaceSizesOnThisRank.end());
+      MPI_Allreduce(MPI_IN_PLACE, &maxInterfaceSize, 1, MPI_UNSIGNED_LONG_LONG, MPI_MAX, MPI_COMM_WORLD);
+      unsigned long long minInterfaceSize = *std::min_element(interfaceSizesOnThisRank.begin(), interfaceSizesOnThisRank.end());
+      MPI_Allreduce(MPI_IN_PLACE, &minInterfaceSize, 1, MPI_UNSIGNED_LONG_LONG, MPI_MIN, MPI_COMM_WORLD);
+      if (mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Interface size per domain goes from " << minInterfaceSize << " to " << maxInterfaceSize << gmshfem::msg::endl;
+      }
+
 
     }
 
