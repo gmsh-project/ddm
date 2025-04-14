@@ -648,14 +648,13 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      std::cout << "updateRHS" << std::endl;
+      //std::cout << "updateRHS" << std::endl;
       // Juste faire d_Mult * d_B -> d_X (avec d_B uploaded from host)
       // Should I use vbatched ??? 
-      //DB EST FAUX MANGEUR DE FOUTRE
 
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        //magma_zprint_gpu(_lddb, _numRhs*_numMatrices, _d_B, _lddb, _queue);
-      }
+      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      //   //magma_zprint_gpu(_lddb, _numRhs*_numMatrices, _d_B, _lddb, _queue);
+      // }
 
 
 
@@ -715,7 +714,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      std::cout << "solveOnly" << std::endl;
+      //std::cout << "solveOnly" << std::endl;
       magma_int_t info;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         info = magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, _ldda, _dX_array, _lddx, _d_info_array, _numMatrices ,_queue);
@@ -744,7 +743,7 @@ namespace gmshddm
       VecCUDAGetArray(Gread, &petscArray);
       #endif
       #ifdef USE_HIP
-      std::cout << "allocate Gread HIP" << std::endl;
+      //std::cout << "allocate Gread HIP" << std::endl;
       VecHIPGetArray(Gread, &petscArray);
       #endif
       // Copy to _dB
