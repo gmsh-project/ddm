@@ -1363,7 +1363,7 @@ namespace gmshddm
         #ifdef USE_CUDA
         VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
         #elif defined(USE_HIP)
-        VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
+        VecCreateMPIHIP(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
         #else
         VecCreateMPI(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
         #endif
@@ -1631,7 +1631,7 @@ namespace gmshddm
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
-      PetscFinalize();
+      //PetscFinalize();
 
       return time;
     }
