@@ -15,6 +15,11 @@ namespace gmshddm
     {
       #ifdef HAVE_MAGMA
       if (useMagma){
+        PetscDeviceContext _context;
+        PetscDevice _device;
+        PetscDeviceContextGetCurrentContext(&_context);
+        PetscDeviceContextGetDevice(_context, &_device);
+        PetscDeviceView(_device, NULL);
         magma_init();
         // Need to determine the correct device ID to use on multi-node systems
         // I could be assigned to device ID 3 no ? Wait how did it even work before ????
@@ -28,7 +33,8 @@ namespace gmshddm
           throw gmshfem::common::Exception("Too many devices available ! Need to increase deviceIDSize");
         }
         // Determine the device ID to use given the current MPI rank
-        int myDeviceID = MPI_RANK % numDevices; // If there is only one device, use it
+        int myDeviceID;
+        PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
         std::cout << "Rank " << MPI_RANK << " using device " << myDeviceID << std::endl;
         magma_queue_create( myDeviceID, &_queue );
         magma_setdevice(myDeviceID); // ???
@@ -40,6 +46,7 @@ namespace gmshddm
           throw gmshfem::common::Exception("MAGMA device ID mismatch");
         }
         // Allocations should be good now ???
+        // -> Need to make sure Petsc also aggrees with this device ID !!! (might be the cause of the segfault)
       }
       #endif // HAVE_MAGMA
     }
