@@ -29,6 +29,7 @@ namespace gmshddm
         }
         // Determine the device ID to use given the current MPI rank
         int myDeviceID = MPI_RANK % numDevices; // If there is only one device, use it
+        std::cout << "Rank " << MPI_RANK << " using device " << myDeviceID << std::endl;
         magma_queue_create( myDeviceID, &_queue );
       }
       #endif // HAVE_MAGMA
