@@ -80,7 +80,7 @@ namespace gmshddm
     #endif
     if (_useMagma){
       gmshfem::msg::info << "GMSHDDM has been compiled with MAGMA. MAGMA will be used." << gmshfem::msg::endl;
-      _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma);
+      _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma, gmshddm::mpi::getMPIRank());
     }
 #else
     if(useMagma) {

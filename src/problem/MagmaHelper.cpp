@@ -11,12 +11,25 @@ namespace gmshddm
   namespace problem 
   {
     template< class T_Scalar >
-    MagmaHelper<T_Scalar>::MagmaHelper(bool useMagma)
+    MagmaHelper<T_Scalar>::MagmaHelper(bool useMagma, int MPI_RANK)
     {
       #ifdef HAVE_MAGMA
       if (useMagma){
         magma_init();
-        magma_queue_create( 0, &_queue );
+        // Need to determine the correct device ID to use on multi-node systems
+        // I could be assigned to device ID 3 no ? Wait how did it even work before ????
+        // Magma is stupid so I need to hardcode the device array to a high number because I want to know the number of available devices !!!
+        int numDevices;
+        int* deviceIDs;
+        int deviceIDSize = 20;
+        deviceIDs = new int[deviceIDSize]; // TODO : Find a way to get the number of devices available (Hope it is less than 20 (should be imo))
+        magma_getdevices(deviceIDs, deviceIDSize, &numDevices);
+        if (numDevices > deviceIDSize) {
+          throw gmshfem::common::Exception("Too many devices available ! Need to increase deviceIDSize");
+        }
+        // Determine the device ID to use given the current MPI rank
+        int myDeviceID = MPI_RANK % numDevices; // If there is only one device, use it
+        magma_queue_create( myDeviceID, &_queue );
       }
       #endif // HAVE_MAGMA
     }
