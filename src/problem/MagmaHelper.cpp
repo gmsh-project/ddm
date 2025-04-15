@@ -31,6 +31,15 @@ namespace gmshddm
         int myDeviceID = MPI_RANK % numDevices; // If there is only one device, use it
         std::cout << "Rank " << MPI_RANK << " using device " << myDeviceID << std::endl;
         magma_queue_create( myDeviceID, &_queue );
+        magma_setdevice(myDeviceID); // ???
+        // Sanity check
+        int settedDeviceID;
+        magma_getdevice(&settedDeviceID);
+        std::cout << "Rank " << MPI_RANK << " setted device " << settedDeviceID << std::endl;
+        if (settedDeviceID != myDeviceID) {
+          throw gmshfem::common::Exception("MAGMA device ID mismatch");
+        }
+        // Allocations should be good now ???
       }
       #endif // HAVE_MAGMA
     }
