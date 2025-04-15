@@ -1265,8 +1265,10 @@ namespace gmshddm
       if (_useMagma){
         // Fill _mats
         for (auto idom = 0ULL; idom < size(); ++idom){
-          if(mpi::isItMySubdomain(idom))
+          if(mpi::isItMySubdomain(idom)){
             _volume[idom]->getLHS(_mats[idom]);
+            std::cout << "idom : " << idom << " MPI rank : " << MPI_Rank << std::endl;
+          }
         }
         bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats);
         if (mem) {
