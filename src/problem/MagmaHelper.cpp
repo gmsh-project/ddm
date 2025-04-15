@@ -584,7 +584,7 @@ namespace gmshddm
       m = 0;
       n = 0;
       for (size_t i = 0; i < _numMatrices; ++i) {
-        std::cout << " - id : " << _ids[i] << " Rank : " <<  << std::endl;
+        std::cout << " - id : " << _ids[i] << " Rank : " << _MPI_RANK << std::endl;
         auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
         MatGetSize(matrix, &m, &n);
         if (m > _rhsMat_m) {
