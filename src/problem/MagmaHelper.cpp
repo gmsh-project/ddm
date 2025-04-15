@@ -15,6 +15,7 @@ namespace gmshddm
     {
       #ifdef HAVE_MAGMA
       if (useMagma){
+        _MPI_RANK = MPI_RANK;
         PetscDeviceContext _context;
         PetscDevice _device;
         PetscDeviceContextGetCurrentContext(&_context);
@@ -583,7 +584,7 @@ namespace gmshddm
       m = 0;
       n = 0;
       for (size_t i = 0; i < _numMatrices; ++i) {
-        std::cout << " - id : " << _ids[i] << std::endl;
+        std::cout << " - id : " << _ids[i] << " Rank : " <<  << std::endl;
         auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
         MatGetSize(matrix, &m, &n);
         if (m > _rhsMat_m) {

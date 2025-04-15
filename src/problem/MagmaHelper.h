@@ -85,6 +85,7 @@ namespace gmshddm
         unsigned* _nrhs;
         PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
+        int _MPI_RANK;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
