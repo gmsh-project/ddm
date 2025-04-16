@@ -95,7 +95,7 @@ namespace gmshddm
       size_t i = 0;
       for (auto it = _mats.begin(); it != _mats.end(); ++it) {
         auto id = it->first;
-        //_ids[i] = id; // Cette ligne est stupide
+        _ids[i] = id;
         i++;
       }
       //std::cout << std::endl;
@@ -581,13 +581,11 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       std::cout << "setRHSMatrix" << std::endl;
-      std::cout << " - numMatrices : " << _numMatrices << " Rank : " << _MPI_RANK << std::endl;
       // Get the size of the matrices
       PetscInt m, n;
       m = 0;
       n = 0;
       for (size_t i = 0; i < _numMatrices; ++i) {
-        std::cout << " - id : " << _ids[i] << " i : " << i << " Rank : " << _MPI_RANK << std::endl;
         auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
         MatGetSize(matrix, &m, &n);
         if (m > _rhsMat_m) {
