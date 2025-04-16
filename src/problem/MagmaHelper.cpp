@@ -96,10 +96,11 @@ namespace gmshddm
 
       std::cout << "hein" << std::endl;
 
+      size_t i = 0;
       for (auto it = _mats.begin(); it != _mats.end(); ++it) {
         auto id = it->first;
-        _ids[id] = id;
-        std::cout << "ids " << id << "¤" << _MPI_RANK << " / ";
+        _ids[i] = id; // Cette ligne est stupide
+        i++;
       }
       std::cout << std::endl;
 
