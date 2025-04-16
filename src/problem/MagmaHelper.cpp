@@ -36,13 +36,13 @@ namespace gmshddm
         // Determine the device ID to use given the current MPI rank
         int myDeviceID;
         PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
-        std::cout << "Rank " << MPI_RANK << " using device " << myDeviceID << std::endl;
+        std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
         magma_queue_create( myDeviceID, &_queue );
         magma_setdevice(myDeviceID); // ???
         // Sanity check
         int settedDeviceID;
         magma_getdevice(&settedDeviceID);
-        std::cout << "Rank " << MPI_RANK << " setted device " << settedDeviceID << std::endl;
+        std::cout << "Rank " << _MPI_RANK << " setted device " << settedDeviceID << std::endl;
         if (settedDeviceID != myDeviceID) {
           throw gmshfem::common::Exception("MAGMA device ID mismatch");
         }
@@ -579,6 +579,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       std::cout << "setRHSMatrix" << std::endl;
+      std::cout << " - numMatrices : " << _numMatrices << " Rank : " << _MPI_RANK << std::endl;
       // Get the size of the matrices
       PetscInt m, n;
       m = 0;
