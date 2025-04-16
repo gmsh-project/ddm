@@ -3535,24 +3535,24 @@ namespace gmshddm
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       Vec local;
       if (formulation->_useGPUMRES){
-        #ifdef USE_CUDA
-        VecCreateSeqCUDA(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
-        #elif defined(USE_HIP)
-        VecCreateSeqHIP(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
-        #else
-        // Something is wrong should warn about it
-        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        formulation->_useGPUMRES = false;
-        VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
-        #endif
+        // #ifdef USE_CUDA
+        // VecCreateSeqCUDA(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+        // #elif defined(USE_HIP)
+        // VecCreateSeqHIP(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+        // #else
+        // // Something is wrong should warn about it
+        // gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        // formulation->_useGPUMRES = false;
+        // VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
+        // #endif
       } else {
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
 
       if (formulation->_useMagma){
         if(formulation->_useGPUMRES){
-          VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, local, INSERT_VALUES, SCATTER_FORWARD);
-          VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, local, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
         } else {
           for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
@@ -3573,8 +3573,8 @@ namespace gmshddm
       }
       
       // Optim: scatter globally to distributed vec
-      VecCopy(local, Y);
-      VecDestroy(&local);
+      //VecCopy(local, Y);
+      //VecDestroy(&local);
       if(IA) {
         VecAYPX(Y, -1., X);
       }
