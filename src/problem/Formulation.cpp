@@ -2390,6 +2390,8 @@ namespace gmshddm
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
       // BROKEN HERE !!!
 
+      VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
+
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _magmaHelper->updateRHS();
