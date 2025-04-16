@@ -105,6 +105,12 @@ namespace gmshddm
 
       std::cout << "quoi ?" << std::endl;
 
+
+      // SANITY CHECK
+      for (size_t i = 0; i < _numMatrices; i++){
+        std::cout << "ids " << _ids[i] << "¤" << _MPI_RANK << " / ";
+      }
+
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
         _vectorSize[i] = matrix.size(1); // Pur pari
