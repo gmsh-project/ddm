@@ -92,12 +92,16 @@ namespace gmshddm
       _vectorSize = new unsigned[_numMatrices];
       // Get the max square matrix size
 
+      std::cout << "hein" << std::endl;
+
       for (auto it = _mats.begin(); it != _mats.end(); ++it) {
         auto id = it->first;
         _ids[id] = id;
         std::cout << "ids " << id << "¤" << _MPI_RANK << " / ";
       }
       std::cout << std::endl;
+
+      std::cout << "quoi ?" << std::endl;
 
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
