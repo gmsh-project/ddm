@@ -36,13 +36,13 @@ namespace gmshddm
         // Determine the device ID to use given the current MPI rank
         int myDeviceID;
         PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
-        std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
+        //std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
         magma_queue_create( myDeviceID, &_queue );
         magma_setdevice(myDeviceID); // ???
         // Sanity check
         int settedDeviceID;
         magma_getdevice(&settedDeviceID);
-        std::cout << "Rank " << _MPI_RANK << " setted device " << settedDeviceID << std::endl;
+        //std::cout << "Rank " << _MPI_RANK << " setted device " << settedDeviceID << std::endl;
         if (settedDeviceID != myDeviceID) {
           throw gmshfem::common::Exception("MAGMA device ID mismatch");
         }
@@ -92,25 +92,14 @@ namespace gmshddm
       _vectorSize = new unsigned[_numMatrices];
       // Get the max square matrix size
 
-      std::cout << "numMatrices : " << _numMatrices << " / " << _MPI_RANK << std::endl;
-
-      std::cout << "hein" << std::endl;
-
       size_t i = 0;
       for (auto it = _mats.begin(); it != _mats.end(); ++it) {
         auto id = it->first;
-        _ids[i] = id; // Cette ligne est stupide
+        //_ids[i] = id; // Cette ligne est stupide
         i++;
       }
-      std::cout << std::endl;
+      //std::cout << std::endl;
 
-      std::cout << "quoi ?" << std::endl;
-
-
-      // SANITY CHECK
-      for (size_t i = 0; i < _numMatrices; i++){
-        std::cout << "ids " << _ids[i] << "¤" << _MPI_RANK << " / ";
-      }
 
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
