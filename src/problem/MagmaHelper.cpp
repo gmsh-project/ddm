@@ -95,9 +95,9 @@ namespace gmshddm
       for (auto it = _mats.begin(); it != _mats.end(); ++it) {
         auto id = it->first;
         _ids[id] = id;
-        //std::cout << "ids " << id << " / ";
+        std::cout << "ids " << id << "¤" << _MPIRank << " / ";
       }
-      //std::cout << std::endl;
+      std::cout << std::endl;
 
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
