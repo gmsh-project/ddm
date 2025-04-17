@@ -206,6 +206,16 @@ void solveORAS(const example::AbstractMesh &myMesh, const AbstractOO2Config& con
   auto gamma = myMesh.getGamma(rank);
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
   auto gammaOvlp = myMesh.getGammaOverlap(rank);
+  auto topology = myMesh.getOverlappingTopologyOnPartition(rank);
+  for(unsigned r = 0; r < mpi::getMPISize(); ++r) {
+    if(r == rank && topology) {
+      gmshfem::msg::info << "Topology on rank " << rank << " : " << gmshfem::msg::endl;
+      for(auto t : *topology) {
+        gmshfem::msg::info << " - " << t << gmshfem::msg::endl;
+      }
+    }
+    gmshddm::mpi::barrier();
+  }
 
   gmshfem::field::DistributedField< PetscScalar, Form::Form0 > u_oras("u", omega, overlap, FunctionSpaceTypeForm0::HierarchicalH1, order);
   gmshfem::problem::Formulation< PetscScalar > formulation("helmholtzORAS");

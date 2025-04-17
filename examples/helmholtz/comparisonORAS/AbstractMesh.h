@@ -6,6 +6,7 @@
 #include <map>
 #include <tuple>
 #include <functional>
+#include <optional>
 
 namespace example
 {
@@ -24,6 +25,7 @@ namespace example
     virtual gmshfem::domain::Domain getGamma(unsigned idom) const = 0;
     virtual std::vector< std::pair< int, gmshfem::domain::Domain > > getNonOverlappingInterfaces(unsigned idom) const = 0;
     virtual std::vector< std::vector< unsigned int > > genTopology() const = 0;
+    virtual std::optional<std::vector<int>> getOverlappingTopologyOnPartition(unsigned idom) const {return std::nullopt;}
 
     // Additional info for overlapping DDM
     virtual gmshfem::domain::Domain getOmegaOverlap(unsigned idom) const = 0;

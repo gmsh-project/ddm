@@ -30,6 +30,7 @@ namespace example
     virtual gmshfem::domain::Domain getGamma(unsigned idom) const override;
     virtual std::vector< std::pair< int, gmshfem::domain::Domain > > getNonOverlappingInterfaces(unsigned idom) const override;
     virtual std::vector< std::vector< unsigned int > > genTopology() const override;
+    virtual std::optional<std::vector<int>> getOverlappingTopologyOnPartition(unsigned idom) const override;
 
     // Overlapping - TODO
     virtual gmshfem::domain::Domain getOmegaOverlap(unsigned idom) const override {

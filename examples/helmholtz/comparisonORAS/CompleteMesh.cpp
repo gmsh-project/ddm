@@ -294,6 +294,27 @@ namespace example
     return _topology;
   }
 
+  std::optional< std::vector< int > > CompleteMesh::getOverlappingTopologyOnPartition(unsigned idom) const
+  {
+    int part = idom + 1; // Partitions are 1-indexed
+    std::set<int> parts;
+    gmsh::vectorpair dimTags;
+    gmsh::model::getEntities(dimTags, 3);
+    for (auto [dim, tag] : dimTags) {
+      std::vector<int> partitionsOfThis;
+      gmsh::model::getPartitions(dim, tag, partitionsOfThis);
+      for (int part: partitionsOfThis)
+        parts.insert(part);
+    }
+
+    // Remove myself:
+    parts.erase(part);
+    std::vector< int > result;
+    for (int part: parts)
+      result.push_back(part - 1); // Convert to 0-indexed
+    return result;
+  }
+
   gmshfem::domain::Domain CompleteMesh::getGammaOverlap(unsigned idom) const
   {
     return _gammaOvlp.at(idom);
