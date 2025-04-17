@@ -1197,7 +1197,7 @@ namespace gmshddm
       if(mustAssemble) {
 
         assemble();
-        if (_useGPUMRES){
+        if (false){ // _useGPUMRES
           _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
         }
         //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); 
@@ -1534,7 +1534,7 @@ namespace gmshddm
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_useMagma){
           _magmaHelper->solveOnly();
-          if(!_useGPUMRES){
+          if(true){ //!_useGPUMRES
             _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
           }
           // Everything should be independant ? Each thing is at it's own idom ?
@@ -2874,7 +2874,7 @@ namespace gmshddm
             
             VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
             // Will PROBABLY destroy the code if too much VRAM is used
-            if (_useMagma && _useGPUMRES){
+            if (_useMagma && false){ // _useMagma && _useGPUMRES
               // HMMMMMMM
             } else {
               VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
@@ -3487,8 +3487,8 @@ namespace gmshddm
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
       // GREAD BROKEN HERE ????
-      Vec vec = formulation->algebraicHelpers.Gread;
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      // Vec vec = formulation->algebraicHelpers.Gread;
+      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
       static int MVPCount = 0;
       if(mpi::getMPIRank() == 0)
@@ -3536,7 +3536,7 @@ namespace gmshddm
 
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       Vec local;
-      if (formulation->_useGPUMRES){
+      if (false){ // formulation->_useGPUMRES
         // #ifdef USE_CUDA
         // VecCreateSeqCUDA(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
         // #elif defined(USE_HIP)
@@ -3552,7 +3552,7 @@ namespace gmshddm
       }
 
       if (formulation->_useMagma){
-        if(false){ // formulation->_useGPUMRES
+        if(false){ //formulation->_useGPUMRES
           VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
           VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
         } else {
@@ -3575,7 +3575,7 @@ namespace gmshddm
       }
       
       // Optim: scatter globally to distributed vec
-      if (!formulation->_useGPUMRES){
+      if (true){ //!formulation->_useGPUMRES
         VecCopy(local, Y);
         VecDestroy(&local);
       }
