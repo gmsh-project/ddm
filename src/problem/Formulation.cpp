@@ -3575,8 +3575,10 @@ namespace gmshddm
       }
       
       // Optim: scatter globally to distributed vec
-      //VecCopy(local, Y);
-      //VecDestroy(&local);
+      if (!formulation->_useGPUMRES){
+        VecCopy(local, Y);
+        VecDestroy(&local);
+      }
       if(IA) {
         VecAYPX(Y, -1., X);
       }
