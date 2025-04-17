@@ -207,6 +207,14 @@ void solveORAS(const example::AbstractMesh &myMesh, const AbstractOO2Config& con
   auto overlapBnd = myMesh.getOverlapBoundary(rank);
   auto gammaOvlp = myMesh.getGammaOverlap(rank);
   auto topology = myMesh.getOverlappingTopologyOnPartition(rank);
+
+  /*std::vector<int> fakeTopology;
+  for (size_t r = 0; r < mpi::getMPISize(); ++r) {
+    if (r != rank) {
+      fakeTopology.push_back(r);
+    }
+  }*/
+
   for(unsigned r = 0; r < mpi::getMPISize(); ++r) {
     if(r == rank && topology) {
       gmshfem::msg::info << "Topology on rank " << rank << " : " << gmshfem::msg::endl;
@@ -242,7 +250,7 @@ void solveORAS(const example::AbstractMesh &myMesh, const AbstractOO2Config& con
   gmshfem::common::Options::instance()->verbose = 0;
   formulation.pre();
   gmshfem::common::Options::instance()->verbose = verbosity;
-  formulation.preDistributed();
+  formulation.preDistributed(topology);
   gmshfem::common::Options::instance()->verbose = 0;
   formulation.assemble();
   gmshfem::common::Options::instance()->verbose = verbosity;
