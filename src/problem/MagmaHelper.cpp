@@ -1,5 +1,8 @@
-#include "MagmaHelper.h"
 #include <gmshfem/Message.h>
+#include "gmshddmDefines.h"
+#include "MagmaHelper.h"
+#include "MPIInterface.h"
+#include "GmshDdm.h"
 #include <fstream>
 #include <iostream>
 #include <iomanip>
@@ -16,23 +19,14 @@ namespace gmshddm
       #ifdef HAVE_MAGMA
       if (useMagma){
         _MPI_RANK = MPI_RANK;
+        _totalNDom = 0;
         PetscDeviceContext _context;
         PetscDevice _device;
         PetscDeviceContextGetCurrentContext(&_context);
         PetscDeviceContextGetDevice(_context, &_device);
         PetscDeviceView(_device, NULL);
         magma_init();
-        // Need to determine the correct device ID to use on multi-node systems
-        // I could be assigned to device ID 3 no ? Wait how did it even work before ????
-        // Magma is stupid so I need to hardcode the device array to a high number because I want to know the number of available devices !!!
-        int numDevices;
-        int* deviceIDs;
-        int deviceIDSize = 20;
-        deviceIDs = new int[deviceIDSize]; // TODO : Find a way to get the number of devices available (Hope it is less than 20 (should be imo))
-        magma_getdevices(deviceIDs, deviceIDSize, &numDevices);
-        if (numDevices > deviceIDSize) {
-          throw gmshfem::common::Exception("Too many devices available ! Need to increase deviceIDSize");
-        }
+
         // Determine the device ID to use given the current MPI rank
         int myDeviceID;
         PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
@@ -91,13 +85,18 @@ namespace gmshddm
       _ids = new unsigned[_numMatrices];
       _vectorSize = new unsigned[_numMatrices];
       // Get the max square matrix size
-
-      size_t i = 0;
-      for (auto it = _mats.begin(); it != _mats.end(); ++it) {
-        auto id = it->first;
-        _ids[i] = id;
-        i++;
+      // TODO -> arreter avec le système des _ids et juste faire le même ordre que dans petsc -> Mes doms dans l'ordre croissant
+      size_t position = 0;
+      if (_totalNDom == 0){
+        _totalNDom = gmshddm::mpi::getMPISize() * _numMatrices;
       }
+      for (size_t i = 0; i < _totalNDom; i++){
+        if (gmshddm::mpi::isItMySubdomain(i)){
+          _ids[position] = i;
+          position++;
+        }
+      }
+
       //std::cout << std::endl;
 
 
