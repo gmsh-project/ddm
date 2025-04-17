@@ -3503,7 +3503,7 @@ namespace gmshddm
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         formulation->_magmaHelper->solveOnly();
         
-        if (!formulation->_useGPUMRES){
+        if (true){ //!formulation->_useGPUMRES
           PetscLogEventBegin(getSolution, 0, 0, 0, 0);
           formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolume);
           PetscLogEventEnd(getSolution, 0, 0, 0, 0);
@@ -3552,7 +3552,7 @@ namespace gmshddm
       }
 
       if (formulation->_useMagma){
-        if(formulation->_useGPUMRES){
+        if(false){ // formulation->_useGPUMRES
           VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
           VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
         } else {
