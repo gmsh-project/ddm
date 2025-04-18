@@ -3693,7 +3693,7 @@ namespace gmshddm
 
       // OUTGOING WRONG HERE ALREADY
 
-      Vec vec = formulation->algebraicHelpers.outgoingGVolume[1];
+      Vec vec = formulation->algebraicHelpers.superOutgoingGVolume;
       VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
       
       PetscLogEventEnd(solve, 0, 0, 0, 0);
