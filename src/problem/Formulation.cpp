@@ -1537,8 +1537,7 @@ namespace gmshddm
           if(!_useGPUMRES){ //!_useGPUMRES
             _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
           }
-          // Everything should be independant ? Each thing is at it's own idom ?
-          //#pragma omp parallel for -> breaks everything ? But why 
+          // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
           for(auto idom = 0ULL; idom < size(); ++idom) {
             if(!mpi::isItMySubdomain(idom)) continue;
             Vec X;
@@ -3527,8 +3526,8 @@ namespace gmshddm
 
       // OUTGOING WRONG HERE ALREADY
 
-      // Vec vec = formulation->algebraicHelpers.outgoingGVolume[1];
-      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      Vec vec = formulation->algebraicHelpers.outgoingGVolume[1];
+      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
       PetscLogEventEnd(solve, 0, 0, 0, 0);
 
