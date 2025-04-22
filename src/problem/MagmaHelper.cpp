@@ -744,7 +744,7 @@ namespace gmshddm
       if (info != 0) {
         printf("magma_zgesv_batched returned argument error %lld: %s.\n", (long long) info, magma_strerror( info ));
       }
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>> && _MPI_RANK == 0) {
         magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
       }
       std::cout << "factPlusSolve end" <<std::endl;
