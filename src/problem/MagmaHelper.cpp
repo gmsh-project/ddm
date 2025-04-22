@@ -244,7 +244,7 @@ namespace gmshddm
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
         #endif
       }
-      //VecView(outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
+      VecView(outgoingGVolumes[0], PETSC_VIEWER_STDOUT_WORLD);
       // Create global scatter
       IS superInterfaceIndices;
       IS superShiftedIdentity;
