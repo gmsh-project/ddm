@@ -252,9 +252,9 @@ namespace gmshddm
       // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
       //   magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
       // }
-      VecCreateSeqCUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
-      VecCreateSeqHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
