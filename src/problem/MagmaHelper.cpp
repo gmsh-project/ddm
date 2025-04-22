@@ -80,7 +80,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       // Since magma need batched methods to have BOTH matrices of the same size AND number of RHS, we need to do some filling (they also need to be square . . .)
-      _paddedMatrixSize = 0;
+      _paddedMatrixSize = 0; // WITH MPI IT MIGHT NOT BE THE SAME FOR EVERYONE (DON'T KNOW IF IT'S A PROBLEM)
       _numMatrices = _mats.size();
       _ids = new unsigned[_numMatrices];
       _vectorSize = new unsigned[_numMatrices];
@@ -165,6 +165,21 @@ namespace gmshddm
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
         auto matrix = _mats[id];
+        if (matrix_num == 0 && _MPI_RANK == 0) {
+          std::cout << "Matrix " << id << " : " << matrix.size(0) << " x " << matrix.size(1) << std::endl;
+          std::cout << "Matrix ai : ";
+          for (long long unsigned i = 0; i < matrix.size(0) + 1; ++i) {
+            std::cout << matrix.ai().at(i) << " ";
+          }
+          std::cout << std::endl;
+          std::cout << "Matrix aj : ";
+          for (long long unsigned i = 0; i < matrix.size(0); ++i) {
+            for (long long unsigned j = matrix.ai().at(i); j < matrix.ai().at(i + 1); ++j) {
+              std::cout << matrix.aj().at(j) << " ";
+            }
+          }
+          std::cout << std::endl;
+        }
         auto matrix_ai = matrix.ai();
         auto matrix_aj = matrix.aj();
         auto matrix_a = matrix.a();
