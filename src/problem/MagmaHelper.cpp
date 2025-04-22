@@ -161,6 +161,13 @@ namespace gmshddm
       magma_setvector(_ldda*_paddedMatrixSize*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
       free(zeroedA);
 
+      // Print _h_A
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        if (_MPI_RANK == 0) {
+          magma_zprint(_lda, _lda, _h_A, _lda);
+        }
+      }
+
       // Fill the arrays
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
@@ -212,14 +219,6 @@ namespace gmshddm
           }
         }
       }
-
-      // Print _h_A
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        if (_MPI_RANK == 0) {
-          magma_zprint(_lda, _lda, _h_A, _lda);
-        }
-      }
-      
 
       // Do the funky magma stuff -> Need to do if on template type (awful)
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
