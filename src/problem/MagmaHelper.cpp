@@ -254,7 +254,6 @@ namespace gmshddm
       #ifdef USE_CUDA
       VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
       #elif defined(USE_HIP)
-      std::cout << "createOutgoingGVolumes 3 HIP" << std::endl;
       VecCreateSeqHIP(MPI_COMM_SELF, localGsize, &localGout);
       #else
       // Should be even less possible
