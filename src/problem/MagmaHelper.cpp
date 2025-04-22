@@ -244,9 +244,6 @@ namespace gmshddm
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
         #endif
       }
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
-      }
       
       //VecView(outgoingGVolumes[0], PETSC_VIEWER_STDOUT_WORLD);
       // Create global scatter
@@ -380,6 +377,11 @@ namespace gmshddm
         magma_sset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
       }
       std::cout << "convertRHSVectorToBatchedRHSMatrix end" <<std::endl;
+
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      }
+      
       #endif
     }
 
