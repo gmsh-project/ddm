@@ -215,6 +215,11 @@ namespace gmshddm
       
       magma_iset_pointer( _d_ipiv_array, _d_ipiv, 1, 0, 0, _lda, _numMatrices, _queue );
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        if (_MPI_RANK == 0) {
+          magma_zprint_gpu( _ldda, _numMatrices, _d_A, _ldda, _queue);
+        }
+      }
       return true;
       #endif
     }
@@ -729,11 +734,11 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        if (_MPI_RANK == 0) {
-          magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
-        }
-      }
+      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      //   if (_MPI_RANK == 0) {
+      //     magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      //   }
+      // }
       magma_int_t info;
       // Just call zgesv_batched
       std::cout << " - MAGMA NUMRHS :  " << _numRhs << std::endl;
@@ -749,11 +754,11 @@ namespace gmshddm
       if (info != 0) {
         printf("magma_zgesv_batched returned argument error %lld: %s.\n", (long long) info, magma_strerror( info ));
       }
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        if (_MPI_RANK == 0) {
-          magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
-        }
-      }
+      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      //   if (_MPI_RANK == 0) {
+      //     magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      //   }
+      // }
       std::cout << "factPlusSolve end" <<std::endl;
       #endif
     }
