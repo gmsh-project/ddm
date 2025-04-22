@@ -252,9 +252,9 @@ namespace gmshddm
       // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
       //   magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
       // }
-      VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqCUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
-      VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
@@ -278,9 +278,9 @@ namespace gmshddm
       std::vector<PetscInt> interfIndices;
       std::vector<PetscInt> shiftedIndices;
       #ifdef USE_CUDA
-      VecCreateMPICUDA(MPI_COMM_SELF, localGsize, PETSC_DETERMINE, &localGout);
+      VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
       #elif defined(USE_HIP)
-      VecCreateMPIHIP(MPI_COMM_SELF, localGsize, PETSC_DETERMINE, &localGout);
+      VecCreateSeqHIP(MPI_COMM_SELF, localGsize, &localGout);
       #else
       // Should be even less possible
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
