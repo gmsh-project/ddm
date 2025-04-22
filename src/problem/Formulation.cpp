@@ -3740,7 +3740,7 @@ namespace gmshddm
       }
       }
       
-      VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
+      //VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
       // Optim: scatter globally to distributed vec
       if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
