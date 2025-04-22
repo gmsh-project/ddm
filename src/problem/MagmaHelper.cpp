@@ -270,7 +270,7 @@ namespace gmshddm
         #endif
       }
       
-      VecView(outgoingGVolumes[0], PETSC_VIEWER_STDOUT_WORLD);
+      //VecView(outgoingGVolumes[0], PETSC_VIEWER_STDOUT_WORLD);
       // Create global scatter
       IS superInterfaceIndices;
       IS superShiftedIdentity;
