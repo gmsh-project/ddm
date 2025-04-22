@@ -232,11 +232,11 @@ namespace gmshddm
       
       magma_iset_pointer( _d_ipiv_array, _d_ipiv, 1, 0, 0, _lda, _numMatrices, _queue );
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        if (_MPI_RANK == 0) {
-          magma_zprint_gpu( _ldda, _ldda, _d_A, _ldda, _queue);
-        }
-      }
+      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      //   if (_MPI_RANK == 0) {
+      //     magma_zprint_gpu( _ldda, _ldda, _d_A, _ldda, _queue);
+      //   }
+      // }
       return true;
       #endif
     }
