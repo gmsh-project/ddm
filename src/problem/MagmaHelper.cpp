@@ -143,7 +143,7 @@ namespace gmshddm
       
       // Allocate host memory (don't use magma_zmalloc_cpu as it is not template agnostic)
 
-      _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA);
+      _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA); // MPI ???
       
       //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(Magma_Scalar) );
       magma_malloc_cpu( (void**) &_ipiv, _sizeIPIV*sizeof(magma_int_t));
@@ -167,21 +167,21 @@ namespace gmshddm
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
         auto matrix = _mats[id]; // matrix seems to be correct ?
-        if (matrix_num == 0 && _MPI_RANK == 0) {
-          std::cout << "Matrix " << id << " : " << matrix.size(0) << " x " << matrix.size(1) << std::endl;
-          std::cout << "Matrix ai : ";
-          for (long long unsigned i = 0; i < matrix.size(0) + 1; ++i) {
-            std::cout << matrix.ai().at(i) << " ";
-          }
-          std::cout << std::endl;
-          std::cout << "Matrix aj : ";
-          for (long long unsigned i = 0; i < matrix.size(0); ++i) {
-            for (long long unsigned j = matrix.ai().at(i); j < matrix.ai().at(i + 1); ++j) {
-              std::cout << matrix.aj().at(j) << " ";
-            }
-          }
-          std::cout << std::endl;
-        }
+        // if (matrix_num == 0 && _MPI_RANK == 0) {
+        //   std::cout << "Matrix " << id << " : " << matrix.size(0) << " x " << matrix.size(1) << std::endl;
+        //   std::cout << "Matrix ai : ";
+        //   for (long long unsigned i = 0; i < matrix.size(0) + 1; ++i) {
+        //     std::cout << matrix.ai().at(i) << " ";
+        //   }
+        //   std::cout << std::endl;
+        //   std::cout << "Matrix aj : ";
+        //   for (long long unsigned i = 0; i < matrix.size(0); ++i) {
+        //     for (long long unsigned j = matrix.ai().at(i); j < matrix.ai().at(i + 1); ++j) {
+        //       std::cout << matrix.aj().at(j) << " ";
+        //     }
+        //   }
+        //   std::cout << std::endl;
+        // }
         auto matrix_ai = matrix.ai();
         auto matrix_aj = matrix.aj();
         auto matrix_a = matrix.a();
@@ -325,8 +325,10 @@ namespace gmshddm
       std::cout << " Size X : " << _sizeX << std::endl;
       // Allocate host memory
       _sizeB = (unsigned long long)_ldb *(unsigned long long)numRhs * (unsigned long long)_numMatrices;
-      magma_malloc_cpu( (void**) &_h_X, _sizeX*sizeof(Magma_Scalar) );
-      magma_malloc_cpu( (void**) &_h_B, _sizeB*sizeof(Magma_Scalar) );
+      _h_B = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeB);
+      _h_X = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeX);
+      // magma_malloc_cpu( (void**) &_h_X, _sizeX*sizeof(Magma_Scalar) );
+      // magma_malloc_cpu( (void**) &_h_B, _sizeB*sizeof(Magma_Scalar) );
       // Allocate device memory
       magma_malloc( (magma_ptr*) &_d_X, _lddx*numRhs*_numMatrices*sizeof(Magma_Scalar) );
       magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
@@ -645,7 +647,9 @@ namespace gmshddm
       std::cout << " - ldMult :  " << _ldMult << std::endl;
       std::cout << " - lddMult :  " << _lddMult << std::endl;
       std::cout << " - sizeMult :  " << _sizeMult << std::endl;
-      magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
+
+      _h_Mult = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeMult);
+      //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
       
       std::cout << "Allocation done" << std::endl;
       // Fill the arrays
