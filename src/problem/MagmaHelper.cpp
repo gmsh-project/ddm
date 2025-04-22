@@ -278,9 +278,9 @@ namespace gmshddm
       std::vector<PetscInt> interfIndices;
       std::vector<PetscInt> shiftedIndices;
       #ifdef USE_CUDA
-      VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
+      VecCreateMPICUDA(MPI_COMM_SELF, localGsize, PETSC_DETERMINE, &localGout);
       #elif defined(USE_HIP)
-      VecCreateSeqHIP(MPI_COMM_SELF, localGsize, &localGout);
+      VecCreateMPIHIP(MPI_COMM_SELF, localGsize, PETSC_DETERMINE, &localGout);
       #else
       // Should be even less possible
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
