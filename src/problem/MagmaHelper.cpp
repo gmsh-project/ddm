@@ -729,8 +729,10 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>> && _MPI_RANK == 0) {
-        magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        if (_MPI_RANK == 0) {
+          magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+        }
       }
       magma_int_t info;
       // Just call zgesv_batched
@@ -747,8 +749,10 @@ namespace gmshddm
       if (info != 0) {
         printf("magma_zgesv_batched returned argument error %lld: %s.\n", (long long) info, magma_strerror( info ));
       }
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>> && _MPI_RANK == 0) {
-        magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        if (_MPI_RANK == 0) {
+          magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+        }
       }
       std::cout << "factPlusSolve end" <<std::endl;
       #endif
