@@ -1021,6 +1021,7 @@ namespace gmshddm
         if (_useGPUMRES){ // _useGPUMRES
           _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
         }
+        std::cout << "Allo ???" << std::endl;
         VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); 
         time.tock();
         if(MPI_Rank == 0) {
