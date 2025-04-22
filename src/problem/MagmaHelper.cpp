@@ -143,7 +143,7 @@ namespace gmshddm
       
       // Allocate host memory (don't use magma_zmalloc_cpu as it is not template agnostic)
 
-      _h_A = calloc(sizeof(Magma_Scalar), _sizeA);
+      _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA);
       
       //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(Magma_Scalar) );
       magma_malloc_cpu( (void**) &_ipiv, _sizeIPIV*sizeof(magma_int_t));
