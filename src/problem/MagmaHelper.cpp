@@ -164,7 +164,7 @@ namespace gmshddm
       // Fill the arrays
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
-        auto matrix = _mats[id];
+        auto matrix = _mats[id]; // matrix seems to be correct ?
         if (matrix_num == 0 && _MPI_RANK == 0) {
           std::cout << "Matrix " << id << " : " << matrix.size(0) << " x " << matrix.size(1) << std::endl;
           std::cout << "Matrix ai : ";
@@ -212,6 +212,14 @@ namespace gmshddm
           }
         }
       }
+
+      // Print _h_A
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        if (_MPI_RANK == 0) {
+          magma_zprint(_lda, _lda, _h_A, _lda);
+        }
+      }
+      
 
       // Do the funky magma stuff -> Need to do if on template type (awful)
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
