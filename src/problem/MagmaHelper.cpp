@@ -244,7 +244,11 @@ namespace gmshddm
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
         #endif
       }
-      VecView(outgoingGVolumes[0], PETSC_VIEWER_STDOUT_WORLD);
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      }
+      
+      //VecView(outgoingGVolumes[0], PETSC_VIEWER_STDOUT_WORLD);
       // Create global scatter
       IS superInterfaceIndices;
       IS superShiftedIdentity;
