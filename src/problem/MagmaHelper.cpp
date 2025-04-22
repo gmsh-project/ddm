@@ -227,6 +227,9 @@ namespace gmshddm
       #else
       // Create "Full" PetscMPIVector
       #ifdef USE_CUDA
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      }
       VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
       VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _numMatrices * _lddx, PETSC_DECIDE, (PetscScalar*)_d_X, &outgoingGVolumeVec);
@@ -378,10 +381,10 @@ namespace gmshddm
       }
       std::cout << "convertRHSVectorToBatchedRHSMatrix end" <<std::endl;
 
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
-      }
-      
+      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      //   magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
+      // }
+
       #endif
     }
 
