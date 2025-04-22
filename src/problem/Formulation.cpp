@@ -3524,10 +3524,10 @@ namespace gmshddm
         }
       }
 
-      // superOutgoingGVolume WRONG HERE ALREADY
+      // superOutgoingGVolume Correct here
 
-      Vec vec = formulation->algebraicHelpers.superOutgoingGVolume;
-      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
+      // Vec vec = formulation->algebraicHelpers.superOutgoingGVolume;
+      // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
       PetscLogEventEnd(solve, 0, 0, 0, 0);
 
@@ -3572,6 +3572,9 @@ namespace gmshddm
           }
         }
       }
+
+      Vec vec = formulation->algebraicHelpers.superOutgoingGVolume;
+      VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
       
       // Optim: scatter globally to distributed vec
       if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
