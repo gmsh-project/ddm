@@ -163,13 +163,6 @@ namespace gmshddm
       magma_setvector(_ldda*_paddedMatrixSize*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
       free(zeroedA);
 
-      // Print _h_A
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        if (_MPI_RANK == 0) {
-          magma_zprint(_lda, _lda, _h_A, _lda);
-        }
-      }
-
       // Fill the arrays
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
@@ -239,11 +232,11 @@ namespace gmshddm
       
       magma_iset_pointer( _d_ipiv_array, _d_ipiv, 1, 0, 0, _lda, _numMatrices, _queue );
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
-      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-      //   if (_MPI_RANK == 0) {
-      //     magma_zprint_gpu( _ldda, _ldda, _d_A, _ldda, _queue);
-      //   }
-      // }
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        if (_MPI_RANK == 0) {
+          magma_zprint_gpu( _ldda, _ldda, _d_A, _ldda, _queue);
+        }
+      }
       return true;
       #endif
     }
