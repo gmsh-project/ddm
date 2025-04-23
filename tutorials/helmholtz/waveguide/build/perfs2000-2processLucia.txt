@@ -1,0 +1,181 @@
+****************************************************************************************************************************************************************
+***                                WIDEN YOUR WINDOW TO 160 CHARACTERS.  Use 'enscript -r -fCourier9' to print this document                                 ***
+****************************************************************************************************************************************************************
+
+------------------------------------------------------------------ PETSc Performance Summary: ------------------------------------------------------------------
+
+
+
+      ##########################################################
+      #                                                        #
+      #                       WARNING!!!                       #
+      #                                                        #
+      #   This code was run with -log_view_gpu_time            #
+      #   This provides accurate timing within the GPU kernels #
+      #   but can slow down the entire computation by a        #
+      #   measurable amount. For fastest runs we recommend     #
+      #   not using this option.                               #
+      #                                                        #
+      ##########################################################
+
+
+/gpfs/home/acad/ulg-ace/rgreffe/ddm/tutorials/helmholtz/waveguide/build/./tuto on a  named cna018.lucia.cenaero.be with 2 processes and CUDA architecture 80, by rgreffe on Wed Apr 23 10:57:16 2025
+Using 16 OpenMP threads
+Using Petsc Release Version 3.22.3, unknown 
+
+                         Max       Max/Min     Avg       Total
+Time (sec):           1.697e+02     1.000   1.697e+02
+Objects:              0.000e+00     0.000   0.000e+00
+Flops:                1.001e+13     1.000   1.001e+13  2.001e+13
+Flops/sec:            5.894e+10     1.000   5.894e+10  1.179e+11
+MPI Msg Count:        9.597e+03     1.000   9.597e+03  1.919e+04
+MPI Msg Len (bytes):  5.604e+09     1.000   5.839e+05  1.121e+10
+MPI Reductions:       7.189e+03     1.000
+
+Flop counting convention: 1 flop = 1 real number operation of type (multiply/divide/add/subtract)
+                            e.g., VecAXPY() for real vectors of length N --> 2N flops
+                            and VecAXPY() for complex vectors of length N --> 8N flops
+
+Summary of Stages:   ----- Time ------  ----- Flop ------  --- Messages ---  -- Message Lengths --  -- Reductions --
+                        Avg     %Total     Avg     %Total    Count   %Total     Avg         %Total    Count   %Total
+ 0:      Main Stage: 1.6974e+02 100.0%  2.0010e+13 100.0%  1.919e+04 100.0%  5.839e+05      100.0%  7.171e+03  99.7%
+
+------------------------------------------------------------------------------------------------------------------------
+See the 'Profiling' chapter of the users' manual for details on interpreting output.
+Phase summary info:
+   Count: number of times phase was executed
+   Time and Flop: Max - maximum over all processors
+                  Ratio - ratio of maximum to minimum over all processors
+   Mess: number of messages sent
+   AvgLen: average message length (bytes)
+   Reduct: number of global reductions
+   Global: entire computation
+   Stage: stages of a computation. Set stages with PetscLogStagePush() and PetscLogStagePop().
+      %T - percent time in this phase         %F - percent flop in this phase
+      %M - percent messages in this phase     %L - percent message lengths in this phase
+      %R - percent reductions in this phase
+   Total Mflop/s: 10e-6 * (sum of flop over all processors)/(max time over all processors)
+   GPU Mflop/s: 10e-6 * (sum of flop on GPU over all processors)/(max GPU time over all processors)
+   CpuToGpu Count: total number of CPU to GPU copies per processor
+   CpuToGpu Size (Mbytes): 10e-6 * (total size of CPU to GPU copies per processor)
+   GpuToCpu Count: total number of GPU to CPU copies per processor
+   GpuToCpu Size (Mbytes): 10e-6 * (total size of GPU to CPU copies per processor)
+   GPU %F: percent flops on GPU in this event
+------------------------------------------------------------------------------------------------------------------------
+Event                Count      Time (sec)     Flop                              --- Global ---  --- Stage ----  Total   GPU    - CpuToGpu -   - GpuToCpu - GPU
+                   Max Ratio  Max     Ratio   Max  Ratio  Mess   AvgLen  Reduct  %T %F %M %L %R  %T %F %M %L %R Mflop/s Mflop/s Count   Size   Count   Size  %F
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+--- Event Stage 0: Main Stage
+
+BuildTwoSided       1002 1.0 8.4527e-04 1.0 0.00e+00 0.0 2.0e+00 4.0e+00 1.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+cuBLAS Init            1 1.0 8.5262e-04 3.8 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxCreate         28541 1.0 1.3758e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxDestroy        28541 1.0 1.8330e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxSetUp          28541 1.0 5.0014e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxSetDevice         10 1.0 7.7266e-05 2.7 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxDuplicate      28539 1.0 2.5586e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxWaitForCtx     57078 1.0 5.7172e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxFork            3570 1.0 6.0520e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxJoin            3570 1.0 5.2449e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxSync            4572 1.0 9.1700e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxMark           14284 1.0 3.6021e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatMult             3571 1.0 1.6462e+01 1.0 2.80e+09 1.0 7.1e+03 1.6e+06 0.0e+00 10  0 37 100  0  10  0 37 100  0   340   126704      1 1.57e+00    0 0.00e+00  100
+MatConvert          1000 1.0 1.0379e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatScale            1000 1.0 5.9524e-03 1.2 1.18e+06 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0   395       0      0 0.00e+00    0 0.00e+00  0
+MatAssemblyBegin    4000 1.0 3.2048e-04 1.1 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatAssemblyEnd      4000 1.0 1.2373e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatZeroEntries      1001 1.0 2.7103e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatMatMultSym       1000 1.0 2.5367e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatMatMultNum       1000 1.0 1.2941e-02 1.0 6.96e+06 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0  1075       0      0 0.00e+00    0 0.00e+00  0
+KSPSetUp               1 1.0 7.1060e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+KSPSolve               1 1.0 9.4074e+01 1.0 1.00e+13 1.0 7.1e+03 1.6e+06 7.1e+03 55 100 37 100 99  55 100 37 100 100 212708   264504   3574 1.05e+02 3570 1.02e+02  100
+KSPGMRESOrthog      3571 1.0 7.6234e+01 1.0 1.00e+13 1.0 0.0e+00 0.0e+00 3.6e+03 45 100  0  0 50  45 100  0  0 50 262229   265346   3571 1.02e+02 3570 1.02e+02  100
+PCSetUp                1 1.0 2.4000e-07 1.1 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+PCApply             3572 1.0 7.7775e-01 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM PreProcessing       1 1.0 2.0741e+01 1.0 0.00e+00 0.0 4.0e+03 7.8e+02 0.0e+00 12  0 21  0  0  12  0 21  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMCommSetup           1 1.0 3.1560e+00 1.0 6.96e+06 1.0 4.0e+03 1.4e+03 1.2e+01  2  0 21  0  0   2  0 21  0  0     4       0      0 0.00e+00    0 0.00e+00  0
+VecMDot             3571 1.0 6.5192e+01 1.0 5.00e+12 1.0 0.0e+00 0.0e+00 3.6e+03 38 50  0  0 50  38 50  0  0 50 153321   154438      0 0.00e+00 3570 1.02e+02  100
+VecNorm             3572 1.0 3.4444e-01 1.3 2.80e+09 1.0 0.0e+00 0.0e+00 3.6e+03  0  0  0  0 50   0  0  0  0 50 16253   30887      1 1.57e+00    0 0.00e+00  100
+VecScale            3416 1.0 7.1232e-02 1.0 1.34e+09 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0 37579   84693      0 0.00e+00    0 0.00e+00  100
+VecCopy             4574 1.0 7.7865e-01 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+VecSet                 5 1.0 9.6710e-04 1.9 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+VecAXPY                1 1.0 3.2641e-05 1.1 7.84e+05 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0 48014   109320      0 0.00e+00    0 0.00e+00  100
+VecAYPX             4571 1.0 1.4640e-01 1.0 2.80e+09 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0 38260   126704      0 0.00e+00 1000 4.70e+00  100
+VecMAXPY            3572 1.0 1.0776e+01 1.0 5.00e+12 1.0 0.0e+00 0.0e+00 0.0e+00  6 50  0  0  0   6 50  0  0  0 928045   941383   3572 1.02e+02    0 0.00e+00  100
+VecScatterBegin     8143 1.0 5.6182e+00 1.0 0.00e+00 0.0 7.1e+03 1.6e+06 0.0e+00  3  0 37 100  0   3  0 37 100  0     0       0      1 1.57e+00    0 0.00e+00  0
+VecScatterEnd       8143 1.0 1.4703e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+VecNormalize        3572 1.0 4.1995e-01 1.2 4.14e+09 1.0 0.0e+00 0.0e+00 3.6e+03  0  0  0  0 50   0  0  0  0 50 19705   38876      1 1.57e+00    0 0.00e+00  100
+VecCUDACopyTo          2 1.0 4.3031e-05 1.7 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      2 3.13e+00    0 0.00e+00  0
+VecCUDACopyFrom     1001 1.0 1.0478e-02 1.1 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00 1001 6.27e+00  0
+SFSetGraph          1002 1.0 1.9742e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+SFSetUp             1002 1.0 8.7623e-03 1.0 0.00e+00 0.0 4.0e+00 2.0e+05 1.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+SFPack              8143 1.0 7.6880e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+SFUnpack            8143 1.0 1.0276e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMAssemble            1 1.0 1.1192e+00 1.1 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMPhysSolve           1 1.0 1.1173e-01 1.0 1.18e+06 1.0 0.0e+00 0.0e+00 5.0e+00  0  0  0  0  0   0  0  0  0  0    21       0      0 0.00e+00    0 0.00e+00  0
+DDMSubSetup            1 1.0 1.1000e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMOffsetCompute       1 1.0 3.5529e-01 1.5 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+physRhsLoop         1000 1.0 7.6321e-03 1.3 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+physSolve              1 1.0 2.9424e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM Assemble before solve       1 1.0 6.1854e-01 1.2 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM MVP: Local Solve    3571 1.0 9.5097e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  6  0  0  0  0   6  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM MVP: Copying    3571 1.0 1.3962e-01 1.0 2.80e+09 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0 40085   126704      1 1.57e+00    0 0.00e+00  100
+DDM MVP: Alg. Vol. RHS    3571 1.0 6.7043e+00 1.0 0.00e+00 0.0 7.1e+03 1.6e+06 0.0e+00  4  0 37 100  0   4  0 37 100  0     0       0      0 0.00e+00    0 0.00e+00  0
+Alg: scatter        3572 1.0 7.0419e+00 1.0 0.00e+00 0.0 7.1e+03 1.6e+06 0.0e+00  4  0 37 100  0   4  0 37 100  0     0       0      0 0.00e+00    0 0.00e+00  0
+Alg: matmul         3572 1.0 3.2546e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Object Type          Creations   Destructions. Reports information only for process 0.
+
+--- Event Stage 0: Main Stage
+
+           Container  1012           1012
+  PetscDeviceContext    10              0
+              Viewer     3              3
+       Krylov Solver  2001           2001
+              Matrix  5003           4003
+      Preconditioner  2001           2001
+              Vector  9587           9585
+           Index Set  2004           2004
+   Star Forest Graph  1004           1003
+    Distributed Mesh     1              1
+     Discrete System     1              1
+           Weak Form     1              1
+========================================================================================================================
+Average time to get PetscTime(): 3.2e-08
+Average time for MPI_Barrier(): 3.4624e-06
+Average time for zero size MPI_Send(): 8.765e-07
+#PETSc Option Table entries:
+-gpumres 1 # (source: command line)
+-L 150 # (source: command line)
+-log_view :perfs.txt # (source: command line)
+-log_view_gpu_time # (source: command line)
+-magma 1 # (source: command line)
+-nDom 2000 # (source: command line)
+-saveSolution 0 # (source: command line)
+-use_gpu_aware_mpi 1 # (source: command line)
+#End of PETSc Option Table entries
+Compiled without FORTRAN kernels
+Compiled with full precision matrices (default)
+sizeof(short) 2 sizeof(int) 4 sizeof(long) 8 sizeof(void*) 8 sizeof(PetscScalar) 16 sizeof(PetscInt) 4
+Configure options: -download-mumps --with-scalar-type=complex --with-mumps=true --download-mumps=yes --with-scalapack --with-cuda -download-parmetis -download-metis -march=native --with-openmp --with-cudac=nvcc --with-debugging=0 --with-precision=double --download-bison --prefix=~/.local/petsc
+-----------------------------------------
+Libraries compiled on 2025-02-26 13:30:34 on frontal02.lucia.cenaero.be 
+Machine characteristics: Linux-4.18.0-553.34.1.el8_10.x86_64-x86_64-with-redhat-8.10-Ootpa
+Using PETSc directory: /gpfs/home/acad/ulg-ace/rgreffe/.local/petsc
+Using PETSc arch: 
+-----------------------------------------
+
+Using C compiler: mpicc  -KPIC -O  -fopenmp 
+Using Fortran compiler: mpif90  -KPIC -Mfree -Mfree -fast -Mnoframe   -fopenmp   -fopenmp
+-----------------------------------------
+
+Using include paths: -I/gpfs/home/acad/ulg-ace/rgreffe/.local/petsc/include -I/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/cuda/include -I/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/math_libs/include
+-----------------------------------------
+
+Using C linker: mpicc
+Using Fortran linker: mpif90
+Using libraries: -Wl,-rpath,/gpfs/home/acad/ulg-ace/rgreffe/.local/petsc/lib -L/gpfs/home/acad/ulg-ace/rgreffe/.local/petsc/lib -lpetsc -Wl,-rpath,/gpfs/home/acad/ulg-ace/rgreffe/.local/petsc/lib -L/gpfs/home/acad/ulg-ace/rgreffe/.local/petsc/lib -Wl,-rpath,/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/math_libs/lib64 -L/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/math_libs/lib64 -Wl,-rpath,/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/cuda/lib64 -L/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/cuda/lib64 -L/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/cuda/lib64/stubs -Wl,-rpath,/gpfs/softs/easybuild/software/OpenMPI/4.1.4-NVHPC-22.7-CUDA-11.7.0/lib -L/gpfs/softs/easybuild/software/OpenMPI/4.1.4-NVHPC-22.7-CUDA-11.7.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/hwloc/2.7.1-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/hwloc/2.7.1-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/libevent/2.1.12-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/libevent/2.1.12-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/libarchive/3.6.1-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/libarchive/3.6.1-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/cURL/7.83.0-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/cURL/7.83.0-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/bzip2/1.0.8-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/bzip2/1.0.8-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/ncurses/6.3-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/ncurses/6.3-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/ScaLAPACK/2.2.0-nvompi-2022.07-fb/lib -L/gpfs/softs/easybuild/software/ScaLAPACK/2.2.0-nvompi-2022.07-fb/lib -Wl,-rpath,/gpfs/softs/easybuild/software/FlexiBLAS/3.2.0-NVHPC-22.7-CUDA-11.7.0/lib -L/gpfs/softs/easybuild/software/FlexiBLAS/3.2.0-NVHPC-22.7-CUDA-11.7.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/UCC-CUDA/1.0.0-GCCcore-11.3.0-CUDA-11.7.0/lib -L/gpfs/softs/easybuild/software/UCC-CUDA/1.0.0-GCCcore-11.3.0-CUDA-11.7.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/NCCL/2.12.12-GCCcore-11.3.0-CUDA-11.7.0/lib -L/gpfs/softs/easybuild/software/NCCL/2.12.12-GCCcore-11.3.0-CUDA-11.7.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/UCC/1.0.0-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/UCC/1.0.0-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/PMIx/4.1.2-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/PMIx/4.1.2-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/libfabric/1.15.1-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/libfabric/1.15.1-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/GDRCopy/2.3-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/GDRCopy/2.3-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/UCX/1.12.1-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/UCX/1.12.1-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/OpenSSL/1.1/lib -L/gpfs/softs/easybuild/software/OpenSSL/1.1/lib -Wl,-rpath,/gpfs/softs/easybuild/software/libpciaccess/0.16-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/libpciaccess/0.16-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/libxml2/2.9.13-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/libxml2/2.9.13-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/XZ/5.2.5-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/XZ/5.2.5-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/OpenBLAS/0.3.20-NVHPC-22.7-CUDA-11.7.0/lib -L/gpfs/softs/easybuild/software/OpenBLAS/0.3.20-NVHPC-22.7-CUDA-11.7.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/compilers/lib -L/gpfs/softs/easybuild/software/NVHPC/22.7-CUDA-11.7.0/Linux_x86_64/22.7/compilers/lib -Wl,-rpath,/gpfs/softs/easybuild/software/CUDA/11.7.0/stubs/lib64 -L/gpfs/softs/easybuild/software/CUDA/11.7.0/stubs/lib64 -Wl,-rpath,/gpfs/softs/easybuild/software/CUDA/11.7.0/lib -L/gpfs/softs/easybuild/software/CUDA/11.7.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/numactl/2.0.14-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/numactl/2.0.14-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/binutils/2.38-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/binutils/2.38-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/softs/easybuild/software/zlib/1.2.12-GCCcore-11.3.0/lib -L/gpfs/softs/easybuild/software/zlib/1.2.12-GCCcore-11.3.0/lib -Wl,-rpath,/gpfs/home/acad/ulg-ace/rgreffe/.local/lib64 -L/gpfs/home/acad/ulg-ace/rgreffe/.local/lib64 -Wl,-rpath,/gpfs/home/acad/ulg-ace/rgreffe/.local/lib -L/gpfs/home/acad/ulg-ace/rgreffe/.local/lib -Wl,-rpath,/gpfs/softs/easybuild/software/GCCcore/11.3.0/lib/gcc/x86_64-pc-linux-gnu/11.3.0 -L/gpfs/softs/easybuild/software/GCCcore/11.3.0/lib/gcc/x86_64-pc-linux-gnu/11.3.0 -Wl,-rpath,/gpfs/softs/easybuild/software/GCCcore/11.3.0/lib64 -L/gpfs/softs/easybuild/software/GCCcore/11.3.0/lib64 -lzmumps -lmumps_common -lpord -lpthread -lscalapack -lflexiblas -lparmetis -lmetis -lcufft -lcublas -lcusparse -lcusolver -lcurand -lcudart -lnvToolsExt -lcuda -lX11 -lmpi_usempif08 -lmpi_usempi_ignore_tkr -lmpi_mpifh -lmpi -lnvf -lnvomp -ldl -lnvhpcatm -latomic -lpthread -lnvcpumath -lnsnvc -lrt -lgcc_s -lm -lstdc++ -lquadmath
+-----------------------------------------
+
