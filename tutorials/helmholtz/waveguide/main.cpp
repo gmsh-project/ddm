@@ -267,9 +267,9 @@ int main(int argc, char **argv)
     }
     gmshfem::msg::print << "-------" << gmshfem::msg::endl;
   }*/
-  int iterMax = 5000;
+  int iterMax = 10000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve("gmres", 1e-6, iterMax, true);
+  formulation.solve("bcgsl", 1e-6, iterMax, true);
 
   if (saveSolution){
     gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
