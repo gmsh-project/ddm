@@ -269,7 +269,7 @@ int main(int argc, char **argv)
   }*/
   int iterMax = 10000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve("bcgsl", 1e-6, iterMax, true);
+  formulation.solve("gmres", 1e-6, iterMax, true);
 
   if (saveSolution){
     gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
