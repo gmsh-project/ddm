@@ -126,7 +126,7 @@ namespace gmshddm
       KSPGetPC(ksp, &pc);
       PCSetType(pc, PCNONE);
       if(solverBase == "gmres") {
-        KSPGMRESSetRestart(ksp, 1000); // Test with 1000s
+        KSPGMRESSetRestart(ksp, 500); //
         if(solverMod.count("mgs")) {
           KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
           gmshfem::msg::info << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
