@@ -126,7 +126,7 @@ namespace gmshddm
       KSPGetPC(ksp, &pc);
       PCSetType(pc, PCNONE);
       if(solverBase == "gmres") {
-        KSPGMRESSetRestart(ksp, 500); //
+        //KSPGMRESSetRestart(ksp, 500); -> Do it with the command line ?
         if(solverMod.count("mgs")) {
           KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
           gmshfem::msg::info << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
