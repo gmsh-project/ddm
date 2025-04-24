@@ -17,5 +17,7 @@ __pycache__/
 /tutorials/helmholtz/waveguide/build/*
 !/tutorials/helmholtz/waveguide/build/*.txt
 !/tutorials/helmholtz/waveguide/build/*.sh
+!/tutorials/helmholtz/waveguide/build/*.py
+!/tutorials/helmholtz/waveguide/build/*.png
 /tutorials/helmholtz/waveguide/build/CMakeCache.txt
 
