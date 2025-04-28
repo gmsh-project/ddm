@@ -27,8 +27,8 @@ for i in range(0, len(listOfValues)):
     plt.close(fig)
 
 # Same plot but for 4000 with multiple num of processes
-restartValues = [1,2,3,4]
-values = [[3.3595e+02, 2.0320e+02, 1.5604e+02, 1.4305e+02],[5.1213e+01, 3.8197e+01, 3.4772e+01, 3.2205e+01],[2.7342e+02, 1.5012e+02, 1.0614e+02, 9.5539e+01]]
+restartValues = [1,2,3,4,8]
+values = [[3.3595e+02, 2.0320e+02, 1.5604e+02, 1.4305e+02, 1.0939e+02],[5.1213e+01, 3.8197e+01, 3.4772e+01, 3.2205e+01, 2.8870e+01],[2.7342e+02, 1.5012e+02, 1.0614e+02, 9.5539e+01, 5.7145e+01], [3.3514e-01, 2.5800e+00, 3.6249e+00, 3.2710e+00, 1.1088e+01]]
 
 
 fig, ax = plt.subplots()
@@ -36,7 +36,7 @@ fig, ax = plt.subplots()
 ax.plot(restartValues, np.array(values).T)
 ax.set(xlabel='Num threads', ylabel='Execution Time (s)', title="Num Threads vs Execution Time - N = " + str((i+2)))
 
-ax.legend(["KSPSolve", "GMRESOrth", "LocalSolve"])
+ax.legend(["KSPSolve", "GMRESOrth", "LocalSolve", "Scatter"])
 ax.grid()
 fig.savefig(str((i+2)) + ".png", dpi=300)
 plt.close(fig)
