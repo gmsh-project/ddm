@@ -737,7 +737,7 @@ namespace gmshddm
 
       PetscLogEvent prepro, prepro_MPI_Part;
       PetscLogEventRegister("DDM PreProcessing", 0, &prepro);
-      PerscLogEventRegister("DDM PreProcessing but the MPI part", 0, &prepro_MPI_Part);
+      PetscLogEventRegister("DDM PreProcessing but the MPI part", 0, &prepro_MPI_Part);
       PetscLogEventBegin(prepro, 0, 0, 0, 0);
       // Build interface field mapping
       if(MPI_Size != 1) {
