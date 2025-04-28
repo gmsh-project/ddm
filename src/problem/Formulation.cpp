@@ -713,6 +713,11 @@ namespace gmshddm
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
 
+      gmshddm::common::Options::instance()->nDom = size(); // Cursed
+      if (_useGPUMRES){
+        gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
+      }
+
       MPI_Barrier(MPI_COMM_WORLD);
 
       // If magma -> we suppose that we have lots of small domains -> //ise on the whole set of domains instead of per domains

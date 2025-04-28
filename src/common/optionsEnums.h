@@ -16,7 +16,8 @@ namespace gmshddm
 
     enum class ProcessAffinity {
       ABCABC = 0,
-      AABBCC = 1
+      AABBCC = 1,
+      GROUPED = 2
     };
 
 

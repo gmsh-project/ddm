@@ -56,6 +56,21 @@ namespace gmshddm
       else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::AABBCC) {
         return iDom / 2 % getMPISize() == getMPIRank();
       }
+      else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::GROUPED) {
+        unsigned int domPerRank = common::Options::instance()->nDom / getMPISize();
+        unsigned int rest = common::Options::instance()->nDom % getMPISize();
+
+        unsigned int start, end;
+        if (getMPIRank() < rest) {
+          start = getMPIRank() * (domPerRank + 1);
+          end = start + domPerRank + 1;
+        }
+        else {
+          start = getMPIRank() * domPerRank + rest;
+          end = start + domPerRank;
+        }
+        return (iDom >= start) && (iDom < end);
+      }
       return false;
     }
 
@@ -66,6 +81,17 @@ namespace gmshddm
       }
       else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::AABBCC) {
         return iDom / 2 % getMPISize();
+      }
+      else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::GROUPED) {
+        unsigned int domPerRank = common::Options::instance()->nDom / getMPISize();
+        unsigned int rest = common::Options::instance()->nDom % getMPISize();
+
+        if (iDom < (domPerRank + 1) * rest) {
+          return iDom / (domPerRank + 1);
+        }
+        else {
+          return (iDom - (rest * (domPerRank + 1))) / domPerRank + rest;
+        }
       }
       return 0;
     }

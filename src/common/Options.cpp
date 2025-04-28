@@ -29,6 +29,7 @@ namespace gmshddm
     {
       memory = false;
       processAffinity = problem::ProcessAffinity::ABCABC;
+      nDom = 0;
     }
 
     Options *Options::_instance = nullptr;

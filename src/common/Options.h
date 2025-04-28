@@ -39,6 +39,7 @@ namespace gmshddm
      public:
       bool memory;
       problem::ProcessAffinity processAffinity;
+      unsigned int nDom;
 
      public:
       static Options *instance();
