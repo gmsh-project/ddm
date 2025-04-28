@@ -133,6 +133,9 @@ namespace gmshddm
 
         std::unordered_map< unsigned, unsigned > interfaceSizes;
 
+        // Only used for //ised loops but could be used instead of isItMySubDomain actually ?
+        std::vector< unsigned > myDoms;
+
       } algebraicHelpers;
 
       struct {
