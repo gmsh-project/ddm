@@ -747,7 +747,7 @@ namespace gmshddm
       time.tick();
 
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Pre-processing " << _name << "..." << gmshfem::msg::endl; // Issue probably here
+        gmshfem::msg::info << "Pre-processing " << _name << "..." << gmshfem::msg::endl;
       }
       if(_interfaceFields.size() == 0) {
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
@@ -1014,7 +1014,8 @@ namespace gmshddm
 
       PetscLogEventEnd(prepro_MPI_Part, 0, 0, 0, 0);
 
-      _infoNumberOfDofs(); // PROBLEME DEJA ICI
+      if (!_useGPUMRES)
+        _infoNumberOfDofs();
 
       PetscLogEventEnd(prepro, 0, 0, 0, 0);
 
@@ -1025,7 +1026,7 @@ namespace gmshddm
 #ifdef USE_ASSEMBLY
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
-      _preproAlgebraic(); // PLANTE ICI 
+      _preproAlgebraic(); 
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
       PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
@@ -2404,7 +2405,6 @@ namespace gmshddm
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
-      // BROKEN HERE !!!
 
       //VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
 
@@ -3668,8 +3668,6 @@ namespace gmshddm
       if(err != PETSC_SUCCESS)
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
-
-      // GREAD BROKEN HERE ????
       // Vec vec = formulation->algebraicHelpers.Gread;
       // VecView(vec, PETSC_VIEWER_STDOUT_WORLD);
 
