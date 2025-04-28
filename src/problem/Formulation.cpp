@@ -715,7 +715,7 @@ namespace gmshddm
 
       gmshddm::common::Options::instance()->nDom = size(); // Cursed
       if (_useGPUMRES){
-        gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
+        gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::ABCABC;
       }
 
       MPI_Barrier(MPI_COMM_WORLD);
