@@ -17,7 +17,9 @@ namespace gmshddm
     unsigned int getMPISize();
     unsigned int getMPIRank();
     bool isItMySubdomain(const unsigned int iDom);
+    bool isItMySubdomain(const unsigned int iDom, const unsigned int nDom);
     unsigned int rankOfSubdomain(const unsigned int iDom);
+    unsigned int rankOfSubdomain(const unsigned int iDom, const unsigned int nDom);
     void barrier();
 
 
