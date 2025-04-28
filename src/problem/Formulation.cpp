@@ -642,26 +642,24 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
 #endif
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
-            unsigned termTag = (*it)->tag();
-            if(_physicalSourceTerms.count(termTag) > 0) {
-              if(_physicalCommutator) {
-                (*it)->activate();
-              }
-              else {
-                // Disable if all physical terms are disabled OR if it's a disabled shot
-                (*it)->deactivate();
-              }
+      for(auto idom : algebraicHelpers.myDoms) {
+        for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
+          unsigned termTag = (*it)->tag();
+          if(_physicalSourceTerms.count(termTag) > 0) {
+            if(_physicalCommutator) {
+              (*it)->activate();
             }
-            else if(_artificialSourceTerms.count(termTag)) {
-              if(_artificialCommutator) {
-                (*it)->activate();
-              }
-              else {
-                (*it)->deactivate();
-              }
+            else {
+              // Disable if all physical terms are disabled OR if it's a disabled shot
+              (*it)->deactivate();
+            }
+          }
+          else if(_artificialSourceTerms.count(termTag)) {
+            if(_artificialCommutator) {
+              (*it)->activate();
+            }
+            else {
+              (*it)->deactivate();
             }
           }
         }
@@ -716,6 +714,11 @@ namespace gmshddm
       gmshddm::common::Options::instance()->nDom = size(); // Cursed
       if (_useGPUMRES){
         gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::ABCABC;
+        for (unsigned int i = 0; i < size(); ++i) {
+          if (mpi::isItMySubdomain(i)) {
+            algebraicHelpers.myDoms.push_back(i);
+          }
+        }
       }
 
       MPI_Barrier(MPI_COMM_WORLD);
@@ -1260,11 +1263,8 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
 #endif
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          // Clear formulation
-          _volume[idom]->setSystemToZero();
-        }
+      for(auto idom : algebraicHelpers.myDoms) {
+        _volume[idom]->setSystemToZero();
       }
 
 
@@ -1438,26 +1438,24 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for if (_useGPUMRES)
 #endif
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-            
-            // Reassemble but on a system basis ?
-            if(sameMatrixWithArtificialAndPhysicalSources) {
-              _deactivateBilinear(idom); // Hope this doens't break anything when //sed
-              _volume[idom]->setRHSToZero();
-              _volume[idom]->assemble();
-            }
-            else {
-              _volume[idom]->removeSystem();
-              _volume[idom]->initSystem();
-              _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
-              _volume[idom]->assemble();
-              _deactivateBilinear(idom);
-            }
-            //gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        for(auto idom : algebraicHelpers.myDoms) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          
+          // Reassemble but on a system basis ?
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _deactivateBilinear(idom); // Hope this doens't break anything when //sed
+            _volume[idom]->setRHSToZero();
+            _volume[idom]->assemble();
           }
+          else {
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+            _volume[idom]->assemble();
+            _deactivateBilinear(idom);
+          }
+            //gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
@@ -2531,10 +2529,8 @@ namespace gmshddm
 #ifdef HAVE_OPENMP     
 #pragma omp parallel for
 #endif
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
-        }
+      for(auto idom : algebraicHelpers.myDoms) {
+        _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
       }
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
     } else {
@@ -2589,12 +2585,10 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for
 #endif
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-            _volume[idom]->assemble();
-          }
+        for(auto idom : algebraicHelpers.myDoms) {
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          _volume[idom]->assemble();
         }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
