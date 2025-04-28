@@ -740,10 +740,14 @@ namespace gmshddm
       }
       s_printResources("DDM pre-processing begin", true);
 
-      PetscLogEvent prepro, prepro_MPI_Part;
+      PetscLogEvent prepro, prepro_MPI_Part, prepro_MPI_Interface, prepro_fem;
       PetscLogEventRegister("DDM PreProcessing", 0, &prepro);
       PetscLogEventRegister("DDM PreProcessing but the MPI part", 0, &prepro_MPI_Part);
+      PetscLogEventRegister("DDM PreProcessing MPI Interface", 0, &prepro_MPI_Interface);
+      PetscLogEventRegister("DDM PreProcessing FEM", 0, &prepro_fem);
       PetscLogEventBegin(prepro, 0, 0, 0, 0);
+
+      PetscLogEventBegin(prepro_MPI_Interface, 0, 0, 0, 0);
       // Build interface field mapping
       if(MPI_Size != 1) {
         const unsigned int nDom = size();
@@ -773,6 +777,7 @@ namespace gmshddm
           }
         }
       }
+      PetscLogEventEnd(prepro_MPI_Interface, 0, 0, 0, 0);
 
       // ******************************************************
       // Initialize Kyrlov solver (compute b of (I-A) g^n = b)
@@ -782,13 +787,16 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
 
       // Pre-process the problem for all subdomains to get the dofs from the neighbours
+      PetscLogEventBegin(prepro_fem, 0, 0, 0, 0);
       _preProVolume();
+      PetscLogEventEnd(prepro_fem, 0, 0, 0, 0);
 
       PetscLogEventBegin(prepro_MPI_Part, 0, 0, 0, 0);
       if(MPI_Size == 1) {
         /*Nothing to do*/
       }
       else {
+        // Boris said I could skip this ...
         // Create MPI structure
         MPI_Aint struct_data[2] = {offsetof(gmshfem::dofs::RawDofKey, numType),
                                    offsetof(gmshfem::dofs::RawDofKey, entity)};
@@ -1640,7 +1648,7 @@ namespace gmshddm
         gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
       }
 
-      //PetscFinalize();
+      PetscFinalize();
 
       return time;
     }
