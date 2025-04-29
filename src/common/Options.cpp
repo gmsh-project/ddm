@@ -28,7 +28,7 @@ namespace gmshddm
     void Options::_setDefault()
     {
       memory = false;
-      processAffinity = problem::ProcessAffinity::ABCABC;
+      processAffinity = problem::ProcessAffinity::GROUPED;
       nDom = 0;
     }
 
