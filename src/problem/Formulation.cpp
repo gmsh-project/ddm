@@ -642,7 +642,7 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
 #endif
-      for(auto idom : algebraicHelpers.myDoms) {
+      for(unsigned long idom = 0; idom < algebraicHelpers.myDoms.size(); ++idom) {
         for(auto it = _volume[idom]->begin(); it != _volume[idom]->end(); ++it) {
           unsigned termTag = (*it)->tag();
           if(_physicalSourceTerms.count(termTag) > 0) {
@@ -1263,7 +1263,7 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for if(_useGPUMRES)
 #endif
-      for(auto idom : algebraicHelpers.myDoms) {
+      for(unsigned long idom = 0; idom < algebraicHelpers.myDoms.size(); ++idom) {
         _volume[idom]->setSystemToZero();
       }
 
@@ -1438,7 +1438,7 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for if (_useGPUMRES)
 #endif
-        for(auto idom : algebraicHelpers.myDoms) {
+        for(unsigned long idom = 0; idom < algebraicHelpers.myDoms.size(); ++idom) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           
@@ -2529,7 +2529,7 @@ namespace gmshddm
 #ifdef HAVE_OPENMP     
 #pragma omp parallel for
 #endif
-      for(auto idom : algebraicHelpers.myDoms) {
+      for(unsigned long idom = 0; idom < algebraicHelpers.myDoms.size(); ++idom) {
         _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
       }
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
@@ -2585,7 +2585,7 @@ namespace gmshddm
 #ifdef HAVE_OPENMP
 #pragma omp parallel for
 #endif
-        for(auto idom : algebraicHelpers.myDoms) {
+        for(unsigned long idom = 0; idom < algebraicHelpers.myDoms.size(); ++idom) {
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->assemble();
