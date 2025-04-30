@@ -60,7 +60,7 @@ namespace gmshddm
         ~MagmaHelper();
 
         // Process unordered map of CRS matrices to be used in batched magma routines
-        bool convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats);
+        bool convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms);
         void convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs);
         void factPlusSolve(); // Premier solve qui donne la factorisation LU pour les matrices
         void solveOnly(); // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)

@@ -74,7 +74,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool MagmaHelper<T_Scalar>::convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats)
+    bool MagmaHelper<T_Scalar>::convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -87,18 +87,11 @@ namespace gmshddm
       // Get the max square matrix size
       // TODO -> arreter avec le système des _ids et juste faire le même ordre que dans petsc -> Mes doms dans l'ordre croissant
       size_t position = 0;
-      if (_totalNDom == 0){
-        _totalNDom = gmshddm::mpi::getMPISize() * _numMatrices;
-      }
-      for (size_t i = 0; i < _totalNDom; i++){
-        if (gmshddm::mpi::isItMySubdomain(i)){
-          _ids[position] = i;
-          position++;
-        }
-      }
 
-      //std::cout << std::endl;
-
+      for (auto i : myDoms){
+        _ids[position] = i;
+        position++;
+      }
 
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
