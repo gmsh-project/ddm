@@ -1103,7 +1103,7 @@ namespace gmshddm
           unsigned long idom = algebraicHelpers.myDoms[incre];
             _volume[idom]->getLHS(_mats[idom]);
           }
-        bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats);
+        bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats, algebraicHelpers.myDoms);
         if (mem) {
           _magmaHelper->setRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         } else {
@@ -2866,10 +2866,8 @@ namespace gmshddm
         Vec in, out;
         PetscCall(MatDenseGetColumnVecWrite(_B, col, &out));
 
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
-          }
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
           PetscCall(MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
           PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
           PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
@@ -2978,8 +2976,8 @@ namespace gmshddm
 
       // DEBUG: look at where the fields start
       unsigned myOffset = 0;
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) continue;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
           for(unsigned j : _topology[idom]) {
             if(!(*itField->first).isDefined(idom, j)) {
@@ -2999,8 +2997,8 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
             gmshfem::algebra::MatrixCRS< T_Scalar > A;
             _volume[idom]->getLHS(A);
 
@@ -3075,7 +3073,6 @@ namespace gmshddm
 
             algebraicHelpers.interfaceSizes[idom] = interfaceSize;
           }
-        }
 
         algebraicHelpers.localGsize = currentOffset;
         algebraicHelpers.allRStarts.resize(mpi::getMPISize());
@@ -3146,8 +3143,8 @@ namespace gmshddm
         } else {
         VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
         }
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
             ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
             Vec dummyIn;
             if (_useGPUMRES){
@@ -3169,7 +3166,6 @@ namespace gmshddm
             //ISDestroy(&shiftedIdentity);
             //ISDestroy(&interfaceIndices[idom]);
         }
-      }
       VecDestroy(&localgout);
 
 
@@ -3206,10 +3202,8 @@ namespace gmshddm
         }
       }
       else {
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
-          }
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
@@ -3253,8 +3247,8 @@ namespace gmshddm
       // For MPI
       std::map< unsigned, unsigned > currentObject;
 
-      for(auto idom = 0ULL; idom < this->size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) continue;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
           for(auto j : _topology[idom]) {
             if(!(*itField->first).isDefined(idom, j)) continue;
@@ -3378,10 +3372,8 @@ namespace gmshddm
       std::map< Rank, std::vector<FieldKey>> offsets, offsetReceived;
 
       unsigned long long currentOffset = rstart;
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (!mpi::isItMySubdomain(idom)) {
-          continue;
-        }
+      for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         unsigned long long fieldIdx = 0;
         for (auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
           for (unsigned j : _topology[idom]) {
@@ -3439,8 +3431,8 @@ namespace gmshddm
       size_t k = 0;
       // Loop in proper order: idom, field, j
       std::map< Rank, unsigned > currentFieldOfRank;
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) continue;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         unsigned fieldIdx = 0;
         for(auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
           for(unsigned j : _topology[idom]) {
@@ -3489,8 +3481,8 @@ namespace gmshddm
       PetscLogEventRegister("DDMSetupIS", 0, &generate_is);
       
 
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (mpi::isItMySubdomain(idom)) {
+      for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->getLHS(_mats[idom]); // J'ai un vecteur avec toutes les matrices banger 
           KSP ksp;
           // Generatie IS of the volume
@@ -3525,7 +3517,6 @@ namespace gmshddm
           gmshfem::msg::info << "Subdomain " << idom << " Volume memory measured: " << mem << gmshfem::msg::endl;
           this->algebraicHelpers.subdomainSolvers[idom] = ksp;
         }
-      }
 
       PetscFunctionReturn(0);
     }
