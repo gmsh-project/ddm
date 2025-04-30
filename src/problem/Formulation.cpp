@@ -1279,7 +1279,7 @@ namespace gmshddm
           unsigned long idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->getLHS(_mats[idom]);
         }
-        bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats);
+        bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats, algebraicHelpers.myDoms);
         if (mem) {
           _magmaHelper->setRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         } else {
@@ -2695,10 +2695,8 @@ namespace gmshddm
         Vec in, out;
         PetscCall(MatDenseGetColumnVecWrite(_B, col, &out));
 
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
-          }
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
           PetscCall(MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
           PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
           PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
@@ -2807,8 +2805,8 @@ namespace gmshddm
 
       // DEBUG: look at where the fields start
       unsigned myOffset = 0;
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) continue;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
           for(unsigned j : _topology[idom]) {
             if(!(*itField->first).isDefined(idom, j)) {
@@ -2828,82 +2826,81 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            gmshfem::algebra::MatrixCRS< T_Scalar > A;
-            _volume[idom]->getLHS(A);
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
+          gmshfem::algebra::MatrixCRS< T_Scalar > A;
+          _volume[idom]->getLHS(A);
 
 
-            // Eliminate useless entries from the sparse matrix
-            std::set<unsigned long long> interfaceDofSet;
-            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-              for(unsigned j : _topology[idom]) {
-                if(!(*itField->first).isDefined(idom, j)) {
-                  continue;
-                }
-                auto &field = (*itField->first)(idom, j);
-                for(auto [dofPtr, val] : field) {
-                  if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                    interfaceDofSet.insert(dofPtr->numDof() - 1);
-                    //interfaceDofVec.push_back(dofPtr->numDof() - 1);
-                  }
+          // Eliminate useless entries from the sparse matrix
+          std::set<unsigned long long> interfaceDofSet;
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned j : _topology[idom]) {
+              if(!(*itField->first).isDefined(idom, j)) {
+                continue;
+              }
+              auto &field = (*itField->first)(idom, j);
+              for(auto [dofPtr, val] : field) {
+                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                  interfaceDofSet.insert(dofPtr->numDof() - 1);
+                  //interfaceDofVec.push_back(dofPtr->numDof() - 1);
                 }
               }
             }
-            std::vector<unsigned long long> interfaceDofVec;
-            for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-              for (unsigned j : _topology[idom]) {
-                if (!(*itField->first).isDefined(idom, j)) {
-                  continue;
-                }
-                const auto& mapping = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
-                for (auto val: mapping) {
-                  interfaceDofVec.push_back(val);
-                }
-              }
-            }
-
-
-
-            gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-            algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
-            gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-            
-            VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
-            // Will PROBABLY destroy the code if too much VRAM is used
-            if (_useMagma && _useGPUMRES){ // _useMagma && _useGPUMRES
-              // HMMMMMMM
-            } else {
-              VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
-            }
-            
-            _volume[idom]->setSystemToZero();
-
-
-            std::vector< PetscInt > indices;
-            // Setup Scatter
-            for(auto j : _topology[idom]) {
-              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-                if(!(*itField->first).isDefined(idom, j)) continue;
-                auto &field = (*itField->first)(idom, j);
-                for(auto [dofPtr, val] : field) {
-                  if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                    indices.push_back(dofPtr->numDof() - 1 /*+ currentOffset*/);
-                  }
-                }
-              }
-            }
-
-            unsigned long long interfaceSize = indices.size();
-            interfaceOffsets[idom] = currentOffset;
-            currentOffset += interfaceSize;
-
-            IS is;
-            ISCreateGeneral(MPI_COMM_SELF, interfaceSize, indices.data(), PETSC_COPY_VALUES, &is);
-            algebraicHelpers.interfaceIndices[idom] = is;
-
-            algebraicHelpers.interfaceSizes[idom] = interfaceSize;
           }
+          std::vector<unsigned long long> interfaceDofVec;
+          for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for (unsigned j : _topology[idom]) {
+              if (!(*itField->first).isDefined(idom, j)) {
+                continue;
+              }
+              const auto& mapping = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+              for (auto val: mapping) {
+                interfaceDofVec.push_back(val);
+              }
+            }
+          }
+
+
+
+          gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
+          algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
+          gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
+          
+          VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
+          // Will PROBABLY destroy the code if too much VRAM is used
+          if (_useMagma && _useGPUMRES){ // _useMagma && _useGPUMRES
+            // HMMMMMMM
+          } else {
+            VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
+          }
+          
+          _volume[idom]->setSystemToZero();
+
+
+          std::vector< PetscInt > indices;
+          // Setup Scatter
+          for(auto j : _topology[idom]) {
+            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+              if(!(*itField->first).isDefined(idom, j)) continue;
+              auto &field = (*itField->first)(idom, j);
+              for(auto [dofPtr, val] : field) {
+                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                  indices.push_back(dofPtr->numDof() - 1 /*+ currentOffset*/);
+                }
+              }
+            }
+          }
+
+          unsigned long long interfaceSize = indices.size();
+          interfaceOffsets[idom] = currentOffset;
+          currentOffset += interfaceSize;
+
+          IS is;
+          ISCreateGeneral(MPI_COMM_SELF, interfaceSize, indices.data(), PETSC_COPY_VALUES, &is);
+          algebraicHelpers.interfaceIndices[idom] = is;
+
+          algebraicHelpers.interfaceSizes[idom] = interfaceSize;
         }
 
         algebraicHelpers.localGsize = currentOffset;
@@ -2975,29 +2972,28 @@ namespace gmshddm
         } else {
           VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
         }
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
-            Vec dummyIn;
-            if (_useGPUMRES){
-              #ifdef USE_CUDA
-              VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn); // Breaks when FEM bugs out on Lumi OPENMP since there are 0 dofs for some reason
-              #elif defined(USE_HIP)
-              VecCreateSeqHIP(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
-              #else
-              // Something is wrong should warn about it
-              gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-              _useGPUMRES = false;
-              VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
-              #endif
-            } else {
-              VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
-            }
-            VecScatterCreate(dummyIn, algebraicHelpers.interfaceIndices[idom], localgout, algebraicHelpers.shiftedIdentity[idom], &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
-            VecDestroy(&dummyIn);
-            //ISDestroy(&shiftedIdentity);
-            //ISDestroy(&interfaceIndices[idom]);
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
+          ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
+          Vec dummyIn;
+          if (_useGPUMRES){
+            #ifdef USE_CUDA
+            VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn); // Breaks when FEM bugs out on Lumi OPENMP since there are 0 dofs for some reason
+            #elif defined(USE_HIP)
+            VecCreateSeqHIP(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+            #else
+            // Something is wrong should warn about it
+            gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+            _useGPUMRES = false;
+            VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
+            #endif
+          } else {
+            VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
           }
+          VecScatterCreate(dummyIn, algebraicHelpers.interfaceIndices[idom], localgout, algebraicHelpers.shiftedIdentity[idom], &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
+          VecDestroy(&dummyIn);
+          //ISDestroy(&shiftedIdentity);
+          //ISDestroy(&interfaceIndices[idom]);
         }
       VecDestroy(&localgout);
 
@@ -3035,10 +3031,8 @@ namespace gmshddm
         }
       }
       else {
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
-          }
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
@@ -3082,8 +3076,8 @@ namespace gmshddm
       // For MPI
       std::map< unsigned, unsigned > currentObject;
 
-      for(auto idom = 0ULL; idom < this->size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) continue;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
           for(auto j : _topology[idom]) {
             if(!(*itField->first).isDefined(idom, j)) continue;
@@ -3207,10 +3201,8 @@ namespace gmshddm
       std::map< Rank, std::vector<FieldKey>> offsets, offsetReceived;
 
       unsigned long long currentOffset = rstart;
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (!mpi::isItMySubdomain(idom)) {
-          continue;
-        }
+      for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         unsigned long long fieldIdx = 0;
         for (auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
           for (unsigned j : _topology[idom]) {
@@ -3268,8 +3260,8 @@ namespace gmshddm
       size_t k = 0;
       // Loop in proper order: idom, field, j
       std::map< Rank, unsigned > currentFieldOfRank;
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) continue;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         unsigned fieldIdx = 0;
         for(auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
           for(unsigned j : _topology[idom]) {
@@ -3318,43 +3310,42 @@ namespace gmshddm
       PetscLogEventRegister("DDMSetupIS", 0, &generate_is);
       
 
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (mpi::isItMySubdomain(idom)) {
-          _volume[idom]->getLHS(_mats[idom]); // J'ai un vecteur avec toutes les matrices banger 
-          KSP ksp;
-          // Generatie IS of the volume
-          PetscLogEventBegin(generate_is, 0, 0, 0, 0);
-          std::unordered_set< PetscInt > interfacesIndices;
-          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-            for(unsigned j : _topology[idom]) {
-              if(!(*itField->first).isDefined(idom, j)) {
-                continue;
-              }
-              for(auto [dofPtr, val] : (*itField->first)(idom, j)) {
-                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                  interfacesIndices.insert(dofPtr->numDof() - 1);
-                }
+      for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        _volume[idom]->getLHS(_mats[idom]); // J'ai un vecteur avec toutes les matrices banger 
+        KSP ksp;
+        // Generatie IS of the volume
+        PetscLogEventBegin(generate_is, 0, 0, 0, 0);
+        std::unordered_set< PetscInt > interfacesIndices;
+        for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+          for(unsigned j : _topology[idom]) {
+            if(!(*itField->first).isDefined(idom, j)) {
+              continue;
+            }
+            for(auto [dofPtr, val] : (*itField->first)(idom, j)) {
+              if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                interfacesIndices.insert(dofPtr->numDof() - 1);
               }
             }
           }
-
-          // Easier to build the complement but PETSc seems to want to know the part that is solved first.
-          std::vector< PetscInt > indices;
-          indices.reserve(_volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size());
-          for(unsigned i = 0; i < _volume[idom]->getNumberOfUnknownDof(); ++i) {
-            if(interfacesIndices.count(i) == 0) {
-              indices.push_back(i);
-            }
-          }
-          PetscLogEventEnd(generate_is, 0, 0, 0, 0);
-          Mat subdomainMat = _mats[idom].getPetsc();
-
-          PetscCall(getSubdomainSolver(subdomainMat, indices, &ksp));
-          gmshfem::common::Memory mem;
-          PetscCall(getSubdomainMemoryEstimate(subdomainMat, indices, true, mem));
-          gmshfem::msg::info << "Subdomain " << idom << " Volume memory estimate (Cholesky): " << mem << gmshfem::msg::endl;
-          this->algebraicHelpers.subdomainSolvers[idom] = ksp;
         }
+
+        // Easier to build the complement but PETSc seems to want to know the part that is solved first.
+        std::vector< PetscInt > indices;
+        indices.reserve(_volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size());
+        for(unsigned i = 0; i < _volume[idom]->getNumberOfUnknownDof(); ++i) {
+          if(interfacesIndices.count(i) == 0) {
+            indices.push_back(i);
+          }
+        }
+        PetscLogEventEnd(generate_is, 0, 0, 0, 0);
+        Mat subdomainMat = _mats[idom].getPetsc();
+
+        PetscCall(getSubdomainSolver(subdomainMat, indices, &ksp));
+        gmshfem::common::Memory mem;
+        PetscCall(getSubdomainMemoryEstimate(subdomainMat, indices, true, mem));
+        gmshfem::msg::info << "Subdomain " << idom << " Volume memory estimate (Cholesky): " << mem << gmshfem::msg::endl;
+        this->algebraicHelpers.subdomainSolvers[idom] = ksp;
       }
 
       PetscFunctionReturn(0);
