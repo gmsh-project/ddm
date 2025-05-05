@@ -56,7 +56,7 @@ namespace gmshddm
       public:
         using Magma_Scalar = typename MagmaTypes<T_Scalar>::Magma_Scalar;
         using Magma_Pointer = typename MagmaTypes<T_Scalar>::Magma_Pointer;
-        MagmaHelper(bool useMagma, int MPI_RANK);
+        MagmaHelper(bool useMagma, bool useGPUMRES, int MPI_RANK);
         ~MagmaHelper();
 
         // Process unordered map of CRS matrices to be used in batched magma routines
@@ -68,12 +68,12 @@ namespace gmshddm
         void uploadMultRHS(std::unordered_map< unsigned, Vec >& _updatedRHS); // Met à jour le RHS de la multiplication
         void uploadMultRHS(std::unordered_map< unsigned, Mat >& _updatedRHS); // Met à jour le RHS de la multiplication
         void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
-        void getSolutionGPUMRES(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
         void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
         void setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified);
         void setMultRHS(std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
         void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned >& _interfaceSizes, std::map<unsigned, IS>& _interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes);
         void allocateGread(Vec& Gread, unsigned localGSize);
+        void freeMagmaCPUArrays();
 
       private:
         PetscInt _paddedMatrixSize;
@@ -87,6 +87,7 @@ namespace gmshddm
         PetscInt _rhsMat_n = 0;
         int _MPI_RANK;
         unsigned _totalNDom;
+        bool useGPUMRES;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
