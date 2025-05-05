@@ -14,9 +14,10 @@ namespace gmshddm
   namespace problem 
   {
     template< class T_Scalar >
-    MagmaHelper<T_Scalar>::MagmaHelper(bool useMagma, int MPI_RANK)
+    MagmaHelper<T_Scalar>::MagmaHelper(bool useMagma, bool GPUMRES, int MPI_RANK)
     {
       #ifdef HAVE_MAGMA
+      useGPUMRES = GPUMRES;
       if (useMagma){
         _MPI_RANK = MPI_RANK;
         _totalNDom = 0;
@@ -51,10 +52,18 @@ namespace gmshddm
     {
       // Free memory
       #ifdef HAVE_MAGMA
-      magma_free_cpu( _h_A );
-      magma_free_cpu( _h_B );
-      magma_free_cpu( _h_X );
-      magma_free_cpu( _h_Mult );
+      if (_h_A != NULL) {
+        magma_free_cpu(_h_A);
+      }
+      if (_h_B != NULL) {
+        magma_free_cpu(_h_B);
+      }
+      if (_h_X != NULL) {
+        magma_free_cpu(_h_X);
+      }
+      if (_h_Mult != NULL) {
+        magma_free_cpu(_h_Mult);
+      }
       magma_free( _d_A );
       magma_free( _d_B );
       magma_free( _d_Mult );
@@ -159,22 +168,7 @@ namespace gmshddm
       // Fill the arrays
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
-        auto matrix = _mats[id]; // matrix seems to be correct ?
-        // if (matrix_num == 0 && _MPI_RANK == 0) {
-        //   std::cout << "Matrix " << id << " : " << matrix.size(0) << " x " << matrix.size(1) << std::endl;
-        //   std::cout << "Matrix ai : ";
-        //   for (long long unsigned i = 0; i < matrix.size(0) + 1; ++i) {
-        //     std::cout << matrix.ai().at(i) << " ";
-        //   }
-        //   std::cout << std::endl;
-        //   std::cout << "Matrix aj : ";
-        //   for (long long unsigned i = 0; i < matrix.size(0); ++i) {
-        //     for (long long unsigned j = matrix.ai().at(i); j < matrix.ai().at(i + 1); ++j) {
-        //       std::cout << matrix.aj().at(j) << " ";
-        //     }
-        //   }
-        //   std::cout << std::endl;
-        // }
+        auto matrix = _mats[id];
         auto matrix_ai = matrix.ai();
         auto matrix_aj = matrix.aj();
         auto matrix_a = matrix.a();
@@ -225,11 +219,10 @@ namespace gmshddm
       
       magma_iset_pointer( _d_ipiv_array, _d_ipiv, 1, 0, 0, _lda, _numMatrices, _queue );
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
-      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-      //   if (_MPI_RANK == 0) {
-      //     magma_zprint_gpu( _ldda, _ldda, _d_A, _ldda, _queue);
-      //   }
-      // }
+
+      // h_A will never be used again ! -> we can free it now
+      std::cout << "Freeing h_A" << std::endl;
+      magma_free_cpu(_h_A);
       return true;
       #endif
     }
@@ -329,8 +322,6 @@ namespace gmshddm
       magma_malloc_cpu( (void**) &_hB_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc( (void**) &_dB_array,    _numMatrices * sizeof(Magma_Scalar*) );
 
-      std::cout << "Vectors allocated." << std::endl;
-
       // Stupid fix I hate everything
       void* zeroedDX = calloc(sizeof(Magma_Scalar), _lddx*numRhs*_numMatrices);
       if (zeroedDX == NULL) {
@@ -345,8 +336,6 @@ namespace gmshddm
       }
       magma_setvector(_lddb*numRhs*_numMatrices, sizeof(Magma_Scalar), zeroedDB, 1, _d_B, 1, _queue);
       free(zeroedDB);
-
-      std::cout << "Zeroed vectors." << std::endl;
 
       // Fill the arrays
       for (size_t i = 0; i < _numMatrices; ++i) {
@@ -371,8 +360,6 @@ namespace gmshddm
         }
       }
 
-      std::cout << "Matrices filled." << std::endl;
-
       _numRhs = numRhs;
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -396,11 +383,6 @@ namespace gmshddm
         magma_ssetmatrix( _ldb, _numRhs*_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
         magma_sset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
       }
-      std::cout << "convertRHSVectorToBatchedRHSMatrix end" <<std::endl;
-
-      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-      //   magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
-      // }
 
       #endif
     }
@@ -439,6 +421,7 @@ namespace gmshddm
       } else {
         magma_ssetmatrix( _ldb, _numRhs*_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
       }
+
       #endif
     }
 
@@ -527,44 +510,6 @@ namespace gmshddm
       #endif
     }
 
-    // Unused
-    template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::getSolutionGPUMRES(std::unordered_map< unsigned, Vec >& _whereToPutIt)
-    {
-      #ifndef HAVE_MAGMA
-      throw gmshfem::common::Exception("MAGMA is not available");
-      #else
-
-      for (size_t i = 0; i < _numMatrices; ++i) {
-        auto vector = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
-        PetscInt n = _vectorSize[i];
-        PetscScalar *petscArray;
-        #ifdef USE_CUDA
-        VecCUDAGetArray(vector, &petscArray);
-        #elif defined(USE_HIP)
-        std::cout << "getSolutionGPUMRES HIP" << std::endl;
-        VecHIPGetArray(vector, &petscArray);
-        #endif
-        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-          auto pointer = reinterpret_cast<double*>(petscArray);
-          magma_copyvector_async(2 * n, sizeof(double), _d_X + i * _lddx, 1, pointer, 1, _queue);
-        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-          auto pointer = reinterpret_cast<float*>(petscArray);
-          magma_copyvector_async(2 * n, sizeof(float), _d_X + i * _lddx, 1, pointer, 1, _queue);
-        } else if constexpr(std::is_same_v<T_Scalar, double>) {
-          magma_dgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
-        } else {
-          magma_sgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
-        }
-        #ifdef USE_CUDA
-        VecCUDARestoreArray(_whereToPutIt[_ids[i]], &petscArray);
-        #elif defined(USE_HIP)
-        VecHIPRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
-        #endif
-      }
-      #endif
-    }
-
     template< class T_Scalar >
     void MagmaHelper<T_Scalar>::getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt)
     {
@@ -593,7 +538,6 @@ namespace gmshddm
           }
         }
       }
-      std::cout << "End getSolution" << std::endl;
       #endif
     }
 
@@ -828,6 +772,17 @@ namespace gmshddm
       #endif
       #endif
       // d_B has the correct value here !!!
+    }
+
+    template< class T_Scalar >
+    void MagmaHelper<T_Scalar>::freeMagmaCPUArrays(){
+      #ifndef HAVE_MAGMA
+      throw gmshfem::common::Exception("MAGMA is not available");
+      #else
+      magma_free_cpu(_h_X);
+      magma_free_cpu(_h_B);
+      magma_free_cpu(_h_Mult);
+      #endif
     }
     
     template class MagmaHelper<std::complex<double>>;

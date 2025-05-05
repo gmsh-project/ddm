@@ -80,7 +80,7 @@ namespace gmshddm
     #endif
     if (_useMagma){
       gmshfem::msg::info << "GMSHDDM has been compiled with MAGMA. MAGMA will be used." << gmshfem::msg::endl;
-      _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma, gmshddm::mpi::getMPIRank());
+      _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma, _useGPUMRES, gmshddm::mpi::getMPIRank());
     }
 #else
     if(useMagma) {
@@ -1212,6 +1212,7 @@ namespace gmshddm
         assemble();
         if (_useGPUMRES){ // _useGPUMRES
           _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
+          _magmaHelper->freeMagmaCPUArrays();
         }
         //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); 
         time.tock();
@@ -2259,10 +2260,8 @@ namespace gmshddm
 
       if (_useMagma){
         PetscLogEventBegin(offsetStuff, 0, 0, 0, 0);
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
-          }
+        for(unsigned iter = 0; iter < algebraicHelpers.myDoms.size(); ++iter) {
+          unsigned idom = algebraicHelpers.myDoms[iter];
           PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
           auto [shift, endIdx] = _offsets[idom];
           PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
