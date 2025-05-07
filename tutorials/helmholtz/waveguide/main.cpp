@@ -274,9 +274,11 @@ int main(int argc, char **argv)
   if (saveSolution){
     gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
     gmsh::write("mesh.msh");
-  for(unsigned int i = 0; i < nDom; ++i) {
-    if(isItMySubdomain(i)) {
-      save(u(i), omega(i), "u_" + std::to_string(i));
+    int mid = nDom / 2;
+    int array[15] = {0, 1, 2, 3, 4, mid - 2, mid - 1, mid, mid + 1, mid + 2, nDom - 5, nDom - 4, nDom - 3, nDom - 2, nDom - 1};
+  for(unsigned int i = 0; i < 15; ++i) {
+    if(isItMySubdomain(array[i])) {
+      save(u(array[i]), omega(array[i]), "u_" + std::to_string(array[i]));
       }
     }
   }
