@@ -330,12 +330,32 @@ int main(int argc, char **argv)
   unsigned ndom = geo.nx * geo.ny * geo.nz;
   gmshDdm.userDefinedParameter(ndom, "ndom");
 
+  const double lcwater = v0 / (freq * G);
+  bool closeSources = false;
+  int numLc = 1;
+  gmshDdm.userDefinedParameter(closeSources, "closeSources");
+  gmshDdm.userDefinedParameter(numLc, "numLc");
+
   std::vector< double > xs = {0.175, 0.275, 0.395, 0.475, 0.575, 0.675, 0.775, 0.855};
   std::vector< double > ys = {0.175, 0.275, 0.395, 0.475, 0.575, 0.675, 0.775, 0.855};
   for (unsigned i = 0; i < xs.size(); ++i) {
     xs[i] = xs[i] * geo.Lx;
     ys[i] = ys[i] * geo.Ly;
   }
+
+  if (closeSources) {
+    xs.clear();
+    ys.clear();
+    double xmid = geo.Lx / 2;
+    double ymid = geo.Ly / 2;
+    for (int i = -4; i < 3; ++i) {
+      for (int j = -4; j < 3; ++j) {
+        xs.push_back(xmid + (i + 0.5) * lcwater * numLc);
+        ys.push_back(ymid + (j + 0.5) * lcwater * numLc);
+      }
+    }
+  }
+
   std::vector< std::tuple< double, double, double > > sources;
   for(double x : xs) {
     for(double y : ys) {
