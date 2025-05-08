@@ -20,4 +20,4 @@ __pycache__/
 !/tutorials/helmholtz/waveguide/build/*.py
 !/tutorials/helmholtz/waveguide/build/*.png
 /tutorials/helmholtz/waveguide/build/CMakeCache.txt
-
+.vscode
