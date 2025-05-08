@@ -115,6 +115,7 @@ int main(int argc, char **argv)
   int magma = 0;
   int gpumres = 0;
   int savesolution = 1;
+  std::string iopath = ".";
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(l, "l");
   gmshDdm.userDefinedParameter(lc, "lc");
@@ -126,12 +127,13 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(magma, "magma");
   gmshDdm.userDefinedParameter(gpumres, "gpumres");
   gmshDdm.userDefinedParameter(savesolution, "saveSolution");
+  gmshDdm.userDefinedParameter(iopath, "iopath");
   bool useMagma = (magma != 0);
   bool useGPUMRES = (gpumres != 0);
   bool saveSolution = (savesolution != 0);
 
   // Build geometry and mesh using gmsh API
-  std::string meshName = "WaveguideMesh";
+  std::string meshName = iopath + "/WaveguideMesh";
   meshName += std::to_string(nDom);
   meshName += "-";
   meshName += std::to_string(l);
@@ -273,14 +275,16 @@ int main(int argc, char **argv)
 
   if (saveSolution){
     gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
-    gmsh::write("mesh.msh");
-    int mid = nDom / 2;
-    int array[15] = {0, 1, 2, 3, 4, mid - 2, mid - 1, mid, mid + 1, mid + 2, nDom - 5, nDom - 4, nDom - 3, nDom - 2, nDom - 1};
-  for(unsigned int i = 0; i < 15; ++i) {
-    if(isItMySubdomain(array[i])) {
-      save(u(array[i]), omega(array[i]), "u_" + std::to_string(array[i]));
-      }
-    }
+    gmsh::write(iopath + "/mesh.msh");
+  //   int mid = nDom / 2;
+  //   int array[15] = {0, 1, 2, 3, 4, mid - 2, mid - 1, mid, mid + 1, mid + 2, nDom - 5, nDom - 4, nDom - 3, nDom - 2, nDom - 1};
+  // for(unsigned int i = 0; i < 15; ++i) {
+  //   if(isItMySubdomain(array[i])) {
+  //     save(u(array[i]), omega(array[i]), "u_" + std::to_string(array[i]));
+  //     }
+  //   }
+    std::cout << "rank = " << mpi::getMPIRank() << ", nDom = " << nDom << std::endl;
+    u.save(omega, iopath + "/u_" + std::to_string(mpi::getMPIRank()));
   }
 
   bool save_matrix = false;
