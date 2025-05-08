@@ -1,6 +1,7 @@
 #include "gmsh.h"
 
 #include <fstream>
+#include <sys/stat.h>
 
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
@@ -25,7 +26,7 @@ using namespace gmshfem::post;
 
 unsigned int order = 1;
 
-void waveguide(const unsigned int nDom, const double l, const double L, const double lc)
+void waveguide(const unsigned int nDom, const double l, const double L, const double lc, std::string meshName)
 {
   if(nDom < 2) {
     gmshfem::msg::error << "nDom should be at least equal to 2." << gmshfem::msg::endl;
@@ -87,14 +88,6 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
   gmsh::model::mesh::setOrder(order);
-  std::string meshName = "WaveguideMesh";
-  meshName += std::to_string(nDom);
-  meshName += "-";
-  meshName += std::to_string(l);
-  meshName += "-";
-  meshName += std::to_string(L);
-  meshName += "-";
-  meshName += std::to_string(order);
   gmsh::write(meshName + ".msh");
 }
 
@@ -132,6 +125,13 @@ int main(int argc, char **argv)
   bool useGPUMRES = (gpumres != 0);
   bool saveSolution = (savesolution != 0);
 
+  // test iopath existance
+  struct stat sb;
+  if (iopath != ".") {
+    if (!stat(iopath.c_str(), &sb) == 0)
+      iopath = ".";
+  }
+
   // Build geometry and mesh using gmsh API
   std::string meshName = iopath + "/WaveguideMesh";
   meshName += std::to_string(nDom);
@@ -143,7 +143,7 @@ int main(int argc, char **argv)
   meshName += std::to_string(order);
   std::ifstream file(meshName + ".msh");
   if (file.fail()){
-    waveguide(nDom, l, L, lc);
+    waveguide(nDom, l, L, lc, meshName);
   } else {
     gmsh::open(meshName + ".msh");
   }
