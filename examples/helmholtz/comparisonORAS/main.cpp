@@ -352,6 +352,13 @@ int main(int argc, char **argv)
       for (int j = -4; j < 3; ++j) {
         xs.push_back(xmid + (i + 0.5) * lcwater * numLc);
         ys.push_back(ymid + (j + 0.5) * lcwater * numLc);
+
+        if (xs.back() < 0 || xs.back() > geo.Lx) {
+          throw std::runtime_error("Source x out of bounds");
+        }
+        if (ys.back() < 0 || ys.back() > geo.Ly) {
+          throw std::runtime_error("Source y out of bounds");
+        }
       }
     }
   }
