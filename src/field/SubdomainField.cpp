@@ -7,8 +7,12 @@
 
 #include <gmshfem/Exception.h>
 #include <gmshfem/Post.h>
+#include <gmshfem/SaveFunction.h>
+#include <unordered_map>
 #include <string>
 #include "MPIInterface.h"
+
+#include <gmsh.h>
 
 
 namespace gmshddm
@@ -128,16 +132,105 @@ namespace gmshddm
       return piecewiseFunc;
     }
 
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    void SubdomainField< T_Scalar, T_Form >::save(gmshddm::domain::Subdomain subdomain, const std::string filename)
+    {
+      // Save per subdomain uses the SaveField function of gmshfem
+      // Here we want to make one save per RANK (so per IsItMySubdomain)
+      
+      // Create tag per Rank with the name of the rank ig ?
+      int tag = gmsh::view::add("SubdomainField_" + std::to_string(gmshddm::mpi::getMPIRank()));
+
+      std::string _format = "msh";
+
+      std::vector< unsigned > myFields;
+
+      std::unordered_map< unsigned, std::vector< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object, gmshfem::numa::allocator< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object > >> valuesMap;
+      std::unordered_map< unsigned, std::vector< std::size_t > > gmshElementsTagsMap;
+
+      for (unsigned int i = 0; i < _fields.size(); ++i) {
+        if(gmshddm::mpi::isItMySubdomain(i)) {
+          myFields.push_back(i);
+          valuesMap[i] = std::vector< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object, gmshfem::numa::allocator< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object > >();
+          gmshElementsTagsMap[i] = std::vector< std::size_t >();
+        }
+      }
+
+      unsigned int nbrNodesByElements = 0;
+
+#pragma omp parallel for
+      for (unsigned int increm = 0; increm < myFields.size(); ++increm) {
+        unsigned int i = myFields[increm];
+        auto &_function = _fields[i].getEvaluableFunction();
+        auto _domain = subdomain(i);
+        for(auto itEntity = _domain.cbegin(); itEntity != _domain.cend(); ++itEntity) {
+          std::vector< int > elementTypes;
+          gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
+    
+          for(auto typeIndex = 0ULL; typeIndex < elementTypes.size(); ++typeIndex) {
+            std::vector< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object, gmshfem::numa::allocator< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object > > values;
+            std::vector< std::size_t > gmshElementsTags;
+            std::vector< double > gmshNodesCoord;
+            std::string name;
+            int dim;
+            int degree;
+            int gmshNbrNodesByElements;
+            int numPrimaryNodes;
+            gmsh::model::mesh::getElementProperties(elementTypes[typeIndex], name, dim, degree, gmshNbrNodesByElements, gmshNodesCoord, numPrimaryNodes);
+            nbrNodesByElements = gmshNbrNodesByElements; // cursed
+            std::vector< gmshfem::scalar::Precision< T_Scalar > > nodesCoord(nbrNodesByElements * 3, 0.);
+            for(auto i = 0U; i < nbrNodesByElements; ++i) {
+              for(auto j = 0; j < dim; ++j) {
+                nodesCoord[3 * i + j] = gmshNodesCoord[i * dim + j];
+              }
+            }
+    
+            std::vector< std::size_t > gmshNodesTags;
+            std::vector< double > gmshNodesParametricCoord;
+            std::vector< gmshfem::scalar::Precision< T_Scalar >, gmshfem::numa::allocator< gmshfem::scalar::Precision< T_Scalar > > > coord;
+            
+            gmsh::model::mesh::getNodesByElementType(elementTypes[typeIndex], gmshNodesTags, gmshNodesCoord, gmshNodesParametricCoord, itEntity->second, false);
+            gmshfem::numa::copy(coord, gmshNodesCoord);
+    
+            gmsh::model::mesh::preallocateElementsByType(elementTypes[typeIndex], true, false, gmshElementsTags, gmshNodesTags, itEntity->second);
+  
+            gmsh::model::mesh::getElementsByType(elementTypes[typeIndex], gmshElementsTags, gmshNodesTags, itEntity->second);
+            _function.evaluate(values, coord, nodesCoord, elementTypes[typeIndex], *itEntity);
+            valuesMap[i].insert(valuesMap[i].end(), values.begin(), values.end());
+            gmshElementsTagsMap[i].insert(gmshElementsTagsMap[i].end(), gmshElementsTags.begin(), gmshElementsTags.end());
+          }
+        }
+      }
+#pragma omp barrier
+
+      std::vector< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object, gmshfem::numa::allocator< typename gmshfem::MathObject< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value >::Object > > values;
+      std::vector< std::vector< double > > gmshData;
+      std::vector< std::size_t > gmshElementsTags;
+
+      for (unsigned int increm = 0; increm < myFields.size(); ++increm) {
+        unsigned int i = myFields[increm];
+        values.insert(values.end(), valuesMap[i].begin(), valuesMap[i].end());
+        gmshElementsTags.insert(gmshElementsTags.end(), gmshElementsTagsMap[i].begin(), gmshElementsTagsMap[i].end());
+      }
+      gmshData.resize(gmshElementsTags.size());
+      //addModelData
+      gmshfem::post::s_addModelData< T_Scalar >(tag, 0, 0, 0, nbrNodesByElements, gmshElementsTags, gmshData, values);
+
+      if(_format.size()) {
+        gmsh::view::write(tag, "" + filename + "." + _format);
+      }
+    }
+
 
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form0 >;
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form1 >;
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form2 >;
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form3 >;
 
-    template class SubdomainField< double, gmshfem::field::Form::Form0 >;
-    template class SubdomainField< double, gmshfem::field::Form::Form1 >;
-    template class SubdomainField< double, gmshfem::field::Form::Form2 >;
-    template class SubdomainField< double, gmshfem::field::Form::Form3 >;
+    // template class SubdomainField< double, gmshfem::field::Form::Form0 >;
+    // template class SubdomainField< double, gmshfem::field::Form::Form1 >;
+    // template class SubdomainField< double, gmshfem::field::Form::Form2 >;
+    // template class SubdomainField< double, gmshfem::field::Form::Form3 >;
 
 
     template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form0 >;
@@ -145,10 +238,10 @@ namespace gmshddm
     template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form2 >;
     template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form3 >;
 
-    template class SubdomainField< float, gmshfem::field::Form::Form0 >;
-    template class SubdomainField< float, gmshfem::field::Form::Form1 >;
-    template class SubdomainField< float, gmshfem::field::Form::Form2 >;
-    template class SubdomainField< float, gmshfem::field::Form::Form3 >;
+    // template class SubdomainField< float, gmshfem::field::Form::Form0 >;
+    // template class SubdomainField< float, gmshfem::field::Form::Form1 >;
+    // template class SubdomainField< float, gmshfem::field::Form::Form2 >;
+    // template class SubdomainField< float, gmshfem::field::Form::Form3 >;
 
 
   } // namespace field
