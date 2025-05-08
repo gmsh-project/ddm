@@ -46,6 +46,8 @@ namespace gmshddm
 
       gmshfem::function::PiecewiseFunction< T_Scalar, gmshfem::field::DegreeOfForm< T_Form >::value > buildUnifiedField() const;
       gmshfem::domain::Domain getLocalDomain() const;
+
+      void save(gmshddm::domain::Subdomain, const std::string);
     };
 
 
