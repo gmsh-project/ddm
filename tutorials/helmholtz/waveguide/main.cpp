@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <sys/stat.h>
+#include <chrono>
 
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
@@ -109,6 +110,7 @@ int main(int argc, char **argv)
   int gpumres = 0;
   int savesolution = 1;
   std::string iopath = ".";
+  int bSaveFunct = 0;
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(l, "l");
   gmshDdm.userDefinedParameter(lc, "lc");
@@ -121,9 +123,11 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(gpumres, "gpumres");
   gmshDdm.userDefinedParameter(savesolution, "saveSolution");
   gmshDdm.userDefinedParameter(iopath, "iopath");
+  gmshDdm.userDefinedParameter(bSaveFunct, "saveFunction");
   bool useMagma = (magma != 0);
   bool useGPUMRES = (gpumres != 0);
   bool saveSolution = (savesolution != 0);
+  bool saveFunction = (bSaveFunct != 0);
 
   // test iopath existance
   struct stat sb;
@@ -283,8 +287,15 @@ int main(int argc, char **argv)
   //     save(u(array[i]), omega(array[i]), "u_" + std::to_string(array[i]));
   //     }
   //   }
-    std::cout << "rank = " << mpi::getMPIRank() << ", nDom = " << nDom << std::endl;
-    u.save(omega, iopath + "/u_" + std::to_string(mpi::getMPIRank()));
+    auto time = std::chrono::high_resolution_clock::now();
+    if (saveFunction){
+      save(u.buildUnifiedField(), u.getLocalDomain(), iopath + "/u_" + std::to_string(mpi::getMPIRank()));
+    } else {
+      u.save(omega, iopath + "/u_" + std::to_string(mpi::getMPIRank()));
+    }
+    auto time2 = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(time2 - time).count();
+    gmshfem::msg::info << "Time to save solution: " << duration << " ms" << gmshfem::msg::endl;
   }
 
   bool save_matrix = false;
