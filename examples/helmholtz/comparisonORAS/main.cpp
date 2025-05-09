@@ -348,17 +348,15 @@ int main(int argc, char **argv)
     ys.clear();
     double xmid = geo.Lx / 2;
     double ymid = geo.Ly / 2;
-    for (int i = -4; i < 3; ++i) {
-      for (int j = -4; j < 3; ++j) {
-        xs.push_back(xmid + (i + 0.5) * lcwater * numLc);
-        ys.push_back(ymid + (j + 0.5) * lcwater * numLc);
+    for(int i = -4; i < 3; ++i) {
+      xs.push_back(xmid + (i + 0.5) * lcwater * numLc);
+      ys.push_back(ymid + (i + 0.5) * lcwater * numLc);
 
-        if (xs.back() < 0 || xs.back() > geo.Lx) {
-          throw std::runtime_error("Source x out of bounds");
-        }
-        if (ys.back() < 0 || ys.back() > geo.Ly) {
-          throw std::runtime_error("Source y out of bounds");
-        }
+      if(xs.back() < 0 || xs.back() > geo.Lx) {
+        throw std::runtime_error("Source x out of bounds");
+      }
+      if(ys.back() < 0 || ys.back() > geo.Ly) {
+        throw std::runtime_error("Source y out of bounds");
       }
     }
   }
