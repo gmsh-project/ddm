@@ -52,18 +52,8 @@ namespace gmshddm
     {
       // Free memory
       #ifdef HAVE_MAGMA
-      if (_h_A != NULL) {
-        magma_free_cpu(_h_A);
-      }
-      if (_h_B != NULL) {
-        magma_free_cpu(_h_B);
-      }
-      if (_h_X != NULL) {
-        magma_free_cpu(_h_X);
-      }
-      if (_h_Mult != NULL) {
-        magma_free_cpu(_h_Mult);
-      }
+      if (!useGPUMRES)
+        this->freeMagmaCPUArrays();
       magma_free( _d_A );
       magma_free( _d_B );
       magma_free( _d_Mult );
