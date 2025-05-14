@@ -85,8 +85,33 @@ class TaylorOrderTwo : public AbstractOO2Config
 
   OO2 coefs(gmshfem::function::ScalarFunction<PetscScalar> k) const override
   {
+    // For operator a + b*laplacian, not b grad grad
     return {im * k * cos(_alpha / 2),
             im / (2.0 * k) * PetscScalar(cos(_alpha / 2), +sin(-_alpha / 2))};
+  }
+};
+
+class TaylorOrderTwoFlipped : public AbstractOO2Config
+{
+ public:
+  double _alpha = 0;
+  std::string _name;
+
+  TaylorOrderTwoFlipped(std::string name, double alpha) :
+    _alpha(alpha), _name(name)
+  {
+  }
+
+  std::string name() const override
+  {
+    return _name;
+  }
+
+  OO2 coefs(gmshfem::function::ScalarFunction<PetscScalar> k) const override
+  {
+    // Flipped in ORAS
+    return {im * k * cos(_alpha / 2),
+            -im / (2.0 * k) * PetscScalar(cos(_alpha / 2), +sin(-_alpha / 2))};
   }
 };
 
