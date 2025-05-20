@@ -42,7 +42,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _useMagma(false), _useGPUMRES(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _useMagma(false), _useGPUMRES(false), _useSparseMult(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       _topology.resize(topology.size());
       for(auto i = 0ULL; i < topology.size(); ++i) {
@@ -59,16 +59,19 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma, bool useGPUMRES) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma, bool useGPUMRES, bool useSparseMult) :
       _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
 #if defined(HAVE_MAGMA)
     _useMagma = useMagma;
     #if defined(USE_CUDA) || defined(USE_HIP)
     _useGPUMRES = useGPUMRES;
+    _useSparseMult = useSparseMult;
     #else
     if (useGPUMRES){
       gmshfem::msg::warning << "Neither CUDA nor HIP found ! PETSC GPU support won't be used." << gmshfem::msg::endl;
+      _useGPUMRES = false;
+      _useSparseMult = false;
     }
     #endif
     #ifdef USE_CUDA
@@ -80,7 +83,7 @@ namespace gmshddm
     #endif
     if (_useMagma){
       gmshfem::msg::info << "GMSHDDM has been compiled with MAGMA. MAGMA will be used." << gmshfem::msg::endl;
-      _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma, _useGPUMRES, gmshddm::mpi::getMPIRank());
+      _magmaHelper = new MagmaHelper<T_Scalar>(_useMagma, _useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
     }
 #else
     if(useMagma) {
@@ -88,6 +91,7 @@ namespace gmshddm
     }
 #endif
       _topology.resize(topology.size());
+      std::cout << "Topology size: " << topology.size() << std::endl;
       for(auto i = 0ULL; i < topology.size(); ++i) {
         gmshfem::msg::debug << "Create volume formulation (" << i << ")." << gmshfem::msg::endl;
         _volume.push_back(new gmshfem::problem::Formulation< T_Scalar >("volume_" + std::to_string(i)));
@@ -99,17 +103,18 @@ namespace gmshddm
         }
       
       }
+      std::cout << "End of Forumaltion constructor" << std::endl;
     }
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _useMagma(false), _useGPUMRES(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _useMagma(false), _useGPUMRES(false), _useSparseMult(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
     }
 
     template< class T_Scalar >
-    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma, bool useGPUMRES) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma, bool useGPUMRES, bool useSparseMult) :
       _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
@@ -1211,7 +1216,7 @@ namespace gmshddm
 
         assemble();
         if (_useGPUMRES){ // _useGPUMRES
-          _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize,algebraicHelpers.superOutgoingGVolume ,algebraicHelpers.outgoingGVolume);
+          _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize, algebraicHelpers.superOutgoingGVolume, algebraicHelpers.outgoingGVolume);
           _magmaHelper->freeMagmaCPUArrays();
         }
         //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); 
@@ -1370,7 +1375,6 @@ namespace gmshddm
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
-      // THIS IS WHAT BREAKS GPUMRES ???
       if(_useGPUMRES) {
         #ifdef USE_CUDA
         VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
@@ -1479,14 +1483,14 @@ namespace gmshddm
 
       // NO NEED TO CALL ALLOCATEGREAD AND SETMULTRHS AFTER THIS POINT !!!
       if (_useMagma && _useGPUMRES){
-        _magmaHelper->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize);
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           unsigned long idom = algebraicHelpers.myDoms[incre];
           auto [shift, endIdx] = _offsets[idom];
           _localGsSize[idom] = endIdx - shift;
           _localGsCudaPtr[idom] = shift;
         }
-        _magmaHelper->setMultRHS(_localGsCudaPtr, _localGsSize);
+        _magmaHelper->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize, _localGsCudaPtr, _localGsSize);
+        //_magmaHelper->setMultRHS(_localGsCudaPtr, _localGsSize);
       }
 
       // Call the AbstractIterativeSolver object
@@ -2240,7 +2244,7 @@ namespace gmshddm
       PetscLogEventRegister("Alg: offsetStuff", 0, &offsetStuff);
       PetscLogEventRegister("Alg: offsetDomain", 0, &offsetDomain);
 
-      PetscLogEventBegin(scatter, 0, 0, 0, 0); // Scatter Breaks GRead ???
+      PetscLogEventBegin(scatter, 0, 0, 0, 0);
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
@@ -2249,7 +2253,7 @@ namespace gmshddm
 
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
-        _magmaHelper->updateRHS();
+        _magmaHelper->updateRHS(algebraicHelpers.Gread);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
         PetscFunctionReturn(0);
       }
@@ -2274,7 +2278,7 @@ namespace gmshddm
         _magmaHelper->uploadMultRHS(_localGs);
         PetscLogEventEnd(magmaMRHS, 0, 0, 0, 0);
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
-        _magmaHelper->updateRHS();
+        _magmaHelper->updateRHS(algebraicHelpers.Gread);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
       } else {
         for(unsigned idom = 0; idom < size(); ++idom) {
@@ -2602,8 +2606,6 @@ namespace gmshddm
 
     template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
-    // On ne construit pas explicitement le vecteur B, on le construit directement dans la boucle puis on le lie à la matrice LHS directement
-    // C'est pas comme avec les matrices LHS où on a un gros _mats qui fait plz
     {
       PetscFunctionBeginUser;
 

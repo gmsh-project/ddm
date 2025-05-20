@@ -108,6 +108,7 @@ int main(int argc, char **argv)
   int order = 1;
   int magma = 0;
   int gpumres = 0;
+  int sparseMult = 0;
   int savesolution = 1;
   std::string iopath = ".";
   int bSaveFunct = 0;
@@ -124,8 +125,10 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(savesolution, "saveSolution");
   gmshDdm.userDefinedParameter(iopath, "iopath");
   gmshDdm.userDefinedParameter(bSaveFunct, "saveFunction");
+  gmshDdm.userDefinedParameter(sparseMult, "sparseMult");
   bool useMagma = (magma != 0);
   bool useGPUMRES = (gpumres != 0);
+  bool useSparseMult = (sparseMult != 0);
   bool saveSolution = (savesolution != 0);
   bool saveFunction = (bSaveFunct != 0);
 
@@ -155,6 +158,8 @@ int main(int argc, char **argv)
   // DUMP EDGE TAGS
   //gmsh::model::mesh::createEdges();
 
+  std::cout << "158" << std::endl;
+
   // Define domain
   Subdomain omega(nDom);
   Subdomain gammaInf(nDom);
@@ -163,29 +168,68 @@ int main(int argc, char **argv)
   Interface sigma(nDom);
   Domain corner = Domain("corner");
 
+  std::cout << "166" << std::endl;
+
+  std::map< std::pair< int, int >, std::vector< std::pair<int, int> > > groupsMap;
+  std::vector< std::pair<int, int> > physGroups;
+  std::vector< std::vector < std::pair<int, int> > > entities;
+
+  gmsh::model::getPhysicalGroupsEntities(physGroups, entities);
+
+  for(unsigned int i = 0; i < physGroups.size(); ++i) {
+    groupsMap[physGroups[i]] = entities[i];
+  }
+
+  std::cout << "176" << std::endl;
+
+//#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
-    omega(i) = Domain(2, i + 1);
+    omega(i) = Domain(groupsMap[std::make_pair(2, i + 1)]);
 
     if(i == nDom - 1) {
-      gammaInf(i) = Domain(1, 2);
+      gammaInf(i) = Domain(groupsMap[std::make_pair(1, 2)]);
     }
 
     if(i == 0) {
-      gammaDir(i) = Domain(1, 1);
+      gammaDir(i) = Domain(groupsMap[std::make_pair(1, 1)]);
     }
 
-    border(i) = Domain(1, 100 + i);
+    border(i) = Domain(groupsMap[std::make_pair(1, 100 + i)]);
 
     if(i != 0) {
-      sigma(i, i - 1) = Domain(1, 10000 + i - 1);
+      sigma(i, i - 1) = Domain(groupsMap[std::make_pair(1, 10000+ i - 1)]);
     }
     if(i != nDom - 1) {
-      sigma(i, i + 1) = Domain(1, 10000 + i);
+      sigma(i, i + 1) = Domain(groupsMap[std::make_pair(1, 10000 + i)]);
     }
   }
 
+  // for(unsigned int i = 0; i < nDom; ++i) {
+  //   omega(i) = Domain(2, i + 1);
+
+  //   if(i == nDom - 1) {
+  //     gammaInf(i) = Domain(1, 2);
+  //   }
+
+  //   if(i == 0) {
+  //     gammaDir(i) = Domain(1, 1);
+  //   }
+
+  //   border(i) = Domain(1, 100 + i);
+
+  //   if(i != 0) {
+  //     sigma(i, i - 1) = Domain(1, 10000 + i - 1);
+  //   }
+  //   if(i != nDom - 1) {
+  //     sigma(i, i + 1) = Domain(1, 10000 + i);
+  //   }
+  // }
+
+  std::cout << "190" << std::endl;
+
   // Define topology
   std::vector< std::vector< unsigned int > > topology(nDom);
+//#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
     if(i != 0) {
       topology[i].push_back(i - 1);
@@ -195,32 +239,41 @@ int main(int argc, char **argv)
     }
   }
 
-
+  std::cout << "199" << std::endl;
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES, useSparseMult);
 
   // Create fields
  // SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange); // Takes time
+  std::cout << "SubdomainField constructor done" << std::endl;
+//#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
     u(i).addConstraint(border(i), 0.);
   }
   u(0).addConstraint(gammaDir(0), sin< std::complex< double > >(pi * y< std::complex< double > >() / l));
+
+  std::cout << "u constraints done" << std::endl;
   //InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange);
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange); // Ultra lent
+  std::cout << "InterfaceField constructor done" << std::endl;
+//#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       g(i, j).addConstraint(corner, 0.);
     }
-  }
+  } // Un peu lent
 
+  std::cout << "262" << std::endl; // Takes lot of time before here
   std::complex< double > im(0., 1.);
 
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
 
   // Add terms to the formulation
+//#pragma omp parallel for
+  std::cout << "266" << std::endl;
   for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
@@ -247,6 +300,8 @@ int main(int argc, char **argv)
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
   }
+
+  std::cout << "287" << std::endl; // Suprisingly fast
 
 
   // Solve the DDM formulation
