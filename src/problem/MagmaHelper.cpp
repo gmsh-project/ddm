@@ -116,7 +116,7 @@ namespace gmshddm
       _lddx = _ldda;
 
       // Allocate host memory
-      _sizeA = _lda*_lda*_numMatrices;
+      _sizeA = (size_t)_lda*(size_t)_lda*(size_t)_numMatrices;
       _sizeIPIV = _paddedMatrixSize*_numMatrices;
       _sizeINFO = _numMatrices;
 
@@ -146,14 +146,14 @@ namespace gmshddm
       magma_malloc_cpu( (void**) &_ipiv, _sizeIPIV*sizeof(magma_int_t));
 
       // Allocate device memory
-      magma_malloc( (magma_ptr*) &_d_A, _ldda*_paddedMatrixSize*_numMatrices*sizeof(Magma_Scalar) );
-      magma_malloc( (magma_ptr*) &_d_ipiv, _lda*_numMatrices*sizeof(magma_int_t) );
+      magma_malloc( (magma_ptr*) &_d_A, (size_t)_ldda*(size_t)_paddedMatrixSize*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
+      magma_malloc( (magma_ptr*) &_d_ipiv, (size_t)_lda*(size_t)_numMatrices*(size_t)sizeof(magma_int_t) );
       magma_malloc( (magma_ptr*) &_d_info_array, _numMatrices*sizeof(magma_int_t) );
 
       magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc( (void**) &_d_ipiv_array, _numMatrices * sizeof(magma_int_t*) );
 
-      void* zeroedA = calloc(sizeof(Magma_Scalar), _ldda*_paddedMatrixSize*_numMatrices);
+      void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)_ldda*(size_t)_paddedMatrixSize*(size_t)_numMatrices);
       if (zeroedA == NULL) {
         throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
       }
