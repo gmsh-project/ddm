@@ -22,6 +22,77 @@ namespace gmshddm
   namespace field
   {
 
+    // Used to not have to deal with copy and move because I can't make it work fast enough
+    // Not the C++ way but I really don't want to deal with it right now
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    class ParrallelMapManager
+    {
+      private:
+        std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > >* _fieldArray;
+        std::vector< std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > > _fields;
+        unsigned int _numOfFields;
+        bool _useVector; // If true, use vector, if false, use array
+
+      public:
+        ParrallelMapManager(); // Default -> use vector
+        ParrallelMapManager(const std::vector< gmshfem::field::Field< T_Scalar, T_Form > > &fields);
+        ~ParrallelMapManager();
+        gmshfem::field::Field< T_Scalar, T_Form > &operator[](const unsigned int i);
+        const gmshfem::field::Field< T_Scalar, T_Form > &operator[](const unsigned int i) const;
+        size_t size() const;
+
+        // Emulate vector-like behavior so that we can use it in SubdomainField "plug and play"
+        const std::vector< std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > > &fields() const {
+          if (_useVector) {
+            return _fields;
+          } else {
+            throw gmshfem::common::Exception("Cannot access fields in ParrallelMapManager using array");
+          }
+        }
+        void push_back(const std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &field) {
+          if (_useVector) {
+            _fields.push_back(field);
+          } else {
+            throw gmshfem::common::Exception("Cannot push back field in ParrallelMapManager using array");
+          }
+        }
+        void resize(size_t newSize) {
+          if (_useVector) {
+            _fields.resize(newSize);
+          } else {
+            throw gmshfem::common::Exception("Cannot resize ParrallelMapManager using array");
+          }
+        }
+        std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator()(const unsigned int i) const {
+          if (_useVector) {
+            if (i >= _fields.size()) {
+              throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+            }
+            return _fields[i];
+          } else {
+            if (i >= _numOfFields) {
+              throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+            }
+            return _fieldArray[i];
+          }
+        }
+
+        std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator()(const unsigned int i) {
+          if (_useVector) {
+            if (i >= _fields.size()) {
+              throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+            }
+            return _fields[i];
+          } else {
+            if (i >= _numOfFields) {
+              throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+            }
+            return _fieldArray[i];
+          }
+        }
+    };
+
+
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     class InterfaceField : public InterfaceFieldInterface< T_Scalar >
