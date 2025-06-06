@@ -33,7 +33,8 @@ namespace gmshddm
     ParrallelFieldManager< T_Scalar, T_Form >::ParrallelFieldManager(unsigned int numOfFields, std::string name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) {
 #ifdef DDMGPU
       _useVector = false;
-      _fieldArray = new gmshfem::field::Field< T_Scalar, T_Form >[numOfFields];
+      void *raw_memory = operator new[](numOfFields * sizeof(gmshfem::field::Field< T_Scalar, T_Form >));
+      _fieldArray = static_cast<gmshfem::field::Field< T_Scalar, T_Form > *>(raw_memory);
       _numOfFields = numOfFields;
 #pragma omp parallel for
       for(size_t i = 0; i < _numOfFields; ++i) {
