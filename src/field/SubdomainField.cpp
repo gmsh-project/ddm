@@ -23,6 +23,90 @@ namespace gmshddm
   {
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
+    ParrallelFieldManager< T_Scalar, T_Form >::ParrallelFieldManager() :
+      _fieldArray(nullptr), _numOfFields(0), _useVector(true)
+    {
+      // Default constructor, use vector
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    ParrallelFieldManager< T_Scalar, T_Form >::ParrallelFieldManager(unsigned int numOfFields, std::string name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) {
+#ifdef DDMGPU
+      _useVector = false;
+      _fieldArray = new gmshfem::field::Field< T_Scalar, T_Form >[numOfFields];
+      _numOfFields = numOfFields;
+#pragma omp parallel for
+      for(size_t i = 0; i < _numOfFields; ++i) {
+        new (&_fieldArray[i]) gmshfem::field::Field< T_Scalar, T_Form >(name + "_" + std::to_string(i), domains(i), type, degree);
+      }
+#else
+      _useVector = true;
+      _numOfFields = numOfFields;
+      _fields.reserve(domains.numberOfSubdomains());
+      for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
+        _fields.emplace_back(_name + "_" + std::to_string(i), domains(i), type, degree);
+      }
+#endif
+
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    ParrallelFieldManager< T_Scalar, T_Form >::ParrallelFieldManager(const std::vector< gmshfem::field::Field< T_Scalar, T_Form > > &fields) :
+      _fieldArray(nullptr), _fields(fields), _numOfFields(fields.size()), _useVector(true)
+    {
+      if(_numOfFields == 0) {
+        throw gmshfem::common::Exception("Trying to create a field manager with no fields");
+      }
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    ParrallelFieldManager< T_Scalar, T_Form >::~ParrallelFieldManager()
+    {
+      for(size_t i = 0; i < _numOfFields; ++i) {
+        _fieldArray[i].~Field< T_Scalar, T_Form >();
+      }
+      delete[] _fieldArray;
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    gmshfem::field::Field< T_Scalar, T_Form >& ParrallelFieldManager< T_Scalar, T_Form >::operator[](const unsigned int i)
+    {
+      if (_useVector) {
+        if(i >= _fields.size()) {
+          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+        }
+        return _fields[i];
+      } else {
+        if(i >= _numOfFields) {
+          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+        }
+        return _fieldArray[i];
+      }
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    const gmshfem::field::Field< T_Scalar, T_Form >& ParrallelFieldManager< T_Scalar, T_Form >::operator[](const unsigned int i) const
+    {
+      if (_useVector) {
+        if(i >= _fields.size()) {
+          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+        }
+        return _fields[i];
+      } else {
+        if(i >= _numOfFields) {
+          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
+        }
+        return _fieldArray[i];
+      }
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
+    size_t ParrallelFieldManager< T_Scalar, T_Form >::size() const
+    {
+      return _numOfFields;
+    }
+
+    template< class T_Scalar, gmshfem::field::Form T_Form >
     SubdomainField< T_Scalar, T_Form >::SubdomainField() :
       _name(), _fields()
     {
@@ -30,12 +114,8 @@ namespace gmshddm
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     SubdomainField< T_Scalar, T_Form >::SubdomainField(const std::string &name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
-      _name(name), _fields()
+      _name(name), _fields(domains.numberOfSubdomains(), name, domains, type, degree)
     {
-      _fields.reserve(domains.numberOfSubdomains());
-      for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
-        _fields.emplace_back(_name + "_" + std::to_string(i), domains(i), type, degree);
-      }
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
