@@ -63,7 +63,7 @@ namespace gmshddm
             throw gmshfem::common::Exception("Cannot resize ParrallelMapManager using array");
           }
         }
-        std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator()(const unsigned int i) const {
+        gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i) const {
           if (_useVector) {
             if (i >= _fields.size()) {
               throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
@@ -77,7 +77,7 @@ namespace gmshddm
           }
         }
 
-        std::unordered_map< unsigned int, gmshfem::field::Field< T_Scalar, T_Form > > &operator()(const unsigned int i) {
+        gmshfem::field::Field< T_Scalar, T_Form > &operator()(const unsigned int i) {
           if (_useVector) {
             if (i >= _fields.size()) {
               throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");

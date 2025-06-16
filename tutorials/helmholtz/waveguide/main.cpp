@@ -38,6 +38,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   const double domainSize = L / nDom;
 
   std::vector< std::vector< int > > borders(nDom);
+  std::vector< std::vector< int > > corners(nDom);
   std::vector< int > omegas(nDom);
   std::vector< int > sigmas(nDom - 1);
 
@@ -59,10 +60,32 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
     borders[i].push_back(extrudeEntities[2].second);
     borders[i].push_back(extrudeEntities[3].second);
     sigmas[i] = line;
-    if(i != nDom - 1) {
-      cornerTags.push_back(3 + cornerTags.size());
-      cornerTags.push_back(3 + cornerTags.size());
+    if (i == 0){
+      corners[i].push_back(3);
+      corners[i].push_back(4);
     }
+    if (i == nDom - 1){
+      corners[i].push_back(corners[i - 1][2]);
+      corners[i].push_back(corners[i - 1][3]);
+    }
+    if(i != nDom - 1 && i != 0) {
+      // Special case for the second domain
+      int p1;
+      int p2;
+      if (i == 1) {
+        p1 = corners[i - 1][0];
+        p2 = corners[i - 1][1];
+      }
+      else {
+        p1 = corners[i - 1][0];
+        p2 = corners[i - 1][1];
+      }
+      corners[i].push_back(p1);
+      corners[i].push_back(p2);
+      corners[i].push_back(p1 + 2);
+      corners[i].push_back(p2 + 2);
+    }
+    
   }
 
   gmsh::model::addPhysicalGroup(1, {line}, 2);
@@ -79,12 +102,14 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   }
 
   for(unsigned int i = 0; i < sigmas.size(); ++i) {
-    gmsh::model::addPhysicalGroup(1, {sigmas[i]}, 10000 + i);
-    gmsh::model::setPhysicalName(1, 10000 + i, "sigma_" + std::to_string(i) + "_" + std::to_string(i + 1));
+    gmsh::model::addPhysicalGroup(1, {sigmas[i]}, 100000 + i);
+    gmsh::model::setPhysicalName(1, 100000 + i, "sigma_" + std::to_string(i) + "_" + std::to_string(i + 1));
   }
 
-  gmsh::model::addPhysicalGroup(0, cornerTags, 100000);
-  gmsh::model::setPhysicalName(0, 100000, "corner");
+  for(unsigned int i = 0; i < corners.size(); ++i) {
+    gmsh::model::addPhysicalGroup(0, corners[i], 1000000 + i);
+    gmsh::model::setPhysicalName(0, 1000000 + i, "corner_" + std::to_string(i) + "_" + std::to_string(i + 1));
+  }
 
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
@@ -155,10 +180,11 @@ int main(int argc, char **argv)
     gmsh::open(meshName + ".msh");
   }
 
+  // Debut préprépro timer
+  auto start = std::chrono::high_resolution_clock::now();
+
   // DUMP EDGE TAGS
   //gmsh::model::mesh::createEdges();
-
-  std::cout << "158" << std::endl;
 
   // Define domain
   Subdomain omega(nDom);
@@ -166,9 +192,7 @@ int main(int argc, char **argv)
   Subdomain gammaDir(nDom);
   Subdomain border(nDom);
   Interface sigma(nDom);
-  Domain corner = Domain("corner");
-
-  std::cout << "166" << std::endl;
+  Subdomain corner(nDom);
 
   std::map< std::pair< int, int >, std::vector< std::pair<int, int> > > groupsMap;
   std::vector< std::pair<int, int> > physGroups;
@@ -179,8 +203,6 @@ int main(int argc, char **argv)
   for(unsigned int i = 0; i < physGroups.size(); ++i) {
     groupsMap[physGroups[i]] = entities[i];
   }
-
-  std::cout << "176" << std::endl;
 
 //#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
@@ -196,11 +218,13 @@ int main(int argc, char **argv)
 
     border(i) = Domain(groupsMap[std::make_pair(1, 100 + i)]);
 
+    corner(i) = Domain(groupsMap[std::make_pair(0, 1000000 + i)]);
+
     if(i != 0) {
-      sigma(i, i - 1) = Domain(groupsMap[std::make_pair(1, 10000+ i - 1)]);
+      sigma(i, i - 1) = Domain(groupsMap[std::make_pair(1, 100000 + i - 1)]);
     }
     if(i != nDom - 1) {
-      sigma(i, i + 1) = Domain(groupsMap[std::make_pair(1, 10000 + i)]);
+      sigma(i, i + 1) = Domain(groupsMap[std::make_pair(1, 100000 + i)]);
     }
   }
 
@@ -225,11 +249,12 @@ int main(int argc, char **argv)
   //   }
   // }
 
-  std::cout << "190" << std::endl;
+  std::cout << "Subdomains constructed" << std::endl;
 
   // Define topology
   std::vector< std::vector< unsigned int > > topology(nDom);
-//#pragma omp parallel for
+
+  topology.resize(nDom);
   for(unsigned int i = 0; i < nDom; ++i) {
     if(i != 0) {
       topology[i].push_back(i - 1);
@@ -239,7 +264,7 @@ int main(int argc, char **argv)
     }
   }
 
-  std::cout << "199" << std::endl;
+  std::cout << "Topology constructed" << std::endl;
   // Create DDM formulation
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES, useSparseMult);
 
@@ -258,18 +283,21 @@ int main(int argc, char **argv)
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange); // Ultra lent
   std::cout << "InterfaceField constructor done" << std::endl;
 //#pragma omp parallel for
-  for(unsigned int i = 0; i < nDom; ++i) {
+  for(unsigned int i = 0; i < nDom; ++i) { // Takes a lot of RAM ... ?
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      g(i, j).addConstraint(corner, 0.);
+      g(i, j).addConstraint(corner(i), 0.);
     }
   } // Un peu lent
 
-  std::cout << "262" << std::endl; // Takes lot of time before here
+  std::cout << "Corner constraint done" << std::endl;
+
   std::complex< double > im(0., 1.);
 
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
+
+  std::cout << "Interface field constructed" << std::endl;
 
   // Add terms to the formulation
 //#pragma omp parallel for
@@ -301,8 +329,10 @@ int main(int argc, char **argv)
     }
   }
 
-  std::cout << "287" << std::endl; // Suprisingly fast
+  std::cout << "Terms added to the formulation" << std::endl; // Suprisingly fast
 
+  auto time = std::chrono::high_resolution_clock::now();
+  std::cout << "Pre-prepro time: " << std::chrono::duration_cast<std::chrono::milliseconds>(time - start).count() << " ms" << std::endl;
 
   // Solve the DDM formulation
   formulation.pre();
