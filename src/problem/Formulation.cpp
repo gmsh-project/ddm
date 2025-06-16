@@ -625,7 +625,14 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::algebraicArtificialSourceTerm(const unsigned int termTag)
     {
-      _algebraicArtificialSourceTerms.insert(termTag);
+#ifdef HAVE_OPENMP
+#pragma omp critical
+  {
+    _algebraicArtificialSourceTerms.insert(termTag);
+  }
+#else
+    _algebraicArtificialSourceTerms.insert(termTag);
+#endif
       for (auto* vol: _volume) {
         for (auto it: *vol) {
           auto tag = it->tag();
