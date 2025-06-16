@@ -300,14 +300,14 @@ int main(int argc, char **argv)
   std::cout << "Interface field constructed" << std::endl;
 
   // Add terms to the formulation
-//#pragma omp parallel for
-  std::cout << "266" << std::endl;
+#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
     formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
-
+  }
+  for(unsigned int i = 0; i < nDom; ++i) {
     // Artificial source
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
