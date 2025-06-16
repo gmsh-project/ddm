@@ -88,7 +88,6 @@ namespace gmshddm
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
       InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
     {
-      std::cout << "Ici" << std::endl;
 #ifdef DDMGPU
 #pragma omp parallel for
 #endif
@@ -98,7 +97,6 @@ namespace gmshddm
           _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree);
         }
       }
-      std::cout << "Ici done" << std::endl;
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
