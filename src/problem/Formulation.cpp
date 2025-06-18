@@ -735,14 +735,12 @@ namespace gmshddm
       const unsigned int MPI_Size = mpi::getMPISize();
 
       gmshddm::common::Options::instance()->nDom = size(); // Cursed
-      if (_useGPUMRES){
         gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
         for (unsigned int i = 0; i < size(); ++i) {
           if (mpi::isItMySubdomain(i)) {
             algebraicHelpers.myDoms.push_back(i);
           }
         }
-      }
 
       MPI_Barrier(MPI_COMM_WORLD);
 
