@@ -66,7 +66,7 @@ namespace gmshddm
       for(size_t i = 0; i < _numOfFields; ++i) {
         _fieldArray[i].~Field< T_Scalar, T_Form >();
       }
-      delete[] _fieldArray;
+      //delete[] _fieldArray;
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >

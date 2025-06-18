@@ -51,7 +51,6 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   gmsh::model::addPhysicalGroup(1, {line}, 1);
   gmsh::model::setPhysicalName(1, 1, "gammaDir");
 
-  std::vector< int > cornerTags;
   for(unsigned int i = 0; i < nDom; ++i) {
     std::vector< std::pair< int, int > > extrudeEntities;
     gmsh::model::geo::extrude({std::make_pair(1, line)}, domainSize, 0., 0., extrudeEntities, {static_cast< int >((domainSize) / lc)}, std::vector< double >(), true);
@@ -269,7 +268,8 @@ int main(int argc, char **argv)
   gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES, useSparseMult);
 
   // Create fields
- // SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  // TODO : Why is it HierarchicalH1 broken ???
+  //SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
   SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange); // Takes time
   std::cout << "SubdomainField constructor done" << std::endl;
 //#pragma omp parallel for
