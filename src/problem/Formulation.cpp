@@ -721,12 +721,10 @@ namespace gmshddm
       const unsigned int MPI_Size = mpi::getMPISize();
 
       gmshddm::common::Options::instance()->nDom = size(); // Cursed
-      if (_useGPUMRES){
-        gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
-        for (unsigned int i = 0; i < size(); ++i) {
-          if (mpi::isItMySubdomain(i)) {
-            algebraicHelpers.myDoms.push_back(i);
-          }
+      gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
+      for (unsigned int i = 0; i < size(); ++i) {
+        if (mpi::isItMySubdomain(i)) {
+          algebraicHelpers.myDoms.push_back(i);
         }
       }
 
@@ -2834,175 +2832,175 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
-          auto idom = algebraicHelpers.myDoms[incre];
-          gmshfem::algebra::MatrixCRS< T_Scalar > A;
-          _volume[idom]->getLHS(A);
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        gmshfem::algebra::MatrixCRS< T_Scalar > A;
+        _volume[idom]->getLHS(A);
 
 
-          // Eliminate useless entries from the sparse matrix
-          std::set<unsigned long long> interfaceDofSet;
-          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-            for(unsigned j : _topology[idom]) {
-              if(!(*itField->first).isDefined(idom, j)) {
-                continue;
-              }
-              auto &field = (*itField->first)(idom, j);
-              for(auto [dofPtr, val] : field) {
-                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                  interfaceDofSet.insert(dofPtr->numDof() - 1);
-                  //interfaceDofVec.push_back(dofPtr->numDof() - 1);
-                }
+        // Eliminate useless entries from the sparse matrix
+        std::set<unsigned long long> interfaceDofSet;
+        for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+          for(unsigned j : _topology[idom]) {
+            if(!(*itField->first).isDefined(idom, j)) {
+              continue;
+            }
+            auto &field = (*itField->first)(idom, j);
+            for(auto [dofPtr, val] : field) {
+              if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                interfaceDofSet.insert(dofPtr->numDof() - 1);
+                //interfaceDofVec.push_back(dofPtr->numDof() - 1);
               }
             }
           }
-          std::vector<unsigned long long> interfaceDofVec;
-          for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-            for (unsigned j : _topology[idom]) {
-              if (!(*itField->first).isDefined(idom, j)) {
-                continue;
-              }
-              const auto& mapping = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
-              for (auto val: mapping) {
-                interfaceDofVec.push_back(val);
-              }
+        }
+        std::vector<unsigned long long> interfaceDofVec;
+        for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+          for (unsigned j : _topology[idom]) {
+            if (!(*itField->first).isDefined(idom, j)) {
+              continue;
+            }
+            const auto& mapping = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+            for (auto val: mapping) {
+              interfaceDofVec.push_back(val);
             }
           }
-
-
-
-          gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-          algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
-          gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-          
-          VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
-          // Will PROBABLY destroy the code if too much VRAM is used
-          if (_useMagma && _useGPUMRES){ // _useMagma && _useGPUMRES
-            // HMMMMMMM
-          } else {
-            VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
-          }
-          
-          _volume[idom]->setSystemToZero();
-
-
-          std::vector< PetscInt > indices;
-          // Setup Scatter
-          for(auto j : _topology[idom]) {
-            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-              if(!(*itField->first).isDefined(idom, j)) continue;
-              auto &field = (*itField->first)(idom, j);
-              for(auto [dofPtr, val] : field) {
-                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                  indices.push_back(dofPtr->numDof() - 1 /*+ currentOffset*/);
-                }
-              }
-            }
-          }
-
-          unsigned long long interfaceSize = indices.size();
-          interfaceOffsets[idom] = currentOffset;
-          currentOffset += interfaceSize;
-
-          IS is;
-          ISCreateGeneral(MPI_COMM_SELF, interfaceSize, indices.data(), PETSC_COPY_VALUES, &is);
-          algebraicHelpers.interfaceIndices[idom] = is;
-
-          algebraicHelpers.interfaceSizes[idom] = interfaceSize;
         }
 
-        algebraicHelpers.localGsize = currentOffset;
-        algebraicHelpers.allRStarts.resize(mpi::getMPISize());
-        if (_useGPUMRES){ // USE_CUDA OR USE_HIP SHOULD be defined (I hope)
-          #ifdef USE_CUDA
-          VecCreateMPICUDA(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
-          #elif defined(USE_HIP)
-          VecCreateMPIHIP(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
-          #else
-          // Something is wrong should warn about it
-          gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-          _useGPUMRES = false;
-          VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
-          #endif
+
+
+        gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
+        algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
+        gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
+        
+        VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
+        // Will PROBABLY destroy the code if too much VRAM is used
+        if (_useMagma && _useGPUMRES){ // _useMagma && _useGPUMRES
+          // HMMMMMMM
         } else {
-          VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+          VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
         }
         
-        PetscInt rstart, fullsize;
-        (VecGetOwnershipRange(algebraicHelpers.Gread, &rstart, nullptr)); // TODO: petsccall ?
-        VecGetSize(algebraicHelpers.Gread, &fullsize);
-        /* Gather all rstart values. MPIU_INT should be PETSCINT */
-        MPI_Allgather(&rstart, 1, MPIU_INT,
-                      algebraicHelpers.allRStarts.data(), 1, MPIU_INT,
-                      MPI_COMM_WORLD);
-        algebraicHelpers.allRStarts.push_back(fullsize);
-        MPI_Barrier(MPI_COMM_WORLD);
-        if(mpi::getMPIRank() == 0) {
-          gmshfem::msg::info << "All rstart values gathered:" << gmshfem::msg::endl; // ET ICI
-          for(auto val : algebraicHelpers.allRStarts) {
-            gmshfem::msg::info << val << " ";
+        _volume[idom]->setSystemToZero();
+
+
+        std::vector< PetscInt > indices;
+        // Setup Scatter
+        for(auto j : _topology[idom]) {
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            if(!(*itField->first).isDefined(idom, j)) continue;
+            auto &field = (*itField->first)(idom, j);
+            for(auto [dofPtr, val] : field) {
+              if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                indices.push_back(dofPtr->numDof() - 1 /*+ currentOffset*/);
+              }
+            }
           }
-          gmshfem::msg::info << gmshfem::msg::endl;
-
-          PetscInt globalSize;
-          VecGetSize(algebraicHelpers.Gread, &globalSize);
-          /*for (PetscInt l = 0; l < globalSize; ++l) {
-            auto pair = getLocalIndexAndRank(l, algebraicHelpers.allRStarts);
-            gmshfem::msg::info << "Global index " << l << " is local index " << pair.first << " on rank " << pair.second << gmshfem::msg::endl;
-          }*/
-        }
-        MPI_Barrier(MPI_COMM_WORLD);
-        // Second loop: actually build all the scatterers, with correct shifts
-        // First, remove if any, previous scatterers (if multiple assemblies)
-
-        if(mpi::getMPIRank() == 0) {
-          gmshfem::msg::info << "Building volume to interface scatterers" << gmshfem::msg::endl;
         }
 
+        unsigned long long interfaceSize = indices.size();
+        interfaceOffsets[idom] = currentOffset;
+        currentOffset += interfaceSize;
 
-        for(auto scatpairs : algebraicHelpers.fromVolumeToInterfaceScatters) {
-          VecScatterDestroy(&scatpairs.second);
+        IS is;
+        ISCreateGeneral(MPI_COMM_SELF, interfaceSize, indices.data(), PETSC_COPY_VALUES, &is);
+        algebraicHelpers.interfaceIndices[idom] = is;
+
+        algebraicHelpers.interfaceSizes[idom] = interfaceSize;
+      }
+
+      algebraicHelpers.localGsize = currentOffset;
+      algebraicHelpers.allRStarts.resize(mpi::getMPISize());
+      if (_useGPUMRES){ // USE_CUDA OR USE_HIP SHOULD be defined (I hope)
+        #ifdef USE_CUDA
+        VecCreateMPICUDA(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+        #elif defined(USE_HIP)
+        VecCreateMPIHIP(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+        #else
+        // Something is wrong should warn about it
+        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        _useGPUMRES = false;
+        VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+        #endif
+      } else {
+        VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
+      }
+      
+      PetscInt rstart, fullsize;
+      (VecGetOwnershipRange(algebraicHelpers.Gread, &rstart, nullptr)); // TODO: petsccall ?
+      VecGetSize(algebraicHelpers.Gread, &fullsize);
+      /* Gather all rstart values. MPIU_INT should be PETSCINT */
+      MPI_Allgather(&rstart, 1, MPIU_INT,
+                    algebraicHelpers.allRStarts.data(), 1, MPIU_INT,
+                    MPI_COMM_WORLD);
+      algebraicHelpers.allRStarts.push_back(fullsize);
+      MPI_Barrier(MPI_COMM_WORLD);
+      if(mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "All rstart values gathered:" << gmshfem::msg::endl; // ET ICI
+        for(auto val : algebraicHelpers.allRStarts) {
+          gmshfem::msg::info << val << " ";
         }
-        algebraicHelpers.fromVolumeToInterfaceScatters.clear();
+        gmshfem::msg::info << gmshfem::msg::endl;
 
-        Vec localgout;
+        PetscInt globalSize;
+        VecGetSize(algebraicHelpers.Gread, &globalSize);
+        /*for (PetscInt l = 0; l < globalSize; ++l) {
+          auto pair = getLocalIndexAndRank(l, algebraicHelpers.allRStarts);
+          gmshfem::msg::info << "Global index " << l << " is local index " << pair.first << " on rank " << pair.second << gmshfem::msg::endl;
+        }*/
+      }
+      MPI_Barrier(MPI_COMM_WORLD);
+      // Second loop: actually build all the scatterers, with correct shifts
+      // First, remove if any, previous scatterers (if multiple assemblies)
+
+      if(mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Building volume to interface scatterers" << gmshfem::msg::endl;
+      }
+
+
+      for(auto scatpairs : algebraicHelpers.fromVolumeToInterfaceScatters) {
+        VecScatterDestroy(&scatpairs.second);
+      }
+      algebraicHelpers.fromVolumeToInterfaceScatters.clear();
+
+      Vec localgout;
+      if (_useGPUMRES){
+        #ifdef USE_CUDA
+        VecCreateSeqCUDA(MPI_COMM_SELF, currentOffset, &localgout);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIP(MPI_COMM_SELF, currentOffset, &localgout);
+        #else
+        // Something is wrong should warn about it
+        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
+        _useGPUMRES = false;
+        VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+        #endif
+      } else {
+        VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+      }
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
+        Vec dummyIn;
         if (_useGPUMRES){
           #ifdef USE_CUDA
-          VecCreateSeqCUDA(MPI_COMM_SELF, currentOffset, &localgout);
+          VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn); // Breaks when FEM bugs out on Lumi OPENMP since there are 0 dofs for some reason
           #elif defined(USE_HIP)
-          VecCreateSeqHIP(MPI_COMM_SELF, currentOffset, &localgout);
+          VecCreateSeqHIP(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
           #else
           // Something is wrong should warn about it
           gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
           _useGPUMRES = false;
-          VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+          VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
           #endif
         } else {
-          VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
+          VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
         }
-        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
-          auto idom = algebraicHelpers.myDoms[incre];
-          ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
-          Vec dummyIn;
-          if (_useGPUMRES){
-            #ifdef USE_CUDA
-            VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn); // Breaks when FEM bugs out on Lumi OPENMP since there are 0 dofs for some reason
-            #elif defined(USE_HIP)
-            VecCreateSeqHIP(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
-            #else
-            // Something is wrong should warn about it
-            gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-            _useGPUMRES = false;
-            VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
-            #endif
-          } else {
-            VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
-          }
-          VecScatterCreate(dummyIn, algebraicHelpers.interfaceIndices[idom], localgout, algebraicHelpers.shiftedIdentity[idom], &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
-          VecDestroy(&dummyIn);
-          //ISDestroy(&shiftedIdentity);
-          //ISDestroy(&interfaceIndices[idom]);
-        }
+        VecScatterCreate(dummyIn, algebraicHelpers.interfaceIndices[idom], localgout, algebraicHelpers.shiftedIdentity[idom], &(algebraicHelpers.fromVolumeToInterfaceScatters[idom]));
+        VecDestroy(&dummyIn);
+        //ISDestroy(&shiftedIdentity);
+        //ISDestroy(&interfaceIndices[idom]);
+      }
       VecDestroy(&localgout);
 
 
