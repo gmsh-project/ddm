@@ -63,10 +63,11 @@ namespace gmshddm
     template< class T_Scalar, gmshfem::field::Form T_Form >
     ParrallelFieldManager< T_Scalar, T_Form >::~ParrallelFieldManager()
     {
-      for(size_t i = 0; i < _numOfFields; ++i) {
-        _fieldArray[i].~Field< T_Scalar, T_Form >();
-      }
-      //delete[] _fieldArray;
+      // Yes I mem leak but breaks on Lucia ???
+      // for(size_t i = 0; i < _numOfFields; ++i) {
+      //   _fieldArray[i].~Field< T_Scalar, T_Form >();
+      // }
+      // delete[] _fieldArray;
     }
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
