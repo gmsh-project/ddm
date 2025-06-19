@@ -51,6 +51,8 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   gmsh::model::addPhysicalGroup(1, {line}, 1);
   gmsh::model::setPhysicalName(1, 1, "gammaDir");
 
+  gmsh::option::setNumber("Geometry.AutoCoherence", 0);
+
   for(unsigned int i = 0; i < nDom; ++i) {
     std::vector< std::pair< int, int > > extrudeEntities;
     gmsh::model::geo::extrude({std::make_pair(1, line)}, domainSize, 0., 0., extrudeEntities, {static_cast< int >((domainSize) / lc)}, std::vector< double >(), true);
@@ -110,6 +112,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
     gmsh::model::setPhysicalName(0, 1000000 + i, "corner_" + std::to_string(i) + "_" + std::to_string(i + 1));
   }
 
+  gmsh::model::geo::removeAllDuplicates();
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
   gmsh::model::mesh::setOrder(order);
@@ -178,6 +181,10 @@ int main(int argc, char **argv)
   } else {
     gmsh::open(meshName + ".msh");
   }
+
+  //Fix ? HierarchicalH1 (didn't work)
+  // gmsh::model::mesh::createEdges();
+  // gmsh::model::mesh::createFaces();
 
   // Debut préprépro timer
   auto start = std::chrono::high_resolution_clock::now();
