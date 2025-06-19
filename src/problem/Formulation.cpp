@@ -633,15 +633,16 @@ namespace gmshddm
 #else
     _algebraicArtificialSourceTerms.insert(termTag);
 #endif
-      for (auto* vol: _volume) {
-        for (auto it: *vol) {
-          auto tag = it->tag();
-          if (tag == termTag)
-            {
-              (it)->deactivate();
-            }
-        }
-      }
+// If breaking don't
+      // for (auto* vol: _volume) {
+      //   for (auto it: *vol) {
+      //     auto tag = it->tag();
+      //     if (tag == termTag)
+      //       {
+      //         (it)->deactivate();
+      //       }
+      //   }
+      // }
     }
 
     template< class T_Scalar >

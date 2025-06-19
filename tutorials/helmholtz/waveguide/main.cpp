@@ -25,9 +25,7 @@ using namespace gmshfem::field;
 using namespace gmshfem::function;
 using namespace gmshfem::post;
 
-unsigned int order = 1;
-
-void waveguide(const unsigned int nDom, const double l, const double L, const double lc, std::string meshName)
+void waveguide(const unsigned int nDom, const double l, const double L, const double lc, std::string meshName, int order = 1)
 {
   if(nDom < 2) {
     gmshfem::msg::error << "nDom should be at least equal to 2." << gmshfem::msg::endl;
@@ -48,7 +46,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   p[1] = gmsh::model::geo::addPoint(0., 0., 0., lc);
 
   int line = gmsh::model::geo::addLine(p[0], p[1]);
-  gmsh::model::addPhysicalGroup(1, {line}, 1);
+  gmsh::model::geo::addPhysicalGroup(1, {line}, 1);
   gmsh::model::setPhysicalName(1, 1, "gammaDir");
 
   gmsh::option::setNumber("Geometry.AutoCoherence", 0);
@@ -89,33 +87,36 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
     
   }
 
-  gmsh::model::addPhysicalGroup(1, {line}, 2);
+  gmsh::model::geo::addPhysicalGroup(1, {line}, 2);
   gmsh::model::setPhysicalName(1, 2, "gammaInf");
 
   for(unsigned int i = 0; i < borders.size(); ++i) {
-    gmsh::model::addPhysicalGroup(1, borders[i], 100 + i);
+    gmsh::model::geo::addPhysicalGroup(1, borders[i], 100 + i);
     gmsh::model::setPhysicalName(1, 100 + i, "border_" + std::to_string(i));
   }
 
   for(unsigned int i = 0; i < omegas.size(); ++i) {
-    gmsh::model::addPhysicalGroup(2, {omegas[i]}, i + 1);
+    gmsh::model::geo::addPhysicalGroup(2, {omegas[i]}, i + 1);
     gmsh::model::setPhysicalName(2, i + 1, "omega_" + std::to_string(i));
   }
 
   for(unsigned int i = 0; i < sigmas.size(); ++i) {
-    gmsh::model::addPhysicalGroup(1, {sigmas[i]}, 100000 + i);
+    gmsh::model::geo::addPhysicalGroup(1, {sigmas[i]}, 100000 + i);
     gmsh::model::setPhysicalName(1, 100000 + i, "sigma_" + std::to_string(i) + "_" + std::to_string(i + 1));
   }
 
   for(unsigned int i = 0; i < corners.size(); ++i) {
-    gmsh::model::addPhysicalGroup(0, corners[i], 1000000 + i);
+    gmsh::model::geo::addPhysicalGroup(0, corners[i], 1000000 + i);
     gmsh::model::setPhysicalName(0, 1000000 + i, "corner_" + std::to_string(i) + "_" + std::to_string(i + 1));
   }
 
+  std::cout << "Order : " << order << std::endl;
+  
   gmsh::model::geo::removeAllDuplicates();
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
   gmsh::model::mesh::setOrder(order);
+  
   gmsh::write(meshName + ".msh");
 }
 
@@ -177,7 +178,7 @@ int main(int argc, char **argv)
   meshName += std::to_string(order);
   std::ifstream file(meshName + ".msh");
   if (file.fail()){
-    waveguide(nDom, l, L, lc, meshName);
+    waveguide(nDom, l, L, lc, meshName, order);
   } else {
     gmsh::open(meshName + ".msh");
   }
@@ -277,7 +278,7 @@ int main(int argc, char **argv)
   // Create fields
   // TODO : Why is it HierarchicalH1 broken ???
   //SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange); // Takes time
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
   std::cout << "SubdomainField constructor done" << std::endl;
 //#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
@@ -287,7 +288,7 @@ int main(int argc, char **argv)
 
   std::cout << "u constraints done" << std::endl;
   //InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange); // Ultra lent
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
   std::cout << "InterfaceField constructor done" << std::endl;
 //#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) { // Takes a lot of RAM ... ?
@@ -313,19 +314,15 @@ int main(int argc, char **argv)
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
     formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaInf(i), gauss);
-  }
-  for(unsigned int i = 0; i < nDom; ++i) {
-    // Artificial source
+
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
       formulation(i).integral(formulation.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
 
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(-dof(g(i, j)), tf(u(i)), sigma(i, j), gauss));
-
     }
 
-    // INTERFACE TERMS
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
@@ -335,7 +332,7 @@ int main(int argc, char **argv)
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
   }
-
+  
   std::cout << "Terms added to the formulation" << std::endl; // Suprisingly fast
 
   auto time = std::chrono::high_resolution_clock::now();
