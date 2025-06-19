@@ -15,70 +15,6 @@ namespace gmshddm
   {
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
-    ParrallelMapManager< T_Scalar, T_Form >::ParrallelMapManager() :
-      _fieldArray(nullptr), _numOfFields(0), _useVector(true)
-    {
-      // Default constructor, use vector
-    }
-
-    template< class T_Scalar, gmshfem::field::Form T_Form >
-    ParrallelMapManager< T_Scalar, T_Form >::ParrallelMapManager(const std::vector< gmshfem::field::Field< T_Scalar, T_Form > > &fields) :
-      _fieldArray(nullptr), _fields(fields), _numOfFields(fields.size()), _useVector(true)
-    {
-      if(_numOfFields == 0) {
-        throw gmshfem::common::Exception("Trying to create a field manager with no fields");
-      }
-    }
-
-    template< class T_Scalar, gmshfem::field::Form T_Form >
-    ParrallelMapManager< T_Scalar, T_Form >::~ParrallelMapManager()
-    {
-      for(size_t i = 0; i < _numOfFields; ++i) {
-        _fieldArray[i].~Field< T_Scalar, T_Form >();
-      }
-      delete[] _fieldArray;
-    }
-
-    template< class T_Scalar, gmshfem::field::Form T_Form >
-    gmshfem::field::Field< T_Scalar, T_Form >& ParrallelMapManager< T_Scalar, T_Form >::operator[](const unsigned int i)
-    {
-      if (_useVector) {
-        if(i >= _fields.size()) {
-          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
-        }
-        return _fields[i];
-      } else {
-        if(i >= _numOfFields) {
-          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
-        }
-        return _fieldArray[i];
-      }
-    }
-
-    template< class T_Scalar, gmshfem::field::Form T_Form >
-    const gmshfem::field::Field< T_Scalar, T_Form >& ParrallelMapManager< T_Scalar, T_Form >::operator[](const unsigned int i) const
-    {
-      if (_useVector) {
-        if(i >= _fields.size()) {
-          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
-        }
-        return _fields[i];
-      } else {
-        if(i >= _numOfFields) {
-          throw gmshfem::common::Exception("Trying to access field(" + std::to_string(i) + ") of field manager");
-        }
-        return _fieldArray[i];
-      }
-    }
-
-    template< class T_Scalar, gmshfem::field::Form T_Form >
-    size_t ParrallelMapManager< T_Scalar, T_Form >::size() const
-    {
-      return _numOfFields;
-    }
-
-
-    template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField() :
       InterfaceFieldInterface< T_Scalar >(), _fields()
     {
@@ -103,7 +39,6 @@ namespace gmshddm
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const std::vector< unsigned int > &degree) :
       InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
     {
-      std::cout << "Ici2" << std::endl;
       if(domains.numberOfSubdomains() > degree.size()) {
         throw gmshfem::common::Exception("Wrong size of degree");
       }
@@ -118,7 +53,6 @@ namespace gmshddm
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const std::vector< std::vector< unsigned int > > &degree) :
       InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
     {
-      std::cout << "Ici3" << std::endl;
       if(domains.numberOfSubdomains() > degree.size()) {
         throw gmshfem::common::Exception("Wrong size of degree");
       }
