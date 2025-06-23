@@ -30,7 +30,7 @@ namespace gmshddm
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
           //std::cout << "Inserting field " << this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first) << std::endl;
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree/*, 128*/);
         }
       }
     }
@@ -44,7 +44,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i]);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i]/*, 128*/);
         }
       }
     }
@@ -58,7 +58,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first]);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first]/*, 128*/);
         }
       }
     }
