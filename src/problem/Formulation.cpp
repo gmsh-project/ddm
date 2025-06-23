@@ -1211,7 +1211,7 @@ namespace gmshddm
 #ifdef USE_ASSEMBLY
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
-      _preproAlgebraic(); 
+      _preproAlgebraic();
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
       PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
@@ -2524,13 +2524,19 @@ namespace gmshddm
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
       if (_useGPUMRES){
+        // Assume lots of subdomains -> cache getEntities calls
+        _entitiesHolder = std::make_shared< gmshfem::problem::EntitiesHolder >();
+        for(auto dim = 0; dim <= 3; dim++) {
+          gmsh::model::getEntities(_entitiesHolder->_entities[dim], dim);
+          gmsh::model::mesh::getElementTypes(_entitiesHolder->_elementTypes[dim], dim);
+        }
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
 #ifdef HAVE_OPENMP     
 #pragma omp parallel for
 #endif
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
-        _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+        _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic, _entitiesHolder);
       }
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
     } else {
@@ -3151,6 +3157,7 @@ namespace gmshddm
     template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_setupGlobalInterfaceScatter()
     {
+      gmshfem::msg::info << "Setting up global interface scatter." << gmshfem::msg::endl;
       PetscFunctionBeginUser;
       if (algebraicHelpers.localGsize == 0) {
         throw gmshfem::common::Exception("Local G size not set.");
@@ -3304,6 +3311,8 @@ namespace gmshddm
       PetscCall(ISDestroy(&outputIS));
       PetscCall(VecDestroy(&dummyVecIn));
       PetscCall(VecDestroy(&dummyVecOut));
+
+      gmshfem::msg::info << "Global interface scatter setup complete." << gmshfem::msg::endl;
 
       PetscFunctionReturn(0);
     }

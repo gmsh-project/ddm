@@ -89,6 +89,7 @@ namespace gmshddm
         unsigned _totalNDom;
         bool useGPUMRES;
         bool useSparseMult;
+        size_t _requiredMemory = 0;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;

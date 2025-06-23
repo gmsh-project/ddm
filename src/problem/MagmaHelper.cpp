@@ -123,11 +123,12 @@ namespace gmshddm
       //Compute the memory requirements for the batched magma routine
   
       // I consider only 1 rhs per matrix as a initial estimation
-      size_t requiredMemory = 2 * _ldda * _ldda * _numMatrices * sizeof(Magma_Scalar) + 2 * _ldda * _numMatrices * sizeof(Magma_Scalar);
+      size_t requiredMemory = _ldda * _paddedMatrixSize * _numMatrices * sizeof(Magma_Scalar) + _ldda * _numMatrices * sizeof(Magma_Scalar);
       std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
       std::cout << " _lda : " << _lda << " _numMatrices : " << _numMatrices << std::endl;
       std::cout << " Size A: " << _sizeA << std::endl;
       std::cout << " Size of Magma_Scalar : " << sizeof(Magma_Scalar) << std::endl;
+      _requiredMemory += requiredMemory;
       
       size_t avaialbeMemory = 0;
       size_t totalMemory = 0;
@@ -135,12 +136,12 @@ namespace gmshddm
 
       if (requiredMemory > avaialbeMemory) {
         // TODO : Find a way to handle this case without trowing an exception -> Do multiple batch ?
-        return false;
+        // return false;
       }
       
       // Allocate host memory (don't use magma_zmalloc_cpu as it is not template agnostic)
 
-      _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA); // MPI ???
+      _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA);
       
       //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(Magma_Scalar) );
       magma_malloc_cpu( (void**) &_ipiv, _sizeIPIV*sizeof(magma_int_t));
@@ -230,9 +231,6 @@ namespace gmshddm
       #else
       // Create "Full" PetscMPIVector
       #ifdef USE_CUDA
-      // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-      //   magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
-      // }
       VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       _outgoingGVolumeVec = &outgoingGVolumeVec;
       #elif defined(USE_HIP)
@@ -312,6 +310,7 @@ namespace gmshddm
       // magma_malloc_cpu( (void**) &_h_X, _sizeX*sizeof(Magma_Scalar) );
       // magma_malloc_cpu( (void**) &_h_B, _sizeB*sizeof(Magma_Scalar) );
       // Allocate device memory
+      _requiredMemory += _lddx * _paddedMatrixSize * numRhs * _numMatrices * sizeof(Magma_Scalar);
       magma_malloc( (magma_ptr*) &_d_X, _lddx*numRhs*_numMatrices*sizeof(Magma_Scalar) );
       magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc_cpu( (void**) &_hB_array,    _numMatrices * sizeof(Magma_Scalar*) );
@@ -563,6 +562,8 @@ namespace gmshddm
       std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
 
       // ONLY WORKS WITH 1 RHS
+      _requiredMemory += _lddb * _numMatrices * sizeof(Magma_Scalar); // For the multiplication
+      std::cout << " TOTAL MEM USAGE : " << _requiredMemory / 1e9 << std::endl;
       magma_malloc( (magma_ptr*) &_d_B, _lddb*1*_numMatrices*sizeof(Magma_Scalar) );
 
       if (useSparseMult) { // Sparse

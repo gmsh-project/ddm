@@ -78,6 +78,8 @@ namespace gmshddm
       std::unordered_map< unsigned int, Vec > _localGs; // TODO not do that
       std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr;
       std::unordered_map< unsigned int, unsigned int> _localGsSize;
+
+      std::shared_ptr< gmshfem::problem::EntitiesHolder > _entitiesHolder;
     
     public:
       bool _useMagma;
