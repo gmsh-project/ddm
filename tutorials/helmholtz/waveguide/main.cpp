@@ -49,7 +49,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   gmsh::model::geo::addPhysicalGroup(1, {line}, 1);
   gmsh::model::setPhysicalName(1, 1, "gammaDir");
 
-  gmsh::option::setNumber("Geometry.AutoCoherence", 0);
+  //gmsh::option::setNumber("Geometry.AutoCoherence", 0);
 
   for(unsigned int i = 0; i < nDom; ++i) {
     std::vector< std::pair< int, int > > extrudeEntities;
@@ -205,7 +205,7 @@ int main(int argc, char **argv)
   std::vector< std::pair<int, int> > physGroups;
   std::vector< std::vector < std::pair<int, int> > > entities;
 
-  //gmsh::model::getPhysicalGroupsEntities(physGroups, entities);
+  gmsh::model::getPhysicalGroupsEntities(physGroups, entities);
 
   for(unsigned int i = 0; i < physGroups.size(); ++i) {
     groupsMap[physGroups[i]] = entities[i];
