@@ -112,7 +112,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
 
   std::cout << "Order : " << order << std::endl;
   
-  gmsh::model::geo::removeAllDuplicates();
+  //gmsh::model::geo::removeAllDuplicates();
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
   gmsh::model::mesh::setOrder(order);
@@ -205,7 +205,7 @@ int main(int argc, char **argv)
   std::vector< std::pair<int, int> > physGroups;
   std::vector< std::vector < std::pair<int, int> > > entities;
 
-  gmsh::model::getPhysicalGroupsEntities(physGroups, entities);
+  //gmsh::model::getPhysicalGroupsEntities(physGroups, entities);
 
   for(unsigned int i = 0; i < physGroups.size(); ++i) {
     groupsMap[physGroups[i]] = entities[i];
