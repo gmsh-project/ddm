@@ -26,7 +26,7 @@ namespace gmshddm
     {
       _fields.resize(domains.numberOfSubdomains());
 #ifdef DDMGPU
-//#pragma omp parallel for
+//#pragma omp parallel for // Breaks MPI on Lucia ?? ?? ??
 #endif
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
