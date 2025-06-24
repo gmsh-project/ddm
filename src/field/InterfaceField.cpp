@@ -22,8 +22,9 @@ namespace gmshddm
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
-      InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
+      InterfaceFieldInterface< T_Scalar >(name), _fields()
     {
+      _fields.resize(domains.numberOfSubdomains());
 #ifdef DDMGPU
 #pragma omp parallel for
 #endif
