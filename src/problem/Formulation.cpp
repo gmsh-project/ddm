@@ -879,7 +879,7 @@ namespace gmshddm
                 if(recv) {
                   dofKeys[currentSubdomain][currentInterface][currentField]->resize(dofs.size());
                   if(dofs.size()) {
-                    gmshfem::msg::debug << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << dofs.size() << gmshfem::msg::endl;
+                    gmshfem::msg::info << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << dofs.size() << gmshfem::msg::endl;
                     MPI_Request req;
                     MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
                     requests.push_back(req);
@@ -899,7 +899,7 @@ namespace gmshddm
                   // set dofs to the associated field
                   (*itField->second)(j, idom).setUnknownDofVector(dofs);
                   if(dofs.size()) {
-                    gmshfem::msg::debug << "MPI_Send dofs rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << dofs.size() << gmshfem::msg::endl;
+                    gmshfem::msg::info << "MPI_Send dofs rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << dofs.size() << gmshfem::msg::endl;
                     MPI_Send(&myDofKeys[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
                   }
                 }
@@ -914,7 +914,7 @@ namespace gmshddm
           }
         }
         // wait until we receive the data
-        gmshfem::msg::debug << "MPI_Wait dofs starting on rank=" << MPI_Rank << gmshfem::msg::endl;
+        gmshfem::msg::info << "MPI_Wait dofs starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         status.resize(requests.size());
         MPI_Waitall(requests.size(), &requests[0], &status[0]);
         for(auto s : status)
@@ -922,7 +922,7 @@ namespace gmshddm
             gmshfem::msg::warning << "MPI_WaitAll dofs status " << s.MPI_ERROR  << gmshfem::msg::endl;
         requests.clear();
         status.clear();
-        gmshfem::msg::debug << "MPI_Wait dofs done on rank=" << MPI_Rank << gmshfem::msg::endl;
+        gmshfem::msg::info << "MPI_Wait dofs done on rank=" << MPI_Rank << gmshfem::msg::endl;
         MPI_Barrier(MPI_COMM_WORLD);
 
         // Generate the EdgeTags and FaceTags vectors
@@ -1034,13 +1034,13 @@ namespace gmshddm
                   const unsigned int tagIJ = (*itField->first)(idom, j).tag();
                   const unsigned int tagJI = (*itField->second)(j, idom).tag();
                   if(recv) {
-                    gmshfem::msg::debug << "MPI_Irecv edges rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
+                    gmshfem::msg::info << "MPI_Irecv edges rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
                     MPI_Request req;
                     MPI_Irecv(&edgeTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
                     requests.push_back(req);
                   }
                   else {
-                    gmshfem::msg::debug << "MPI_Send edges rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
+                    gmshfem::msg::info << "MPI_Send edges rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
                     MPI_Send(&edgeTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
                   }
                 }
@@ -1055,7 +1055,7 @@ namespace gmshddm
           }
         }
         // wait until we receive the data
-        gmshfem::msg::debug << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
+        gmshfem::msg::info << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         status.resize(requests.size());
         MPI_Waitall(requests.size(), &requests[0], &status[0]);
         for(auto s : status)
@@ -1063,7 +1063,7 @@ namespace gmshddm
             gmshfem::msg::warning << "MPI_WaitAll edges status " << s.MPI_ERROR  << gmshfem::msg::endl;
         requests.clear();
         status.clear();
-        gmshfem::msg::debug << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
+        gmshfem::msg::info << "MPI_Wait edges done on rank=" << MPI_Rank << gmshfem::msg::endl;
         MPI_Barrier(MPI_COMM_WORLD);
 
         // Send the FaceTags vectors
@@ -1083,13 +1083,13 @@ namespace gmshddm
                   const unsigned int tagIJ = (*itField->first)(idom, j).tag();
                   const unsigned int tagJI = (*itField->second)(j, idom).tag();
                   if(recv) {
-                    gmshfem::msg::debug << "MPI_Irecv faces rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
+                    gmshfem::msg::info << "MPI_Irecv faces rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << size << gmshfem::msg::endl;
                     MPI_Request req;
                     MPI_Irecv(&faceTagsNeighbor[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
                     requests.push_back(req);
                   }
                   else {
-                    gmshfem::msg::debug << "MPI_Send faces rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
+                    gmshfem::msg::info << "MPI_Send faces rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << size << gmshfem::msg::endl;
                     MPI_Send(&faceTags[currentSubdomain][currentInterface][currentField][0], size, MPI_UNSIGNED_LONG_LONG, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
                   }
                 }
@@ -1104,7 +1104,7 @@ namespace gmshddm
           }
         }
         // wait until we receive the data
-        gmshfem::msg::debug << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
+        gmshfem::msg::info << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         status.resize(requests.size());
         MPI_Waitall(requests.size(), &requests[0], &status[0]);
         for(auto s : status)
@@ -1112,8 +1112,10 @@ namespace gmshddm
             gmshfem::msg::warning << "MPI_WaitAll faces status " << s.MPI_ERROR  << gmshfem::msg::endl;
         requests.clear();
         status.clear();
-        gmshfem::msg::debug << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
+        gmshfem::msg::info << "MPI_Wait faces done on rank=" << MPI_Rank << gmshfem::msg::endl;
         MPI_Barrier(MPI_COMM_WORLD);
+
+        std::cout << "Salut45" << std::endl;
 
         // Generate the interface mapping
         {
