@@ -26,17 +26,19 @@ namespace gmshddm
       if (useMagma){
         _MPI_RANK = MPI_RANK;
         _totalNDom = 0;
-        PetscDeviceContext _context;
         PetscDevice _device;
-        PetscDeviceContextGetCurrentContext(&_context);
-        PetscDeviceContextGetDevice(_context, &_device);
+#ifdef USE_CUDA
+        PetscDeviceCreate(PETSC_DEVICE_CUDA, PETSC_DECIDE, &_device);
+#elif USE_HIP
+        PetscDeviceCreate(PETSC_DEVICE_HIP, PETSC_DECIDE, &_device);
+#endif
         PetscDeviceView(_device, NULL);
         magma_init();
 
         // Determine the device ID to use given the current MPI rank
         int myDeviceID;
         PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
-        //std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
+        std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
         magma_queue_create( myDeviceID, &_queue );
         magma_setdevice(myDeviceID); // ???
         // Sanity check
@@ -46,8 +48,6 @@ namespace gmshddm
         if (settedDeviceID != myDeviceID) {
           throw gmshfem::common::Exception("MAGMA device ID mismatch");
         }
-        // Allocations should be good now ???
-        // -> Need to make sure Petsc also aggrees with this device ID !!! (might be the cause of the segfault)
       }
       #endif // HAVE_MAGMA
     }
