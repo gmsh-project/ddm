@@ -28,6 +28,8 @@ if(HAVE_WALL)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall")
 endif()
 
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
+
 # until Eigen is updated
 check_cxx_compiler_flag("-Wno-unused-but-set-variable" HAVE_UNUSED)
 if(HAVE_UNUSED)
