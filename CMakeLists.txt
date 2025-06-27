@@ -332,6 +332,8 @@ endif()
 
 # OpenMP
 
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
+
 if(ENABLE_OPENMP)
   find_package(OpenMP)
   if(OPENMP_FOUND)

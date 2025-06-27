@@ -721,8 +721,6 @@ namespace gmshddm
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
 
-      std::cout << "Salut" << std::endl;
-
       gmshddm::common::Options::instance()->nDom = size(); // Cursed
       gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
       for (unsigned int i = 0; i < size(); ++i) {
@@ -739,9 +737,6 @@ namespace gmshddm
         gmshfem::common::Options::instance()->maxThreads = 1;
         //omp_set_max_active_levels(2);
       }
-
-      // The next part seems quite long ...
-      std::cout << "Salut2" << std::endl;
 
       gmshfem::common::Timer time;
       time.tick();
@@ -793,8 +788,6 @@ namespace gmshddm
       }
       PetscLogEventEnd(prepro_MPI_Interface, 0, 0, 0, 0);
 
-      std::cout << "Salut3" << std::endl;
-
       // ******************************************************
       // Initialize Kyrlov solver (compute b of (I-A) g^n = b)
       // ******************************************************
@@ -809,7 +802,6 @@ namespace gmshddm
 
       PetscLogEventBegin(prepro_MPI_Part, 0, 0, 0, 0);
 
-      std::cout << "Salut4" << std::endl;
       if(MPI_Size == 1) {
         /*Nothing to do*/
       }
@@ -1202,8 +1194,6 @@ namespace gmshddm
         MPI_Type_free(&MPI_DOF);
       }
 
-      std::cout << "Salut5" << std::endl;
-
       MPI_Barrier(MPI_COMM_WORLD);
 
       PetscLogEventEnd(prepro_MPI_Part, 0, 0, 0, 0);
@@ -1225,8 +1215,6 @@ namespace gmshddm
       PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 #endif
-
-      std::cout << "Salut6" << std::endl;
 
       if(mustAssemble) {
 
