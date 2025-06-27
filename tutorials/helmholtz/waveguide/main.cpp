@@ -175,6 +175,8 @@ int main(int argc, char **argv)
   meshName += "-";
   meshName += std::to_string(L);
   meshName += "-";
+  meshName += std::to_string(lc);
+  meshName += "-";
   meshName += std::to_string(order);
   std::ifstream file(meshName + ".msh");
   if (file.fail()){
