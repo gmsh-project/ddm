@@ -83,7 +83,7 @@ namespace gmshddm
     #endif
     if (_useMagma){
       gmshfem::msg::info << "GMSHDDM has been compiled with MAGMA. MAGMA will be used." << gmshfem::msg::endl;
-      _magmaHelper = new MagmaBackend<T_Scalar>(_useMagma, _useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
+      _gpuBackend = new MagmaBackend<T_Scalar>(_useMagma, _useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
     }
 #else
     if(useMagma) {
@@ -181,7 +181,7 @@ namespace gmshddm
         VecDestroy(&algebraicHelpers.superG);
       }
       if(_useMagma) {
-        delete _magmaHelper;
+        delete _gpuBackend;
       }
     }
 
@@ -1220,8 +1220,8 @@ namespace gmshddm
 
         assemble();
         if (_useGPUMRES){ // _useGPUMRES
-          _magmaHelper->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize, algebraicHelpers.superOutgoingGVolume, algebraicHelpers.outgoingGVolume);
-          _magmaHelper->freeMagmaCPUArrays();
+          _gpuBackend->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize, algebraicHelpers.superOutgoingGVolume, algebraicHelpers.outgoingGVolume);
+          //_gpuBackend->freeMagmaCPUArrays();
         }
         //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); 
         time.tock();
@@ -1289,9 +1289,9 @@ namespace gmshddm
           unsigned long idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->getLHS(_mats[idom]);
         }
-        bool mem = _magmaHelper->convertMatrixCrsVectorToBatchedDenseMatrix(_mats, algebraicHelpers.myDoms);
+        bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms);
         if (mem) {
-          _magmaHelper->setRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
+          _gpuBackend->uploadRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         } else {
           // Too little VRAM available -> Don't use Magma
           _useMagma = false;
@@ -1493,8 +1493,8 @@ namespace gmshddm
           _localGsSize[idom] = endIdx - shift;
           _localGsCudaPtr[idom] = shift;
         }
-        _magmaHelper->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize, _localGsCudaPtr, _localGsSize);
-        //_magmaHelper->setMultRHS(_localGsCudaPtr, _localGsSize);
+        _gpuBackend->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize, _localGsCudaPtr, _localGsSize);
+        //_gpuBackend->setMultRHS(_localGsCudaPtr, _localGsSize);
       }
 
       // Call the AbstractIterativeSolver object
@@ -1549,9 +1549,9 @@ namespace gmshddm
       if(sameMatrixWithArtificialAndPhysicalSources) {
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_useMagma){
-          _magmaHelper->solveOnly();
+          _gpuBackend->solve();
           if(!_useGPUMRES){ //!_useGPUMRES
-            _magmaHelper->getSolution(algebraicHelpers.outgoingGVolume);
+            _gpuBackend->getSolution(algebraicHelpers.outgoingGVolume);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
           for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
@@ -2257,7 +2257,7 @@ namespace gmshddm
 
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
-        _magmaHelper->updateRHS(algebraicHelpers.Gread);
+        _gpuBackend->updateFactRHS(algebraicHelpers.Gread);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
         PetscFunctionReturn(0);
       }
@@ -2279,10 +2279,10 @@ namespace gmshddm
         }
         PetscLogEventEnd(offsetStuff, 0, 0, 0, 0);
         PetscLogEventBegin(magmaMRHS, 0, 0, 0, 0);
-        _magmaHelper->uploadMultRHS(_localGs);
+        _gpuBackend->uploadMultiplicationRHS(_localGs);
         PetscLogEventEnd(magmaMRHS, 0, 0, 0, 0);
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
-        _magmaHelper->updateRHS(algebraicHelpers.Gread);
+        _gpuBackend->updateFactRHS(algebraicHelpers.Gread);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
       } else {
         for(unsigned idom = 0; idom < size(); ++idom) {
@@ -2683,13 +2683,13 @@ namespace gmshddm
         }
       }
       if (_useMagma){
-        _magmaHelper->convertRHSVectorToBatchedRHSMatrix(this->_volumeRHSs, numRhs);
+        _gpuBackend->uploadLocalSystemRHS(this->_volumeRHSs, numRhs);
         PetscLogEventBegin(solve, 0, 0, 0, 0);
         timeFact.tick();
-        _magmaHelper->factPlusSolve(); // Works on HIP !
+        _gpuBackend->factAndSolve(); // Works on HIP !
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
-        _magmaHelper->getSolution(this->_volumePhysicalSols);
+        _gpuBackend->getSolution(this->_volumePhysicalSols);
         // Scale the solution
         // ToDo Not do that
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
@@ -3501,11 +3501,11 @@ namespace gmshddm
       
       if (formulation->_useMagma){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-        formulation->_magmaHelper->solveOnly();
+        formulation->_gpuBackend->solve();
         
         if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
           PetscLogEventBegin(getSolution, 0, 0, 0, 0);
-          formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolume);
+          formulation->_gpuBackend->getSolution(formulation->algebraicHelpers.outgoingGVolume);
           PetscLogEventEnd(getSolution, 0, 0, 0, 0);
         }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
@@ -3630,8 +3630,8 @@ namespace gmshddm
       PetscLogEventBegin(solve, 0, 0, 0, 0);
       if (formulation->_useMagma){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-        formulation->_magmaHelper->solveOnly();
-        formulation->_magmaHelper->getSolution(formulation->algebraicHelpers.outgoingGVolumeMat);
+        formulation->_gpuBackend->solve();
+        formulation->_gpuBackend->getSolution(formulation->algebraicHelpers.outgoingGVolumeMat);
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             PetscCall(MatScale(formulation->algebraicHelpers.outgoingGVolumeMat[idom], -1.));

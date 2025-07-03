@@ -38,8 +38,8 @@ namespace gmshddm
     class GPUBackend
     {
       public:
-        GPUBackend();
-        ~GPUBackend();
+        GPUBackend() {};
+        virtual ~GPUBackend() {};
 
         // Process unordered map of CRS matrices to be used in batched routines
         virtual bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms);
