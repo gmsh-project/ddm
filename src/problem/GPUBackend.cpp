@@ -12,17 +12,6 @@ namespace gmshddm
 {
   namespace problem 
   {
-    template< class T_Scalar >
-    GPUBackend<T_Scalar>::GPUBackend()
-    {
-      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
-    }
-
-    template< class T_Scalar >
-    GPUBackend<T_Scalar>::~GPUBackend()
-    {
-      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
-    }
 
     template< class T_Scalar >
     bool GPUBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)

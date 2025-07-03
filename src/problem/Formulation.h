@@ -18,6 +18,7 @@
 
 #include <petsc.h>
 
+#include "GPUBackend.h"
 #include "MagmaBackend.h"
 
 typedef struct _p_Mat *Mat;
@@ -149,7 +150,7 @@ namespace gmshddm
       } EdgeAndFaceTagsMap;
 
       // Magma stuff
-      MagmaBackend<T_Scalar>* _magmaHelper;
+      GPUBackend<T_Scalar>* _gpuBackend;
       std::unordered_map< unsigned, std::pair< unsigned long long, unsigned long long > > _offsets;
 
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;

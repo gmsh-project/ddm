@@ -78,7 +78,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool MagmaBackend<T_Scalar>::convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
+    bool MagmaBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -291,11 +291,13 @@ namespace gmshddm
       ISDestroy(&superInterfaceIndices);
       ISDestroy(&superShiftedIdentity);
 
+      this->freeMagmaCPUArrays(); // Free the CPU arrays as they are not needed anymore
+
       #endif
     }
     
     template< class T_Scalar >
-    void MagmaBackend<T_Scalar>::convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
+    void MagmaBackend<T_Scalar>::uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -382,7 +384,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaBackend<T_Scalar>::uploadMultRHS(std::unordered_map< unsigned, Vec >& _updatedRHS)
+    void MagmaBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Vec >& _updatedRHS)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -420,7 +422,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaBackend<T_Scalar>::uploadMultRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
+    void MagmaBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -523,7 +525,7 @@ namespace gmshddm
 
     // TODO : Sparsify this
     template< class T_Scalar >
-    void MagmaBackend<T_Scalar>::setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
+    void MagmaBackend<T_Scalar>::uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -666,7 +668,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaBackend<T_Scalar>::updateRHS(Vec& Gread)
+    void MagmaBackend<T_Scalar>::updateFactRHS(Vec& Gread)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -715,7 +717,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaBackend<T_Scalar>::factPlusSolve(){
+    void MagmaBackend<T_Scalar>::factAndSolve(){
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
@@ -749,7 +751,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaBackend<T_Scalar>::solveOnly()
+    void MagmaBackend<T_Scalar>::solve()
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");

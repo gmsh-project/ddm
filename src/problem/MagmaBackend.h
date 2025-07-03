@@ -11,6 +11,7 @@ throw gmshfem::common::Exception("MAGMA is not available");
 #endif
 */
 #include "gmshddmDefines.h"
+#include "GPUBackend.h" // Include the GPUBackend interface
 
 #ifdef HAVE_MAGMA
 #include <magma_v2.h>
@@ -51,7 +52,7 @@ namespace gmshddm
   namespace problem
   {
     template< class T_Scalar > // Magma Scalar and not Template Scalar because Magna can't handle std::complex
-    class MagmaBackend
+    class MagmaBackend: public GPUBackend<T_Scalar>
     {
       public:
         using Magma_Scalar = typename MagmaTypes<T_Scalar>::Magma_Scalar;
@@ -60,19 +61,19 @@ namespace gmshddm
         ~MagmaBackend();
 
         // Process unordered map of CRS matrices to be used in batched magma routines
-        bool convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms);
-        void convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs);
-        void factPlusSolve(); // Premier solve qui donne la factorisation LU pour les matrices
-        void solveOnly(); // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
-        void updateRHS(Vec& Gread); // Met à jour le RHS (sparse)
-        void uploadMultRHS(std::unordered_map< unsigned, Vec >& _updatedRHS); // Met à jour le RHS de la multiplication
-        void uploadMultRHS(std::unordered_map< unsigned, Mat >& _updatedRHS); // Met à jour le RHS de la multiplication
-        void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
-        void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
-        void setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified);
+        bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms) override;
+        void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs) override;
+        void factAndSolve() override; // Premier solve qui donne la factorisation LU pour les matrices
+        void solve() override; // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
+        void updateFactRHS(Vec& Gread) override; // Met à jour le RHS (sparse)
+        void uploadMultiplicationRHS(std::unordered_map< unsigned, Vec >& _updatedRHS) override; // Met à jour le RHS de la multiplication
+        void uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS) override; // Met à jour le RHS de la multiplication
+        void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
+        void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt) override; // Récupère la solution
+        void uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified) override;
         //void setMultRHS(std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
-        void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned >& _interfaceSizes, std::map<unsigned, IS>& _interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes);
-        void allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
+        void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned >& _interfaceSizes, std::map<unsigned, IS>& _interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes) override;
+        void allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize) override;
         void freeMagmaCPUArrays();
 
       private:
