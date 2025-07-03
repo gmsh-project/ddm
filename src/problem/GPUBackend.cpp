@@ -1,0 +1,114 @@
+#include <gmshfem/Message.h>
+#include "gmshddmDefines.h"
+#include "GPUBackend.h"
+#include "MPIInterface.h"
+#include "GmshDdm.h"
+#include <fstream>
+#include <iostream>
+#include <iomanip>
+#include <limits>
+
+namespace gmshddm 
+{
+  namespace problem 
+  {
+    template< class T_Scalar >
+    GPUBackend<T_Scalar>::GPUBackend()
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    GPUBackend<T_Scalar>::~GPUBackend()
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    bool GPUBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+      return false;
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::factAndSolve()
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::solve()
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::updateFactRHS(Vec& Gread)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Vec >& _updatedRHS)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, 
+                                                      std::unordered_map< unsigned, unsigned >& _interfaceSizes,
+                                                      std::map<unsigned, IS>& _interfaceIndices,
+                                                      std::map<unsigned, IS> &_shiftedIdentity,
+                                                      unsigned localGSize,
+                                                      Vec &outgoingGVolumeVec,
+                                                      std::unordered_map< unsigned, Vec > &outgoingGVolumes)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::allocateGread(Vec& Gread, unsigned localGSize, 
+                                             std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, 
+                                             std::unordered_map< unsigned int, unsigned int> _localGsSize)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    
+  } // namespace problem
+} // namespace gmshddm
+
+// General TODO : -> Try to not use copys when possible (use pointers) -> can't since I have to do some filling ?
+// Sparse for the SPMV/SPMM ? -> Need to find libs that can handle it OR do it myself (omg)
+// -> Need to find a way to handle the case where the memory is not enough for the batched magma routine (do multiple batch ?)
