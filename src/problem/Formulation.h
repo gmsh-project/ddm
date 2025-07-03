@@ -18,7 +18,7 @@
 
 #include <petsc.h>
 
-#include "MagmaHelper.h"
+#include "MagmaBackend.h"
 
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
@@ -142,7 +142,7 @@ namespace gmshddm
       } algebraicHelpers;
 
       // Magma stuff
-      MagmaHelper<T_Scalar>* _magmaHelper;
+      MagmaBackend<T_Scalar>* _magmaHelper;
       std::unordered_map< unsigned, std::pair< unsigned long long, unsigned long long > > _offsets;
 
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;

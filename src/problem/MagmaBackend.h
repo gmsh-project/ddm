@@ -1,7 +1,7 @@
 // Convert MatrixCrs to dense magma matrix
 
-#ifndef H_MAGMA_HELPER
-#define H_MAGMA_HELPER
+#ifndef H_MAGMA_BACKEND
+#define H_MAGMA_BACKEND
 
 /* Pour gérer le fait de pas forcément avoir magma, il faut rajouter ceci à chaque fonctions :
 #ifndef HAVE_MAGMA
@@ -51,13 +51,13 @@ namespace gmshddm
   namespace problem
   {
     template< class T_Scalar > // Magma Scalar and not Template Scalar because Magna can't handle std::complex
-    class MagmaHelper
+    class MagmaBackend
     {
       public:
         using Magma_Scalar = typename MagmaTypes<T_Scalar>::Magma_Scalar;
         using Magma_Pointer = typename MagmaTypes<T_Scalar>::Magma_Pointer;
-        MagmaHelper(bool useMagma, bool useGPUMRES, bool sprseMult, int MPI_RANK);
-        ~MagmaHelper();
+        MagmaBackend(bool useMagma, bool useGPUMRES, bool sprseMult, int MPI_RANK);
+        ~MagmaBackend();
 
         // Process unordered map of CRS matrices to be used in batched magma routines
         bool convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms);
@@ -129,4 +129,4 @@ namespace gmshddm
 
 } // namespace gmshddm
 
-#endif // H_MAGMA_HELPER
+#endif // H_MAGMA_BACKEND

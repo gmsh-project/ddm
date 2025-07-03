@@ -1,6 +1,6 @@
 #include <gmshfem/Message.h>
 #include "gmshddmDefines.h"
-#include "MagmaHelper.h"
+#include "MagmaBackend.h"
 #include "MPIInterface.h"
 #include "GmshDdm.h"
 #include <fstream>
@@ -14,7 +14,7 @@ namespace gmshddm
   namespace problem 
   {
     template< class T_Scalar >
-    MagmaHelper<T_Scalar>::MagmaHelper(bool useMagma, bool GPUMRES, bool sparseMult, int MPI_RANK)
+    MagmaBackend<T_Scalar>::MagmaBackend(bool useMagma, bool GPUMRES, bool sparseMult, int MPI_RANK)
     {
       #ifdef HAVE_MAGMA
       useGPUMRES = GPUMRES;
@@ -53,7 +53,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    MagmaHelper<T_Scalar>::~MagmaHelper()
+    MagmaBackend<T_Scalar>::~MagmaBackend()
     {
       // Free memory
       #ifdef HAVE_MAGMA
@@ -78,7 +78,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool MagmaHelper<T_Scalar>::convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
+    bool MagmaBackend<T_Scalar>::convertMatrixCrsVectorToBatchedDenseMatrix(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -224,7 +224,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGsize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes)
+    void MagmaBackend<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGsize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -295,7 +295,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
+    void MagmaBackend<T_Scalar>::convertRHSVectorToBatchedRHSMatrix(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -382,7 +382,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::uploadMultRHS(std::unordered_map< unsigned, Vec >& _updatedRHS)
+    void MagmaBackend<T_Scalar>::uploadMultRHS(std::unordered_map< unsigned, Vec >& _updatedRHS)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -420,7 +420,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::uploadMultRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
+    void MagmaBackend<T_Scalar>::uploadMultRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -459,7 +459,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt)
+    void MagmaBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -491,7 +491,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt)
+    void MagmaBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -523,7 +523,7 @@ namespace gmshddm
 
     // TODO : Sparsify this
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
+    void MagmaBackend<T_Scalar>::setRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -666,7 +666,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::updateRHS(Vec& Gread)
+    void MagmaBackend<T_Scalar>::updateRHS(Vec& Gread)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -715,7 +715,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::factPlusSolve(){
+    void MagmaBackend<T_Scalar>::factPlusSolve(){
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
@@ -749,7 +749,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::solveOnly()
+    void MagmaBackend<T_Scalar>::solveOnly()
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -772,7 +772,7 @@ namespace gmshddm
 
     // Allocate the GRead matrix so that I don't do outofbounds access (oups) 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize)
+    void MagmaBackend<T_Scalar>::allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -839,7 +839,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaHelper<T_Scalar>::freeMagmaCPUArrays(){
+    void MagmaBackend<T_Scalar>::freeMagmaCPUArrays(){
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
@@ -851,8 +851,8 @@ namespace gmshddm
       #endif
     }
     
-    template class MagmaHelper<std::complex<double>>;
-    template class MagmaHelper<std::complex<float>>;
+    template class MagmaBackend<std::complex<double>>;
+    template class MagmaBackend<std::complex<float>>;
   } // namespace problem
 } // namespace gmshddm
 
