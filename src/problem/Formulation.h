@@ -20,6 +20,7 @@
 
 #include "GPUBackend.h"
 #include "MagmaBackend.h"
+#include "cuDSSBackend.h"
 
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
@@ -40,6 +41,13 @@ namespace gmshddm
 
   namespace problem
   {
+
+    enum class GPUBackendType
+    {
+      MAGMA,
+      CUDSS,
+      NONE
+    };
 
     template< class T_Scalar >
     int MatVectProductA(Mat A, Vec X, Vec Y);
@@ -83,7 +91,8 @@ namespace gmshddm
       std::shared_ptr< gmshfem::problem::EntitiesHolder > _entitiesHolder;
     
     public:
-      bool _useMagma;
+      GPUBackendType _gpuBackendType = GPUBackendType::NONE;
+      bool _useGPU;
       bool _useGPUMRES;
       bool _useSparseMult;
       std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
@@ -142,7 +151,7 @@ namespace gmshddm
 
       } algebraicHelpers;
 
-      // Magma stuff
+      // GPU stuff
       GPUBackend<T_Scalar>* _gpuBackend;
       std::unordered_map< unsigned, std::pair< unsigned long long, unsigned long long > > _offsets;
 
@@ -179,7 +188,7 @@ namespace gmshddm
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
-      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, bool useMagma, bool useGPUMRES, bool useSparseMult);
+      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, GPUBackendType useMagma, bool useGPUMRES, bool useSparseMult);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma, bool useGPUMRES, bool useSparseMult);
       ~Formulation();
 

@@ -14,7 +14,7 @@ namespace gmshddm
   namespace problem 
   {
     template< class T_Scalar >
-    MagmaBackend<T_Scalar>::MagmaBackend(bool useMagma, bool GPUMRES, bool sparseMult, int MPI_RANK)
+    MagmaBackend<T_Scalar>::MagmaBackend(bool GPUMRES, bool sparseMult, int MPI_RANK)
     {
       #ifdef HAVE_MAGMA
       useGPUMRES = GPUMRES;
@@ -23,32 +23,32 @@ namespace gmshddm
       } else {
         useSparseMult = false;
       }
-      if (useMagma){
-        _MPI_RANK = MPI_RANK;
-        _totalNDom = 0;
-        PetscDevice _device;
+      
+      _MPI_RANK = MPI_RANK;
+      _totalNDom = 0;
+      PetscDevice _device;
 #ifdef USE_CUDA
-        PetscDeviceCreate(PETSC_DEVICE_CUDA, PETSC_DECIDE, &_device);
+      PetscDeviceCreate(PETSC_DEVICE_CUDA, PETSC_DECIDE, &_device);
 #elif USE_HIP
-        PetscDeviceCreate(PETSC_DEVICE_HIP, PETSC_DECIDE, &_device);
+      PetscDeviceCreate(PETSC_DEVICE_HIP, PETSC_DECIDE, &_device);
 #endif
-        PetscDeviceView(_device, NULL);
-        magma_init();
+      PetscDeviceView(_device, NULL);
+      magma_init();
 
-        // Determine the device ID to use given the current MPI rank
-        int myDeviceID;
-        PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
-        std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
-        magma_queue_create( myDeviceID, &_queue );
-        magma_setdevice(myDeviceID); // ???
-        // Sanity check
-        int settedDeviceID;
-        magma_getdevice(&settedDeviceID);
-        //std::cout << "Rank " << _MPI_RANK << " setted device " << settedDeviceID << std::endl;
-        if (settedDeviceID != myDeviceID) {
-          throw gmshfem::common::Exception("MAGMA device ID mismatch");
-        }
+      // Determine the device ID to use given the current MPI rank
+      int myDeviceID;
+      PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
+      std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
+      magma_queue_create( myDeviceID, &_queue );
+      magma_setdevice(myDeviceID); // ???
+      // Sanity check
+      int settedDeviceID;
+      magma_getdevice(&settedDeviceID);
+      //std::cout << "Rank " << _MPI_RANK << " setted device " << settedDeviceID << std::endl;
+      if (settedDeviceID != myDeviceID) {
+        throw gmshfem::common::Exception("MAGMA device ID mismatch");
       }
+      
       #endif // HAVE_MAGMA
     }
 
@@ -523,7 +523,6 @@ namespace gmshddm
       #endif
     }
 
-    // TODO : Sparsify this
     template< class T_Scalar >
     void MagmaBackend<T_Scalar>::uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
     {

@@ -7,6 +7,7 @@ set(SRC
   Formulation.cpp
   Solvers.cpp
   SparseMatrixHelpers.cpp
+  cuDSSBackend.cpp
   MagmaBackend.cpp
   GPUBackend.cpp
 )
