@@ -423,6 +423,33 @@ if(ENABLE_MAGMA)
   endif()
 endif()
 
+if (ENABLE_CUDSS)
+  if (NOT CUDA_FOUND)
+    find_package(CUDA QUIET)
+    if (CUDA_FOUND)
+      set_config_option("CUDA" USE_CUDA)
+      message(STATUS "CUDA version: ${CUDA_VERSION}")
+      set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Adjust architecture as needed
+      list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
+      list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+    else()
+      message(WARNING "CUDA not found, CUDSS will not be enabled.")
+    endif()
+  else()
+    find_package(cudss CONFIG)
+    if (cudss_FOUND)
+      set_config_option("CUDSS" HAVE_CUDSS)
+      set(cudssLib "${cudss_LIBRARY_DIR}/libcudss.so")
+      list(APPEND EXTRA_LIBS ${cudssLib})
+      list(APPEND EXTRA_INCS ${cudss_INCLUDE_DIRS})
+      message(STATUS "Found CUDSS library: ${cudssLib}")
+      message(STATUS "Found CUDSS include: ${cudss_INCLUDE_DIR}")
+    else()
+      message(WARNING "Could not find CUDSS library. Disabling CUDSS.")
+    endif()
+  endif()
+endif()
+
 #----------------------------------
 #
 # F I N A L I Z E

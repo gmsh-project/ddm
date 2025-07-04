@@ -57,7 +57,7 @@ namespace gmshddm
       public:
         using Magma_Scalar = typename MagmaTypes<T_Scalar>::Magma_Scalar;
         using Magma_Pointer = typename MagmaTypes<T_Scalar>::Magma_Pointer;
-        MagmaBackend(bool useMagma, bool useGPUMRES, bool sprseMult, int MPI_RANK);
+        MagmaBackend(bool useGPUMRES, bool sprseMult, int MPI_RANK);
         ~MagmaBackend();
 
         // Process unordered map of CRS matrices to be used in batched magma routines

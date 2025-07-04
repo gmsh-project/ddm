@@ -12,6 +12,7 @@
 #cmakedefine HAVE_PETSC
 #cmakedefine HAVE_MPI
 #cmakedefine HAVE_MAGMA
+#cmakedefine HAVE_CUDSS
 #cmakedefine USE_CUDA
 #cmakedefine USE_HIP
 
