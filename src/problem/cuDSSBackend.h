@@ -67,10 +67,10 @@ namespace gmshddm
         unsigned* _ids;
         unsigned* _vectorSize;
         int _MPI_RANK;
-        int* _n;
+        int* _n; 
         int* _nnz;
         int* _nrhs;
-        int _totalN = 0; // Total size of RHS vectors
+        int _totalN = 0; // Total size of x vectors
         int _totalNRHS = 0; // Total number of RHS vectors
         unsigned _totalNDom;
         size_t _requiredMemory = 0;
@@ -93,8 +93,8 @@ namespace gmshddm
 
         Cuda_Scalar * _batch_b_values_h = nullptr; // Concatenated array that contains all the vectors (on the HOST) -> used to transfer data to the DEVICE
         Cuda_Scalar * _batch_x_values_h = nullptr; // Concatenated array that contains all the vectors (on the HOST) -> used to transfer data from the DEVICE
-        // void * _batch_b_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
-        // void * _batch_x_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
+        void * _batch_b_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
+        void * _batch_x_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
 
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
