@@ -86,6 +86,7 @@ namespace gmshddm
         auto matrix_ai = matrix.ai();
         auto matrix_aj = matrix.aj();
         auto matrix_a = matrix.a();
+
         _n[matrix_num] = static_cast<int>(matrix.size(0));
         _totalN += _n[matrix_num];
         _nnz[matrix_num] = static_cast<int>(matrix_a.size());
@@ -201,24 +202,22 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+
       _numRhs = numRhs;
       
       _batch_x_pointers_h = new Cuda_Scalar*[_numMatrices];
       _batch_x_pointers_d = NULL;
 
-      _batch_b_pointers_h = new Cuda_Scalar*[_numMatrices];
-      _batch_b_pointers_d = NULL;
-
       // Do a single malloc for the batch_x_values and then fill batch_x_values_h with the correct pointers
-      cudaMalloc(&_batch_x_pointers_h[0], (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
-      cudaMalloc(&_batch_b_pointers_h[0], (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
-      _batch_x_values_h = (Cuda_Scalar*) calloc(sizeof(Cuda_Scalar), (size_t)_totalN * (size_t)_numRhs); // Not needed for B since we'll fill it later from device memory directly
-      _batch_b_values_h = (Cuda_Scalar*) calloc(sizeof(Cuda_Scalar), (size_t)_totalN * (size_t)_numRhs); // Not needed for B since we'll fill it later from device memory directly
+      cudaMalloc(&_batch_x_values_d, (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
+
+      _batch_x_values_h = (Cuda_Scalar*) calloc(sizeof(Cuda_Scalar), (size_t)_totalN * (size_t)_numRhs);
+      _batch_b_values_h = (Cuda_Scalar*) calloc(sizeof(Cuda_Scalar), (size_t)_totalN * (size_t)_numRhs);
       size_t position = 0;
 
       for (size_t i = 0; i < _numMatrices; ++i) {
-        _batch_x_pointers_h[i] = _batch_x_pointers_h[0] + position;
-        _batch_b_pointers_h[i] = _batch_b_pointers_h[0] + position;
+        _batch_x_pointers_h[i] = (Cuda_Scalar*) _batch_x_values_d + position;
+        _batch_b_pointers_h[i] = (Cuda_Scalar*) _batch_b_values_d + position;
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         // M is ldb, N is nrhs
@@ -234,13 +233,13 @@ namespace gmshddm
             }
           }
         }
-        position += _n[i] * _nrhs[i];
+        position += _n[i] * _nrhs[i] * sizeof(Cuda_Scalar);
       }
 
       cudaMemcpy(_batch_x_pointers_d, _batch_x_pointers_h, _numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
       cudaMemcpy(_batch_b_pointers_d, _batch_b_pointers_h, _numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
 
-      cudaMemcpy(_batch_b_pointers_d[0], _batch_b_values_h, (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+      cudaMemcpy(_batch_b_values_d, _batch_b_values_h, (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
 
       cudssMatrixCreateBatchDn(&_X, _numMatrices, _n, _nrhs, _n, _batch_x_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
       cudssMatrixCreateBatchDn(&_B, _numMatrices, _n, _nrhs, _n, _batch_b_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
@@ -314,6 +313,20 @@ namespace gmshddm
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
 
+      _batch_b_pointers_h = new Cuda_Scalar*[_numMatrices];
+      _batch_b_pointers_d = NULL;
+      cudaMalloc(&_batch_b_values_d, (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar)); // There is padding here !!!
+      /*
+      B : ...............(M).........(N) -> Used up to M for the multiplicaiton and up to N for the LU solve
+      This is done because cuDSS doesn't to the solving in place whereas MAGMA does it in place.
+      This allows me to only allocate 2 vectors in total instead of 3
+      kinda cursed sry
+      Issue with scatter ... I might need to create 3 vectors ...
+      I think the issue is that with MAGMA, X is reused for the solve and is changed at each iteration with the scatter from B 
+      So I can either : switch B and X at each iteration to avoid a copy OR make a thrid vector that stores the last iteration of the solve ...
+      Bruh
+      */
+
       _m_total = 0;
       _n_total = 0;
 
@@ -350,9 +363,12 @@ namespace gmshddm
         curr_n += n;
         curr_m += m;
       }
+      
       MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
       MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _totalN * _numMatrices, (PetscScalar*)_batch_b_pointers_d[0], &_multRHS);
+      std::cout << "curr_m = " << curr_m << ", curr_n = " << curr_n << std::endl;
+      std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _m_total, (PetscScalar*)_batch_b_values_d, &_multRHS);
       std::cout << "Required sparse memory : " << sparseCount * (sizeof(Cuda_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
      
       #endif
@@ -411,8 +427,8 @@ namespace gmshddm
       for (size_t i = 0; i < _numMatrices; ++i) {
         for (size_t j = 0; j < _localGsSize[_ids[i]]; ++j) {
           inputIndices.push_back(position + j);
-          position += _localGsSize[_ids[i]];
         }
+        position += _localGsSize[_ids[i]];
       }
 
       IS indexIS;

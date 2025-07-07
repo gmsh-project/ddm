@@ -94,6 +94,8 @@ namespace gmshddm
       throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
     }
 
+    template class GPUBackend<std::complex<double>>;
+    template class GPUBackend<std::complex<float>>;
     
   } // namespace problem
 } // namespace gmshddm

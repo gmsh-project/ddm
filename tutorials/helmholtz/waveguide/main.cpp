@@ -275,7 +275,7 @@ int main(int argc, char **argv)
 
   std::cout << "Topology constructed" << std::endl;
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, useMagma, useGPUMRES, useSparseMult);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, gmshddm::problem::GPUBackendType::CUDSS, useGPUMRES, useSparseMult);
 
   // Create fields
   // TODO : Why is it HierarchicalH1 broken ???
