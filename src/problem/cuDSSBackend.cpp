@@ -29,11 +29,32 @@ namespace gmshddm
       std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
       // TODO How do I select the cuda device to use in cuDSS? -> Petsc calls cudaSetDevice internally, so I don't need to do it here (I think)
 
-      cudssCreate(&_cudssHandle);
-      cudaStreamCreate(&_stream);
-      cudssSetStream(_cudssHandle, _stream);
-      cudssConfigCreate(&_solverConfig);
-      cudssDataCreate(_cudssHandle, &_solverData);
+      cudssStatus_t status;
+
+      status = cudssCreate(&_cudssHandle);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to create handle with status: " + std::to_string(status));
+      }
+
+      cudaError_t cudaStatus = cudaStreamCreate(&_stream);
+      if (cudaStatus != cudaSuccess) {
+        throw gmshfem::common::Exception("CUDA failed to create stream with status: " + std::to_string(cudaStatus));
+      }
+
+      status = cudssSetStream(_cudssHandle, _stream);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to set stream with status: " + std::to_string(status));
+      }
+
+      status = cudssConfigCreate(&_solverConfig);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to create config with status: " + std::to_string(status));
+      }
+
+      status = cudssDataCreate(_cudssHandle, &_solverData);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to create solver data with status: " + std::to_string(status));
+      }
       #endif // HAVE_CUDSS
     }
 
@@ -56,6 +77,7 @@ namespace gmshddm
       _numMatrices = _mats.size();
       _ids = new unsigned[_numMatrices];
       _vectorSize = new unsigned[_numMatrices];
+      _m = new int[_numMatrices];
       _n = new int[_numMatrices];
       _nnz = new int[_numMatrices];
       _nrhs = new int[_numMatrices];
@@ -87,9 +109,12 @@ namespace gmshddm
         auto matrix_aj = matrix.aj();
         auto matrix_a = matrix.a();
 
-        _n[matrix_num] = static_cast<int>(matrix.size(0));
-        _totalN += _n[matrix_num];
+        //std::cout << "Matrix " << matrix_num << " : " << id << ", m = " << matrix.size(0) << ", nnz = " << matrix_a.size() << std::endl;
+
+        _m[matrix_num] = static_cast<int>(matrix.size(0));
         _nnz[matrix_num] = static_cast<int>(matrix_a.size());
+        _nrhs[matrix_num] = 1; // cuDSS only supports one RHS at a time (TODO: support multiple RHS)
+        _numRhs = 1; // cuDSS only supports one RHS at a time (TODO: support multiple RHS)
 
         csr_offsets_h[matrix_num] = new int[matrix_ai.size()];
         csr_columns_h[matrix_num] = new int[matrix_aj.size()];
@@ -98,21 +123,23 @@ namespace gmshddm
         // I need to do casting :(
         for (size_t i = 0; i < matrix_ai.size(); i++) {
           csr_offsets_h[matrix_num][i] = static_cast<int>(matrix_ai[i]);
+          //std::cout << "csr_offsets_h[" << matrix_num << "][" << i << "] = " << csr_offsets_h[matrix_num][i] << std::endl; // Looks good ?
         }
 
         for (size_t i = 0; i < matrix_aj.size(); i++) {
           csr_columns_h[matrix_num][i] = static_cast<int>(matrix_aj[i]);
+          //std::cout << "csr_columns_h[" << matrix_num << "][" << i << "] = " << csr_columns_h[matrix_num][i] << std::endl; // Looks good ?
         }
         for (size_t i = 0; i < matrix_a.size(); i++) {
           csr_values_h[matrix_num][i].x = matrix_a[i].real();
           csr_values_h[matrix_num][i].y = matrix_a[i].imag();
         }
 
-        cudaMalloc(&batch_csr_offsets_h[matrix_num], (_n[matrix_num] + 1) * sizeof(int));
+        cudaMalloc(&batch_csr_offsets_h[matrix_num], (_m[matrix_num] + 1) * sizeof(int));
         cudaMalloc(&batch_csr_columns_h[matrix_num], _nnz[matrix_num] * sizeof(int));
         cudaMalloc(&batch_csr_values_h[matrix_num], _nnz[matrix_num] * sizeof(Cuda_Scalar));
 
-        cudaMemcpy(batch_csr_offsets_h[matrix_num], csr_offsets_h[matrix_num], (_n[matrix_num] + 1) * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_offsets_h[matrix_num], csr_offsets_h[matrix_num], (_m[matrix_num] + 1) * sizeof(int), cudaMemcpyHostToDevice);
         cudaMemcpy(batch_csr_columns_h[matrix_num], csr_columns_h[matrix_num], _nnz[matrix_num] * sizeof(int), cudaMemcpyHostToDevice);
         cudaMemcpy(batch_csr_values_h[matrix_num], csr_values_h[matrix_num], _nnz[matrix_num] * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
       }
@@ -127,8 +154,11 @@ namespace gmshddm
       cudaMemcpy(batch_csr_columns_d, batch_csr_columns_h, _numMatrices * sizeof(int*), cudaMemcpyHostToDevice);
       cudaMemcpy(batch_csr_values_d, batch_csr_values_h, _numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
 
-      cudssMatrixCreateBatchCsr(&_A, _numMatrices, _n, _n, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, CUDA_R_32I, CUDA_C_64F, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
-
+      cudssStatus_t status;
+      status = cudssMatrixCreateBatchCsr(&_A, _numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, CUDA_R_32I, CUDA_C_64F, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to create batch matrix A with status: " + std::to_string(status));
+      }
       // Can delete all the host arrays for the csr matrices
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++) {
         delete[] csr_offsets_h[matrix_num];
@@ -151,11 +181,14 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _totalN, (PetscScalar*)_batch_x_pointers_h[0], &outgoingGVolumeVec);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _m_total, (PetscScalar*)_batch_x_values_d, &outgoingGVolumeVec);
       _outgoingGVolumeVec = &outgoingGVolumeVec;
+      size_t position = 0;
       for (size_t i = 0; i < _numMatrices; i++){
-        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _n[i], (PetscScalar*)_batch_x_pointers_h[i], &outgoingGVolumes[_ids[i]]);
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _m[i], (PetscScalar*)_batch_x_values_d + position, &outgoingGVolumes[_ids[i]]);
+        position += _m[i]; // I don't have to multiply by sizeof(Cuda_Scalar) because I cast the pointer to (PetscScalar*)
       }
+      std::cout << "cuDSSBackend::createOutgoingGVolumes : outgoingGVolumeVec created with size " << _m_total << " and position " << position << std::endl;
 
       IS superInterfaceIndices;
       IS superShiftedIdentity;
@@ -164,7 +197,7 @@ namespace gmshddm
       std::vector<PetscInt> shiftedIndices;
       VecCreateSeqCUDA(MPI_COMM_SELF, localGsize, &localGout);
 
-      size_t position = 0;
+      position = 0;
       for (size_t i = 0; i < _numMatrices; i++){
         IS currentInterface = _interfaceIndices[_ids[i]];
         const PetscInt* indices;
@@ -181,7 +214,7 @@ namespace gmshddm
 
         ISDestroy(&currentInterface);
         ISDestroy(&currentShift);
-        position += _n[i];
+        position += _m[i];
 
       }
 
@@ -208,16 +241,24 @@ namespace gmshddm
       _batch_x_pointers_h = new Cuda_Scalar*[_numMatrices];
       _batch_x_pointers_d = NULL;
 
-      // Do a single malloc for the batch_x_values and then fill batch_x_values_h with the correct pointers
-      cudaMalloc(&_batch_x_values_d, (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
+      // _batch_sol_pointers_h = new Cuda_Scalar*[_numMatrices];
+      // _batch_sol_pointers_d = NULL;
 
-      _batch_x_values_h = (Cuda_Scalar*) calloc(sizeof(Cuda_Scalar), (size_t)_totalN * (size_t)_numRhs);
-      _batch_b_values_h = (Cuda_Scalar*) calloc(sizeof(Cuda_Scalar), (size_t)_totalN * (size_t)_numRhs);
-      size_t position = 0;
+      cudaMalloc(&_batch_x_pointers_d, _numMatrices * sizeof(Cuda_Scalar*));
+      //cudaMalloc(&_batch_sol_pointers_d, _numMatrices * sizeof(Cuda_Scalar*));
+
+      // Do a single malloc for the batch_x_values and then fill batch_x_values_h with the correct pointers
+      cudaMalloc(&_batch_x_values_d, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
+      //cudaMalloc(&_batch_sol_values_d, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
+      std::cout << "m_total = " << _m_total << ", numRhs = " << _numRhs << std::endl;
+      _batch_x_values_h = (Cuda_Scalar*) calloc(sizeof(Cuda_Scalar), (size_t)_m_total * (size_t)_numRhs);
+      
+      size_t position = 0; // Pointer position
+      size_t index = 0; // Index position
 
       for (size_t i = 0; i < _numMatrices; ++i) {
         _batch_x_pointers_h[i] = (Cuda_Scalar*) _batch_x_values_d + position;
-        _batch_b_pointers_h[i] = (Cuda_Scalar*) _batch_b_values_d + position;
+        //_batch_b_pointers_h[i] = (Cuda_Scalar*) _batch_b_values_d + position;
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         // M is ldb, N is nrhs
@@ -228,21 +269,33 @@ namespace gmshddm
             PetscScalar value;
             MatGetValue(matrix, k, j, &value);
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              _batch_b_values_h[position + k].x = value.real();
-              _batch_b_values_h[position + k].y = value.imag();
+              _batch_x_values_h[index + k] = make_cuDoubleComplex(value.real(), value.imag());
+              //std::cout << "cuDSSBackend::uploadLocalSystemRHS : _batch_x_values_h[" << position + k << "] = " << _batch_x_values_h[position + k].x << " + " << _batch_x_values_h[position + k].y << "i" << std::endl;
             }
           }
         }
-        position += _n[i] * _nrhs[i] * sizeof(Cuda_Scalar);
+        index += m;
+        position += _m[i] * _nrhs[i];
       }
 
       cudaMemcpy(_batch_x_pointers_d, _batch_x_pointers_h, _numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
-      cudaMemcpy(_batch_b_pointers_d, _batch_b_pointers_h, _numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
+      //cudaMemcpy(_batch_sol_pointers_d, _batch_sol_pointers_h, _numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
+      //cudaMemcpy(_batch_b_pointers_d, _batch_b_pointers_h, _numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
 
-      cudaMemcpy(_batch_b_values_d, _batch_b_values_h, (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+      cudaMemcpy(_batch_x_values_d, _batch_x_values_h, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+      //cudaMemcpy(_batch_sol_values_d, _batch_sol_values_h, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
 
-      cudssMatrixCreateBatchDn(&_X, _numMatrices, _n, _nrhs, _n, _batch_x_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
-      cudssMatrixCreateBatchDn(&_B, _numMatrices, _n, _nrhs, _n, _batch_b_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
+      cudssStatus_t status;
+
+      status = cudssMatrixCreateBatchDn(&_X, _numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to create batch matrix X with status: " + std::to_string(status));
+      }
+      // status = cudssMatrixCreateBatchDn(&_SOL, _numMatrices, _m, _nrhs, _m, _batch_sol_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
+      // if (status != CUDSS_STATUS_SUCCESS) {
+      //   throw gmshfem::common::Exception("cuDSS failed to create batch matrix SOL with status: " + std::to_string(status));
+      // }
+      //cudssMatrixCreateBatchDn(&_B, _numMatrices, _n, _nrhs, _n, _batch_b_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
 
       #endif
     }
@@ -276,7 +329,8 @@ namespace gmshddm
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
 
-      cudaMemcpy(_batch_x_values_h, _batch_x_pointers_d[0], (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyDeviceToHost);
+      cudaMemcpy(_batch_x_values_h, _batch_x_values_d, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyDeviceToHost);
+      
       size_t position = 0;
 
       for (size_t i = 0; i < _numMatrices; ++i) {
@@ -290,8 +344,8 @@ namespace gmshddm
           array[j] = PetscScalar(_batch_x_values_h[position + j].x, _batch_x_values_h[position + j].y);
         }
         VecRestoreArray(_whereToPutIt[id], &array);
-        position += _n[i] * _nrhs[i];
-      }
+        position += _m[i] * _nrhs[i];
+      } 
  
       #endif
     }
@@ -302,7 +356,26 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-    
+
+      cudaMemcpy(_batch_x_values_h, _batch_x_values_d, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyDeviceToHost);
+
+      size_t position = 0;
+
+      for (size_t i = 0; i < _numMatrices; ++i) {
+        auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
+        PetscInt m, n; // m = number of rows, n = number of columns
+        MatGetSize(matrix, &m, &n);
+        for (PetscInt j = 0; j < n; ++j) {
+          for (PetscInt k = 0; k < m; ++k) {
+            PetscScalar value;
+            MatSetValue(matrix, k, j, PetscScalar(_batch_x_values_h[position + k].x, _batch_x_values_h[position + k].y) , INSERT_VALUES);
+            //std::cout << "cuDSSBackend::getSolution : _batch_x_values_h[" << position + k << "] = " << _batch_x_values_h[position + k].x << " + " << _batch_x_values_h[position + k].y << "i" << std::endl;
+          }
+          position += _m[i]; // Move to the next column
+        }
+        //std::cout << "cuDSSBackend::getSolution : Finished matrix " << _ids[i] << " with position = " << position << std::endl;
+      }
+
       #endif
     }
 
@@ -315,17 +388,6 @@ namespace gmshddm
 
       _batch_b_pointers_h = new Cuda_Scalar*[_numMatrices];
       _batch_b_pointers_d = NULL;
-      cudaMalloc(&_batch_b_values_d, (size_t)_totalN * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar)); // There is padding here !!!
-      /*
-      B : ...............(M).........(N) -> Used up to M for the multiplicaiton and up to N for the LU solve
-      This is done because cuDSS doesn't to the solving in place whereas MAGMA does it in place.
-      This allows me to only allocate 2 vectors in total instead of 3
-      kinda cursed sry
-      Issue with scatter ... I might need to create 3 vectors ...
-      I think the issue is that with MAGMA, X is reused for the solve and is changed at each iteration with the scatter from B 
-      So I can either : switch B and X at each iteration to avoid a copy OR make a thrid vector that stores the last iteration of the solve ...
-      Bruh
-      */
 
       _m_total = 0;
       _n_total = 0;
@@ -337,7 +399,13 @@ namespace gmshddm
         MatGetSize(matrix, &m, &n);
         _m_total += m;
         _n_total += n;
+        _n[i] = n; // Store the number of columns for each matrix
       }
+
+      std::cout << "NUMRHS = " << _numRhs << std::endl;
+      std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
+
+      cudaMalloc(&_batch_b_values_d, (size_t)_n_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
 
       size_t curr_m = 0;
       size_t curr_n = 0;
@@ -350,8 +418,9 @@ namespace gmshddm
         PetscInt m, n;
         auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
         MatGetSize(matrix, &m, &n);
-        for (size_t j = 0; j < m; ++j) {
-          for (size_t k = 0; k < n; ++k) {
+        std::cout << "Matrix " << i << " : " << _ids[i] << ", m = " << m << ", n = " << n << std::endl;
+        for (int j = 0; j < m; ++j) {
+          for (int k = 0; k < n; ++k) {
             PetscScalar value;
             MatGetValue(matrix, j, k, &value);
             if (!(value.real() == 0.0 && value.imag() == 0.0)) {
@@ -366,9 +435,11 @@ namespace gmshddm
       
       MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
       MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+
+      //MatView(_sparseFullMatrix, PETSC_VIEWER_STDOUT_WORLD);
+
       std::cout << "curr_m = " << curr_m << ", curr_n = " << curr_n << std::endl;
       std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _m_total, (PetscScalar*)_batch_b_values_d, &_multRHS);
       std::cout << "Required sparse memory : " << sparseCount * (sizeof(Cuda_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
      
       #endif
@@ -380,9 +451,13 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-      VecScatterBegin(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
-      VecScatterEnd(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
-      MatMult(_sparseFullMatrix, _multRHS, *_outgoingGVolumeVec);
+      //VecView(Gread, PETSC_VIEWER_STDOUT_WORLD);
+      MatMult(_sparseFullMatrix, Gread, *_outgoingGVolumeVec);
+      //PetscInt localGSize;
+      //VecGetLocalSize(*_outgoingGVolumeVec, &localGSize);
+      //std::cout << "Size : " << localGSize << std::endl;
+      //std::cout << "cuDSSBackend::updateFactRHS : MatMult done" << std::endl;
+      //VecView(*_outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
       #endif
     }
 
@@ -391,9 +466,23 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-      cudssExecute(_cudssHandle, CUDSS_PHASE_ANALYSIS, _solverConfig, _solverData, _A, _X, _B);
-      cudssExecute(_cudssHandle, CUDSS_PHASE_FACTORIZATION, _solverConfig, _solverData, _A, _X, _B);
-      cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _B);
+
+      cudssStatus_t status = cudssExecute(_cudssHandle, CUDSS_PHASE_ANALYSIS, _solverConfig, _solverData, _A, _X, _X);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
+      }
+      std::cout << "cuDSSBackend::factAndSolve : Analysis phase executed" << std::endl;
+      status = cudssExecute(_cudssHandle, CUDSS_PHASE_FACTORIZATION, _solverConfig, _solverData, _A, _X, _X);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
+      }
+      std::cout << "cuDSSBackend::factAndSolve : Factorization phase executed" << std::endl;
+      status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
+      }
+      std::cout << "cuDSSBackend::factAndSolve : Solve phase executed" << std::endl;
+
       #endif
     }
 
@@ -403,7 +492,20 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-      cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _B);
+
+      //std::cout << "cuDSSBackend::solve : Solve phase started" << std::endl;
+      //VecView(*_outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
+
+      cudssStatus_t status;
+
+      status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
+      if (status != CUDSS_STATUS_SUCCESS) {
+        throw gmshfem::common::Exception("cuDSS failed to execute solve phase with status: " + std::to_string(status));
+      }
+
+      VecScale(*_outgoingGVolumeVec, PetscScalar(-1.0, 0.0)); // Scale the solution by the number of matrices
+
+      //std::cout << "cuDSSBackend::solve : Solve phase executed" << std::endl;
       #endif
     }
 
@@ -415,27 +517,13 @@ namespace gmshddm
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
       PetscScalar *petscArray;
+      std::cout << "Local G size = " << localGSize << std::endl;
       VecCUDAGetArray(Gread, &petscArray);
-      std::vector< PetscInt > inputIndices;
-      PetscInt rstart, rend;
-      VecGetOwnershipRange(Gread, &rstart, &rend);
-      PetscInt localSize = rend - rstart;
-      IS outIS;
-      ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &outIS);
-
-      size_t position = 0;
-      for (size_t i = 0; i < _numMatrices; ++i) {
-        for (size_t j = 0; j < _localGsSize[_ids[i]]; ++j) {
-          inputIndices.push_back(position + j);
-        }
-        position += _localGsSize[_ids[i]];
-      }
-
-      IS indexIS;
-      ISCreateGeneral(MPI_COMM_WORLD, inputIndices.size(), inputIndices.data(), PETSC_COPY_VALUES, &indexIS);
-      VecScatterCreate(Gread, outIS, _multRHS, indexIS, &_fromPetscToPadded);
-      VecScatterCreate(_multRHS, indexIS, Gread, outIS, &_fromPaddedToPetsc);
-
+      cudaMemcpy(_batch_b_values_d, petscArray, (size_t)2 * (size_t)localGSize * (size_t)sizeof(double), cudaMemcpyDeviceToDevice);
+      VecCUDARestoreArray(Gread, &petscArray);
+      VecDestroy(&Gread);
+      std::cout << "cuDSSBackend::allocateGread : Allocating Gread with size " << localGSize << std::endl;
+      VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_batch_b_values_d, &Gread);
       #endif
     }
     
@@ -443,7 +531,3 @@ namespace gmshddm
     template class cuDSSBackend<std::complex<float>>;
   } // namespace problem
 } // namespace gmshddm
-
-// General TODO : -> Try to not use copys when possible (use pointers) -> can't since I have to do some filling ?
-// Sparse for the SPMV/SPMM ? -> Need to find libs that can handle it OR do it myself (omg)
-// -> Need to find a way to handle the case where the memory is not enough for the batched magma routine (do multiple batch ?)

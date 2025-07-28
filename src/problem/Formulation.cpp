@@ -112,6 +112,9 @@ namespace gmshddm
         break;
 
       case GPUBackendType::CUDSS:
+        // Sanity check
+        _useGPUMRES = true; // CUDSS uses GPUMRES
+        _useSparseMult = true; // CUDSS uses sparse multiplication
         _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
         break;
       
@@ -2289,8 +2292,6 @@ namespace gmshddm
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
-      //VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
-
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _gpuBackend->updateFactRHS(algebraicHelpers.Gread);
@@ -2726,6 +2727,7 @@ namespace gmshddm
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
         _gpuBackend->getSolution(this->_volumePhysicalSols);
+
         // Scale the solution
         // ToDo Not do that
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
@@ -3333,7 +3335,7 @@ namespace gmshddm
         }
       }
       PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize, dataIS.data(), PETSC_COPY_VALUES, &outputIS));
-      //ISView(outputIS, PETSC_VIEWER_STDOUT_WORLD); -> correct on lumi 
+      
       algebraicHelpers.globalInterfaceScatterIndicesOut = std::move(dataIS);
       // Cleanup
       if (algebraicHelpers.globalInterfaceScatter) {
