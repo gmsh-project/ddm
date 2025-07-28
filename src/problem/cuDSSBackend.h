@@ -67,10 +67,10 @@ namespace gmshddm
         unsigned* _ids;
         unsigned* _vectorSize;
         int _MPI_RANK;
-        int* _n; 
+        int* _m;
+        int* _n;
         int* _nnz;
         int* _nrhs;
-        int _totalN = 0; // Total size of x vectors
         int _totalNRHS = 0; // Total number of RHS vectors
         unsigned _totalNDom;
         size_t _requiredMemory = 0;
@@ -81,24 +81,28 @@ namespace gmshddm
         cudssConfig_t _solverConfig;
         cudssData_t _solverData;
 
-        cudssMatrix_t _A, _B, _X; // Matrices for the solve
+        cudssMatrix_t _A, _B, _X, _SOL; // Matrices for the solve
 
         // pointers arrays are like _dA_array in magma
         // pointer 0 is used to store the contiguous data 
 
         Cuda_Scalar ** _batch_x_pointers_h = nullptr; // Array of DEVICE pointers on the HOST (used to create the same array on the DEVICE)
+        Cuda_Scalar ** _batch_sol_pointers_h = nullptr;
         Cuda_Scalar ** _batch_b_pointers_h = nullptr; // Array of DEVICE pointers on the HOST (used to create the same array on the DEVICE)
+        
         void ** _batch_x_pointers_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
+        void ** _batch_sol_pointers_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
         void ** _batch_b_pointers_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
 
         Cuda_Scalar * _batch_b_values_h = nullptr; // Concatenated array that contains all the vectors (on the HOST) -> used to transfer data to the DEVICE
         Cuda_Scalar * _batch_x_values_h = nullptr; // Concatenated array that contains all the vectors (on the HOST) -> used to transfer data from the DEVICE
+        Cuda_Scalar * _batch_sol_values_h = nullptr;
         void * _batch_b_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
         void * _batch_x_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
+        void * _batch_sol_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
 
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
-        Vec _multRHS;
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
 
