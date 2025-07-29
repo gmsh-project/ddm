@@ -418,7 +418,7 @@ namespace gmshddm
         PetscInt m, n;
         auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
         MatGetSize(matrix, &m, &n);
-        std::cout << "Matrix " << i << " : " << _ids[i] << ", m = " << m << ", n = " << n << std::endl;
+        //std::cout << "Matrix " << i << " : " << _ids[i] << ", m = " << m << ", n = " << n << std::endl;
         for (int j = 0; j < m; ++j) {
           for (int k = 0; k < n; ++k) {
             PetscScalar value;
