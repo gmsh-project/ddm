@@ -450,6 +450,54 @@ if (ENABLE_CUDSS)
   endif()
 endif()
 
+if(ENABLE_SUPERLUDIST)
+  SET(SUPERLUDIST_LIBRARIES)
+  SET(SUPERLUDIST_INCLUDE_DIR)
+
+  find_library(SUPERLUDIST_LIB superlu_dist
+    HINTS $ENV{SUPERLUDIST_DIR} /usr/local
+    PATH_SUFFIXES lib)
+
+  find_path(SUPERLUDIST_INCLUDE_DIR superlu_defs.h 
+    HINTS $ENV{SUPERLUDIST_HOME} /usr/local
+    PATH_SUFFIXES include)
+  
+  if(SUPERLUDIST_LIB AND SUPERLUDIST_INCLUDE_DIR)
+    if (NOT CUDA_FOUND AND NOT HIP_FOUND)
+      find_package(CUDA QUIET)
+      if(CUDA_FOUND)
+        set_config_option("CUDA" USE_CUDA)
+        message(STATUS "CUDA version: ${CUDA_VERSION}")
+        set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Ajustez l'architecture selon vos besoins
+        list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
+        list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+      else()
+        message(STATUS "CUDA not found, searching for HIP")
+        find_package( HIP QUIET)
+        if (HIP_FOUND)
+          set_config_option("HIP" USE_HIP)
+          message( STATUS "HIP Version ${HIP_VERSION}" )
+          message( STATUS "HIP_INCLUDE_DIRS:   ${HIP_INCLUDE_DIRS}"   )
+          message( STATUS "GPU_TARGET:  ${GPU_TARGET}"   )
+
+          list(APPEND EXTRA_INCS ${HIP_INCLUDE_DIRS})
+          list(APPEND EXTRA_LIBS ${HIP_LIBRARIES})
+        else()
+          message(WARNING "Neither CUDA nor HIP found ! SUPERLUDIST might not link properly ! Continuing ...")
+        endif()
+      endif()
+    endif()
+    set_config_option("SUPERLUDIST" HAVE_SUPERLUDIST)
+    list(APPEND EXTRA_LIBS ${SUPERLUDIST_LIB})
+    list(APPEND EXTRA_INCS ${SUPERLUDIST_INCLUDE_DIR})
+    message(STATUS "Found SUPERLUDIST library: ${SUPERLUDIST_LIB}")
+    message(STATUS "Found SUPERLUDIST include: ${SUPERLUDIST_INCLUDE_DIR}")
+#   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -lsuperlu_dist")
+  else()
+    message(WARNING "Could not find SUPERLUDIST library. Disabling SUPERLUDIST.")
+  endif()
+endif()
+
 #----------------------------------
 #
 # F I N A L I Z E
