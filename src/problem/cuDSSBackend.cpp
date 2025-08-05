@@ -452,7 +452,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
       //VecView(Gread, PETSC_VIEWER_STDOUT_WORLD);
-      MatMult(_sparseFullMatrix, Gread, *_outgoingGVolumeVec);
+      MatMult(_sparseFullMatrix, _localG, *_outgoingGVolumeVec);
       //PetscInt localGSize;
       //VecGetLocalSize(*_outgoingGVolumeVec, &localGSize);
       //std::cout << "Size : " << localGSize << std::endl;
@@ -530,6 +530,7 @@ namespace gmshddm
       VecDestroy(&Gread);
       std::cout << "cuDSSBackend::allocateGread : Allocating Gread with size " << localGSize << std::endl;
       VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_batch_b_values_d, &Gread);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, localGSize, (PetscScalar*)_batch_b_values_d, &_localG); // Local G vector
       #endif
     }
     
