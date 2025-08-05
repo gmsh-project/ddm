@@ -483,6 +483,12 @@ namespace gmshddm
       }
       std::cout << "cuDSSBackend::factAndSolve : Solve phase executed" << std::endl;
 
+      // Debug stuff
+      // GPU Memory usage
+      size_t freeMem, totalMem;
+      cudaMemGetInfo(&freeMem, &totalMem);
+      std::cout << "cuDSSBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+
       #endif
     }
 
