@@ -103,6 +103,9 @@ namespace gmshddm
 
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
+
+        Vec _localG; // Probably a better way to do this but PETSC doc sucks so IDK
+
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
 
