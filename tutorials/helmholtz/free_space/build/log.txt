@@ -1,0 +1,137 @@
+GmshDDM (GmshFEM) (1 thread):[0m
+# June 19, 2025, 14:03:29[0m
+# ./tuto -nDom 10 -L 1 -magma 1 -gpumres 1 -log_view_gpu_time -use_gpu_aware_mpi 1 -log_view :perfs.txt -saveSolution 1 -sparseMult 1 -order 1 [0m
+Info    : Meshing 1D...
+Info    : [  0%] Meshing curve 1 (Line)
+Info    : [ 10%] Meshing curve 2 (Line)
+Info    : [ 20%] Meshing curve 3 (Line)
+Info    : [ 30%] Meshing curve 4 (Line)
+Info    : [ 40%] Meshing curve 5 (Line)
+Info    : [ 50%] Meshing curve 6 (Line)
+Info    : [ 60%] Meshing curve 7 (Line)
+Info    : [ 60%] Meshing curve 8 (Line)
+Info    : [ 70%] Meshing curve 9 (Line)
+Info    : [ 80%] Meshing curve 10 (Line)
+Info    : [ 90%] Meshing curve 11 (Line)
+Info    : [100%] Meshing curve 12 (Line)
+Info    : Done meshing 1D (Wall 0.00220692s, CPU 0.001193s)
+Info    : Meshing 2D...
+Info    : [  0%] Meshing surface 1 (Plane, Frontal-Delaunay)
+Info    : [ 30%] Meshing surface 2 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 3 (Plane, Frontal-Delaunay)
+Info    : [ 80%] Meshing surface 4 (Plane, Frontal-Delaunay)
+Info    : Done meshing 2D (Wall 0.037276s, CPU 0.035283s)
+Info    : Meshing 3D...
+Info    : Done meshing 3D (Wall 0.00036137s, CPU 4.2e-05s)
+Info    : 532 nodes 1112 elements
+Info	: Model name is free_space[0m
+Source 0 at (0.4, 0.4)
+Info	: Pre-processing Helmholtz...[0m
+Info	:  - Subdomain 0:[0m
+Info	:   * Subdomain size: 142 dofs[0m
+Info	:   * Interface size: 22 dofs:[0m
+Info	:    · Interface 'g(0, 1)' size: 11 dofs[0m
+Info	:    · Interface 'g(0, 2)' size: 11 dofs[0m
+Info	:  - Subdomain 1:[0m
+Info	:   * Subdomain size: 145 dofs[0m
+Info	:   * Interface size: 22 dofs:[0m
+Info	:    · Interface 'g(1, 0)' size: 11 dofs[0m
+Info	:    · Interface 'g(1, 3)' size: 11 dofs[0m
+Info	:  - Subdomain 2:[0m
+Info	:   * Subdomain size: 145 dofs[0m
+Info	:   * Interface size: 22 dofs:[0m
+Info	:    · Interface 'g(2, 0)' size: 11 dofs[0m
+Info	:    · Interface 'g(2, 3)' size: 11 dofs[0m
+Info	:  - Subdomain 3:[0m
+Info	:   * Subdomain size: 143 dofs[0m
+Info	:   * Interface size: 22 dofs:[0m
+Info	:    · Interface 'g(3, 1)' size: 11 dofs[0m
+Info	:    · Interface 'g(3, 2)' size: 11 dofs[0m
+Info	: Assembling Algebraic matrices[0m
+Info	:  - Assembling volume_0[0m
+Info	:  - Assembling volume_1[0m
+Info	:  - Assembling volume_2[0m
+Info	:  - Assembling volume_3[0m
+Info	: _setupG_ijIndices done.[0m
+Info	: All rstart values gathered:[0m
+Info	: 0 88 [0m
+Info	: Building volume to interface scatterers[0m
+Info	: Preprocessing of algebraic part is done.[0m
+Info	:  - Assembling volume_0[0m
+Info	:  - Assembling volume_1[0m
+Info	:  - Assembling volume_2[0m
+Info	:  - Assembling volume_3[0m
+Info	: Volume and surface : 0 0[0m
+Info	: Subdomain 0 Volume memory estimate (Cholesky): 0.00 [B][0m
+Info	: Volume and surface : 0 0[0m
+Info	: Subdomain 1 Volume memory estimate (Cholesky): 0.00 [B][0m
+Info	: Volume and surface : 0 0[0m
+Info	: Subdomain 2 Volume memory estimate (Cholesky): 0.00 [B][0m
+Info	: Volume and surface : 0 0[0m
+Info	: Subdomain 3 Volume memory estimate (Cholesky): 0.00 [B][0m
+Info	:  - NUMRHS :  1[0m
+Info	:  - Solving volume_0[0m
+Info	:  - Solving volume_1[0m
+Info	:  - Solving volume_2[0m
+Info	:  - Solving volume_3[0m
+_solveAllVolumeAndExtractRhs: fact done in 0.0351605s on rank 0.[0m
+Info	: Done DDM assembling in 0.83241s[0m
+Info	: Done pre-processing and assembling in 0.877786s[0m
+Info	: Solving Helmholtz using gmres...[0m
+Has a monitor ? 0[0m
+Info	:  - Iteration 0: absolute residual = 14.0704, relative residual = 1[0m
+Info	:  - Iteration 1: absolute residual = 8.34805, relative residual = 0.593305[0m
+Info	:  - Iteration 2: absolute residual = 4.61595, relative residual = 0.328061[0m
+Info	:  - Iteration 3: absolute residual = 2.68498, relative residual = 0.190825[0m
+Info	:  - Iteration 4: absolute residual = 1.55823, relative residual = 0.110745[0m
+Info	:  - Iteration 5: absolute residual = 0.907742, relative residual = 0.0645143[0m
+Info	:  - Iteration 6: absolute residual = 0.541416, relative residual = 0.038479[0m
+Info	:  - Iteration 7: absolute residual = 0.327895, relative residual = 0.0233039[0m
+Info	:  - Iteration 8: absolute residual = 0.225269, relative residual = 0.0160101[0m
+Info	:  - Iteration 9: absolute residual = 0.167747, relative residual = 0.011922[0m
+Info	:  - Iteration 10: absolute residual = 0.109623, relative residual = 0.00779107[0m
+Info	:  - Iteration 11: absolute residual = 0.0590416, relative residual = 0.00419615[0m
+Info	:  - Iteration 12: absolute residual = 0.0437116, relative residual = 0.00310663[0m
+Info	:  - Iteration 13: absolute residual = 0.0328667, relative residual = 0.00233587[0m
+Info	:  - Iteration 14: absolute residual = 0.024554, relative residual = 0.00174508[0m
+Info	:  - Iteration 15: absolute residual = 0.0185254, relative residual = 0.00131662[0m
+Info	:  - Iteration 16: absolute residual = 0.0144925, relative residual = 0.00103[0m
+Info	:  - Iteration 17: absolute residual = 0.011717, relative residual = 0.000832739[0m
+Info	:  - Iteration 18: absolute residual = 0.00971029, relative residual = 0.000690121[0m
+Info	:  - Iteration 19: absolute residual = 0.00742469, relative residual = 0.000527681[0m
+Info	:  - Iteration 20: absolute residual = 0.00560608, relative residual = 0.000398431[0m
+Info	:  - Iteration 21: absolute residual = 0.0042171, relative residual = 0.000299714[0m
+Info	:  - Iteration 22: absolute residual = 0.0022191, relative residual = 0.000157714[0m
+Info	:  - Iteration 23: absolute residual = 0.00164757, relative residual = 0.000117095[0m
+Info	:  - Iteration 24: absolute residual = 0.00106765, relative residual = 7.58789e-05[0m
+Info	:  - Iteration 25: absolute residual = 0.00075165, relative residual = 5.34206e-05[0m
+Info	:  - Iteration 26: absolute residual = 0.00059873, relative residual = 4.25524e-05[0m
+Info	:  - Iteration 27: absolute residual = 0.000479866, relative residual = 3.41046e-05[0m
+Info	:  - Iteration 28: absolute residual = 0.00032303, relative residual = 2.29581e-05[0m
+Info	:  - Iteration 29: absolute residual = 0.00020576, relative residual = 1.46236e-05[0m
+Info	:  - Iteration 30: absolute residual = 0.0001628, relative residual = 1.15704e-05[0m
+Info	:  - Iteration 31: absolute residual = 0.000144947, relative residual = 1.03016e-05[0m
+Info	:  - Iteration 32: absolute residual = 0.000119576, relative residual = 8.49841e-06[0m
+Info	:  - Iteration 33: absolute residual = 9.49911e-05, relative residual = 6.75113e-06[0m
+Info	:  - Iteration 34: absolute residual = 6.90837e-05, relative residual = 4.90986e-06[0m
+Info	:  - Iteration 35: absolute residual = 5.73966e-05, relative residual = 4.07924e-06[0m
+Info	:  - Iteration 36: absolute residual = 4.68184e-05, relative residual = 3.32744e-06[0m
+Info	:  - Iteration 37: absolute residual = 3.73597e-05, relative residual = 2.6552e-06[0m
+Info	:  - Iteration 38: absolute residual = 2.80831e-05, relative residual = 1.9959e-06[0m
+Info	:  - Iteration 39: absolute residual = 2.26454e-05, relative residual = 1.60943e-06[0m
+Info	:  - Iteration 40: absolute residual = 1.65121e-05, relative residual = 1.17353e-06[0m
+Info	:  - Iteration 41: absolute residual = 1.30075e-05, relative residual = 9.24458e-07[0m
+Info	: Computing final solution with isAlgebraic = 1[0m
+Info	: Done solving in 0.0896418s[0m
+Info    : Writing 'u_rhs_rank_0.msh'...
+Info    : Done writing 'u_rhs_rank_0.msh'
+WARNING! There are options you set that were not used!
+WARNING! could be spelling mistake, etc!
+There are 7 unused database options. They are:
+Option left: name:-gpumres value: 1 source: command line
+Option left: name:-L value: 1 source: command line
+Option left: name:-magma value: 1 source: command line
+Option left: name:-nDom value: 10 source: command line
+Option left: name:-order value: 1 source: command line
+Option left: name:-saveSolution value: 1 source: command line
+Option left: name:-sparseMult value: 1 source: command line

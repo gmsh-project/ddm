@@ -1,0 +1,93 @@
+GmshDDM (GmshFEM) (1 thread):[0m
+# July 31, 2025, 15:14:23[0m
+# ./tuto -nDom 3 -L 100 -lc 0.042 -magma 0 -gpumres 0 -log_view_gpu_time -use_gpu_aware_mpi 0 -log_view :perfs.txt -saveSolution 1 -sparseMult 0 -vbatch 0 -order 5 -ksp_gmres_restart 20 [0m
+Info    : Reading './WaveguideMesh3-1.000000-100.000000-0.042000-5.msh'...
+Info    : 21 entities
+Info    : 1439416 nodes
+Info    : [  0%] Reading nodes                                                                                Info    : [ 10%] Reading nodes                                                                                Info    : [ 20%] Reading nodes                                                                                Info    : [ 30%] Reading nodes                                                                                Info    : [ 40%] Reading nodes                                                                                Info    : [ 50%] Reading nodes                                                                                Info    : [ 60%] Reading nodes                                                                                Info    : [ 70%] Reading nodes                                                                                Info    : [ 80%] Reading nodes                                                                                Info    : [ 90%] Reading nodes                                                                                                                                                                Info    : 61952 elements
+Info    : Done reading './WaveguideMesh3-1.000000-100.000000-0.042000-5.msh'
+Subdomains constructed
+Topology constructed
+Using CUDSS as a GPU Backend.[0m
+Using CUDA.[0m
+PetscDevice Object: 1 MPI process
+  type: cuda
+  id: 0
+  [0] name: NVIDIA RTX 3000 Ada Generation Laptop GPU
+    Compute capability: 8.9
+    Multiprocessor Count: 36
+    Maximum Grid Dimensions: 2147483647 x 65535 x 65535
+    Maximum Block Dimensions: 1024 x 1024 x 64
+    Maximum Threads Per Block: 1024
+    Warp Size: 32
+    Total Global Memory (bytes): 8187084800
+    Total Constant Memory (bytes): 65536
+    Shared Memory Per Block (bytes): 49152
+    Multiprocessor Clock Rate (KHz): 1530000
+    Memory Clock Rate (KHz): 8001000
+    Memory Bus Width (bits): 128
+    Peak Memory Bandwidth (GB/s): 256.032000
+    Can map host memory: PETSC_TRUE
+    Can execute multiple kernels concurrently: PETSC_TRUE
+Rank 0 using device 0
+Topology size: 3
+End of Forumaltion constructor
+SubdomainField constructor done
+u constraints done
+InterfaceField constructor done
+Corner constraint done
+Interface field constructed
+Terms added to the formulation
+Pre-prepro time: 173 ms
+Info	: Pre-processing Helmholtz...[0m
+Info	: Assembling Algebraic matrices[0m
+Info	: _setupG_ijIndices done.[0m
+Info	: All rstart values gathered:[0m
+Info	: 0 480 [0m
+Info	: Building volume to interface scatterers[0m
+Info	: Preprocessing of algebraic part is done.[0m
+Info	: Setting up global interface scatter.[0m
+Info	: Global interface scatter setup complete.[0m
+NUMRHS = 1
+m_total = 1416223, n_total = 480
+curr_m = 1416223, curr_n = 480
+m_total = 1416223, n_total = 480
+Required sparse memory : 0.000211712
+Info	:  - NUMRHS :  1[0m
+Info	:  - Solving volume_0[0m
+m_total = 1416223, numRhs = 1
+cuDSSBackend::factAndSolve : Analysis phase executed
+cuDSSBackend::factAndSolve : Factorization phase executed
+cuDSSBackend::factAndSolve : Solve phase executed
+_solveAllVolumeAndExtractRhs: fact done in 3.21259s on rank 0.[0m
+Info	: Done DDM assembling in 18.208s[0m
+cuDSSBackend::createOutgoingGVolumes : outgoingGVolumeVec created with size 1416223 and position 1416223
+Info	: Done pre-processing and assembling in 21.341s[0m
+Info	: Solving Helmholtz using gmres...[0m
+Local G size = 480
+cuDSSBackend::allocateGread : Allocating Gread with size 480
+Has a monitor ? 0[0m
+Info	:  - Iteration 0: absolute residual = 89.5194, relative residual = 1[0m
+Info	:  - Iteration 1: absolute residual = 63.2998, relative residual = 0.707107[0m
+Info	:  - Iteration 2: absolute residual = 8.86933, relative residual = 0.0990771[0m
+Info	:  - Iteration 3: absolute residual = 6.30257, relative residual = 0.0704045[0m
+Info	:  - Iteration 4: absolute residual = 1.26689e-09, relative residual = 1.41522e-11[0m
+Info	: Computing final solution with isAlgebraic = 1[0m
+Info	: Done solving in 0.377844s[0m
+Info    : Writing './mesh.msh'...
+Info    : Done writing './mesh.msh'
+Info    : Writing './u_0.msh'...
+Info    : Done writing './u_0.msh'
+Info	: Time to save solution: 1298 ms[0m
+WARNING! There are options you set that were not used!
+WARNING! could be spelling mistake, etc!
+There are 9 unused database options. They are:
+Option left: name:-gpumres value: 0 source: command line
+Option left: name:-L value: 100 source: command line
+Option left: name:-lc value: 0.042 source: command line
+Option left: name:-magma value: 0 source: command line
+Option left: name:-nDom value: 3 source: command line
+Option left: name:-order value: 5 source: command line
+Option left: name:-saveSolution value: 1 source: command line
+Option left: name:-sparseMult value: 0 source: command line
+Option left: name:-vbatch value: 0 source: command line
