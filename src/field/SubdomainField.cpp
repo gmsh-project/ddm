@@ -45,7 +45,7 @@ namespace gmshddm
       _numOfFields = numOfFields;
       _fields.reserve(domains.numberOfSubdomains());
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
-        _fields.emplace_back(_name + "_" + std::to_string(i), domains(i), type, degree);
+        _fields.emplace_back(name + "_" + std::to_string(i), domains(i), type, degree);
       }
 #endif
 

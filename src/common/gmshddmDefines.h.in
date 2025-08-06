@@ -14,6 +14,7 @@
 #cmakedefine HAVE_MAGMA
 #cmakedefine HAVE_CUDSS
 #cmakedefine HAVE_SUPERLUDIST
+#cmakedefine HAVE_GINKGO
 #cmakedefine USE_CUDA
 #cmakedefine USE_HIP
 
