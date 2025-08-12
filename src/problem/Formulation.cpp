@@ -771,9 +771,13 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
 
       // If magma -> we suppose that we have lots of small domains -> //ise on the whole set of domains instead of per domains
-      // Not necessary if FEM compiled without OpenMP
-      if (_useGPUMRES){
+      // If sparse -> We suppose that we have a few big domains -> //ise per domain
+      if(_gpuBackendType == gmshddm::problem::GPUBackendType::MAGMA) {
+        std::cout << "Using MAGMA backend with maxThreads = 1" << std::endl;
         gmshfem::common::Options::instance()->maxThreads = 1;
+        //omp_set_max_active_levels(2);
+      } else {
+        gmshfem::common::Options::instance()->maxThreads = omp_get_thread_num();
         //omp_set_max_active_levels(2);
       }
 
