@@ -29,7 +29,7 @@ namespace gmshddm
       PetscDevice _device;
 #ifdef USE_CUDA
       PetscDeviceCreate(PETSC_DEVICE_CUDA, PETSC_DECIDE, &_device);
-#elif USE_HIP
+#elif defined(USE_HIP)
       PetscDeviceCreate(PETSC_DEVICE_HIP, PETSC_DECIDE, &_device);
 #endif
       PetscDeviceView(_device, NULL);
@@ -745,7 +745,9 @@ namespace gmshddm
       //     magma_zprint_gpu( _lddx, _numMatrices, _d_X, _lddx, _queue);
       //   }
       // }
-      std::cout << "factPlusSolve end" <<std::endl;
+      size_t freeMem, totalMem;
+      cudaMemGetInfo(&freeMem, &totalMem);
+      std::cout << "MAGMABackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       #endif
     }
 

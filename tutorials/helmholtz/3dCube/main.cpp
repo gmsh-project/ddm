@@ -1,0 +1,270 @@
+#include "gmsh.h"
+#include "CompleteMesh.h"
+
+#include <fstream>
+#include <sys/stat.h>
+#include <chrono>
+#include <memory>
+
+#include <gmshddm/Formulation.h>
+#include <gmshddm/GmshDdm.h>
+#include <gmshddm/MPIInterface.h>
+#include <gmshfem/Message.h>
+#include <gmshfem/gmshfemDefines.h>
+#include <gmshddm/Options.h>
+
+using namespace gmshddm;
+using namespace gmshddm::common;
+using namespace gmshddm::domain;
+using namespace gmshddm::problem;
+using namespace gmshddm::field;
+using namespace gmshddm::mpi;
+
+using namespace gmshfem;
+using namespace gmshfem::domain;
+using namespace gmshfem::equation;
+using namespace gmshfem::problem;
+using namespace gmshfem::field;
+using namespace gmshfem::function;
+using namespace gmshfem::post;
+
+int main(int argc, char **argv)
+{
+  GmshDdm gmshDdm(argc, argv);
+
+  double pi = 3.14159265359;
+
+  unsigned int nDom = 3;
+  gmshDdm.userDefinedParameter(nDom, "nDom");
+  double Lx = 5;
+  double Ly = 5;
+  double Lz = 5;
+  double lc = 0.2;
+  double k = 2 * pi;
+  double kIn = 1.;
+  int order = 1;
+  int magma = 0;
+  int gpumres = 1;
+  int sparseMult = 1;
+  int savesolution = 1;
+  std::string iopath = ".";
+  int bSaveFunct = 0;
+  gmshDdm.userDefinedParameter(Lx, "Lx");
+  gmshDdm.userDefinedParameter(Ly, "Ly");
+  gmshDdm.userDefinedParameter(Lz, "Lz");
+  gmshDdm.userDefinedParameter(lc, "lc");
+  gmshDdm.userDefinedParameter(k, "k");
+  gmshDdm.userDefinedParameter(kIn, "kIn");
+  gmshDdm.userDefinedParameter(order, "order");
+  std::string gauss = "Gauss10";
+  gmshDdm.userDefinedParameter(gauss, "gauss");
+  gmshDdm.userDefinedParameter(magma, "magma");
+  gmshDdm.userDefinedParameter(gpumres, "gpumres");
+  gmshDdm.userDefinedParameter(savesolution, "saveSolution");
+  gmshDdm.userDefinedParameter(iopath, "iopath");
+  gmshDdm.userDefinedParameter(bSaveFunct, "saveFunction");
+  gmshDdm.userDefinedParameter(sparseMult, "sparseMult");
+  bool useMagma = (magma != 0);
+  bool useGPUMRES = (gpumres != 0);
+  bool useSparseMult = (sparseMult != 0);
+  bool saveSolution = (savesolution != 0);
+  bool saveFunction = (bSaveFunct != 0);
+
+  if (useGPUMRES)
+    std::cout << "Using GPU GMRES" << std::endl;
+
+  if (useSparseMult)
+    std::cout << "Using sparse matrix multiplication" << std::endl;
+
+  // test iopath existance
+  struct stat sb;
+  if (iopath != ".") {
+    if (!stat(iopath.c_str(), &sb) == 0)
+      iopath = ".";
+  }
+
+  // // Build geometry and mesh using gmsh API
+  // std::string meshName = iopath + "/WaveguideMesh";
+  // meshName += std::to_string(nDom);
+  // meshName += "-";
+  // meshName += std::to_string(l);
+  // meshName += "-";
+  // meshName += std::to_string(L);
+  // meshName += "-";
+  // meshName += std::to_string(lc);
+  // meshName += "-";
+  // meshName += std::to_string(order);
+  // std::ifstream file(meshName + ".msh");
+  // if (file.fail()){
+  //   waveguide(nDom, l, L, lc, meshName, order);
+  // } else {
+  //   gmsh::open(meshName + ".msh");
+  // }
+
+  std::vector< std::tuple< double, double, double > > sources;
+  sources.emplace_back(Lx*0.5, Ly*0.5, 0.1);
+
+  std::unique_ptr< example::AbstractMesh > mesh;
+  bool mustGenerate = true;
+  bool loadMesh = false;
+  gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
+
+  auto rank = mpi::getMPIRank();
+
+  if(loadMesh) {
+    mustGenerate = false;
+    if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
+  }
+  std::cout << "Rank " << rank << " will generate mesh with nDom = " << nDom << std::endl;
+  if(mustGenerate && rank == 0) {
+    // Define mesh step, independantly of the partition type
+    example::CompleteMesh::generate("crustal", lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, false); //false -> Coarse before partition idk what it does
+  }
+  std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
+
+  gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
+
+  mesh = std::make_unique< example::CompleteMesh >("crustal", nDom, std::nullopt, false);
+
+  if (rank == 0) gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
+    mpi::barrier();
+
+  // Debut préprépro timer
+  auto start = std::chrono::high_resolution_clock::now();
+
+  Subdomain omega(nDom);
+  Subdomain gammaOut(nDom);
+  Interface sigma(nDom);
+
+  for(unsigned d = 0; d < nDom; ++d) {
+    omega(d) = mesh->getOmega(d);
+    gammaOut(d) = mesh->getGamma(d);
+    for(auto pair : mesh->getNonOverlappingInterfaces(d)) {
+      gmshfem::msg::debug << "Adding interface " << d << " -> " << pair.first << gmshfem::msg::endl;
+      sigma(d, pair.first) = pair.second;
+    }
+  }
+
+  auto topology = mesh->genTopology();
+
+  std::cout << "Topology constructed" << std::endl;
+
+  // Create DDM formulation
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, gmshddm::problem::GPUBackendType::CUDSS, useGPUMRES, useSparseMult);
+
+  // Create fields
+  // TODO : Why is it HierarchicalH1 broken ???
+  //SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
+  std::cout << "SubdomainField constructor done" << std::endl;
+
+  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
+  std::cout << "InterfaceField constructor done" << std::endl;
+
+  std::complex< double > im(0., 1.);
+
+  // Tell to the formulation that g is field that have to be exchanged between subdomains
+  formulation.addInterfaceField(g);
+
+  std::cout << "Interface field constructed" << std::endl;
+
+  // Add terms to the formulation
+#pragma omp parallel for
+  for(unsigned int i = 0; i < nDom; ++i) {
+    // VOLUME TERMS
+    formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
+    formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
+    formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaOut(i), gauss);
+
+    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+      const unsigned int j = topology[i][jj];
+      formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
+      formulation(i).integral(formulation.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
+
+      formulation.algebraicArtificialSourceTerm(formulation(i).integral(-dof(g(i, j)), tf(u(i)), sigma(i, j), gauss));
+    }
+
+    for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
+      const unsigned int j = topology[i][jj];
+      formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(2. * im * k * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+
+      formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
+    }
+  }
+
+  int srcIdx = 0;
+  for(const auto &src : mesh->getAllSources()) {
+    for(unsigned int i = 0; i < nDom; ++i) {
+      formulation(i).setCurrentRHS(srcIdx);
+      formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
+    }
+    srcIdx++;
+  }
+  
+  std::cout << "Terms added to the formulation" << std::endl; // Suprisingly fast
+
+  auto time = std::chrono::high_resolution_clock::now();
+  std::cout << "Pre-prepro time: " << std::chrono::duration_cast<std::chrono::milliseconds>(time - start).count() << " ms" << std::endl;
+
+  // Solve the DDM formulation
+  formulation.pre();
+  /*if (!formulation.checkSameMVPonOnes(1)) {
+    gmshfem::msg::error << "The MVPs are not the same on both MVPs." << gmshfem::msg::endl;
+    //auto mat = formulation.computeMatrix();
+    //mat.save("Mymatrix");
+    exit(0);
+  }
+  if (!formulation.checkCorrectMMP(1)) {
+    gmshfem::msg::error << "The MMPs are not the same on both MVPs." << gmshfem::msg::endl;
+    //auto mat = formulation.computeMatrix();
+    //mat.save("Mymatrix");
+    exit(0);
+  }*/
+
+  /*gmshfem::msg::print << "Printing key" << gmshfem::msg::endl;
+  for (unsigned int i = 0; i < nDom; ++i) {
+    for (unsigned j : topology[i]) {
+      gmshfem::msg::print << "i = " << i << ", j = " << j << gmshfem::msg::endl;
+      for (auto [dofptr, val]: g(i,j))
+        gmshfem::msg::print << "dof " << dofptr->numDof() << " has type " << dofptr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " and entity " << dofptr->entity() << gmshfem::msg::endl;
+    }
+    gmshfem::msg::print << "-------" << gmshfem::msg::endl;
+  }*/
+  int iterMax = 1000000;
+  gmshDdm.userDefinedParameter(iterMax, "iter");
+  formulation.solve("gmres", 1e-6, iterMax, true);
+
+  if (saveSolution){
+    // gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
+    // gmsh::write(iopath + "/mesh.msh");
+  //   int mid = nDom / 2;
+  //   int array[15] = {0, 1, 2, 3, 4, mid - 2, mid - 1, mid, mid + 1, mid + 2, nDom - 5, nDom - 4, nDom - 3, nDom - 2, nDom - 1};
+  // for(unsigned int i = 0; i < 15; ++i) {
+  //   if(isItMySubdomain(array[i])) {
+  //     save(u(array[i]), omega(array[i]), "u_" + std::to_string(array[i]));
+  //     }
+  //   }
+    auto time = std::chrono::high_resolution_clock::now();
+    if (saveFunction){
+      save(u.buildUnifiedField(), u.getLocalDomain(), iopath + "/u_" + std::to_string(mpi::getMPIRank()));
+    } else {
+      u.save(omega, iopath + "/u_" + std::to_string(mpi::getMPIRank()));
+    }
+    auto time2 = std::chrono::high_resolution_clock::now();
+    auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(time2 - time).count();
+    gmshfem::msg::info << "Time to save solution: " << duration << " ms" << gmshfem::msg::endl;
+  }
+
+  bool save_matrix = false;
+  gmshDdm.userDefinedParameter(save_matrix, "save_iteration_matrix");
+  if (save_matrix) {
+    auto mat = formulation.computeMatrix();
+    msg::info << "nnz = " << mat.numberOfNonZero() << ", symmetric = " << mat.isSymmetric() << ", hermitian = " << mat.isHermitian() << msg::endl;
+    mat.save("Mymatrix");
+    mat.saveSpyPlot("Mymatrix");
+  }
+
+  return 0;
+}

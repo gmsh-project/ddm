@@ -57,6 +57,9 @@ namespace gmshddm
         return iDom / 2 % getMPISize() == getMPIRank();
       }
       else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::GROUPED) {
+        if (getMPISize() == 1)
+          return true; // Only one process, so all subdomains are mine
+        
         unsigned int domPerRank = common::Options::instance()->nDom / getMPISize();
         unsigned int rest = common::Options::instance()->nDom % getMPISize();
 

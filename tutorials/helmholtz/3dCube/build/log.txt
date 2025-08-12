@@ -1,0 +1,362 @@
+GmshDDM (GmshFEM) (1 thread):[0m
+# August 12, 2025, 15:38:13[0m
+# ./tuto -lc 0.1 -nDom 100 -magma 1 -gpumres 1 -use_gpu_aware_mpi 1 -sparseMult 1 -log_view_gpu_time-log_view :perfs.txt -saveSolution 1 -ksp_gmres_restart 20 [0m
+Using GPU GMRES
+Using sparse matrix multiplication
+Rank 0 will generate mesh with nDom = 100
+Creating cube with size: 5 x 5 x 5
+Info    : Meshing 1D...
+Info    : [  0%] Meshing curve 1 (Line)
+Info    : [ 10%] Meshing curve 2 (Line)
+Info    : [ 20%] Meshing curve 3 (Line)
+Info    : [ 30%] Meshing curve 4 (Line)
+Info    : [ 40%] Meshing curve 5 (Line)
+Info    : [ 50%] Meshing curve 6 (Line)
+Info    : [ 60%] Meshing curve 7 (Line)
+Info    : [ 60%] Meshing curve 8 (Line)
+Info    : [ 70%] Meshing curve 9 (Line)
+Info    : [ 80%] Meshing curve 10 (Line)
+Info    : [ 90%] Meshing curve 11 (Line)
+Info    : [100%] Meshing curve 12 (Line)
+Info    : Done meshing 1D (Wall 0.000781052s, CPU 0.000775s)
+Info    : Meshing 2D...
+Info    : [  0%] Meshing surface 1 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 2 (Plane, Frontal-Delaunay)
+Info    : [ 40%] Meshing surface 3 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 4 (Plane, Frontal-Delaunay)
+Info    : [ 70%] Meshing surface 5 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 6 (Plane, Frontal-Delaunay)
+Info    : Done meshing 2D (Wall 0.30604s, CPU 0.298957s)
+Info    : Meshing 3D...
+Info    : 3D Meshing 1 volume with 1 connected component
+Info    : Input mesh hash 41587aeb2edb2bba
+Info    : Creating an empty mesh with 17495 vertices
+Info    : Initialization of tet. mesh
+Info    : Delaunay of      17491 points on   1 threads - mesh.nvert: 4         
+Info    : All volumes of the BRep were found and colorized accordingly
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      47046 points on   1 threads - mesh.nvert: 17495     
+Info    :           -      42268 points filtered
+Info    :           =       4778 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      54553 points on   1 threads - mesh.nvert: 22273     
+Info    :           -      44290 points filtered
+Info    :           =      10263 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      73000 points on   1 threads - mesh.nvert: 32536     
+Info    :           -      52290 points filtered
+Info    :           =      20710 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      66256 points on   1 threads - mesh.nvert: 53246     
+Info    :           -      44222 points filtered
+Info    :           =      22034 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      25518 points on   1 threads - mesh.nvert: 75280     
+Info    :           -      15594 points filtered
+Info    :           =       9924 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of       3135 points on   1 threads - mesh.nvert: 85204     
+Info    :           -       1251 points filtered
+Info    :           =       1884 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of        256 points on   1 threads - mesh.nvert: 87088     
+Info    :           -         71 points filtered
+Info    :           =        185 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of          7 points on   1 threads - mesh.nvert: 87273     
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Improving      17353 tet. on   1 thrd (S & ER)
+Info    : Improving        628 tet. on   1 thrd (S & ER)
+Info    : Improving        132 tet. on   1 thrd (S & ER)
+Info    : Improving        109 tet. on   1 thrd (S & ER)
+Info    : Improving        105 tet. on   1 thrd (S & ER)
+Info    : Improving        105 tet. on   1 thrd (GSC)
+Info    : Improving          4 tet. on   1 thrd (S & ER)
+Info    : Improving          1 tet. on   1 thrd (S & ER)
+Info    : Improving          1 tet. on   1 thrd (GSC)
+Info    :  	Final tet. mesh contains 525387 tetrahedra
+Info    :  	Final tet. mesh contains 87280 vertices
+Info    : tEmptyMesh  	 = 	    0.049
+Info    : tVerifyBnd  	 = 	    0.008
+Info    : tBndRecovery	 = 	    0.000 (boundary not altered)
+Info    : tConvertMesh	 = 	    0.000 (nothing to convert)
+Info    : tRefine     	 = 	    0.477
+Info    : tOptimize   	 = 	    0.067
+Info    : Done meshing 3D (Wall 1.54079s, CPU 1.47245s)
+Info    : 87280 nodes 525996 elements
+Info    : Partitioning mesh...
+Info    : Running METIS with npart:100, sizeof(idx_t):64, ptype:rb, ufactor:default, ctype:shem, rtype:greedy, objtype:cut, minconn:default
+Info    : 100 partitions, 48026 total edge-cuts
+Info    : Done partitioning mesh (Wall 2.70756s, CPU 2.64357s)
+Info    :  - Repartition of 9 points: 0(min) 1(max) 0.09(avg)
+Info    :  - Repartition of 600 lines: 0(min) 35(max) 6(avg)
+Info    :  - Repartition of 34984 triangles: 0(min) 893(max) 349.84(avg)
+Info    :  - Repartition of 490403 tetrahedra: 4903(min) 4906(max) 4904.03(avg)
+Info    : Creating partition topology...
+Info    :  - Creating partition surfaces
+Info    :  - Creating partition curves
+Info    :  - Creating partition points
+Info    : Done creating partition topology (Wall 0.686691s, CPU 0.680634s)
+Info    : Writing 'crustal_100_0.msh'...
+Info    : Done writing 'crustal_100_0.msh'
+Info    : Clearing all models and views...
+Info    : Done clearing all models and views
+Rank 0 has finished generating mesh
+Info    : Reading 'crustal_100_0.msh'...
+Info    : 28 entities
+Info    : 100 partitions
+Info    : 2586 partition entities
+Info    : 87280 nodes
+Info    : 578486 elements
+Info    : [  0%] Reading elements                                                                                Info    : [ 10%] Reading elements                                                                                Info    : [ 20%] Reading elements                                                                                Info    : [ 30%] Reading elements                                                                                Info    : [ 40%] Reading elements                                                                                Info    : [ 50%] Reading elements                                                                                Info    : [ 60%] Reading elements                                                                                Info    : [ 70%] Reading elements                                                                                Info    : [ 80%] Reading elements                                                                                Info    : [ 90%] Reading elements                                                                                                                                                                Info    : Done reading 'crustal_100_0.msh'
+Info	: All ranks are done constructing mesh object of type CompleteMesh.[0m
+Info	: Number of sources: 1[0m
+Info	: Getting topology on rank 0 with size 100[0m
+Topology constructed
+Using CUDSS as a GPU Backend.[0m
+Using CUDA.[0m
+PetscDevice Object: 1 MPI process
+  type: cuda
+  id: 0
+  [0] name: NVIDIA RTX 3000 Ada Generation Laptop GPU
+    Compute capability: 8.9
+    Multiprocessor Count: 36
+    Maximum Grid Dimensions: 2147483647 x 65535 x 65535
+    Maximum Block Dimensions: 1024 x 1024 x 64
+    Maximum Threads Per Block: 1024
+    Warp Size: 32
+    Total Global Memory (bytes): 8187084800
+    Total Constant Memory (bytes): 65536
+    Shared Memory Per Block (bytes): 49152
+    Multiprocessor Clock Rate (KHz): 1530000
+    Memory Clock Rate (KHz): 8001000
+    Memory Bus Width (bits): 128
+    Peak Memory Bandwidth (GB/s): 256.032000
+    Can map host memory: PETSC_TRUE
+    Can execute multiple kernels concurrently: PETSC_TRUE
+Rank 0 using device 0
+Topology size: 100
+End of Forumaltion constructor
+SubdomainField constructor done
+InterfaceField constructor done
+Interface field constructed
+Terms added to the formulation
+Pre-prepro time: 213 ms
+Info	: Pre-processing Helmholtz...[0m
+Info	: Assembling Algebraic matrices[0m
+Info	: _setupG_ijIndices done.[0m
+Info	: All rstart values gathered:[0m
+Info	: 0 60830 [0m
+Info	: Building volume to interface scatterers[0m
+Info	: Preprocessing of algebraic part is done.[0m
+Info	: Setting up global interface scatter.[0m
+Info	: Global interface scatter setup complete.[0m
+NUMRHS = 1
+m_total = 174187, n_total = 60830
+curr_m = 174187, curr_n = 60830
+m_total = 174187, n_total = 60830
+Required sparse memory : 0.0231653
+Info	:  - NUMRHS :  1[0m
+Info	:  - Solving volume_0[0m
+m_total = 174187, numRhs = 1
+cuDSSBackend::factAndSolve : Analysis phase executed
+cuDSSBackend::factAndSolve : Factorization phase executed
+cuDSSBackend::factAndSolve : Solve phase executed
+cuDSSBackend::factAndSolve : Used GPU memory after factorization: 796.918 MB (9%)
+_solveAllVolumeAndExtractRhs: fact done in 1.19455s on rank 0.[0m
+Info	: Done DDM assembling in 15.37s[0m
+cuDSSBackend::createOutgoingGVolumes : outgoingGVolumeVec created with size 174187 and position 174187
+Info	: Done pre-processing and assembling in 16.4434s[0m
+Info	: Solving Helmholtz using gmres...[0m
+Local G size = 60830
+cuDSSBackend::allocateGread : Allocating Gread with size 60830
+Has a monitor ? 0[0m
+Info	:  - Iteration 0: absolute residual = 31.1671, relative residual = 1[0m
+Info	:  - Iteration 1: absolute residual = 20.0209, relative residual = 0.642374[0m
+Info	:  - Iteration 2: absolute residual = 14.9035, relative residual = 0.47818[0m
+Info	:  - Iteration 3: absolute residual = 12.3124, relative residual = 0.395046[0m
+Info	:  - Iteration 4: absolute residual = 10.7919, relative residual = 0.34626[0m
+Info	:  - Iteration 5: absolute residual = 9.76057, relative residual = 0.31317[0m
+Info	:  - Iteration 6: absolute residual = 8.852, relative residual = 0.284018[0m
+Info	:  - Iteration 7: absolute residual = 8.04665, relative residual = 0.258178[0m
+Info	:  - Iteration 8: absolute residual = 7.34877, relative residual = 0.235787[0m
+Info	:  - Iteration 9: absolute residual = 6.71608, relative residual = 0.215486[0m
+Info	:  - Iteration 10: absolute residual = 6.11567, relative residual = 0.196222[0m
+Info	:  - Iteration 11: absolute residual = 5.59054, relative residual = 0.179373[0m
+Info	:  - Iteration 12: absolute residual = 5.10047, relative residual = 0.163649[0m
+Info	:  - Iteration 13: absolute residual = 4.65856, relative residual = 0.149471[0m
+Info	:  - Iteration 14: absolute residual = 4.25572, relative residual = 0.136546[0m
+Info	:  - Iteration 15: absolute residual = 3.87303, relative residual = 0.124267[0m
+Info	:  - Iteration 16: absolute residual = 3.51142, relative residual = 0.112664[0m
+Info	:  - Iteration 17: absolute residual = 3.16633, relative residual = 0.101592[0m
+Info	:  - Iteration 18: absolute residual = 2.85572, relative residual = 0.0916264[0m
+Info	:  - Iteration 19: absolute residual = 2.5575, relative residual = 0.0820579[0m
+Info	:  - Iteration 20: absolute residual = 2.28956, relative residual = 0.0734609[0m
+Info	:  - Iteration 21: absolute residual = 2.08367, relative residual = 0.0668548[0m
+Info	:  - Iteration 22: absolute residual = 1.89625, relative residual = 0.0608413[0m
+Info	:  - Iteration 23: absolute residual = 1.72158, relative residual = 0.0552373[0m
+Info	:  - Iteration 24: absolute residual = 1.56162, relative residual = 0.0501048[0m
+Info	:  - Iteration 25: absolute residual = 1.41938, relative residual = 0.0455409[0m
+Info	:  - Iteration 26: absolute residual = 1.29313, relative residual = 0.0414902[0m
+Info	:  - Iteration 27: absolute residual = 1.17908, relative residual = 0.0378309[0m
+Info	:  - Iteration 28: absolute residual = 1.08111, relative residual = 0.0346876[0m
+Info	:  - Iteration 29: absolute residual = 0.992347, relative residual = 0.0318396[0m
+Info	:  - Iteration 30: absolute residual = 0.912001, relative residual = 0.0292617[0m
+Info	:  - Iteration 31: absolute residual = 0.837779, relative residual = 0.0268803[0m
+Info	:  - Iteration 32: absolute residual = 0.769302, relative residual = 0.0246832[0m
+Info	:  - Iteration 33: absolute residual = 0.706133, relative residual = 0.0226564[0m
+Info	:  - Iteration 34: absolute residual = 0.647448, relative residual = 0.0207735[0m
+Info	:  - Iteration 35: absolute residual = 0.591153, relative residual = 0.0189673[0m
+Info	:  - Iteration 36: absolute residual = 0.537661, relative residual = 0.0172509[0m
+Info	:  - Iteration 37: absolute residual = 0.485977, relative residual = 0.0155927[0m
+Info	:  - Iteration 38: absolute residual = 0.437378, relative residual = 0.0140333[0m
+Info	:  - Iteration 39: absolute residual = 0.391757, relative residual = 0.0125696[0m
+Info	:  - Iteration 40: absolute residual = 0.34705, relative residual = 0.0111352[0m
+Info	:  - Iteration 41: absolute residual = 0.31821, relative residual = 0.0102098[0m
+Info	:  - Iteration 42: absolute residual = 0.29255, relative residual = 0.00938651[0m
+Info	:  - Iteration 43: absolute residual = 0.268844, relative residual = 0.00862591[0m
+Info	:  - Iteration 44: absolute residual = 0.247336, relative residual = 0.00793583[0m
+Info	:  - Iteration 45: absolute residual = 0.228205, relative residual = 0.007322[0m
+Info	:  - Iteration 46: absolute residual = 0.210477, relative residual = 0.00675319[0m
+Info	:  - Iteration 47: absolute residual = 0.19414, relative residual = 0.00622901[0m
+Info	:  - Iteration 48: absolute residual = 0.178234, relative residual = 0.00571866[0m
+Info	:  - Iteration 49: absolute residual = 0.163598, relative residual = 0.00524906[0m
+Info	:  - Iteration 50: absolute residual = 0.150102, relative residual = 0.00481606[0m
+Info	:  - Iteration 51: absolute residual = 0.137441, relative residual = 0.00440981[0m
+Info	:  - Iteration 52: absolute residual = 0.1254, relative residual = 0.00402349[0m
+Info	:  - Iteration 53: absolute residual = 0.114449, relative residual = 0.00367212[0m
+Info	:  - Iteration 54: absolute residual = 0.104277, relative residual = 0.00334573[0m
+Info	:  - Iteration 55: absolute residual = 0.095162, relative residual = 0.00305329[0m
+Info	:  - Iteration 56: absolute residual = 0.086858, relative residual = 0.00278685[0m
+Info	:  - Iteration 57: absolute residual = 0.0791882, relative residual = 0.00254077[0m
+Info	:  - Iteration 58: absolute residual = 0.07202, relative residual = 0.00231077[0m
+Info	:  - Iteration 59: absolute residual = 0.0654648, relative residual = 0.00210045[0m
+Info	:  - Iteration 60: absolute residual = 0.0591615, relative residual = 0.00189821[0m
+Info	:  - Iteration 61: absolute residual = 0.0544951, relative residual = 0.00174849[0m
+Info	:  - Iteration 62: absolute residual = 0.0505435, relative residual = 0.0016217[0m
+Info	:  - Iteration 63: absolute residual = 0.0471163, relative residual = 0.00151173[0m
+Info	:  - Iteration 64: absolute residual = 0.0439145, relative residual = 0.001409[0m
+Info	:  - Iteration 65: absolute residual = 0.0410024, relative residual = 0.00131557[0m
+Info	:  - Iteration 66: absolute residual = 0.0382666, relative residual = 0.00122779[0m
+Info	:  - Iteration 67: absolute residual = 0.0357282, relative residual = 0.00114634[0m
+Info	:  - Iteration 68: absolute residual = 0.0332232, relative residual = 0.00106597[0m
+Info	:  - Iteration 69: absolute residual = 0.0309044, relative residual = 0.000991573[0m
+Info	:  - Iteration 70: absolute residual = 0.0286926, relative residual = 0.000920606[0m
+Info	:  - Iteration 71: absolute residual = 0.0266417, relative residual = 0.000854802[0m
+Info	:  - Iteration 72: absolute residual = 0.0246605, relative residual = 0.000791236[0m
+Info	:  - Iteration 73: absolute residual = 0.0228619, relative residual = 0.000733529[0m
+Info	:  - Iteration 74: absolute residual = 0.0211472, relative residual = 0.00067851[0m
+Info	:  - Iteration 75: absolute residual = 0.0195834, relative residual = 0.000628335[0m
+Info	:  - Iteration 76: absolute residual = 0.0181049, relative residual = 0.000580898[0m
+Info	:  - Iteration 77: absolute residual = 0.0167196, relative residual = 0.000536452[0m
+Info	:  - Iteration 78: absolute residual = 0.0154298, relative residual = 0.000495067[0m
+Info	:  - Iteration 79: absolute residual = 0.0142216, relative residual = 0.000456302[0m
+Info	:  - Iteration 80: absolute residual = 0.0130278, relative residual = 0.000417998[0m
+Info	:  - Iteration 81: absolute residual = 0.0120319, relative residual = 0.000386044[0m
+Info	:  - Iteration 82: absolute residual = 0.0111731, relative residual = 0.000358492[0m
+Info	:  - Iteration 83: absolute residual = 0.0103955, relative residual = 0.000333541[0m
+Info	:  - Iteration 84: absolute residual = 0.00966275, relative residual = 0.000310031[0m
+Info	:  - Iteration 85: absolute residual = 0.00897145, relative residual = 0.00028785[0m
+Info	:  - Iteration 86: absolute residual = 0.00832957, relative residual = 0.000267256[0m
+Info	:  - Iteration 87: absolute residual = 0.0077362, relative residual = 0.000248217[0m
+Info	:  - Iteration 88: absolute residual = 0.007185, relative residual = 0.000230532[0m
+Info	:  - Iteration 89: absolute residual = 0.00666383, relative residual = 0.00021381[0m
+Info	:  - Iteration 90: absolute residual = 0.00618814, relative residual = 0.000198547[0m
+Info	:  - Iteration 91: absolute residual = 0.00573536, relative residual = 0.00018402[0m
+Info	:  - Iteration 92: absolute residual = 0.00533187, relative residual = 0.000171074[0m
+Info	:  - Iteration 93: absolute residual = 0.00495844, relative residual = 0.000159092[0m
+Info	:  - Iteration 94: absolute residual = 0.00461222, relative residual = 0.000147984[0m
+Info	:  - Iteration 95: absolute residual = 0.00429558, relative residual = 0.000137824[0m
+Info	:  - Iteration 96: absolute residual = 0.00400261, relative residual = 0.000128424[0m
+Info	:  - Iteration 97: absolute residual = 0.00372074, relative residual = 0.000119381[0m
+Info	:  - Iteration 98: absolute residual = 0.00345444, relative residual = 0.000110836[0m
+Info	:  - Iteration 99: absolute residual = 0.00319576, relative residual = 0.000102537[0m
+Info	:  - Iteration 100: absolute residual = 0.00294058, relative residual = 9.43491e-05[0m
+Info	:  - Iteration 101: absolute residual = 0.00271785, relative residual = 8.72026e-05[0m
+Info	:  - Iteration 102: absolute residual = 0.00252822, relative residual = 8.11182e-05[0m
+Info	:  - Iteration 103: absolute residual = 0.00235505, relative residual = 7.5562e-05[0m
+Info	:  - Iteration 104: absolute residual = 0.00219556, relative residual = 7.04448e-05[0m
+Info	:  - Iteration 105: absolute residual = 0.0020461, relative residual = 6.56495e-05[0m
+Info	:  - Iteration 106: absolute residual = 0.00190767, relative residual = 6.1208e-05[0m
+Info	:  - Iteration 107: absolute residual = 0.00177718, relative residual = 5.70211e-05[0m
+Info	:  - Iteration 108: absolute residual = 0.00165179, relative residual = 5.29979e-05[0m
+Info	:  - Iteration 109: absolute residual = 0.00153354, relative residual = 4.92039e-05[0m
+Info	:  - Iteration 110: absolute residual = 0.00142279, relative residual = 4.56506e-05[0m
+Info	:  - Iteration 111: absolute residual = 0.00131924, relative residual = 4.2328e-05[0m
+Info	:  - Iteration 112: absolute residual = 0.00122209, relative residual = 3.9211e-05[0m
+Info	:  - Iteration 113: absolute residual = 0.00113308, relative residual = 3.63551e-05[0m
+Info	:  - Iteration 114: absolute residual = 0.00105008, relative residual = 3.3692e-05[0m
+Info	:  - Iteration 115: absolute residual = 0.000974323, relative residual = 3.12613e-05[0m
+Info	:  - Iteration 116: absolute residual = 0.000904682, relative residual = 2.90269e-05[0m
+Info	:  - Iteration 117: absolute residual = 0.000840827, relative residual = 2.69781e-05[0m
+Info	:  - Iteration 118: absolute residual = 0.00078184, relative residual = 2.50855e-05[0m
+Info	:  - Iteration 119: absolute residual = 0.000725598, relative residual = 2.32809e-05[0m
+Info	:  - Iteration 120: absolute residual = 0.000669434, relative residual = 2.14789e-05[0m
+Info	:  - Iteration 121: absolute residual = 0.000620006, relative residual = 1.9893e-05[0m
+Info	:  - Iteration 122: absolute residual = 0.00057802, relative residual = 1.85459e-05[0m
+Info	:  - Iteration 123: absolute residual = 0.000539196, relative residual = 1.73002e-05[0m
+Info	:  - Iteration 124: absolute residual = 0.000503043, relative residual = 1.61402e-05[0m
+Info	:  - Iteration 125: absolute residual = 0.000467816, relative residual = 1.501e-05[0m
+Info	:  - Iteration 126: absolute residual = 0.000436189, relative residual = 1.39952e-05[0m
+Info	:  - Iteration 127: absolute residual = 0.000406503, relative residual = 1.30427e-05[0m
+Info	:  - Iteration 128: absolute residual = 0.000378717, relative residual = 1.21512e-05[0m
+Info	:  - Iteration 129: absolute residual = 0.000352328, relative residual = 1.13045e-05[0m
+Info	:  - Iteration 130: absolute residual = 0.000327768, relative residual = 1.05165e-05[0m
+Info	:  - Iteration 131: absolute residual = 0.000304818, relative residual = 9.78014e-06[0m
+Info	:  - Iteration 132: absolute residual = 0.000283527, relative residual = 9.09702e-06[0m
+Info	:  - Iteration 133: absolute residual = 0.000264164, relative residual = 8.47574e-06[0m
+Info	:  - Iteration 134: absolute residual = 0.000246369, relative residual = 7.90478e-06[0m
+Info	:  - Iteration 135: absolute residual = 0.000229559, relative residual = 7.36542e-06[0m
+Info	:  - Iteration 136: absolute residual = 0.000213757, relative residual = 6.85844e-06[0m
+Info	:  - Iteration 137: absolute residual = 0.000199057, relative residual = 6.38678e-06[0m
+Info	:  - Iteration 138: absolute residual = 0.000185308, relative residual = 5.94562e-06[0m
+Info	:  - Iteration 139: absolute residual = 0.000172434, relative residual = 5.53258e-06[0m
+Info	:  - Iteration 140: absolute residual = 0.000159169, relative residual = 5.10696e-06[0m
+Info	:  - Iteration 141: absolute residual = 0.00014753, relative residual = 4.73351e-06[0m
+Info	:  - Iteration 142: absolute residual = 0.000137674, relative residual = 4.41731e-06[0m
+Info	:  - Iteration 143: absolute residual = 0.000128542, relative residual = 4.12429e-06[0m
+Info	:  - Iteration 144: absolute residual = 0.000120017, relative residual = 3.85076e-06[0m
+Info	:  - Iteration 145: absolute residual = 0.00011203, relative residual = 3.5945e-06[0m
+Info	:  - Iteration 146: absolute residual = 0.000104487, relative residual = 3.35248e-06[0m
+Info	:  - Iteration 147: absolute residual = 9.74322e-05, relative residual = 3.12613e-06[0m
+Info	:  - Iteration 148: absolute residual = 9.09382e-05, relative residual = 2.91777e-06[0m
+Info	:  - Iteration 149: absolute residual = 8.48513e-05, relative residual = 2.72247e-06[0m
+Info	:  - Iteration 150: absolute residual = 7.91543e-05, relative residual = 2.53968e-06[0m
+Info	:  - Iteration 151: absolute residual = 7.39631e-05, relative residual = 2.37312e-06[0m
+Info	:  - Iteration 152: absolute residual = 6.91883e-05, relative residual = 2.21992e-06[0m
+Info	:  - Iteration 153: absolute residual = 6.47743e-05, relative residual = 2.07829e-06[0m
+Info	:  - Iteration 154: absolute residual = 6.04581e-05, relative residual = 1.93981e-06[0m
+Info	:  - Iteration 155: absolute residual = 5.65015e-05, relative residual = 1.81286e-06[0m
+Info	:  - Iteration 156: absolute residual = 5.28717e-05, relative residual = 1.6964e-06[0m
+Info	:  - Iteration 157: absolute residual = 4.94761e-05, relative residual = 1.58745e-06[0m
+Info	:  - Iteration 158: absolute residual = 4.6297e-05, relative residual = 1.48545e-06[0m
+Info	:  - Iteration 159: absolute residual = 4.32715e-05, relative residual = 1.38837e-06[0m
+Info	:  - Iteration 160: absolute residual = 4.03084e-05, relative residual = 1.2933e-06[0m
+Info	:  - Iteration 161: absolute residual = 3.7615e-05, relative residual = 1.20688e-06[0m
+Info	:  - Iteration 162: absolute residual = 3.52085e-05, relative residual = 1.12967e-06[0m
+Info	:  - Iteration 163: absolute residual = 3.29661e-05, relative residual = 1.05772e-06[0m
+Info	:  - Iteration 164: absolute residual = 3.08628e-05, relative residual = 9.90237e-07[0m
+Info	: Computing final solution with isAlgebraic = 1[0m
+Info	: Done solving in 1.52667s[0m
+Info    : Writing './u_0.msh'...
+Info    : Done writing './u_0.msh'
+Info	: Time to save solution: 1829 ms[0m
+WARNING! There are options you set that were not used!
+WARNING! could be spelling mistake, etc!
+There are 7 unused database options. They are:
+Option left: name:-gpumres value: 1 source: command line
+Option left: name:-lc value: 0.1 source: command line
+Option left: name:-log_view_gpu_time-log_view value: :perfs.txt source: command line
+Option left: name:-magma value: 1 source: command line
+Option left: name:-nDom value: 100 source: command line
+Option left: name:-saveSolution value: 1 source: command line
+Option left: name:-sparseMult value: 1 source: command line
