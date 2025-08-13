@@ -26,4 +26,10 @@ __pycache__/
 !/tutorials/helmholtz/free_space/build/*.py
 !/tutorials/helmholtz/free_space/build/*.png
 /tutorials/helmholtz/free_space/build/CMakeCache.txt
+/tutorials/helmholtz/3dCube/build/*
+!/tutorials/helmholtz/3dCube/build/*.txt
+!/tutorials/helmholtz/3dCube/build/*.sh
+!/tutorials/helmholtz/3dCube/build/*.py
+!/tutorials/helmholtz/3dCube/build/*.png
+/tutorials/helmholtz/3dCube/build/CMakeCache.txt
 .vscode
