@@ -1,20 +1,9 @@
 // Convert MatrixCrs to dense magma matrix
 
-#ifndef H_MAGMA_HELPER
-#define H_MAGMA_HELPER
+#ifndef H_GPU_BACKEND
+#define H_GPU_BACKEND
 
-/* Pour gérer le fait de pas forcément avoir magma, il faut rajouter ceci à chaque fonctions :
-#ifndef HAVE_MAGMA
-throw gmshfem::common::Exception("MAGMA is not available");
-#else
-*L'ensemble de la fonction*
-#endif
-*/
 #include "gmshddmDefines.h"
-
-#ifdef HAVE_MAGMA
-#include <magma_v2.h>
-#endif // HAVE_MAGMA
 
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
@@ -24,16 +13,30 @@ throw gmshfem::common::Exception("MAGMA is not available");
 #include <petsc.h>
 #include <iostream>
 
-/* 
-MAGMA can't use std::complex thus when T_Scalar is a complex type, we need to use MAGMA's own complex type instead
-This struct allows us to keep using templates quite easily
-*/
-
-
 namespace gmshddm
 {
   namespace problem
   {
+
+    enum class GPUBackendType
+    {
+      MAGMA,
+      CUDSS,
+      GINKGO,
+      SUPERLU,
+      MAGMASCHUR,
+      NONE
+    };
+
+    const std::unordered_map<std::string, GPUBackendType> backendMap = {
+      {"magma", GPUBackendType::MAGMA},
+      {"cudss", GPUBackendType::CUDSS},
+      {"ginkgo", GPUBackendType::GINKGO},
+      {"superlu", GPUBackendType::SUPERLU},
+      {"magmaschur", GPUBackendType::MAGMASCHUR},
+      {"none", GPUBackendType::NONE}
+    };
+
     template< class T_Scalar > // Magma Scalar and not Template Scalar because Magna can't handle std::complex
     class GPUBackend
     {

@@ -42,13 +42,6 @@ namespace gmshddm
   namespace problem
   {
 
-    enum class GPUBackendType
-    {
-      MAGMA,
-      CUDSS,
-      NONE
-    };
-
     template< class T_Scalar >
     int MatVectProductA(Mat A, Vec X, Vec Y);
     template< class T_Scalar >

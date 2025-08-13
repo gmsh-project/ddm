@@ -134,11 +134,11 @@ int main(int argc, char **argv)
   double k = 2 * pi;
   double kIn = 1.;
   int order = 1;
-  int magma = 0;
-  int gpumres = 0;
-  int sparseMult = 0;
+  int gpumres = 1;
+  int sparseMult = 1;
   int savesolution = 1;
   std::string iopath = ".";
+  std::string backend = "none";
   int bSaveFunct = 0;
   gmshDdm.userDefinedParameter(L, "L");
   gmshDdm.userDefinedParameter(l, "l");
@@ -148,17 +148,33 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(order, "order");
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
-  gmshDdm.userDefinedParameter(magma, "magma");
+  gmshDdm.userDefinedParameter(backend, "backend");
   gmshDdm.userDefinedParameter(gpumres, "gpumres");
   gmshDdm.userDefinedParameter(savesolution, "saveSolution");
   gmshDdm.userDefinedParameter(iopath, "iopath");
   gmshDdm.userDefinedParameter(bSaveFunct, "saveFunction");
   gmshDdm.userDefinedParameter(sparseMult, "sparseMult");
-  bool useMagma = (magma != 0);
-  bool useGPUMRES = (gpumres != 0);
-  bool useSparseMult = (sparseMult != 0);
-  bool saveSolution = (savesolution != 0);
-  bool saveFunction = (bSaveFunct != 0);
+
+  GPUBackendType selectedBackend;
+  if (backendMap.find(backend) != backendMap.end()) {
+    selectedBackend = backendMap.at(backend);
+    gmshfem::msg::info << "Using backend: " << backend << gmshfem::msg::endl;
+  } else {
+    gmshfem::msg::error << "Unknown backend: " << backend << gmshfem::msg::endl;
+    return 1;
+  }
+
+  if (selectedBackend != GPUBackendType::NONE) {
+    bool useGPUMRES = (gpumres != 0);
+    bool useSparseMult = (sparseMult != 0);
+    bool saveSolution = (savesolution != 0);
+    bool saveFunction = (bSaveFunct != 0);
+  } else {
+    bool useGPUMRES = false;
+    bool useSparseMult = false;
+    bool saveSolution = false;
+    bool saveFunction = false;
+  }
 
   // test iopath existance
   struct stat sb;
