@@ -32,6 +32,8 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
+  std::cout << omp_get_max_threads() << std::endl;
+
   double pi = 3.14159265359;
 
   unsigned int nDom = 3;
@@ -91,12 +93,6 @@ int main(int argc, char **argv)
     saveFunction = false;
   }
 
-  if (useGPUMRES)
-    std::cout << "Using GPU GMRES" << std::endl;
-
-  if (useSparseMult)
-    std::cout << "Using sparse matrix multiplication" << std::endl;
-
   // test iopath existance
   struct stat sb;
   if (iopath != ".") {
@@ -132,6 +128,8 @@ int main(int argc, char **argv)
 
   auto rank = mpi::getMPIRank();
 
+  std::cout << omp_get_max_threads() << std::endl;
+
   if(loadMesh) {
     mustGenerate = false;
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
@@ -141,6 +139,7 @@ int main(int argc, char **argv)
     // Define mesh step, independantly of the partition type
     example::CompleteMesh::generate("crustal", lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, false); //false -> Coarse before partition idk what it does
   }
+  std::cout << omp_get_max_threads() << std::endl;
   std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
 
   gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
@@ -151,6 +150,11 @@ int main(int argc, char **argv)
     mpi::barrier();
 
   // Debut préprépro timer
+
+  omp_set_num_threads(16); // Hardcoded but idk wtf is happening
+
+  std::cout << "Using " << omp_get_max_threads() << " threads" << std::endl;
+
   auto start = std::chrono::high_resolution_clock::now();
 
   Subdomain omega(nDom);
