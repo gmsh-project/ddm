@@ -101,7 +101,7 @@ int main(int argc, char **argv)
   }
 
   // // Build geometry and mesh using gmsh API
-  // std::string meshName = iopath + "/WaveguideMesh";
+  std::string meshName = iopath + "/crustal";
   // meshName += std::to_string(nDom);
   // meshName += "-";
   // meshName += std::to_string(l);
@@ -137,14 +137,14 @@ int main(int argc, char **argv)
   std::cout << "Rank " << rank << " will generate mesh with nDom = " << nDom << std::endl;
   if(mustGenerate && rank == 0) {
     // Define mesh step, independantly of the partition type
-    example::CompleteMesh::generate("crustal", lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, false); //false -> Coarse before partition idk what it does
+    example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, false); //false -> Coarse before partition idk what it does
   }
   std::cout << omp_get_max_threads() << std::endl;
   std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
 
   gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
 
-  mesh = std::make_unique< example::CompleteMesh >("crustal", nDom, std::nullopt, false);
+  mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, std::nullopt, false);
 
   if (rank == 0) gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
     mpi::barrier();
