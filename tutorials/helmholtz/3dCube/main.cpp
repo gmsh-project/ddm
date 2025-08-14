@@ -65,6 +65,11 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(bSaveFunct, "saveFunction");
   gmshDdm.userDefinedParameter(sparseMult, "sparseMult");
 
+  bool useGPUMRES;
+  bool useSparseMult;
+  bool saveSolution;
+  bool saveFunction;
+
   GPUBackendType selectedBackend;
   if (backendMap.find(backend) != backendMap.end()) {
     selectedBackend = backendMap.at(backend);
@@ -75,15 +80,15 @@ int main(int argc, char **argv)
   }
 
   if (selectedBackend != GPUBackendType::NONE) {
-    bool useGPUMRES = (gpumres != 0);
-    bool useSparseMult = (sparseMult != 0);
-    bool saveSolution = (savesolution != 0);
-    bool saveFunction = (bSaveFunct != 0);
+    useGPUMRES = (gpumres != 0);
+    useSparseMult = (sparseMult != 0);
+    saveSolution = (savesolution != 0);
+    saveFunction = (bSaveFunct != 0);
   } else {
-    bool useGPUMRES = false;
-    bool useSparseMult = false;
-    bool saveSolution = false;
-    bool saveFunction = false;
+    useGPUMRES = false;
+    useSparseMult = false;
+    saveSolution = false;
+    saveFunction = false;
   }
 
   if (useGPUMRES)
