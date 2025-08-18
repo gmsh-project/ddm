@@ -1,6 +1,7 @@
 #include "gmsh.h"
 #include "CompleteMesh.h"
 
+#include <cstdio>
 #include <fstream>
 #include <sys/stat.h>
 #include <chrono>
@@ -128,8 +129,6 @@ int main(int argc, char **argv)
 
   auto rank = mpi::getMPIRank();
 
-  std::cout << omp_get_max_threads() << std::endl;
-
   if(loadMesh) {
     mustGenerate = false;
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
@@ -139,11 +138,33 @@ int main(int argc, char **argv)
     // Define mesh step, independantly of the partition type
     example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, false); //false -> Coarse before partition idk what it does
   }
-  std::cout << omp_get_max_threads() << std::endl;
+
   std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
 
   gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
+  gmshddm::common::Options::instance()->nDom = nDom;
 
+  // OMEGA CURSED SHIT TO FIX ONE DAY AND I WILL I SWEAR
+
+
+  if (rank == 0){
+    gmsh::clear();
+  
+    for (size_t i = 0; i < mpi::getMPISize(); ++i){
+      for (size_t j = 0; j < nDom; ++j) {
+        if (gmshddm::mpi::rankOfSubdomain(j) == i) {
+          std::string fileName = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(j+1) + ".msh";
+          gmsh::merge(fileName);
+          std::remove(fileName.c_str());
+        }
+      }
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+      gmsh::write(meshName + "_" + std::to_string(nDom) + "_rank" + std::to_string(i) + ".msh");
+      gmsh::clear();
+    }
+  }
+  
+  
   mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, std::nullopt, false);
 
   if (rank == 0) gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;

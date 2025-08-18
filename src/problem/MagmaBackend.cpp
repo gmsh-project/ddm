@@ -560,7 +560,7 @@ namespace gmshddm
       std::cout << " - sizeMult :  " << _sizeMult << std::endl;
 
       size_t requiredMemory = _sizeMult * sizeof(Magma_Scalar) + _rhsMat_n * _numMatrices * sizeof(Magma_Scalar);
-      std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
+      std::cout << " - MatMult dense mem usage : " << requiredMemory / 1e9 << std::endl;
 
       // ONLY WORKS WITH 1 RHS
       _requiredMemory += _lddb * _numMatrices * sizeof(Magma_Scalar); // For the multiplication
@@ -575,8 +575,8 @@ namespace gmshddm
         for (size_t i = 0; i < _numMatrices; ++i) {
           auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
           MatGetSize(matrix, &m, &n);
-          for (size_t j = 0; j < m; ++j) {
-            for (size_t k = 0; k < n; ++k) {
+          for (PetscInt j = 0; j < m; ++j) {
+            for (PetscInt k = 0; k < n; ++k) {
               PetscScalar value;
               MatGetValue(matrix, j, k, &value);
               if (!(value.real() == 0.0 && value.imag() == 0.0)) {
