@@ -146,7 +146,6 @@ int main(int argc, char **argv)
 
   // OMEGA CURSED SHIT TO FIX ONE DAY AND I WILL I SWEAR
 
-
   if (rank == 0){
     gmsh::clear();
   
@@ -163,12 +162,12 @@ int main(int argc, char **argv)
       gmsh::clear();
     }
   }
-  
-  
-  mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, std::nullopt, false);
 
   if (rank == 0) gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
     mpi::barrier();
+  
+  
+  mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, std::nullopt, false);
 
   // Debut préprépro timer
 
