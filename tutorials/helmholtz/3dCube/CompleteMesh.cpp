@@ -19,7 +19,7 @@ namespace example
       throw gmshfem::common::Exception("Full mesh not supported currently");
       //gmsh::merge(name + ".msh");
     } else {
-      std::string meshName = name + "_" + std::to_string(ndom) + "_" + std::to_string(rank.value());
+      std::string meshName = name + "_" + std::to_string(ndom) + "_rank" + std::to_string(rank.value());
       gmsh::open(meshName + ".msh");
     }
 
@@ -247,8 +247,8 @@ namespace example
       gmsh::model::mesh::createFaces();
     }
     //gmsh::model::mesh::generateOverlapForEntity(3, volume);
-    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-    gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(gmshddm::mpi::getMPIRank()) + ".msh");
+    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+    gmsh::write(name + "_" + std::to_string(nDoms) + ".msh");
     gmsh::clear();
   }
 

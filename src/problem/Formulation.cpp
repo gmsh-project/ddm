@@ -777,7 +777,7 @@ namespace gmshddm
         gmshfem::common::Options::instance()->maxThreads = 1;
         //omp_set_max_active_levels(2);
       } else {
-        gmshfem::common::Options::instance()->maxThreads = omp_get_thread_num();
+        gmshfem::common::Options::instance()->maxThreads = omp_get_max_threads();
         //omp_set_max_active_levels(2);
       }
 
