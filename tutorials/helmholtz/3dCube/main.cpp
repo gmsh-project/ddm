@@ -137,14 +137,14 @@ int main(int argc, char **argv)
   if(loadMesh) {
     mustGenerate = false;
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
+    std::cout << "Rank " << rank << " will generate mesh with nDom = " << nDom << std::endl;
   }
-  std::cout << "Rank " << rank << " will generate mesh with nDom = " << nDom << std::endl;
+  
   if(mustGenerate && rank == 0) {
     // Define mesh step, independantly of the partition type
     example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, fullMesh, false); //false -> Coarse before partition idk what it does
+    std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
   }
-
-  std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
 
   gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
   gmshddm::common::Options::instance()->nDom = nDom;
@@ -176,7 +176,7 @@ int main(int argc, char **argv)
 
   // Debut préprépro timer
 
-  omp_set_num_threads(16); // Hardcoded but idk wtf is happening
+  omp_set_num_threads(std::getenv("OMP_NUM_THREADS")); // Hardcoded but idk wtf is happening
 
   std::cout << "Using " << omp_get_max_threads() << " threads" << std::endl;
 
@@ -196,13 +196,10 @@ int main(int argc, char **argv)
   }
 
   auto topology = mesh->genTopology();
-  
+
   mpi::barrier();
 
   std::cout << "Topology constructed" << std::endl;
-
-  // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
 
   // Create fields
   // TODO : Why is it HierarchicalH1 broken ???
@@ -213,12 +210,13 @@ int main(int argc, char **argv)
   InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
   std::cout << "InterfaceField constructor done" << std::endl;
 
+  // Create DDM formulation
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
+
   std::complex< double > im(0., 1.);
 
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
-
-  std::cout << "Interface field constructed" << std::endl;
 
   // Add terms to the formulation
 #pragma omp parallel for

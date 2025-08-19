@@ -3162,7 +3162,7 @@ namespace gmshddm
                 Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
-                  std::cout << "Test1" << std::endl;
+                  std::cout << "i and j are on the same rank" << std::endl;
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
                   gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on same rank." <<  gmshfem::msg::endl;
                   throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
@@ -3180,7 +3180,7 @@ namespace gmshddm
                 Key key = {keys[delta], keys[delta + 1]};
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
-                  std::cout << "Test1" << std::endl;
+                  std::cout << "i and j aren't the same rank" << std::endl;
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
                   gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on rank " << jrank << "." << gmshfem::msg::endl;
                   throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
