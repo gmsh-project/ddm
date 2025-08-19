@@ -49,6 +49,7 @@ int main(int argc, char **argv)
   int gpumres = 1;
   int sparseMult = 1;
   int savesolution = 1;
+  int fullmesh = 0;
   std::string iopath = ".";
   std::string backend = "none";
   int bSaveFunct = 0;
@@ -67,11 +68,13 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(iopath, "iopath");
   gmshDdm.userDefinedParameter(bSaveFunct, "saveFunction");
   gmshDdm.userDefinedParameter(sparseMult, "sparseMult");
+  gmshDdm.userDefinedParameter(fullmesh, "fullmesh");
 
   bool useGPUMRES;
   bool useSparseMult;
   bool saveSolution;
   bool saveFunction;
+  bool fullMesh;
 
   GPUBackendType selectedBackend;
   if (backendMap.find(backend) != backendMap.end()) {
@@ -93,6 +96,8 @@ int main(int argc, char **argv)
     saveSolution = false;
     saveFunction = false;
   }
+
+  fullMesh = (fullmesh != 0);
 
   // test iopath existance
   struct stat sb;
@@ -136,7 +141,7 @@ int main(int argc, char **argv)
   std::cout << "Rank " << rank << " will generate mesh with nDom = " << nDom << std::endl;
   if(mustGenerate && rank == 0) {
     // Define mesh step, independantly of the partition type
-    example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, false); //false -> Coarse before partition idk what it does
+    example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, fullMesh, false); //false -> Coarse before partition idk what it does
   }
 
   std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
@@ -146,7 +151,7 @@ int main(int argc, char **argv)
 
   // OMEGA CURSED SHIT TO FIX ONE DAY AND I WILL I SWEAR
 
-  if (rank == 0){
+  if (rank == 0 && !fullMesh){
     gmsh::clear();
   
     for (size_t i = 0; i < mpi::getMPISize(); ++i){
@@ -167,7 +172,7 @@ int main(int argc, char **argv)
     mpi::barrier();
   
   
-  mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, std::nullopt, false);
+  mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, std::nullopt, fullMesh);
 
   // Debut préprépro timer
 
