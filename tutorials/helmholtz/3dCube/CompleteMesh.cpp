@@ -12,16 +12,17 @@ namespace example
 
   example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom, std::optional<int> rank, bool fullMesh) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
   {
+    std::string meshName;
     if (!rank.has_value()) {
       rank = gmshddm::mpi::getMPIRank();
     }
     if(fullMesh) {
-      throw gmshfem::common::Exception("Full mesh not supported currently");
-      //gmsh::merge(name + ".msh");
+      meshName = name + "_" + std::to_string(ndom);
     } else {
-      std::string meshName = name + "_" + std::to_string(ndom) + "_rank" + std::to_string(rank.value());
-      gmsh::open(meshName + ".msh");
+      meshName = name + "_" + std::to_string(ndom) + "_rank" + std::to_string(rank.value());
     }
+
+    gmsh::open(meshName + ".msh");
 
     _omega = gmshddm::domain::Subdomain(ndom);
     gmshfem::domain::Domain omegaFull = gmshfem::domain::Domain("omega");
@@ -125,7 +126,7 @@ namespace example
       gmshfem::msg::info << "All ranks are done constructing mesh object of type CompleteMesh." << gmshfem::msg::endl;
   }
 
-  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDoms, bool partitionCoarse)
+  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDoms, bool fullMesh, bool partitionCoarse)
   {
 
     double lc;
@@ -227,7 +228,11 @@ namespace example
     // save all, as partitioning will create some entities without physical groups
     gmsh::option::setNumber("Mesh.SaveAll", 1);
     //gmsh::option::setNumber("Mesh.SaveFullBrep", 0);
-    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+    if (fullMesh) {
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+    } else {
+      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+    }
 
     //gmsh::model::mesh::setOrder(3);
     //gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
@@ -247,7 +252,6 @@ namespace example
       gmsh::model::mesh::createFaces();
     }
     //gmsh::model::mesh::generateOverlapForEntity(3, volume);
-    gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
     gmsh::write(name + "_" + std::to_string(nDoms) + ".msh");
     gmsh::clear();
   }
