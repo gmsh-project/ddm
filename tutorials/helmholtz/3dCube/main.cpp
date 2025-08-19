@@ -33,7 +33,6 @@ int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
 
-  std::cout << omp_get_max_threads() << std::endl;
 
   double pi = 3.14159265359;
 
@@ -176,7 +175,7 @@ int main(int argc, char **argv)
 
   // Debut préprépro timer
 
-  omp_set_num_threads(std::getenv("OMP_NUM_THREADS")); // Hardcoded but idk wtf is happening
+  omp_set_num_threads(std::stoi(std::getenv("OMP_NUM_THREADS"))); // Hardcoded but idk wtf is happening
 
   std::cout << "Using " << omp_get_max_threads() << " threads" << std::endl;
 
