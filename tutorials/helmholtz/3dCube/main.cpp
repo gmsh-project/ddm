@@ -196,6 +196,8 @@ int main(int argc, char **argv)
   }
 
   auto topology = mesh->genTopology();
+  
+  mpi::barrier();
 
   std::cout << "Topology constructed" << std::endl;
 
