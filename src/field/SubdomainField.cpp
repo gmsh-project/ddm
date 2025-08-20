@@ -240,7 +240,7 @@ namespace gmshddm
 
       unsigned int nbrNodesByElements = 0;
 
-// #pragma omp parallel for
+#pragma omp parallel for
       for (unsigned int increm = 0; increm < myFields.size(); ++increm) {
         unsigned int i = myFields[increm];
         auto &_function = _fields[i].getEvaluableFunction();
