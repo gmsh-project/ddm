@@ -32,8 +32,6 @@ using namespace gmshfem::post;
 int main(int argc, char **argv)
 {
   GmshDdm gmshDdm(argc, argv);
-
-
   double pi = 3.14159265359;
 
   unsigned int nDom = 3;
@@ -158,7 +156,7 @@ int main(int argc, char **argv)
         if (gmshddm::mpi::rankOfSubdomain(j) == i) {
           std::string fileName = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(j+1) + ".msh";
           gmsh::merge(fileName);
-          std::remove(fileName.c_str());
+          //std::remove(fileName.c_str());
         }
       }
       gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
