@@ -3164,7 +3164,7 @@ namespace gmshddm
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
                   gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on same rank." <<  gmshfem::msg::endl;
-                  throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
+                  //throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
                 array[k++] = it->second;
@@ -3182,7 +3182,7 @@ namespace gmshddm
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
                   gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on rank " << jrank << "." << gmshfem::msg::endl;
-                  throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
+                  //throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
                 array[k++] = it->second;
