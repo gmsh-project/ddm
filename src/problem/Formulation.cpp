@@ -63,6 +63,7 @@ namespace gmshddm
       _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
 #if defined(HAVE_MAGMA) || defined(HAVE_CUDSS)
+      _gpuBackendType = backend;
     if (backend == GPUBackendType::NONE) {
       _useGPU = false;
       _useGPUMRES = false;
@@ -3255,8 +3256,10 @@ namespace gmshddm
         }
       }
       else {
+        std::cout << "Hello I Have : " << algebraicHelpers.myDoms.size() << " subdomains." << std::endl;
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
+          std::cout << "Setting up g_ij for subdomain " << idom << " on rank " << mpi::getMPIRank() << std::endl;
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
