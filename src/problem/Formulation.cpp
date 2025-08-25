@@ -63,71 +63,72 @@ namespace gmshddm
       _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
 #if defined(HAVE_MAGMA) || defined(HAVE_CUDSS)
-    if (backend == GPUBackendType::NONE) {
-      _useGPU = false;
-      _useGPUMRES = false;
-      _useSparseMult = false;
-    } else {
-      _useGPU = (backend == GPUBackendType::MAGMA || backend == GPUBackendType::CUDSS);
-      #if defined(USE_CUDA) || defined(USE_HIP)
-      _useGPUMRES = useGPUMRES;
-      _useSparseMult = useSparseMult;
-      #else
-      if (useGPUMRES){
-        gmshfem::msg::warning << "Neither CUDA nor HIP found ! PETSC GPU support won't be used." << gmshfem::msg::endl;
-        _useGPUMRES = false;
-        _useSparseMult = false;
-      }
-      #endif
-      if (backend == GPUBackendType::CUDSS) {
-        gmshfem::msg::print << "Using CUDSS as a GPU Backend." << gmshfem::msg::endl;
-        _useGPUMRES = true; // CUDSS uses GPUMRES
-        _useSparseMult = true; // CUDSS uses sparse multiplication
-      } else if (backend == GPUBackendType::MAGMA) {
-        gmshfem::msg::print << "Using MAGMA as a GPU Backend." << gmshfem::msg::endl;
-      } else {
-        gmshfem::msg::print << "No GPU backend selected." << gmshfem::msg::endl;
-      }
-      
-      #ifdef USE_CUDA
-      gmshfem::msg::print << "Using CUDA." << gmshfem::msg::endl;
-      #elif defined(USE_HIP)
-      if (backend == GPUBackendType::CUDSS) {
-        throw gmshfem::common::Exception("CUDSS backend is not compatible with HIP.");
+      _gpuBackendType = backend;
+      if (backend == GPUBackendType::NONE) {
         _useGPU = false;
         _useGPUMRES = false;
         _useSparseMult = false;
+      } else {
+        _useGPU = (backend == GPUBackendType::MAGMA || backend == GPUBackendType::CUDSS);
+        #if defined(USE_CUDA) || defined(USE_HIP)
+        _useGPUMRES = useGPUMRES;
+        _useSparseMult = useSparseMult;
+        #else
+        if (useGPUMRES){
+          gmshfem::msg::warning << "Neither CUDA nor HIP found ! PETSC GPU support won't be used." << gmshfem::msg::endl;
+          _useGPUMRES = false;
+          _useSparseMult = false;
+        }
+        #endif
+        if (backend == GPUBackendType::CUDSS) {
+          gmshfem::msg::print << "Using CUDSS as a GPU Backend." << gmshfem::msg::endl;
+          _useGPUMRES = true; // CUDSS uses GPUMRES
+          _useSparseMult = true; // CUDSS uses sparse multiplication
+        } else if (backend == GPUBackendType::MAGMA) {
+          gmshfem::msg::print << "Using MAGMA as a GPU Backend." << gmshfem::msg::endl;
+        } else {
+          gmshfem::msg::print << "No GPU backend selected." << gmshfem::msg::endl;
+        }
+        
+        #ifdef USE_CUDA
+        gmshfem::msg::print << "Using CUDA." << gmshfem::msg::endl;
+        #elif defined(USE_HIP)
+        if (backend == GPUBackendType::CUDSS) {
+          throw gmshfem::common::Exception("CUDSS backend is not compatible with HIP.");
+          _useGPU = false;
+          _useGPUMRES = false;
+          _useSparseMult = false;
+        }
+        gmshfem::msg::print << "Using HIP." << gmshfem::msg::endl;
+        #else
+        gmshfem::msg::print << "Elif broken" << gmshfem::msg::endl;
+        #endif
       }
-      gmshfem::msg::print << "Using HIP." << gmshfem::msg::endl;
-      #else
-      gmshfem::msg::print << "Elif broken" << gmshfem::msg::endl;
-      #endif
-    }
-    
-    if (_useGPU){
-      switch (backend) 
-      {
-      case GPUBackendType::MAGMA:
-        _gpuBackend = new MagmaBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
-        break;
+      
+      if (_useGPU){
+        switch (backend) 
+        {
+        case GPUBackendType::MAGMA:
+          _gpuBackend = new MagmaBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
+          break;
 
-      case GPUBackendType::CUDSS:
-        // Sanity check
-        _useGPUMRES = true; // CUDSS uses GPUMRES
-        _useSparseMult = true; // CUDSS uses sparse multiplication
-        _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
-        break;
-      
-      default:
-        throw gmshfem::common::Exception("Unknown GPU backend type.");
-        break;
+        case GPUBackendType::CUDSS:
+          // Sanity check
+          _useGPUMRES = true; // CUDSS uses GPUMRES
+          _useSparseMult = true; // CUDSS uses sparse multiplication
+          _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+          break;
+        
+        default:
+          throw gmshfem::common::Exception("Unknown GPU backend type.");
+          break;
+        }
+        
       }
-      
-    }
 #else
-    if(useMagma) {
-      gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAMGA. MAGMA won't be used." << gmshfem::msg::endl;
-    }
+      if(useMagma) {
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAMGA. MAGMA won't be used." << gmshfem::msg::endl;
+      }
 #endif
       _topology.resize(topology.size());
       std::cout << "Topology size: " << topology.size() << std::endl;
@@ -3084,8 +3085,10 @@ namespace gmshddm
         }
       }
       else {
+        std::cout << "Hello I Have : " << algebraicHelpers.myDoms.size() << " subdomains." << std::endl;
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
+          std::cout << "Setting up g_ij for subdomain " << idom << " on rank " << mpi::getMPIRank() << std::endl;
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
