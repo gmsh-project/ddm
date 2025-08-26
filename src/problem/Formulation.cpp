@@ -3141,14 +3141,17 @@ namespace gmshddm
             auto &fieldij = (*itField->first)(idom, j);
             auto &fieldji = (*itField->first)(j, idom);
 
+            std::cout << "IDom : " << idom << " My Rank : " << mpi::getMPIRank() << " Other Rank : " << mpi::rankOfSubdomain(j) <<  " i : " << idom << " j : " << j << std::endl;
             std::map< Key, unsigned long long > ijKeyToDof;
             for(auto [dofPtr, _] : fieldij) {
+              std::cout << dofPtr->entity() << " " << dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " " << dofPtr->numDof() - 1 << " / ";
               if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                 // Compoundfield ?
                 Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
                 ijKeyToDof.insert({key, dofPtr->numDof() - 1});
               }
             }
+            std::endl;
 
             // Now loop in order over gji
             size_t k = 0;
