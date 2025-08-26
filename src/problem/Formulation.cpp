@@ -3322,7 +3322,7 @@ namespace gmshddm
                 ijKeyToDof.insert({key, dofPtr->numDof() - 1});
               }
             }
-            std::endl;
+            std::cout << std::endl;
 
             // Now loop in order over gji
             size_t k = 0;
