@@ -3180,7 +3180,7 @@ namespace gmshddm
               }
               for(size_t delta = 0; delta < keys.size(); delta += 2) {
                 Key key = {keys[delta], keys[delta + 1]};
-                std::cout << "First : " << key.first << " Second : " << key.second << std::endl;
+                std::cout << "IDom : " << idom << " My Rank : " << mpi::getMPIRank() << " Other Rank : " << jrank <<  " First : " << key.first << " Second : " << key.second << std::endl;
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
