@@ -3084,6 +3084,7 @@ namespace gmshddm
           }
         }
       }
+      // 0 0 is present multiple times !!! -> vector not filled as it should be maybe ??? Should investigate that ig
       else {
         std::cout << "Hello I Have : " << algebraicHelpers.myDoms.size() << " subdomains." << std::endl;
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
@@ -3141,10 +3142,10 @@ namespace gmshddm
             auto &fieldij = (*itField->first)(idom, j);
             auto &fieldji = (*itField->first)(j, idom);
 
-            std::cout << "IDom : " << idom << " My Rank : " << mpi::getMPIRank() << " Other Rank : " << mpi::rankOfSubdomain(j) <<  " i : " << idom << " j : " << j << std::endl;
+            std::cout << "My Rank : " << mpi::getMPIRank() << " Other Rank : " << mpi::rankOfSubdomain(j) <<  " i : " << idom << " j : " << j << std::endl;
             std::map< Key, unsigned long long > ijKeyToDof;
             for(auto [dofPtr, _] : fieldij) {
-              std::cout << dofPtr->entity() << " " << dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " " << dofPtr->numDof() - 1 << " / ";
+              std::cout << "(" << idom << "," << j << ") " << dofPtr->entity() << " " << dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " " << dofPtr->numDof() - 1 << " / ";
               if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                 // Compoundfield ?
                 Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
