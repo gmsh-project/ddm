@@ -3064,6 +3064,7 @@ namespace gmshddm
     {
       algebraicHelpers.g_ijIndices.clear();
       algebraicHelpers.g_ijIndices.resize(size());
+      auto myRank = mpi::getMPIRank();
 
       using Key = std::pair< unsigned long long, unsigned long long >;
 
@@ -3131,7 +3132,27 @@ namespace gmshddm
       }
 
       // For MPI
-      std::map< unsigned, unsigned > currentObject;
+      std::unordered_map< unsigned, std::vector< std::pair< unsigned, unsigned > > > currentObject;
+      std::unordered_map< unsigned, unsigned > countersIndexes;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        for(auto j : _topology[idom]) {
+          auto jrank = mpi::rankOfSubdomain(j);
+          if (countersIndexes.find(jrank) == countersIndexes.end())
+            countersIndexes[jrank] = 0;
+          // CURSED CURSED CURSED I'M SO SORRY
+          currentObject[jrank].push_back({std::stoi(std::to_string(j) + std::to_string(idom)), countersIndexes[jrank]});// To know which object we are filling
+          countersIndexes[jrank]++;
+        }
+      }
+
+      for (auto &[rank, vec] : currentObject){
+        // Sort
+        std::sort(vec.begin(), vec.end(), [](const auto &a, const auto &b) {
+          return a.first < b.first;
+        });
+      }
+
 
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
@@ -3142,7 +3163,17 @@ namespace gmshddm
             auto &fieldij = (*itField->first)(idom, j);
             auto &fieldji = (*itField->first)(j, idom);
 
-            std::cout << "My Rank : " << mpi::getMPIRank() << " Other Rank : " << mpi::rankOfSubdomain(j) <<  " i : " << idom << " j : " << j << std::endl;
+            //std::cout << "My Rank : " << mpi::getMPIRank() << " Other Rank : " << mpi::rankOfSubdomain(j) <<  " i : " << idom << " j : " << j << std::endl;
+
+            //for(auto [dofPtr, _] : fieldij) {
+            //  std::cout << "(" << idom << "," << j << ") " << dofPtr->entity() << " " << dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " " << dofPtr->numDof() - 1 << " / ";
+            //}
+            //std::cout << std::endl;
+
+            //for(auto [dofPtr, _] : fieldji) {
+            //  std::cout << "(" << j << "," << idom << ") " << dofPtr->entity() << " " << dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " " << dofPtr->numDof() - 1 << " / ";
+            //}
+            //std::cout << std::endl;
             std::map< Key, unsigned long long > ijKeyToDof;
             for(auto [dofPtr, _] : fieldij) {
               std::cout << "(" << idom << "," << j << ") " << dofPtr->entity() << " " << dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " " << dofPtr->numDof() - 1 << " / ";
@@ -3152,7 +3183,6 @@ namespace gmshddm
                 ijKeyToDof.insert({key, dofPtr->numDof() - 1});
               }
             }
-            std::cout << std::endl;
 
             // Now loop in order over gji
             size_t k = 0;
@@ -3171,29 +3201,32 @@ namespace gmshddm
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
                   gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on same rank." <<  gmshfem::msg::endl;
-                  //throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
+                  throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
                 array[k++] = it->second;
               }
             }
             else {
-              const auto &keys = keysToReceive[jrank][currentObject[jrank]++];
+              if (countersIndexes.find(jrank) == countersIndexes.end())
+                countersIndexes[jrank] = 0;
+              const auto &keys = keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second];
               if(keys.size() != 2 * fieldji.numberOfUnknownDofs()) {
                 throw gmshfem::common::Exception("Mismatch in key size.");
               }
               for(size_t delta = 0; delta < keys.size(); delta += 2) {
                 Key key = {keys[delta], keys[delta + 1]};
-                std::cout << "IDom : " << idom << " My Rank : " << mpi::getMPIRank() << " Other Rank : " << jrank <<  " First : " << key.first << " Second : " << key.second << std::endl;
+                //std::cout << "IDom : " << idom << " J : " << j << " Other Rank : " << jrank << " Current object (???) : " << currentObject[jrank][countersIndexes[jrank]].second << " First : " << key.first << " Second : " << key.second << std::endl;
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
                   gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on rank " << jrank << "." << gmshfem::msg::endl;
-                  //throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
+                  throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
                 array[k++] = it->second;
               }
+              countersIndexes[jrank]++;
             }
           }
 
