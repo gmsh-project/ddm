@@ -3072,7 +3072,7 @@ namespace gmshddm
       std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
 
 
-      std::unordered_map< unsigned, std::vector< std::pair< unsigned, unsigned > > > currentObject;
+      std::unordered_map< unsigned, std::vector< std::pair< std::pair< unsigned long long, unsigned long long >, unsigned long long  > > > currentObject;
       std::unordered_map< unsigned, unsigned > countersIndexes;
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
@@ -3080,8 +3080,8 @@ namespace gmshddm
           auto jrank = mpi::rankOfSubdomain(j);
           if (countersIndexes.find(jrank) == countersIndexes.end())
             countersIndexes[jrank] = 0;
-          // CURSED CURSED CURSED I'M SO SORRY
-          currentObject[jrank].push_back({std::stoi(std::to_string(j) + std::to_string(idom)), countersIndexes[jrank]});// To know which object we are filling
+          // Kinda Cursed but I think it is ok
+          currentObject[jrank].push_back({{idom,j}, countersIndexes[jrank]});// To know which object we are filling
           countersIndexes[jrank]++;
         }
       }
@@ -3092,8 +3092,10 @@ namespace gmshddm
         // Sort
         // NOT WITH MYSELF !!!!!!!!!!!!!!!
         if (rank == myRank) continue;
-        std::sort(vec.begin(), vec.end(), [](const auto &a, const auto &b) {
-          return a.first < b.first;
+        std::sort(vec.begin(), vec.end(), [](auto const& a, auto const& b) {
+          if (a.first.second == b.first.second) 
+              return a.first.first < b.first.first;   // compare x si y égal
+          return a.first.second < b.first.second;     // compare y d'abord
         });
       }
 
@@ -3142,6 +3144,7 @@ namespace gmshddm
               if (countersIndexes.find(jrank) == countersIndexes.end())
                 countersIndexes[jrank] = 0;
               auto &field = (*itField->first)(idom, j);
+              //std::cout <<  myRank << ": keysToSend[" << jrank << "][" << keysToSend[jrank].size() << "] -> g_" << idom << "_" << j << " keysToReceive[" << jrank << "][" << currentObject[jrank][countersIndexes[jrank]].second << "] -> g_" << j << "_" << idom << std::endl;
               keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
 
               keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second].resize(2 * field.numberOfUnknownDofs());
@@ -3158,6 +3161,7 @@ namespace gmshddm
 
               sendReq[jrank].push_back({});
               recvReq[jrank].push_back({});
+              //std::cout << "Sending g_" << idom << "_" << j << " to rank " << jrank << " with tag : " << keysToSend[jrank].size()<< " and expecting " << currentObject[jrank][countersIndexes[jrank]].second << std::endl;
               MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToSend[jrank].size(), MPI_COMM_WORLD, &sendReq[jrank].back());
               MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, currentObject[jrank][countersIndexes[jrank]].second + 1, MPI_COMM_WORLD, &recvReq[jrank].back());
               countersIndexes[jrank]++;
@@ -3165,6 +3169,7 @@ namespace gmshddm
           }
         }
       }
+
       // Wait for all requests
       for(auto &[rank, reqs] : sendReq) {
         for(auto &req : reqs) {
