@@ -3070,6 +3070,34 @@ namespace gmshddm
 
       std::map< unsigned, std::vector< std::vector< unsigned long long > > > keysToSend, keysToReceive;
       std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
+
+
+      std::unordered_map< unsigned, std::vector< std::pair< unsigned, unsigned > > > currentObject;
+      std::unordered_map< unsigned, unsigned > countersIndexes;
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        for(auto j : _topology[idom]) {
+          auto jrank = mpi::rankOfSubdomain(j);
+          if (countersIndexes.find(jrank) == countersIndexes.end())
+            countersIndexes[jrank] = 0;
+          // CURSED CURSED CURSED I'M SO SORRY
+          currentObject[jrank].push_back({std::stoi(std::to_string(j) + std::to_string(idom)), countersIndexes[jrank]});// To know which object we are filling
+          countersIndexes[jrank]++;
+        }
+      }
+
+      countersIndexes.clear();
+
+      for (auto &[rank, vec] : currentObject){
+        // Sort
+        // NOT WITH MYSELF !!!!!!!!!!!!!!!
+        if (rank == myRank) continue;
+        std::sort(vec.begin(), vec.end(), [](const auto &a, const auto &b) {
+          return a.first < b.first;
+        });
+      }
+
+
       if(mpi::getMPISize() == 1) {
         for (unsigned idom = 0; idom < size(); ++idom) {
           for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -3084,10 +3112,10 @@ namespace gmshddm
             }
           }
         }
-      }
-      // 0 0 is present multiple times !!! -> vector not filled as it should be maybe ??? Should investigate that ig
-      else {
-        std::cout << "Hello I Have : " << algebraicHelpers.myDoms.size() << " subdomains." << std::endl;
+      } else {
+
+        // Retarded shit but I HATE this code
+
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
           std::cout << "Setting up g_ij for subdomain " << idom << " on rank " << mpi::getMPIRank() << std::endl;
@@ -3097,11 +3125,28 @@ namespace gmshddm
                 continue;
               }
               auto jrank = mpi::rankOfSubdomain(j);
+              keysToReceive[jrank].push_back(std::vector< unsigned long long >());
+            }
+          }
+        }
+
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          auto idom = algebraicHelpers.myDoms[incre];
+          std::cout << "Setting up g_ij for subdomain " << idom << " on rank " << mpi::getMPIRank() << std::endl;
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned j : _topology[idom]) {
+              if(!(*itField->first).isDefined(idom, j)) {
+                continue;
+              }
+              auto jrank = mpi::rankOfSubdomain(j);
+              if (countersIndexes.find(jrank) == countersIndexes.end())
+                countersIndexes[jrank] = 0;
               auto &field = (*itField->first)(idom, j);
               keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
-              keysToReceive[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
+
+              keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second].resize(2 * field.numberOfUnknownDofs());
               auto &sendTab = keysToSend[jrank].back();
-              auto &outTab = keysToReceive[jrank].back();
+              auto &outTab = keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second];
 
               unsigned long long k = 0;
               for(auto [dofPtr, _] : field) {
@@ -3114,7 +3159,8 @@ namespace gmshddm
               sendReq[jrank].push_back({});
               recvReq[jrank].push_back({});
               MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToSend[jrank].size(), MPI_COMM_WORLD, &sendReq[jrank].back());
-              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToReceive[jrank].size(), MPI_COMM_WORLD, &recvReq[jrank].back());
+              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, currentObject[jrank][countersIndexes[jrank]].second + 1, MPI_COMM_WORLD, &recvReq[jrank].back());
+              countersIndexes[jrank]++;
             }
           }
         }
@@ -3131,28 +3177,88 @@ namespace gmshddm
         }
       }
 
-      // For MPI
-      std::unordered_map< unsigned, std::vector< std::pair< unsigned, unsigned > > > currentObject;
-      std::unordered_map< unsigned, unsigned > countersIndexes;
-      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
-        auto idom = algebraicHelpers.myDoms[incre];
-        for(auto j : _topology[idom]) {
-          auto jrank = mpi::rankOfSubdomain(j);
-          if (countersIndexes.find(jrank) == countersIndexes.end())
-            countersIndexes[jrank] = 0;
-          // CURSED CURSED CURSED I'M SO SORRY
-          currentObject[jrank].push_back({std::stoi(std::to_string(j) + std::to_string(idom)), countersIndexes[jrank]});// To know which object we are filling
-          countersIndexes[jrank]++;
-        }
-      }
+      // std::cout << "Topology" << std::endl;
 
-      for (auto &[rank, vec] : currentObject){
-        // Sort
-        std::sort(vec.begin(), vec.end(), [](const auto &a, const auto &b) {
-          return a.first < b.first;
-        });
-      }
+      // if (myRank == 0){
+      //   for (auto idom = 0; idom < size(); ++idom) {
+      //     std::cout << "Neighbors of " << idom << " : ";
+      //     for (auto j : _topology[idom]) {
+      //       std::cout << j << " ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+      // if (myRank == 1){
+      //   for (auto idom = 0; idom < size(); ++idom) {
+      //     std::cout << "Neighbors of " << idom << " : ";
+      //     for (auto j : _topology[idom]) {
+      //       std::cout << j << " ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
 
+      // // Print all keys to receive ?
+
+      
+      // if (myRank == 0){
+      //   for(auto &[rank, keys] : keysToReceive) {
+      //     size_t count1 = 0;
+      //     for(auto &key : keys) {
+      //       size_t count2 = 0;
+      //       for(auto &val : key) {
+      //         std::cout << myRank << " : " << "keysToReceive[" << rank << "][" << count1 << "][" << count2 << "] = " << val << " ";
+      //         count2++;
+      //       }
+      //       std::cout << "/" << std::endl;
+      //       count1++;
+      //     }
+      //   }
+      // }
+      // mpi::barrier();
+      // if (myRank == 1){
+      //   for(auto &[rank, keys] : keysToReceive) {
+      //     size_t count1 = 0;
+      //     for(auto &key : keys) {
+      //       size_t count2 = 0;
+      //       for(auto &val : key) {
+      //         std::cout << myRank << " : " << "keysToReceive[" << rank << "][" << count1 << "][" << count2 << "] = " << val << " ";
+      //         count2++;
+      //       }
+      //       std::cout << "/" << std::endl;
+      //       count1++;
+      //     }
+      //   }
+      // }
+      // mpi::barrier();
+
+      
+      // std::cout << std::endl;
+      // // DEBUG
+      // if (myRank == 0){
+      //   for (auto &[rank, vec] : currentObject){
+      //     std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "(" << pair.first << "," << pair.second << ") ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+      // if (myRank == 1){
+      //   for (auto &[rank, vec] : currentObject){
+      //     std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "(" << pair.first << "," << pair.second << ") ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+
+      countersIndexes.clear();
 
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
@@ -3176,10 +3282,10 @@ namespace gmshddm
             //std::cout << std::endl;
             std::map< Key, unsigned long long > ijKeyToDof;
             for(auto [dofPtr, _] : fieldij) {
-              std::cout << "(" << idom << "," << j << ") " << dofPtr->entity() << " " << dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET << " " << dofPtr->numDof() - 1 << " / ";
               if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                 // Compoundfield ?
                 Key key = {dofPtr->entity(), dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET};
+                //std::cout << "I'm inserting " << key.first << " into g_" << idom << "_" << j << std::endl;
                 ijKeyToDof.insert({key, dofPtr->numDof() - 1});
               }
             }
@@ -3212,6 +3318,9 @@ namespace gmshddm
                 countersIndexes[jrank] = 0;
               const auto &keys = keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second];
               if(keys.size() != 2 * fieldji.numberOfUnknownDofs()) {
+                gmshfem::msg::error << "Mismatch in key size for field " << fieldij.name() << " and " << fieldji.name() << gmshfem::msg::endl;
+                gmshfem::msg::error << "Key size : " << keys.size() << " FieldIJ Size :" << 2 * fieldij.numberOfUnknownDofs() << " Field JI Size : "<< 2 * fieldji.numberOfUnknownDofs() << "." << gmshfem::msg::endl;
+                gmshfem::msg::error << "Jrank : " << jrank << " Index : " << currentObject[jrank][countersIndexes[jrank]].second << gmshfem::msg::endl;
                 throw gmshfem::common::Exception("Mismatch in key size.");
               }
               for(size_t delta = 0; delta < keys.size(); delta += 2) {
