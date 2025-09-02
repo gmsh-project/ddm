@@ -3144,7 +3144,7 @@ namespace gmshddm
               if (countersIndexes.find(jrank) == countersIndexes.end())
                 countersIndexes[jrank] = 0;
               auto &field = (*itField->first)(idom, j);
-              //std::cout <<  myRank << ": keysToSend[" << jrank << "][" << keysToSend[jrank].size() << "] -> g_" << idom << "_" << j << " keysToReceive[" << jrank << "][" << currentObject[jrank][countersIndexes[jrank]].second << "] -> g_" << j << "_" << idom << std::endl;
+              std::cout <<  myRank << ": keysToSend[" << jrank << "][" << keysToSend[jrank].size() << "] -> g_" << idom << "_" << j << " keysToReceive[" << jrank << "][" << currentObject[jrank][countersIndexes[jrank]].second << "] -> g_" << j << "_" << idom << std::endl;
               keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
 
               keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second].resize(2 * field.numberOfUnknownDofs());
