@@ -3417,7 +3417,7 @@ namespace gmshddm
         for (auto &[rank, vec] : currentObject){
           std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
           for (auto pair : vec){
-            std::cout << "(" << pair.first << "," << pair.second << ") ";
+            std::cout << "(" << pair.first.first << "," << pair.first.second << ") ";
           }
           std::cout << std::endl;
         }
@@ -3427,7 +3427,7 @@ namespace gmshddm
         for (auto &[rank, vec] : currentObject){
           std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
           for (auto pair : vec){
-            std::cout << "(" << pair.first << "," << pair.second << ") ";
+            std::cout << "(" << pair.first.first << "," << pair.first.second << ") ";
           }
           std::cout << std::endl;
         }
