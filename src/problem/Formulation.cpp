@@ -3241,27 +3241,27 @@ namespace gmshddm
 
       
       // std::cout << std::endl;
-      // // DEBUG
-      // if (myRank == 0){
-      //   for (auto &[rank, vec] : currentObject){
-      //     std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
-      //     for (auto pair : vec){
-      //       std::cout << "(" << pair.first << "," << pair.second << ") ";
-      //     }
-      //     std::cout << std::endl;
-      //   }
-      // }
-      // mpi::barrier();
-      // if (myRank == 1){
-      //   for (auto &[rank, vec] : currentObject){
-      //     std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
-      //     for (auto pair : vec){
-      //       std::cout << "(" << pair.first << "," << pair.second << ") ";
-      //     }
-      //     std::cout << std::endl;
-      //   }
-      // }
-      // mpi::barrier();
+      // DEBUG
+      if (myRank == 0){
+        for (auto &[rank, vec] : currentObject){
+          std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
+          for (auto pair : vec){
+            std::cout << "(" << pair.first << "," << pair.second << ") ";
+          }
+          std::cout << std::endl;
+        }
+      }
+      mpi::barrier();
+      if (myRank == 1){
+        for (auto &[rank, vec] : currentObject){
+          std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
+          for (auto pair : vec){
+            std::cout << "(" << pair.first << "," << pair.second << ") ";
+          }
+          std::cout << std::endl;
+        }
+      }
+      mpi::barrier();
 
       countersIndexes.clear();
 
