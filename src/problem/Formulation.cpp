@@ -3072,7 +3072,9 @@ namespace gmshddm
       std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
 
 
-      std::unordered_map< unsigned, std::vector< std::pair< std::pair< unsigned long long, unsigned long long >, unsigned long long  > > > currentObject;
+      std::unordered_map< unsigned, std::vector< std::pair< std::pair< unsigned long long, unsigned long long >, unsigned long long  > > > sendingOrder;
+      std::unordered_map< unsigned, std::vector< std::pair< std::pair< unsigned long long, unsigned long long >, unsigned long long  > > > receivingOrder;
+      
       std::unordered_map< unsigned, unsigned > countersIndexes;
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
@@ -3081,14 +3083,40 @@ namespace gmshddm
           if (countersIndexes.find(jrank) == countersIndexes.end())
             countersIndexes[jrank] = 0;
           // Kinda Cursed but I think it is ok
-          currentObject[jrank].push_back({{idom,j}, countersIndexes[jrank]});// To know which object we are filling
+          sendingOrder[jrank].push_back({{idom,j}, countersIndexes[jrank]});// To know which object we are filling
           countersIndexes[jrank]++;
         }
       }
 
+      receivingOrder = sendingOrder;
+
       countersIndexes.clear();
 
-      for (auto &[rank, vec] : currentObject){
+
+      // if (myRank == 0){
+      //   for (auto &[rank, vec] : sendingOrder){
+      //     std::cout << "sendingOrder : Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "[{" << pair.first.first << "," << pair.first.second << "}" << pair.second << "] ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+      // if (myRank == 1){
+      //   for (auto &[rank, vec] : sendingOrder){
+      //     std::cout << "sendingOrder : Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "[{" << pair.first.first << "," << pair.first.second << "}" << pair.second << "] ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+
+      // countersIndexes.clear();
+
+      for (auto &[rank, vec] : receivingOrder){
         // Sort
         // NOT WITH MYSELF !!!!!!!!!!!!!!!
         if (rank == myRank) continue;
@@ -3099,6 +3127,79 @@ namespace gmshddm
         });
       }
 
+      // if (myRank == 0){
+      //   for (auto &[rank, vec] : receivingOrder){
+      //     std::cout << "receivingOrder : Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "[{" << pair.first.first << "," << pair.first.second << "}" << pair.second << "] ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+      // if (myRank == 1){
+      //   for (auto &[rank, vec] : receivingOrder){
+      //     std::cout << "receivingOrder : Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "[{" << pair.first.first << "," << pair.first.second << "}" << pair.second << "] ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+
+      // for (auto &[rank, vec] : sendingOrder){
+      //   for (auto &[pair, index] : vec){
+      //     if (rank == myRank) break;
+      //     size_t count = 0;
+      //     for (auto i : receivingOrder[rank]){
+      //       std::cout << "Looking for " << pair.first << " " << pair.second << " on rank " << rank << "." << " I'm looking at : " << i.first.first << " " << i.first.second << " ; " << i.second <<" And counter to : " << count << std::endl;
+      //       if (i.first == pair){
+      //         receivingOrder[rank][i.second].second = count;
+      //         break;
+      //       }
+      //       count++;
+      //     }
+      //   }
+      // }
+
+      sendingOrder = receivingOrder; // Confusing but I need to copy the map
+
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        for(auto j : _topology[idom]) {
+          auto jrank = mpi::rankOfSubdomain(j);
+          size_t count = 0;
+          for (auto i : sendingOrder[jrank]){
+            if (i.first.first == idom && i.first.second == j){
+              receivingOrder[jrank][i.second].second = count;
+              break;
+            }
+            count++;
+          }
+        }
+      }
+
+      // if (myRank == 0){
+      //   for (auto &[rank, vec] : receivingOrder){
+      //     std::cout << "receivingOrder : Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "[{" << pair.first.first << "," << pair.first.second << "}" << pair.second << "] ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
+      // if (myRank == 1){
+      //   for (auto &[rank, vec] : receivingOrder){
+      //     std::cout << "receivingOrder : Rank " << myRank << " Other Rank " << rank << " : ";
+      //     for (auto pair : vec){
+      //       std::cout << "[{" << pair.first.first << "," << pair.first.second << "}" << pair.second << "] ";
+      //     }
+      //     std::cout << std::endl;
+      //   }
+      // }
+      // mpi::barrier();
 
       if(mpi::getMPISize() == 1) {
         for (unsigned idom = 0; idom < size(); ++idom) {
@@ -3120,7 +3221,6 @@ namespace gmshddm
 
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
-          std::cout << "Setting up g_ij for subdomain " << idom << " on rank " << mpi::getMPIRank() << std::endl;
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
@@ -3144,12 +3244,12 @@ namespace gmshddm
               if (countersIndexes.find(jrank) == countersIndexes.end())
                 countersIndexes[jrank] = 0;
               auto &field = (*itField->first)(idom, j);
-              std::cout <<  myRank << ": keysToSend[" << jrank << "][" << keysToSend[jrank].size() << "] -> g_" << idom << "_" << j << " keysToReceive[" << jrank << "][" << currentObject[jrank][countersIndexes[jrank]].second << "] -> g_" << j << "_" << idom << std::endl;
+              //std::cout <<  myRank << ": keysToSend[" << jrank << "][" << keysToSend[jrank].size() << "] -> g_" << idom << "_" << j << " keysToReceive[" << jrank << "][" << receivingOrder[jrank][countersIndexes[jrank]].second << "] -> g_" << j << "_" << idom << std::endl;
               keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
 
-              keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second].resize(2 * field.numberOfUnknownDofs());
+              keysToReceive[jrank][receivingOrder[jrank][countersIndexes[jrank]].second].resize(2 * field.numberOfUnknownDofs());
               auto &sendTab = keysToSend[jrank].back();
-              auto &outTab = keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second];
+              auto &outTab = keysToReceive[jrank][receivingOrder[jrank][countersIndexes[jrank]].second];
 
               unsigned long long k = 0;
               for(auto [dofPtr, _] : field) {
@@ -3163,7 +3263,7 @@ namespace gmshddm
               recvReq[jrank].push_back({});
               //std::cout << "Sending g_" << idom << "_" << j << " to rank " << jrank << " with tag : " << keysToSend[jrank].size()<< " and expecting " << currentObject[jrank][countersIndexes[jrank]].second << std::endl;
               MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToSend[jrank].size(), MPI_COMM_WORLD, &sendReq[jrank].back());
-              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, currentObject[jrank][countersIndexes[jrank]].second + 1, MPI_COMM_WORLD, &recvReq[jrank].back());
+              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, receivingOrder[jrank][countersIndexes[jrank]].second + 1, MPI_COMM_WORLD, &recvReq[jrank].back());
               countersIndexes[jrank]++;
             }
           }
@@ -3241,27 +3341,6 @@ namespace gmshddm
 
       
       // std::cout << std::endl;
-      // DEBUG
-      if (myRank == 0){
-        for (auto &[rank, vec] : currentObject){
-          std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
-          for (auto pair : vec){
-            std::cout << "(" << pair.first.first << "," << pair.first.second << ") ";
-          }
-          std::cout << std::endl;
-        }
-      }
-      mpi::barrier();
-      if (myRank == 1){
-        for (auto &[rank, vec] : currentObject){
-          std::cout << "Rank " << myRank << " Other Rank " << rank << " : ";
-          for (auto pair : vec){
-            std::cout << "(" << pair.first.first << "," << pair.first.second << ") ";
-          }
-          std::cout << std::endl;
-        }
-      }
-      mpi::barrier();
 
       countersIndexes.clear();
 
@@ -3321,11 +3400,11 @@ namespace gmshddm
             else {
               if (countersIndexes.find(jrank) == countersIndexes.end())
                 countersIndexes[jrank] = 0;
-              const auto &keys = keysToReceive[jrank][currentObject[jrank][countersIndexes[jrank]].second];
+              const auto &keys = keysToReceive[jrank][receivingOrder[jrank][countersIndexes[jrank]].second];
               if(keys.size() != 2 * fieldji.numberOfUnknownDofs()) {
                 gmshfem::msg::error << "Mismatch in key size for field " << fieldij.name() << " and " << fieldji.name() << gmshfem::msg::endl;
                 gmshfem::msg::error << "Key size : " << keys.size() << " FieldIJ Size :" << 2 * fieldij.numberOfUnknownDofs() << " Field JI Size : "<< 2 * fieldji.numberOfUnknownDofs() << "." << gmshfem::msg::endl;
-                gmshfem::msg::error << "Jrank : " << jrank << " Index : " << currentObject[jrank][countersIndexes[jrank]].second << gmshfem::msg::endl;
+                gmshfem::msg::error << "Jrank : " << jrank << " Index : " << receivingOrder[jrank][countersIndexes[jrank]].second << gmshfem::msg::endl;
                 throw gmshfem::common::Exception("Mismatch in key size.");
               }
               for(size_t delta = 0; delta < keys.size(); delta += 2) {
@@ -3334,7 +3413,7 @@ namespace gmshddm
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
-                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on rank " << jrank << "." << gmshfem::msg::endl;
+                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on rank " << jrank << "." << " I'm looking at : " << receivingOrder[jrank][countersIndexes[jrank]].second << " And counter to : " << countersIndexes[jrank] << gmshfem::msg::endl;
                   throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
