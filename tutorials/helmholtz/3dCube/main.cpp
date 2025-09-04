@@ -82,15 +82,15 @@ int main(int argc, char **argv)
     return 1;
   }
 
+  saveSolution = (savesolution != 0);
+
   if (selectedBackend != GPUBackendType::NONE) {
     useGPUMRES = (gpumres != 0);
     useSparseMult = (sparseMult != 0);
-    saveSolution = (savesolution != 0);
     saveFunction = (bSaveFunct != 0);
   } else {
     useGPUMRES = false;
     useSparseMult = false;
-    saveSolution = false;
     saveFunction = false;
   }
 
@@ -139,7 +139,7 @@ int main(int argc, char **argv)
   
   if(mustGenerate && rank == 0) {
     // Define mesh step, independantly of the partition type
-    example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, fullMesh, false); //false -> Coarse before partition idk what it does
+    example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, false); //false -> Coarse before partition idk what it does
     std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
   }
 
@@ -154,22 +154,24 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < mpi::getMPISize(); ++i){
       for (size_t j = 0; j < nDom; ++j) {
         if (gmshddm::mpi::rankOfSubdomain(j) == i) {
-          std::string fileName = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(j+1) + ".msh";
+          std::string fileName = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order) + "_" + std::to_string(j+1) + ".msh";
           gmsh::merge(fileName);
-          //std::remove(fileName.c_str());
+          std::remove(fileName.c_str());
         }
       }
       gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-      gmsh::write(meshName + "_" + std::to_string(nDom) + "_rank" + std::to_string(i) + ".msh");
+      gmsh::write(meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh");
       gmsh::clear();
     }
   }
 
-  if (rank == 0) gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
-    mpi::barrier();
+  if (rank == 0) 
+    gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
+    
+  mpi::barrier();
   
   
-  mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, std::nullopt, fullMesh);
+  mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, order, std::nullopt, fullMesh);
 
   // Debut préprépro timer
 
