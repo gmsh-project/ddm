@@ -10,16 +10,16 @@ namespace example
 {
 
 
-  example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom, std::optional<int> rank, bool fullMesh) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
+  example::CompleteMesh::CompleteMesh(std::string name, unsigned ndom, unsigned order, std::optional<int> rank, bool fullMesh) : _omega(ndom), _gamma(ndom), _interfaces(ndom), _nDom(ndom)
   {
     std::string meshName;
     if (!rank.has_value()) {
       rank = gmshddm::mpi::getMPIRank();
     }
     if(fullMesh) {
-      meshName = name + "_" + std::to_string(ndom);
+      meshName = name + "_" + std::to_string(ndom) + "_" + std::to_string(order);
     } else {
-      meshName = name + "_" + std::to_string(ndom) + "_rank" + std::to_string(rank.value());
+      meshName = name + "_" + std::to_string(ndom) + "_" + std::to_string(order) + "_rank" + std::to_string(rank.value());
     }
 
     gmsh::open(meshName + ".msh");
@@ -61,72 +61,12 @@ namespace example
       }
     }
 
-    // Find overlaps
-
-    // _overlaps.resize(ndom);
-    // _overlapBnds.resize(ndom);
-    // _gammaOvlp.resize(ndom);
-    // for(unsigned r = 0; r < ndom; ++r) {
-    //   std::vector< int > buffer, otherBuffer;
-    //   gmsh::model::mesh::findOverlapEntities(3, 1, r + 1 , buffer);
-    //   for(int tag : buffer) {
-    //     _overlaps[r].addEntity(3, tag);
-    //   }
-    //   gmsh::model::mesh::findOverlapBoundariesEntities(3, 1, r + 1, buffer, otherBuffer);
-    //   for(int tag : buffer) {
-    //     _overlapBnds[r].addEntity(2, tag);
-    //   }
-    //   for (int tag : otherBuffer) {
-    //     _gammaOvlp[r].addEntity(2, tag);
-    //   }
-    //   if(r == *rank) {
-    //     gmshfem::msg::debug << "Overlap " << r << " has " << _overlaps[r].numberOfEntities() << " entities and " << _overlapBnds[r].numberOfEntities() << " boundaries" << gmshfem::msg::endl;
-    //   }
-    // }
-    // Recover sources
-    /*gmsh::vectorpair sources, omegaEntities;
-    gmsh::model::getPhysicalGroups(sources, 0);
-    std::vector< std::string > myNames;
-    for(auto source : sources) {
-      std::string name;
-      gmsh::model::getPhysicalName(0, source.second, name);
-      if(name.find("source_") == 0) {
-        gmshfem::msg::print << "Entity with name " << name << " and tag " << source.second << gmshfem::msg::endl;
-        std::vector< int > tags, partitions;
-        gmsh::model::getEntitiesForPhysicalGroup(source.first, source.second, tags);
-        for(auto tag : tags) {
-          gmsh::model::getPartitions(0, tag, partitions);
-          gmshfem::msg::print << "Entity with tag " << tag << " and partitions " << partitions.size() << gmshfem::msg::endl;
-          for(auto part : partitions) {
-            gmshfem::msg::print << " - " << part << gmshfem::msg::endl;
-            if(part == rank + 1)
-              myNames.push_back(name);
-              _srcInThisDomain.push_back(gmshfem::domain::Domain(name));
-          }
-        }
-      }
-    }
-    gmshfem::msg::print << "Sources in this rank : " << _srcInThisDomain.size() << gmshfem::msg::endl;
-    for(auto name : myNames) {
-      gmshfem::msg::print << " - " << name << gmshfem::msg::endl;
-    }*/
-    /*if (omegaEntities.size() != 1 + ndom)
-      throw gmshfem::common::Exception("Invalid number of entities for omega: " + std::to_string(omegaEntities.size()));
-    for (auto src: sources) {
-      std::vector< int > entities;
-      gmsh::model::getEntitiesForPhysicalGroup(src.first, src.second, entities);
-      for (auto entity: entities) {
-        int parentDim, parentTag;
-        gmsh::model::getParent(0, entity, parentDim, parentTag);
-        gmshfem::msg::print << "Source " << src.second << " in entity " << entity << " with parent tag " << parentTag << gmshfem::msg::endl;
-      }
-    }*/
     gmshddm::mpi::barrier();
     if (*rank == 0)
       gmshfem::msg::info << "All ranks are done constructing mesh object of type CompleteMesh." << gmshfem::msg::endl;
   }
 
-  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDoms, bool fullMesh, bool partitionCoarse)
+  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDoms, unsigned order, bool fullMesh, bool partitionCoarse)
   {
 
     double lc;
@@ -237,6 +177,7 @@ namespace example
     //gmsh::model::mesh::setOrder(3);
     //gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
     gmsh::model::mesh::generate(3);
+    gmsh::model::mesh::setOrder(order);
 
     // If partitionCoarse, we create edges after partitioning + refining
     if(!partitionCoarse) {
@@ -252,7 +193,7 @@ namespace example
       gmsh::model::mesh::createFaces();
     }
     //gmsh::model::mesh::generateOverlapForEntity(3, volume);
-    gmsh::write(name + "_" + std::to_string(nDoms) + ".msh");
+    gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + ".msh");
     gmsh::clear();
   }
 
