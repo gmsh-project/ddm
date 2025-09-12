@@ -8,6 +8,9 @@
 #include <gmshfem/Message.h>
 #include <optional>
 
+#include <petsc.h>
+#include <slepc.h>
+
 using namespace gmshddm;
 using namespace gmshddm::common;
 using namespace gmshddm::domain;
@@ -84,13 +87,13 @@ int main(int argc, char **argv)
     }
   }
 
-  for (int idom = 0; idom < ndom; idom++) {
+  /*for (int idom = 0; idom < ndom; idom++) {
     post::save(ScalarFunction<double>(idom+1), omega(idom), "omega_" + std::to_string(idom+1), "pos");
     post::save(ScalarFunction<double>(idom+1), gamma(idom), "gamma_" + std::to_string(idom+1), "pos");
     for (auto j : topology[idom]) {
       post::save(ScalarFunction<double>(idom+1), sigma(idom,j), "sigma_" + std::to_string(idom) + "_" + std::to_string(j), "pos");
     }
-  }
+  }*/
 
   gmshddm::problem::Formulation<PetscScalar> formulation("Helmholtz", topology);
   constexpr PetscScalar im(0., 1.);
@@ -101,6 +104,50 @@ int main(int argc, char **argv)
   SubdomainField<PetscScalar, gmshfem::field::Form::Form0> u("u", omega | gamma,  FunctionSpaceTypeForm0::Lagrange);
   InterfaceField<PetscScalar, gmshfem::field::Form::Form0> g("g", sigma,  FunctionSpaceTypeForm0::Lagrange);
   formulation.addInterfaceField(g);
+
+  std::vector<gmshfem::problem::Formulation<PetscScalar>> formulationDtN;
+  std::vector<gmshfem::algebra::MatrixCRS<PetscScalar>> neumannMatrices(ndom), massSigmaMatrices(ndom);
+
+  for (unsigned i = 0; i < ndom; ++i) {
+    formulationDtN.emplace_back("DtN_" + std::to_string(i));
+    gmshfem::field::Field<PetscScalar, gmshfem::field::Form::Form0> localU("localU", omega(i) | gamma(i), FunctionSpaceTypeForm0::Lagrange);
+    auto& form = formulationDtN.back();
+    if (!isItMySubdomain(i)) continue;
+    form.integral(grad(dof(localU)), grad(tf(localU)), omega(i), gauss);
+    form.integral(-k * k * dof(localU), tf(localU), omega(i), gauss);
+    form.integral(-im * k * dof(localU), tf(localU), gamma(i), gauss);
+    form.pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+    form.assemble();
+    gmshfem::algebra::MatrixCRS<PetscScalar> NeumannMatrix;
+    form.getLHS(NeumannMatrix);
+    neumannMatrices[i] = std::move(NeumannMatrix);
+
+    form.removeTerms();
+    form.setSystemToZero();
+    for (unsigned j = 0; j < topology[i].size(); ++j) {
+      form.integral(dof(localU), tf(localU), sigma(i, topology[i][j]), gauss);
+    }
+    form.assemble();
+
+    gmshfem::algebra::MatrixCRS< PetscScalar > MassSigmaMatrix;
+    form.getLHS(MassSigmaMatrix);
+    massSigmaMatrices[i] = std::move(MassSigmaMatrix);
+
+
+    Mat A, M;
+    A = neumannMatrices[i].getPetsc();
+    M = massSigmaMatrices[i].getPetsc();
+    EPS eps;
+    PetscCall(EPSCreate(PETSC_COMM_WORLD, &eps));
+    PetscCall(EPSSetOperators(eps, A, M));
+    PetscCall(EPSSetProblemType(eps, EPS_PGNHEP));
+    PetscCall(EPSSetDimensions(eps, 10, 50, 40));
+    PetscCall(EPSSetWhichEigenpairs(eps, EPS_SMALLEST_REAL));
+
+    PetscCall(EPSSetFromOptions(eps));
+    PetscCall(EPSSolve(eps));
+    // Now we have a volume representation of eigenmodes. Projet to a global g_in then to local field variables ?
+  }
 
   for(unsigned int i = 0; i < ndom; ++i) {
     // VOLUME TERMS
