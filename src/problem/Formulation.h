@@ -183,6 +183,8 @@ namespace gmshddm
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping);
       field::InterfaceFieldInterface< T_Scalar > *getInterfaceField(const std::string &name) const;
 
+      size_t getNumInterfaceDofsOnDomain(unsigned int idom);
+
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
 

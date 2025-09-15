@@ -651,6 +651,23 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    size_t Formulation< T_Scalar >::getNumInterfaceDofsOnDomain(unsigned int idom)
+    {
+      if(idom >= size() || !mpi::isItMySubdomain(idom))
+        throw gmshfem::common::Exception("Invalid domain index: " + std::to_string(idom));
+
+      size_t result = 0;
+
+      for(auto &interfaceField : _interfaceFields) {
+        for(unsigned int j : interfaceField.first->neighbors(idom)) {
+          result += (*interfaceField.first)(idom, j).numberOfUnknownDofs();
+        }
+      }
+
+      return result;
+    }
+
+    template< class T_Scalar >
     gmshfem::problem::Formulation< T_Scalar > &Formulation< T_Scalar >::operator()(unsigned int i)
     {
       return *_volume[i];
