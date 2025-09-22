@@ -214,7 +214,7 @@ namespace gmshddm
     {
       PetscInt localDof = -1;
       PetscInt rank = -1;
-      for(PetscInt i = 0; i < rstarts.size() - 1; i++) {
+      for(PetscInt i = 0; i < PetscInt(rstarts.size()) - 1; i++) {
         if(globalDof >= rstarts[i] && globalDof < rstarts[i + 1]) {
           localDof = globalDof - rstarts[i];
           rank = i;

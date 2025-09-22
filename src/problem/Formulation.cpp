@@ -651,7 +651,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    size_t Formulation< T_Scalar >::getNumInterfaceDofsOnDomain(unsigned int idom)
+    size_t Formulation< T_Scalar >::getNumInterfaceDofsOnDomain(unsigned int idom) const
     {
       if(idom >= size() || !mpi::isItMySubdomain(idom))
         throw gmshfem::common::Exception("Invalid domain index: " + std::to_string(idom));
@@ -665,6 +665,65 @@ namespace gmshddm
       }
 
       return result;
+    }
+
+    template< class T_Scalar >
+    size_t Formulation< T_Scalar >::getNumVolumeDofsOnDomain(unsigned int idom) const
+    {
+      if(idom >= size() || !mpi::isItMySubdomain(idom))
+        throw gmshfem::common::Exception("Invalid domain index: " + std::to_string(idom));
+
+      return _volume[idom]->getNumberOfUnknownDof();
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::localSubdomainMatSolve(unsigned int idom, Mat B, Mat X)
+    {
+      PetscFunctionBeginUser;
+
+      PetscCall(KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), B, X));
+
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::rhsMatrixProduct(unsigned int idom, Mat g, Mat localrhs)
+    {
+      PetscFunctionBeginUser;
+
+      PetscCall(MatMatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), g, MAT_REUSE_MATRIX, PETSC_CURRENT, &localrhs));
+
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    size_t Formulation< T_Scalar >::getOffsetOfField(const field::InterfaceFieldInterface< T_Scalar > *field, unsigned int idom, unsigned int jdom) const
+    {
+      // TODO: Roland va me détester
+      size_t offset = 0;
+      for (unsigned i = 0; i < size(); ++i) {
+        if (!mpi::isItMySubdomain(i)) continue;
+        for (auto &interfaceField : _interfaceFields) {
+          for (unsigned int j : interfaceField.first->neighbors(i)) {
+            if (i == idom && j == jdom) {
+              if (interfaceField.first == field) {
+                return offset;
+              } else {
+                offset += (*interfaceField.first)(i, j).numberOfUnknownDofs();
+              }
+            } else {
+              offset += (*interfaceField.first)(i, j).numberOfUnknownDofs();
+            }
+          }
+        }
+      }
+      throw gmshfem::common::Exception("Field not found in the formulation");
+    }
+
+    template< class T_Scalar >
+    size_t Formulation< T_Scalar >::getLocalVectorSize() const
+    {
+      return algebraicHelpers.localGsize;
     }
 
     template< class T_Scalar >

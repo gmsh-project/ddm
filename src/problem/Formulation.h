@@ -183,7 +183,13 @@ namespace gmshddm
       void addInterfaceField(field::InterfaceFieldInterface< T_Scalar > &interfaceField, field::InterfaceFieldInterface< T_Scalar > &interfaceFieldMapping);
       field::InterfaceFieldInterface< T_Scalar > *getInterfaceField(const std::string &name) const;
 
-      size_t getNumInterfaceDofsOnDomain(unsigned int idom);
+      size_t getNumInterfaceDofsOnDomain(unsigned int idom) const;
+      size_t getNumVolumeDofsOnDomain(unsigned int idom) const;
+      PetscErrorCode localSubdomainMatSolve(unsigned int idom, Mat B, Mat X);
+      PetscErrorCode rhsMatrixProduct(unsigned int idom, Mat g, Mat localrhs);
+      size_t getOffsetOfField(const field::InterfaceFieldInterface< T_Scalar > *field, unsigned int idom, unsigned int jdom) const;
+      size_t getLocalVectorSize() const;
+
 
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i);
       gmshfem::problem::Formulation< T_Scalar > &operator()(unsigned int i, unsigned int j);
