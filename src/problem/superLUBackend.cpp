@@ -68,7 +68,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool superLUBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
+    bool superLUBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::vector< PetscInt> & indices)
     {
       #ifndef HAVE_SUPERLUDIST
       throw gmshfem::common::Exception("superLU is not available");
