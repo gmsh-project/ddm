@@ -65,6 +65,7 @@ namespace gmshddm
 #if defined(HAVE_MAGMA) || defined(HAVE_CUDSS)
       _gpuBackendType = backend;
       if (backend == GPUBackendType::NONE) {
+        std::cout << "NO GPU USED !" << std::endl;
         _useGPU = false;
         _useGPUMRES = false;
         _useSparseMult = false;
@@ -1326,14 +1327,34 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
-      
+      std::vector<PetscInt> _indices(algebraicHelpers.myDoms.size());
       if (_useGPU){
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->getLHS(_mats[idom]);
+          if (_gpuBackendType == gmshddm::problem::GPUBackendType::MAGMASCHUR || _gpuBackendType == gmshddm::problem::GPUBackendType::MAGMA){
+            std::unordered_set< PetscInt > interfacesIndices;
+            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+              for(unsigned j : _topology[idom]) {
+                if(!(*itField->first).isDefined(idom, j)) {
+                  continue;
+                }
+                for(auto [dofPtr, val] : (*itField->first)(idom, j)) {
+                  if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                    interfacesIndices.insert(dofPtr->numDof() - 1);
+                  }
+                }
+              }
+            }
+
+            // Easier to build the complement but PETSc seems to want to know the part that is solved first.
+
+            _indices[idom] = _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size();
+          }
         }
-        bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms);
+
+        bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
         if (mem) {
           _gpuBackend->uploadRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         } else {
