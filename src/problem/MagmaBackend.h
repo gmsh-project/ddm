@@ -61,7 +61,7 @@ namespace gmshddm
         ~MagmaBackend();
 
         // Process unordered map of CRS matrices to be used in batched magma routines
-        bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms) override;
+        bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::vector< PetscInt> & indices) override;
         void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs) override;
         void factAndSolve() override; // Premier solve qui donne la factorisation LU pour les matrices
         void solve() override; // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
@@ -78,7 +78,7 @@ namespace gmshddm
 
       private:
         PetscInt _paddedMatrixSize;
-        unsigned long long _numMatrices;
+        
         unsigned long long _sizeA, _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
         unsigned _numRhs = 0;
         unsigned* _ids;
@@ -102,7 +102,7 @@ namespace gmshddm
         Magma_Scalar *_h_X = NULL;
         Magma_Scalar *_h_Mult = NULL;
         Magma_Pointer _d_A, _d_B, _d_X, _d_Mult;
-        magma_int_t _lda = 0, _ldda = 0, _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
+        magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         magma_int_t *_ipiv, *_info;
         magma_int_t *_d_ipiv, *_d_info_array;
         Magma_Scalar **_dA_array = NULL;

@@ -14,7 +14,7 @@ namespace gmshddm
   {
 
     template< class T_Scalar >
-    bool GPUBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms)
+    bool GPUBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::vector< PetscInt> & indices)
     {
       throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
       return false;
@@ -92,6 +92,19 @@ namespace gmshddm
                                              std::unordered_map< unsigned int, unsigned int> _localGsSize)
     {
       throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::computeFlops()
+    {
+      if (itCount > 0)
+        avg = avg / double(itCount);
+      gmshfem::msg::info << "GPU Backend timings over " << itCount << " iterations : min = " << min << " sec, max = " << max << " sec, avg = " << avg << " sec." << gmshfem::msg::endl;
+      // In FLOP/S
+      double gflops = ( FLOPS_ZGETRS( _lda, 1 ) ) / 1e9 * _numMatrices;
+      double flopPerByte = gflops / (data / 1e9);
+      gmshfem::msg::info << "GPU Backend performance : AVG : " << gflops / avg << " GFLOP/s, MIN : " << gflops / max << " GFLOP/s, MAX : " << gflops / min << " GFLOP/s, FLOP/Byte : " << flopPerByte << " GFLOP/Byte." << gmshfem::msg::endl;
+    
     }
 
     template class GPUBackend<std::complex<double>>;
