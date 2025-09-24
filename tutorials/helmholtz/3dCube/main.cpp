@@ -202,17 +202,24 @@ int main(int argc, char **argv)
 
   // Create fields
   // TODO : Why is it HierarchicalH1 broken ???
+  #ifdef PETSC_USE_REAL_DOUBLE
+  using ScalarType = std::complex< double >;
+  std::cout << "Using double precision" << std::endl;
+  #else
+  using ScalarType = std::complex< float >;
+  std::cout << "Using single precision" << std::endl;
+  #endif
   //SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
+  SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
   std::cout << "SubdomainField constructor done" << std::endl;
 
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
+  InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
   std::cout << "InterfaceField constructor done" << std::endl;
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
+  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
 
-  std::complex< double > im(0., 1.);
+  ScalarType im(0., 1.);
 
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
