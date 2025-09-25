@@ -1364,7 +1364,6 @@ namespace gmshddm
         }
       } else {
         _clearSubdomainKSP();
-        // Magma : Define the h_A and d_A matrices here ?
         _setupSubdomainKSP(); // Construct Direct solvers
       }
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
@@ -1374,7 +1373,7 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
-      // Magma : Define the h_b and d_b vectors here ?
+
       PetscCallAbort(MPI_COMM_WORLD, _solveAllVolumeAndExtractRhs());
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
 
@@ -1620,7 +1619,7 @@ namespace gmshddm
         if (_useGPU){
           _gpuBackend->solve();
           if(!_useGPUMRES){ //!_useGPUMRES
-            _gpuBackend->getSolution(algebraicHelpers.outgoingGVolume);
+            _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolume);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
           for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
@@ -2723,7 +2722,6 @@ namespace gmshddm
         PetscCall(MatZeroEntries(b));
         PetscLogEventBegin(volrhs, 0, 0, 0, 0);
         for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
-          // TODO -> DON'T TAKE THE PETSC ONE DIRECTLY TAKE THE ONE FROM THE FACTORY
           Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
           Vec col;
           PetscCall(MatDenseGetColumnVecWrite(b, i, &col));
@@ -3776,7 +3774,7 @@ namespace gmshddm
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
 
-      // GRead doesn't seem broken here (but it just full of 0s)
+      //GRead doesn't seem broken here (but it just full of 0s)
       //Vec vec = formulation->algebraicHelpers.Gread;
       //VecView(X, PETSC_VIEWER_STDOUT_WORLD);
 
@@ -3837,44 +3835,34 @@ namespace gmshddm
 
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       Vec local;
-      if (formulation->_useGPUMRES){ // formulation->_useGPUMRES
-        // #ifdef USE_CUDA
-        // VecCreateSeqCUDA(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
-        // #elif defined(USE_HIP)
-        // VecCreateSeqHIP(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
-        // #else
-        // // Something is wrong should warn about it
-        // gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        // formulation->_useGPUMRES = false;
-        // VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
-        // #endif
-      } else {
+      if (!formulation->_useGPUMRES){ // formulation->_useGPUMRES
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
-
-      if (formulation->_useGPU){
-        if(formulation->_useGPUMRES){ //formulation->_useGPUMRES
-          VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
-          VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
+        
+      if (!(formulation->_gpuBackendType == GPUBackendType::MAGMASCHUR)){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+        if (formulation->_useGPU){
+          if(formulation->_useGPUMRES){ //formulation->_useGPUMRES
+            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
+            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
+          } else {
+            for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+              if(mpi::isItMySubdomain(idom)) {
+                VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+                VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+              }
+            }
+          }
         } else {
           for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
-              // Begin all then end all ?
-              VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
-              VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
+              VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
+              VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
             }
           }
         }
-      } else {
-        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            // Begin all then end all ?
-            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
-            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
-          }
-        }
+      } else { // Kinda Cursed ...
+        VecCopy(formulation->algebraicHelpers.Gread, Y); // Gread is already only interface DOFs and at the corrct value
       }
-
       //VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
       // Optim: scatter globally to distributed vec

@@ -868,6 +868,8 @@ namespace gmshddm
         }
         magma_setvector(this->_numMatrices, sizeof(Magma_Scalar*), _hB_array, 1, _dB_array, 1, _queue); 
       }
+
+      std::cout << "MagmaBackend::allocateGread : Allocated Gread of size " << localGSize * sizeof(PetscScalar) / 1e6 << " MB" << std::endl;
       
       #endif
       // d_B has the correct value here !!!
