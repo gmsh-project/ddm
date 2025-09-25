@@ -75,6 +75,8 @@ namespace gmshddm
         virtual void uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS); // Met à jour le RHS de la multiplication
         virtual void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
         virtual void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
+        virtual void getFinalSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt);
+        virtual void getFinalSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution finale (avec les parties internes) (seulement utile pour Schur sinon praeille que getSolution)
         virtual void uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified);
         //void setMultRHS(std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
         virtual void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned >& _interfaceSizes, std::map<unsigned, IS>& _interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes);
