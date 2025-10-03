@@ -13,6 +13,10 @@
 #include "gmshddmDefines.h"
 #include "resources.h"
 
+#include "MagmaBackend.h"
+#include "cuDSSBackend.h"
+#include "MagmaSchurBackend.h"
+
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
 #include <gmshfem/Message.h>
@@ -70,7 +74,7 @@ namespace gmshddm
         _useGPUMRES = false;
         _useSparseMult = false;
       } else {
-        _useGPU = (backend == GPUBackendType::MAGMA || backend == GPUBackendType::CUDSS);
+        _useGPU = true;
         #if defined(USE_CUDA) || defined(USE_HIP)
         _useGPUMRES = useGPUMRES;
         _useSparseMult = useSparseMult;
@@ -85,6 +89,11 @@ namespace gmshddm
           gmshfem::msg::print << "Using CUDSS as a GPU Backend." << gmshfem::msg::endl;
           _useGPUMRES = true; // CUDSS uses GPUMRES
           _useSparseMult = true; // CUDSS uses sparse multiplication
+          
+        } else if (backend == GPUBackendType::MAGMASCHUR) {
+          gmshfem::msg::print << "Using MAGMASCHUR as a GPU Backend." << gmshfem::msg::endl;
+          _useGPUMRES = true; // MAGMASCHUR uses GPUMRES
+          _useSparseMult = false; 
         } else if (backend == GPUBackendType::MAGMA) {
           gmshfem::msg::print << "Using MAGMA as a GPU Backend." << gmshfem::msg::endl;
         } else {
@@ -119,7 +128,13 @@ namespace gmshddm
           _useSparseMult = true; // CUDSS uses sparse multiplication
           _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
           break;
-        
+
+        case GPUBackendType::MAGMASCHUR:
+          _useGPUMRES = true; // MAGMASCHUR uses GPUMRES
+          _useSparseMult = true; // MAGMASCHUR uses sparse multiplication
+          _gpuBackend = new MagmaSchurBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
+          break;
+
         default:
           throw gmshfem::common::Exception("Unknown GPU backend type.");
           break;
@@ -1549,14 +1564,16 @@ namespace gmshddm
       }
       PetscLogEventEnd(assemble3, 0, 0, 0, 0);
 
-      // NO NEED TO CALL ALLOCATEGREAD AND SETMULTRHS AFTER THIS POINT !!!
+      // NO NEED TO CALL ALLOCATEGREAD AND SETMULTRHS AFTER THIS POINT !!!s
       if (_useGPU && _useGPUMRES){
+        std::cout << "Reallocating GRead" << std::endl;
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           unsigned long idom = algebraicHelpers.myDoms[incre];
           auto [shift, endIdx] = _offsets[idom];
           _localGsSize[idom] = endIdx - shift;
           _localGsCudaPtr[idom] = shift;
         }
+        //VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
         _gpuBackend->allocateGread(algebraicHelpers.Gread, algebraicHelpers.localGsize, _localGsCudaPtr, _localGsSize);
         //_gpuBackend->setMultRHS(_localGsCudaPtr, _localGsSize);
       }
@@ -1618,7 +1635,7 @@ namespace gmshddm
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_useGPU){
           _gpuBackend->solve();
-          if(!_useGPUMRES){ //!_useGPUMRES
+          if(!_useGPUMRES || _gpuBackendType == GPUBackendType::MAGMASCHUR){ //!_useGPUMRES
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolume);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
@@ -2754,7 +2771,7 @@ namespace gmshddm
         _gpuBackend->factAndSolve(); // Works on HIP !
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
-        _gpuBackend->getSolution(this->_volumePhysicalSols);
+        _gpuBackend->getFirstSolution(this->_volumePhysicalSols);
 
         // Scale the solution
         // ToDo Not do that
@@ -2946,7 +2963,7 @@ namespace gmshddm
         
         VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
         // Will PROBABLY destroy the code if too much VRAM is used
-        if (_useGPU && _useGPUMRES){ // _useMagma && _useGPUMRES
+        if (_useGPU && _useGPUMRES && _gpuBackendType != GPUBackendType::MAGMASCHUR){ // _useMagma && _useGPUMRES
           // HMMMMMMM
         } else {
           VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
@@ -3861,7 +3878,7 @@ namespace gmshddm
           }
         }
       } else { // Kinda Cursed ...
-        VecCopy(formulation->algebraicHelpers.Gread, Y); // Gread is already only interface DOFs and at the corrct value
+        VecCopy(formulation->algebraicHelpers.Gread, Y);
       }
       //VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
