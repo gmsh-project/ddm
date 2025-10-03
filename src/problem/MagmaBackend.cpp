@@ -532,6 +532,7 @@ namespace gmshddm
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
+        std::cout << " Matrix size : " << m << " x " << n << std::endl;
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < m; ++k) {
             PetscScalar value;
@@ -821,12 +822,6 @@ namespace gmshddm
       #endif
       // with sparse we need to pad -> use _localGsCudaPtr to determine the local sizes
       if (useSparseMult) { // Sparse
-        // Create new padded Gread
-        // size_t currPos = 0;
-        // for (size_t i = 0; i < this->_numMatrices; ++i) {
-        //   magma_copyvector_async(2 * _localGsCudaPtr[_ids[i]], sizeof(double), petscArray + currPos, 1, _d_B + i * _lddb, 1, _queue);
-        //   currPos += _localGsSize[_ids[i]];
-        // }
         // Create _multRHS to Gread scatter (basically copy withoput the padding)
         std::vector< PetscInt > inputIndices;
         PetscInt rstart, rend;

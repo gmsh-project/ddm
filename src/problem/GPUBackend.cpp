@@ -81,6 +81,18 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void GPUBackend<T_Scalar>::getFirstSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt)
+    {
+      this->getSolution(_whereToPutIt);
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::getFirstSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt)
+    {
+      this->getSolution(_whereToPutIt);
+    }
+
+    template< class T_Scalar >
     void GPUBackend<T_Scalar>::uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
     {
       throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
