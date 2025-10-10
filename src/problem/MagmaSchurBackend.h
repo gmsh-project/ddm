@@ -106,7 +106,8 @@ namespace gmshddm
         Magma_Scalar *_h_D = NULL;
         Magma_Scalar *_h_u = NULL;
         Magma_Scalar *_h_gin = NULL;
-        Magma_Pointer _d_A, _d_X, _d_B, _d_Mult, _d_D, _d_A_inv, _d_gin, _d_u, _d_D_inv, _d_M12, _d_M21;
+        Magma_Scalar *_h_E = NULL;
+        Magma_Pointer _d_A, _d_X, _d_B, _d_Mult, _d_D, _d_A_inv, _d_gin, _d_u, _d_D_inv, _d_M12, _d_M21, _d_E;
         magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         magma_int_t *_ipiv, *_info;
         magma_int_t *_d_ipiv, *_d_info_array;
@@ -120,6 +121,7 @@ namespace gmshddm
         Magma_Scalar **_dD_inv_array = NULL;
         Magma_Scalar **_dM12_array = NULL;
         Magma_Scalar **_dM21_array = NULL;
+        Magma_Scalar **_dE_array = NULL;
         Mat test;
         Vec vtest;
         Vec vtest2;
@@ -130,6 +132,16 @@ namespace gmshddm
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
         Vec* _Gread;
+
+        Mat A_test;
+        Mat ik_test;
+        Mat M21_test;
+        Mat E_test;
+        Mat identity;
+
+        Mat A_fois_M21;
+        Mat ik_A_fois_M21;
+        Mat temp2;
         
         // Used for the scatters
         Vec _d_X_Petsc;
@@ -139,6 +151,9 @@ namespace gmshddm
         Magma_Scalar **_hB_array = NULL;
         Magma_Scalar **_hX_array = NULL;
         magma_int_t **_d_ipiv_array = NULL;
+
+        IS _paddedToPetscIN;
+        IS _paddedToPetscOUT;
 
         #endif // HAVE_MAGMA
         // Ordre des opérations : dMult * dB = dX puis gesv(dA, dX) = dX
