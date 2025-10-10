@@ -1248,6 +1248,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     void MagmaSchurBackend<T_Scalar>::getFinalSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt){
+      // PROBLEME DE SIGNE QUELQUE PART ICI
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
