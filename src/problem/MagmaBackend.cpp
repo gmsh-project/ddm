@@ -784,6 +784,8 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         info = magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices ,_queue);
         magma_zdscal(this->_numMatrices * _lddx, -1.0, _d_X, 1, _queue);
+        //std::cout << " - after solveOnly" << std::endl;
+        //magma_zprint_gpu( _lddx, this->_numMatrices, _d_X, _lddx, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         info = magma_cgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices ,_queue);
         magma_csscal(this->_numMatrices * _lddx, -1.0, _d_X, 1, _queue);
