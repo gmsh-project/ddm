@@ -1218,7 +1218,7 @@ namespace gmshddm
         magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*_ldb, _numMatrices, _queue );
         magma_zset_pointer( _d_Mult_array, _d_Mult, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
         magma_zsetmatrix( this->_lda, _ldb*_numMatrices, _h_Mult, this->_lda, _d_A, this->_ldda, _queue );
-        magmablas_zgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _BSize, MAGMA_Z_MAKE(1.0, 0.0), _dA_array, this->_ldda, _dB_array, _lddx, MAGMA_Z_MAKE(0.0, 0.0), _d_Mult_array, this->_ldda, _numMatrices, _queue);
+        magmablas_zgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _BSize, MAGMA_Z_MAKE(-1.0, 0.0), _dA_array, this->_ldda, _dB_array, _lddx, MAGMA_Z_MAKE(0.0, 0.0), _d_Mult_array, this->_ldda, _numMatrices, _queue);
         magma_zgetmatrix( this->_lda, _numRhs*_numMatrices, _d_Mult, this->_ldda, _h_A, this->_lda, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*_ldb, _numMatrices, _queue );
