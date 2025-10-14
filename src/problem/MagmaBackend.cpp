@@ -532,7 +532,7 @@ namespace gmshddm
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
-        std::cout << " Matrix size : " << m << " x " << n << std::endl;
+        //std::cout << " Matrix size : " << m << " x " << n << std::endl;
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < m; ++k) {
             PetscScalar value;

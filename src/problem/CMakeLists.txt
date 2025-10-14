@@ -9,6 +9,7 @@ set(SRC
   SparseMatrixHelpers.cpp
   cuDSSBackend.cpp
   MagmaBackend.cpp
+  MagmaSchurBackend.cpp
 #  GinkgoBackend.cpp
 #  superLUBackend.cpp
   GPUBackend.cpp
