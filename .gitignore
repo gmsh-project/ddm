@@ -20,6 +20,12 @@ __pycache__/
 !/tutorials/helmholtz/waveguide/build/*.py
 !/tutorials/helmholtz/waveguide/build/*.png
 /tutorials/helmholtz/waveguide/build/CMakeCache.txt
+/tutorials/helmholtz/waveguide-copy/build/*
+!/tutorials/helmholtz/waveguide-copy/build/*.txt
+!/tutorials/helmholtz/waveguide-copy/build/*.sh
+!/tutorials/helmholtz/waveguide-copy/build/*.py
+!/tutorials/helmholtz/waveguide-copy/build/*.png
+/tutorials/helmholtz/waveguide-copy/build/CMakeCache.txt
 /tutorials/helmholtz/free_space/build/*
 !/tutorials/helmholtz/free_space/build/*.txt
 !/tutorials/helmholtz/free_space/build/*.sh
