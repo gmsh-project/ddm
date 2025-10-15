@@ -84,6 +84,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      std::cout << "Uploading local system matrices to MAGMA backend" << std::endl;
       // Since magma need batched methods to have BOTH matrices of the same size AND number of RHS, we need to do some filling (they also need to be square . . .)
       _paddedMatrixSize = 0;
       _numMatrices = _mats.size(); // ça c'est bon
@@ -359,8 +360,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-
-      std::cout << "Among Us" << std::endl;
+      std::cout << "Creating outgoing G volumes for Magma backend" << std::endl;
       
       std::vector<PetscInt> interfIndices;
       std::vector<PetscInt> shiftedIndices;
@@ -405,6 +405,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      std::cout << "Uploading local system RHS to MAGMA backend" << std::endl;
       _numRhs = numRhs;
       
       // Allocate host memory
@@ -513,6 +514,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      std::cout << "Fetching solution from MAGMA backend" << std::endl;
       // Fetch array from device
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
@@ -576,7 +578,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      std::cout << "setRHSMatrix" << std::endl;
+      std::cout << "uploadRHSMatrix" << std::endl;
       // Get the size of the matrices
       
       _ldb = _BSize;
@@ -841,12 +843,8 @@ namespace gmshddm
         magmablas_sgemm_batched(MagmaNoTrans, MagmaNoTrans, _BSize, _BSize, _ASize, 1.0, _dX_array, _lddb, _dB_array, this->_ldda, 1.0,  _dA_array, _lddb, _numMatrices, _queue);
       }
 
-      
-      magma_free(_d_B);
       magma_free(_d_Mult);
-      //magma_free(_dB_array);
       magma_free(_d_X);
-      //magma_free(_d_Mult_array);
 
       // Get D
 
@@ -897,7 +895,6 @@ namespace gmshddm
           }
         }
       }
-      std::cout << "E est pas le pb" << std::endl;
       magma_malloc( (magma_ptr*) &_d_E, this->_lddb*_ldb*_numMatrices*sizeof(Magma_Scalar) );
       magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_E, 1, _queue);
       free(zeroedD);
@@ -1119,7 +1116,6 @@ namespace gmshddm
 
         //magma_zprint_gpu(this->_lddb, _numRhs*_numMatrices, _d_X, this->_lddb, _queue);
         //std::cout << "----" << std::endl;
-        std::cout << "ALLO" << std::endl;
         
         
         //std::cout << "----" << std::endl;
@@ -1135,7 +1131,12 @@ namespace gmshddm
 
       size_t freeMem, totalMem;
       cudaMemGetInfo(&freeMem, &totalMem);
+      magma_free(_d_B);
+      magma_free(_d_M12);
+      magma_free(_d_D);
+      magma_free(_d_E);
       std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      
       #endif
     }
 
@@ -1213,9 +1214,12 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      std::cout << "allocateGread start" <<std::endl;
 
       _Gread = &Gread;
       std::cout << " - localGSize :  " << localGSize << std::endl;
+      magma_free(_d_X);
+      magma_free(_d_B);
       magma_malloc( (magma_ptr*) &_d_X, _lddb * _numRhs * _numMatrices * sizeof(Magma_Scalar) );
       magma_malloc( (magma_ptr*) &_d_B, _lddb * _numRhs * _numMatrices * sizeof(Magma_Scalar) );
       void* zeroedX = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_numRhs*(size_t)_numMatrices);
