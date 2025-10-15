@@ -102,6 +102,7 @@ namespace gmshddm
         Magma_Scalar *_h_A_inv = NULL;
         Magma_Scalar *_h_B = NULL;
         Magma_Scalar *_h_X = NULL;
+        Magma_Scalar *_h_M12 = NULL;
         Magma_Scalar *_h_Mult = NULL;
         Magma_Scalar *_h_D = NULL;
         Magma_Scalar *_h_u = NULL;
@@ -154,6 +155,8 @@ namespace gmshddm
 
         IS _paddedToPetscIN;
         IS _paddedToPetscOUT;
+
+        void* zeroedM12;
 
         #endif // HAVE_MAGMA
         // Ordre des opérations : dMult * dB = dX puis gesv(dA, dX) = dX
