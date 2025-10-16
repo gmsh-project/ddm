@@ -63,18 +63,19 @@ namespace gmshddm
       magma_free( _d_A );
       magma_free( _d_B );
       magma_free( _d_Mult );
-      magma_free_cpu( _ipiv );
+      //magma_free_cpu( _ipiv );
       magma_free( _d_ipiv );
       magma_free( _d_info_array );
       magma_free( _dA_array );
       magma_free( _dB_array );
-      magma_free_cpu( _hB_array );
+      //magma_free_cpu( _hB_array );
       magma_free( _dX_array );
       magma_free( _d_ipiv_array );
       magma_free( _d_Mult_array );
       magma_finalize();
       delete _ids;
       delete _vectorSize;
+      delete _Ds;
       #endif // HAVE_MAGMA
     }
 
@@ -895,6 +896,7 @@ namespace gmshddm
           }
         }
       }
+      magma_free(_d_E);
       magma_malloc( (magma_ptr*) &_d_E, this->_lddb*_ldb*_numMatrices*sizeof(Magma_Scalar) );
       magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_E, 1, _queue);
       free(zeroedD);
@@ -919,6 +921,7 @@ namespace gmshddm
         
         magma_free(_dE_array);
         magma_free(_d_E);
+        magma_free(_d_D);
         magma_malloc( (magma_ptr*) &_d_D, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
         magma_zsetmatrix( this->_ldb, this->_ldb*_numMatrices, _h_D, this->_ldb, _d_D, this->_lddb, _queue );
         magma_zset_pointer( _dD_array, _d_D, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
@@ -1004,10 +1007,12 @@ namespace gmshddm
       std::cout << "- _lddb : " << _lddb << std::endl;
       std::cout << "- _ldb : " << _ldb << std::endl;
       std::cout << "- _numRhs : " << _numRhs << std::endl;
-
-      
- 
       std::cout << "setRHSMatrix end" <<std::endl;
+
+      size_t freeMem, totalMem;
+      cudaMemGetInfo(&freeMem, &totalMem);
+      std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+
       #endif
     }
 
@@ -1042,7 +1047,7 @@ namespace gmshddm
       }
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
 
-        // FAIS JUSTE UNE LU ALLO ???
+        magma_free(_d_A_inv);
         magma_malloc( (magma_ptr*) &_d_A_inv, (size_t)this->_ldda*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
         magma_setvector(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A_inv, 1, _queue);
         free(zeroedA);
@@ -1067,11 +1072,13 @@ namespace gmshddm
         // magma_zprint_gpu(this->_ldda, _numRhs*_numMatrices, _d_gin, this->_ldda, _queue);
 
         // Corrected GEMM: C = D_inv * M12, where D_inv is (_BSize x _BSize), M12 is (_BSize x _ASize), result is (_BSize x _ASize)
+        magma_free(_d_D_inv);
         magma_malloc( (magma_ptr*) &_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
         magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_D_inv, 1, _queue);
         free(zeroedD);
         magma_zsetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
         magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
+        magma_free(_d_M12);
         magma_malloc( (magma_ptr*) &_d_M12, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );
         magma_setvector(this->_lddb*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedM12, 1, _d_M12, 1, _queue);
         magma_zsetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
@@ -1129,12 +1136,13 @@ namespace gmshddm
         magmablas_sgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _BSize, _numRhs, _BSize, -1.0, _dA_array, this->_ldda, _dX_array, _lddx, -1.0, _dB_array, _lddb, _numMatrices, _queue);
       }
 
-      size_t freeMem, totalMem;
-      cudaMemGetInfo(&freeMem, &totalMem);
       magma_free(_d_B);
       magma_free(_d_M12);
       magma_free(_d_D);
       magma_free(_d_E);
+
+      size_t freeMem, totalMem;
+      cudaMemGetInfo(&freeMem, &totalMem);
       std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
@@ -1279,8 +1287,6 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      // magma_free_cpu(_h_X);
-      // magma_free_cpu(_h_B);
       // if (_h_Mult != NULL) {
       //   magma_free_cpu(_h_Mult);
       // }
@@ -1298,7 +1304,7 @@ namespace gmshddm
       std::cout << "Getting final total solution" << std::endl;
       // Put G back in the GPU (it's currently in _h_Mult)
       // Can desallocate everything but _d_X now
-      magma_free(_h_A);
+      magma_free_cpu(_h_A);
       magma_free(_d_A);
       magma_free(_d_Mult);
       // _d_A has G
