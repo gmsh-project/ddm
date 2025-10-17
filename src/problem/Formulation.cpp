@@ -1309,10 +1309,12 @@ namespace gmshddm
 
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
-      PetscLogEvent assembly_mat, compute_rhs, sub_setup, offsetCompute;
+      PetscLogEvent assembly_mat, compute_rhs, sub_setup, offsetCompute, uploadLocalSystemMatrices, uploadRHSMatrix;
       PetscLogEventRegister("DDMAssemble", 0, &assembly_mat);
       PetscLogEventRegister("DDMPhysSolve", 0, &compute_rhs);
       PetscLogEventRegister("DDMSubSetup", 0, &sub_setup);
+      PetscLogEventRegister("GPUUploadLocalSystemMatrices", 0, &uploadLocalSystemMatrices);
+      PetscLogEventRegister("GPUUploadRHSMatrix", 0, &uploadRHSMatrix);
       PetscLogEventRegister("DDMOffsetCompute", 0, &offsetCompute);
 
 
@@ -1344,6 +1346,7 @@ namespace gmshddm
       // TODO in the future: optimize for sequence of problems ?
       std::vector<PetscInt> _indices(algebraicHelpers.myDoms.size());
       if (_useGPU){
+        PetscLogEventBegin(uploadLocalSystemMatrices, 0, 0, 0, 0);
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
@@ -1370,6 +1373,7 @@ namespace gmshddm
         }
 
         bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
+        PetscLogEventBegin(uploadLocalSystemMatrices, 0, 0, 0, 0);
         if (mem) {
           _gpuBackend->uploadRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         } else {
@@ -1377,6 +1381,7 @@ namespace gmshddm
           _useGPU = false;
           gmshfem::msg::warning << "Not enough VRAM available to use Magma. Switching to CPU PETSc for direct solving." << gmshfem::msg::endl;
         }
+        PetscLogEventEnd(uploadLocalSystemMatrices, 0, 0, 0, 0);
       } else {
         _clearSubdomainKSP();
         _setupSubdomainKSP(); // Construct Direct solvers
