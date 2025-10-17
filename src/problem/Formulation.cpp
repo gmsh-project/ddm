@@ -997,9 +997,16 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
+
+      gmshfem::common::Timer timeSubsetup;
+      timeSubsetup.tick();
       _clearSubdomainKSP();
       _setupSubdomainKSP();
+      timeSubsetup.tock();
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
+      if (MPI_Rank == 0) {
+        gmshfem::msg::info << "  Subdomain KSP setup done in " << timeSubsetup << "s" << gmshfem::msg::endl;
+      }
       MPI_Barrier(MPI_COMM_WORLD);
 
       s_printResources("DDM pre-processing before volume solve");
