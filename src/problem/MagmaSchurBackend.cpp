@@ -99,15 +99,15 @@ namespace gmshddm
         _ids[position] = i;
         position++;
       }
-      //std::cout << "ASizes : ";
+      std::cout << "ASizes : ";
       for (size_t i = 0; i < _numMatrices; i++){
         _ASizes.push_back(indices[i]);
-        //std::cout << _ASizes[i] << " ";
+        std::cout << _ASizes[i] << " ";
         if (indices[i] > _ASize) {
           _ASize = indices[i];
         }
       }
-      //std::cout << std::endl;
+      std::cout << std::endl;
 
       //std::cout << "B Sizes : ";
       // What is the size of the last matrix actually ?
