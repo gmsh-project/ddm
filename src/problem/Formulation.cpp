@@ -1373,7 +1373,8 @@ namespace gmshddm
         }
 
         bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
-        PetscLogEventBegin(uploadLocalSystemMatrices, 0, 0, 0, 0);
+        PetscLogEventEnd(uploadLocalSystemMatrices, 0, 0, 0, 0);
+        PetscLogEventBegin(uploadRHSMatrix, 0, 0, 0, 0);
         if (mem) {
           _gpuBackend->uploadRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         } else {
@@ -1381,7 +1382,7 @@ namespace gmshddm
           _useGPU = false;
           gmshfem::msg::warning << "Not enough VRAM available to use Magma. Switching to CPU PETSc for direct solving." << gmshfem::msg::endl;
         }
-        PetscLogEventEnd(uploadLocalSystemMatrices, 0, 0, 0, 0);
+        PetscLogEventEnd(uploadRHSMatrix, 0, 0, 0, 0);
       } else {
         _clearSubdomainKSP();
         _setupSubdomainKSP(); // Construct Direct solvers
