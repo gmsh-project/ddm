@@ -1267,12 +1267,12 @@ namespace gmshddm
         magma_cset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
       }
       #ifdef USE_CUDA
-      VecCreateSeqCUDAWithArray(PETSC_COMM_WORLD, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
-      VecCreateSeqCUDAWithArray(PETSC_COMM_WORLD, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
       #endif
       #ifdef USE_HIP
-      VecCreateSeqHIPWithArray(PETSC_COMM_WORLD, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
-      VecCreateSeqHIPWithArray(PETSC_COMM_WORLD, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
       #endif
 
       std::vector< PetscInt > inputIndices;
@@ -1496,16 +1496,13 @@ namespace gmshddm
       } else {
         magmablas_sgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _BSize, -1.0, _dA_array, this->_ldda, _dX_array, _lddx, -1.0, _dB_array, this->_ldda, _numMatrices, _queue);
       }
-      VecCreateSeq(PETSC_COMM_WORLD, _ASizes[0], &vtest);
-      VecCreateSeq(PETSC_COMM_WORLD, _BSizes[0], &vtest2);
+
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < _ASizes[i]; ++k) {
-            if (i == 0)
-              VecSetValue(vtest, k, PetscScalar(_h_u[i*this->_lda*_numRhs + j*this->_lda + k].x, _h_u[i*this->_lda*_numRhs + j*this->_lda + k].y), INSERT_VALUES);
             MatSetValue(matrix, k, j, PetscScalar(_h_u[i*this->_lda*_numRhs + j*this->_lda + k].x, _h_u[i*this->_lda*_numRhs + j*this->_lda + k].y) , INSERT_VALUES);
           }
         }

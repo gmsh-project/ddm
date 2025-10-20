@@ -1368,8 +1368,6 @@ namespace gmshddm
 
             // Easier to build the complement but PETSc seems to want to know the part that is solved first.
 
-            std::cout << "Domain " << idom << " : total dofs = " << _volume[idom]->getNumberOfUnknownDof() << ", interface dofs = " << interfacesIndices.size() << ", volume dofs = " << _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size() << std::endl;
-
             _indices.insert({idom, _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size()});
           }
         }
