@@ -1123,7 +1123,7 @@ namespace gmshddm
           _BSize, _numRhs, _ASize,
           MAGMA_Z_MAKE(-1.0, 0.0),
           _dM12_array, this->_lddb, _dgin_array,
-          this->_lddb, MAGMA_Z_MAKE(0.0, 0.0),
+          this->_ldda, MAGMA_Z_MAKE(0.0, 0.0),
           _dX_array, _lddb,
           _numMatrices, _queue
         );
