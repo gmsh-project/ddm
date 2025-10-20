@@ -101,9 +101,9 @@ namespace gmshddm
       }
 
       for (size_t i = 0; i < _numMatrices; i++){
-        _ASizes.push_back(indices[i]);
-        if (indices[i] > _ASize) {
-          _ASize = indices[i];
+        _ASizes.push_back(indices[_ids[i]]);
+        if (indices[_ids[i]] > _ASize) {
+          _ASize = indices[_ids[i]];
         }
       }
 
@@ -111,10 +111,10 @@ namespace gmshddm
       // What is the size of the last matrix actually ?
       for (size_t i = 0; i < _numMatrices; i++){
         auto matrix = _mats[_ids[i]];
-        _BSizes.push_back(matrix.size(0) - indices[i]);
+        _BSizes.push_back(matrix.size(0) - indices[_ids[i]]);
         //std::cout << _BSizes[i] << " ";
-        if (matrix.size(0) - indices[i] > _BSize) {
-          _BSize = matrix.size(0) - indices[i];
+        if (matrix.size(0) - indices[_ids[i]] > _BSize) {
+          _BSize = matrix.size(0) - indices[_ids[i]];
         }
       }
 
