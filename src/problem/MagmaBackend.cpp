@@ -79,7 +79,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool MagmaBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::vector< PetscInt> & indices)
+    bool MagmaBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -126,6 +126,8 @@ namespace gmshddm
       
       this->_lda = _paddedMatrixSize;
       this->_ldda = magma_roundup(_paddedMatrixSize, 32);
+
+      this->gflops = ( FLOPS_ZGETRS( _ldb, 1 ) ) / 1e9 * this->_numMatrices;
 
       _ldx = this->_lda;
       _lddx = this->_ldda;

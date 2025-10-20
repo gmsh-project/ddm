@@ -80,7 +80,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool MagmaSchurBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::vector< PetscInt> & indices)
+    bool MagmaSchurBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
     {
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
@@ -99,15 +99,13 @@ namespace gmshddm
         _ids[position] = i;
         position++;
       }
-      std::cout << "ASizes : ";
+
       for (size_t i = 0; i < _numMatrices; i++){
         _ASizes.push_back(indices[i]);
-        std::cout << _ASizes[i] << " ";
         if (indices[i] > _ASize) {
           _ASize = indices[i];
         }
       }
-      std::cout << std::endl;
 
       //std::cout << "B Sizes : ";
       // What is the size of the last matrix actually ?
@@ -119,6 +117,8 @@ namespace gmshddm
           _BSize = matrix.size(0) - indices[i];
         }
       }
+
+      this->gflops = ( FLOPS_ZGETRS( _BSize, 1 ) ) / 1e9 * _numMatrices;
       //std::cout << std::endl;
 
       std::cout << "A Size : " << _ASize << " B Size : " << _BSize << std::endl;

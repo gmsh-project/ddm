@@ -1344,7 +1344,7 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
-      std::vector<PetscInt> _indices(algebraicHelpers.myDoms.size());
+      std::unordered_map<unsigned long long, PetscInt> _indices;
       if (_useGPU){
         PetscLogEventBegin(uploadLocalSystemMatrices, 0, 0, 0, 0);
         // Fill _mats
@@ -1370,7 +1370,7 @@ namespace gmshddm
 
             std::cout << "Domain " << idom << " : total dofs = " << _volume[idom]->getNumberOfUnknownDof() << ", interface dofs = " << interfacesIndices.size() << ", volume dofs = " << _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size() << std::endl;
 
-            _indices[idom] = _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size();
+            _indices.insert({idom, _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size()});
           }
         }
 
