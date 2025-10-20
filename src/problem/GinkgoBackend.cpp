@@ -65,7 +65,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool GinkgoBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::vector< PetscInt> & indices)
+    bool GinkgoBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
     {
       #ifndef HAVE_GINKGO
       throw gmshfem::common::Exception("Ginkgo is not available");

@@ -59,6 +59,7 @@ namespace gmshddm
         double min = std::numeric_limits<double>::max();
         double max = 0;
         double avg = 0;
+        double gflops = 0;
         size_t itCount = 0;
         unsigned long long _numMatrices;
         int _lda = 0;
@@ -66,7 +67,7 @@ namespace gmshddm
         size_t data = 0;
 
         // Process unordered map of CRS matrices to be used in batched routines
-        virtual bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::vector< PetscInt> & indices);
+        virtual bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices);
         virtual void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs);
         virtual void factAndSolve(); // Premier solve qui donne la factorisation LU pour les matrices
         virtual void solve(); // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
