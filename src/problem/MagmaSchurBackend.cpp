@@ -1300,8 +1300,18 @@ namespace gmshddm
       IS indexIS;
       ISCreateGeneral(MPI_COMM_WORLD, inputIndices.size(), inputIndices.data(), PETSC_COPY_VALUES, &indexIS);
       VecScatterCreate(Gread, outIS, _d_B_Petsc, indexIS, &_fromPetscToPadded);
-      VecScatterCreate(_d_X_Petsc, _paddedToPetscIN, Gread, _paddedToPetscOUT, &_fromPaddedToPetsc);
-
+      Vec localGout;
+      #ifdef USE_CUDA
+      VecCreateSeqCUDA(MPI_COMM_SELF, localSize, &localGout);
+      #elif defined(USE_HIP)
+      VecCreateSeqHIP(MPI_COMM_SELF, localSize, &localGout);
+      #else
+      // Should be even less possible
+      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+      #endif
+      VecScatterCreate(_d_X_Petsc, _paddedToPetscIN, localGout, _paddedToPetscOUT, &_fromPaddedToPetsc);
+      
+      VecDestroy(&localGout);
       ISDestroy(&_paddedToPetscIN);
       ISDestroy(&_paddedToPetscOUT);
 
