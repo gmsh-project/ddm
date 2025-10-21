@@ -348,7 +348,7 @@ namespace gmshddm
       #endif
     }
 
-    //still og
+    // Salut Roland de demain je crois que c'est ici le pb hihihi
     template< class T_Scalar >
     void MagmaSchurBackend<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGsize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes)
     {
@@ -1180,8 +1180,12 @@ namespace gmshddm
       
       // Gread (gin) -> _d_B
       // Gread (after solve = gout) -> _d_X
+      std::cout << "solve start" <<std::endl;
+      VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
       VecScatterBegin(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
       VecScatterEnd(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
+      std::cout << "Scattered Gread" << std::endl;
+      VecView(_d_B_Petsc, PETSC_VIEWER_STDOUT_WORLD);
       // Vec x;
       // Vec sol;
       // IS temps;
@@ -1229,7 +1233,8 @@ namespace gmshddm
       this->avg += time;
       this->itCount++;
       
-      // std::cout << "Scatter" << std::endl;
+      std::cout << "Scatter" << std::endl;
+      VecView(_d_X_Petsc, PETSC_VIEWER_STDOUT_WORLD);
       VecScatterBegin(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
       VecScatterEnd(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
       std::cout << "Solved Gread" << std::endl;
