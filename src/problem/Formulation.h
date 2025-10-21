@@ -19,8 +19,6 @@
 #include <petsc.h>
 
 #include "GPUBackend.h"
-#include "MagmaBackend.h"
-#include "cuDSSBackend.h"
 
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
