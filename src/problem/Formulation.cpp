@@ -4058,7 +4058,8 @@ namespace gmshddm
       } else { // Kinda Cursed ...
         VecCopy(formulation->algebraicHelpers.Gread, Y);
       }
-      //VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
+      std::cout << "Y after local scatters " << std::endl;
+      VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
       // Optim: scatter globally to distributed vec
       if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
