@@ -2343,6 +2343,8 @@ namespace gmshddm
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
+      std::cout << "Gread (after scatter) :" << std::endl;
+      VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
 
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
