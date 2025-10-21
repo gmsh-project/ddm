@@ -3888,6 +3888,8 @@ namespace gmshddm
       } else { // Kinda Cursed ...
         VecCopy(formulation->algebraicHelpers.Gread, Y);
       }
+      std::cout << "GRead after local scatters ? " << std::endl;
+      VecView(formulation->algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
       std::cout << "Y after local scatters " << std::endl;
       VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
