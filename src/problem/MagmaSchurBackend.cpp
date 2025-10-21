@@ -1232,7 +1232,8 @@ namespace gmshddm
       // std::cout << "Scatter" << std::endl;
       VecScatterBegin(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
       VecScatterEnd(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
-      //VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
+      std::cout << "Solved Gread" << std::endl;
+      VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
       
       #endif
     }
