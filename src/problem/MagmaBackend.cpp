@@ -287,27 +287,19 @@ namespace gmshddm
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
       #endif
       for (size_t i = 0; i < this->_numMatrices; i++){
-        std::cout << "First index for domain " << _ids[i] << " is and size is " << _interfaceSizes[_ids[i]] << std::endl;
         IS currentInterface = _interfaceIndices[_ids[i]];
         const PetscInt* indices;
         ISGetIndices(currentInterface, &indices);
-        std::cout << "i*_lddx : " << i * _lddx << std::endl;
-        std::cout << "Indices for domain " << _ids[i] << " : ";
         for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++){
           interfIndices.push_back(indices[j] + i*_lddx);
-          std::cout <<  indices[j] + i*_lddx << ", ";
         }
-        std::cout << std::endl;
         ISRestoreIndices(currentInterface, &indices);
 
         IS currentShift = _shiftedIdentity[_ids[i]];
-        std::cout << "Shifted indices for domain " << _ids[i] << " : ";
         ISGetIndices(currentShift, &indices);
         for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++){
           shiftedIndices.push_back(indices[j]);
-          std::cout <<  indices[j] << ", ";
         }
-        std::cout << std::endl;
         ISRestoreIndices(currentShift, &indices);
 
         ISDestroy(&currentInterface);

@@ -362,27 +362,19 @@ namespace gmshddm
       std::vector<PetscInt> shiftedIndices;
       
       for (size_t i = 0; i < this->_numMatrices; i++){
-        std::cout << "First index for domain " << _ids[i] << " is and size is " << _interfaceSizes[_ids[i]] << std::endl;
         IS currentInterface = _interfaceIndices[_ids[i]];
         const PetscInt* indices;
         ISGetIndices(currentInterface, &indices);
-        std::cout << "i*_lddx : " << i * _lddx << " _ASizes[i] : " << _ASizes[i] << std::endl;
-        std::cout << "Indices for domain " << _ids[i] << " : ";
         for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++) {
           interfIndices.push_back(indices[j] + i*_lddx - _ASizes[i]);
-          std::cout <<  indices[j] + i*_lddx - _ASizes[i] << ", ";
         }
-        std::cout << std::endl;
         ISRestoreIndices(currentInterface, &indices);
 
         IS currentShift = _shiftedIdentity[_ids[i]];
-        std::cout << "Shifted indices for domain " << _ids[i] << " : ";
         ISGetIndices(currentShift, &indices);
         for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++){
           shiftedIndices.push_back(indices[j]);
-          std::cout <<  indices[j] << ", ";
         }
-        std::cout << std::endl;
         ISRestoreIndices(currentShift, &indices);
 
         ISDestroy(&currentInterface);
@@ -1180,12 +1172,8 @@ namespace gmshddm
       
       // Gread (gin) -> _d_B
       // Gread (after solve = gout) -> _d_X
-      std::cout << "solve start" <<std::endl;
-      VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
       VecScatterBegin(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
       VecScatterEnd(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
-      std::cout << "Scattered Gread" << std::endl;
-      VecView(_d_B_Petsc, PETSC_VIEWER_STDOUT_WORLD);
       // Vec x;
       // Vec sol;
       // IS temps;
@@ -1233,12 +1221,8 @@ namespace gmshddm
       this->avg += time;
       this->itCount++;
       
-      std::cout << "Scatter" << std::endl;
-      VecView(_d_X_Petsc, PETSC_VIEWER_STDOUT_WORLD);
       VecScatterBegin(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
       VecScatterEnd(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
-      std::cout << "Solved Gread" << std::endl;
-      VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
       
       #endif
     }

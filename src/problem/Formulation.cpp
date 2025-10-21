@@ -2343,8 +2343,6 @@ namespace gmshddm
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
-      std::cout << "Gread (after scatter) :" << std::endl;
-      VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
 
       if (_useGPUMRES){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
@@ -2788,6 +2786,7 @@ namespace gmshddm
           PetscCall(MatAssemblyBegin(this->_volumePhysicalSols[idom], MAT_FINAL_ASSEMBLY));
           PetscCall(MatAssemblyEnd(this->_volumePhysicalSols[idom], MAT_FINAL_ASSEMBLY));
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
+          //MatView(this->_volumePhysicalSols[idom], PETSC_VIEWER_STDOUT_WORLD);
         }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
@@ -3888,10 +3887,6 @@ namespace gmshddm
       } else { // Kinda Cursed ...
         VecCopy(formulation->algebraicHelpers.Gread, Y);
       }
-      std::cout << "GRead after local scatters ? " << std::endl;
-      VecView(formulation->algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
-      std::cout << "Y after local scatters " << std::endl;
-      VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
       // Optim: scatter globally to distributed vec
       if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
