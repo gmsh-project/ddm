@@ -3214,8 +3214,11 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      Formulation< T_Scalar > *formulation;
+      Formulation< T_Scalar > *formulation = nullptr;
       MatShellGetContext(A, (void **)&formulation);
+      if (!formulation) {
+        throw gmshfem::common::Exception("Formulation is null in MatVectProductImpl.");
+      }
 
       PetscLogEventBegin(fillG, 0, 0, 0, 0);
       formulation->_fromPetscToInterfaceFields(X);
@@ -3288,8 +3291,11 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      Formulation< T_Scalar > *formulation;
+      Formulation< T_Scalar > *formulation = nullptr;
       MatShellGetContext(A, (void **)&formulation);
+      if (!formulation) {
+        throw gmshfem::common::Exception("Formulation is null in MatVectProductImplAlgebraic.");
+      }
 
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
@@ -3367,9 +3373,12 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      Formulation< T_Scalar > *formulation;
+      Formulation< T_Scalar > *formulation = nullptr;
       gmshfem::msg::debug << "MMP of size " << m << " x " << n << gmshfem::msg::endl;
       MatShellGetContext(A, (void **)&formulation);
+      if (!formulation) {
+        throw gmshfem::common::Exception("Formulation is null in MatMatProductImpl.");
+      }
 
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
