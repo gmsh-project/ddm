@@ -2312,10 +2312,10 @@ namespace gmshddm
       // Cleanup and replace by "capacity" matrices
       gmshfem::msg::debug << "Resizing the algebraic RHS matrices to " << capacity << gmshfem::msg::endl;
       for (auto [idom, mat] : algebraicHelpers.incomingGVolumeMat) {
-        MatDestroy(&mat);
+        PetscCall(MatDestroy(&mat));
       }
       for (auto [idom, mat] : algebraicHelpers.outgoingGVolumeMat) {
-        MatDestroy(&mat);
+        PetscCall(MatDestroy(&mat));
       }
 
       algebraicHelpers.incomingGVolumeMat.clear();
