@@ -2968,11 +2968,11 @@ namespace gmshddm
         algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
         gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
         
-        VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
         // Will PROBABLY destroy the code if too much VRAM is used
         if (_useGPU && _useGPUMRES && _gpuBackendType != GPUBackendType::MAGMASCHUR){ // _useMagma && _useGPUMRES
           // HMMMMMMM
         } else {
+          VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
           VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
         }
         
