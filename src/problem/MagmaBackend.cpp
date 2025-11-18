@@ -770,7 +770,12 @@ namespace gmshddm
       //   }
       // }
       size_t freeMem, totalMem;
+      #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
+      #endif
+      #ifdef USE_HIP
+      hipMemGetInfo(&freeMem, &totalMem);
+      #endif
       std::cout << "MAGMABackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       #endif
     }
