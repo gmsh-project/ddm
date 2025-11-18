@@ -38,7 +38,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   std::vector< std::vector< int > > borders(nDom);
   std::vector< std::vector< int > > corners(nDom);
   std::vector< int > omegas(nDom);
-  std::vector< int > sigmas(nDom - 1);
+  std::vector< int > sigmas(nDom);
 
   int p[2];
 
@@ -200,6 +200,7 @@ int main(int argc, char **argv)
   meshName += "-";
   meshName += std::to_string(order);
   std::ifstream file(meshName + ".msh");
+  std::cout << "Mesh name : " << meshName << std::endl;
   if (file.fail()){
     waveguide(nDom, l, L, lc, meshName, order);
   } else {
