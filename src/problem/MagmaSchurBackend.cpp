@@ -342,7 +342,12 @@ namespace gmshddm
       //std::cout << "Freeing h_A" << std::endl;
       //magma_free_cpu(_h_A);
       size_t freeMem, totalMem;
+      #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
+      #endif
+      #ifdef USE_HIP
+      hipMemGetInfo(&freeMem, &totalMem);
+      #endif
       std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       return true;
       #endif
@@ -472,7 +477,12 @@ namespace gmshddm
       }
 
       size_t freeMem, totalMem;
+      #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
+      #endif
+      #ifdef USE_HIP
+      hipMemGetInfo(&freeMem, &totalMem);
+      #endif
       std::cout << "MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
@@ -1025,7 +1035,12 @@ namespace gmshddm
       std::cout << "setRHSMatrix end" <<std::endl;
 
       size_t freeMem, totalMem;
+      #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
+      #endif
+      #ifdef USE_HIP
+      hipMemGetInfo(&freeMem, &totalMem);
+      #endif
       std::cout << "MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
@@ -1201,7 +1216,12 @@ namespace gmshddm
       magma_free(_d_E);
 
       size_t freeMem, totalMem;
+      #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
+      #endif
+      #ifdef USE_HIP
+      hipMemGetInfo(&freeMem, &totalMem);
+      #endif
       std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
@@ -1342,7 +1362,12 @@ namespace gmshddm
       ISDestroy(&_paddedToPetscOUT);
 
       size_t freeMem, totalMem;
+      #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
+      #endif
+      #ifdef USE_HIP
+      hipMemGetInfo(&freeMem, &totalMem);
+      #endif
       std::cout << "MagmaSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       std::cout << " - Gread allocated" << std::endl;
