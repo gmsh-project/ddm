@@ -5,10 +5,11 @@ sudo make install -j 16
 cd ~/Source/ddm/build
 sudo make install -j 16
 cd ~/Source/ddm/tutorials/helmholtz/3dCube/build
-rm ./crustal* || true
+#rm ./crustal* || true
 make
 rm -f ./log.txt || true
+rm -f *.msh || true
 clear
-./tuto -lc 0.1 -nDom 100 -magma 1 -gpumres 1 -use_gpu_aware_mpi 1 -sparseMult 1 -log_view_gpu_time-log_view :perfs.txt -saveSolution 1 -ksp_gmres_restart 20 | tee log.txt
+./tuto -lc 0.07 -nDom 400 -Lx 1.0 -Ly 1.0 -Lz 1.0 -backend "magmaschur" -iopath "" -order 3 -use_gpu_aware_mpi 1 -fullmesh 1 -log_view_gpu_time -log_view :perfs.txt -ksp_gmres_restart 80 | tee log.txt
 # heaptrack
 # gdb -ex run --args

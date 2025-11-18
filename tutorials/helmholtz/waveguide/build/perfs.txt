@@ -19,17 +19,17 @@
       ##########################################################
 
 
-./tuto on a  named ACEFedora with 1 process and CUDA architecture 89, by roland on Thu Jul 31 15:14:49 2025
+./tuto on a  named ACEFedora with 1 process and CUDA architecture 89, by roland on Wed Nov 12 15:52:34 2025
 Using 16 OpenMP threads
-Using PETSc Development Git Revision: v3.23.5-413-g7fa8a1b23af Git Date: 2025-07-30 18:13:15 +0000
+Using PETSc Development Git Revision: v3.23.6-609-gbdeb5a2b667 Git Date: 2025-09-19 14:06:09 +0000
 
                          Max       Max/Min     Avg       Total
-Time (sec):           2.603e+01     1.000   2.603e+01
+Time (sec):           2.119e+00     1.000   2.119e+00
 Objects:              0.000e+00     0.000   0.000e+00
-Flops:                4.578e+07     1.000   4.578e+07  4.578e+07
-Flops/sec:            1.759e+06     1.000   1.759e+06  1.759e+06
+Flops:                9.544e+08     1.000   9.544e+08  9.544e+08
+Flops/sec:            4.505e+08     1.000   4.505e+08  4.505e+08
 MPI Msg Count:        1.000e+00     1.000   1.000e+00  1.000e+00
-MPI Msg Len (bytes):  1.280e+02     1.000   1.280e+02  1.280e+02
+MPI Msg Len (bytes):  3.200e+02     1.000   3.200e+02  3.200e+02
 MPI Reductions:       0.000e+00     0.000
 
 Flop counting convention: 1 flop = 1 real number operation of type (multiply/divide/add/subtract)
@@ -38,7 +38,7 @@ Flop counting convention: 1 flop = 1 real number operation of type (multiply/div
 
 Summary of Stages:   ----- Time ------  ----- Flop ------  --- Messages ---  -- Message Lengths --  -- Reductions --
                         Avg     %Total     Avg     %Total    Count   %Total     Avg         %Total    Count   %Total
- 0:      Main Stage: 2.6027e+01 100.0%  4.5784e+07 100.0%  1.000e+00 100.0%  1.280e+02      100.0%  0.000e+00   0.0%
+ 0:      Main Stage: 2.1187e+00 100.0%  9.5444e+08 100.0%  1.000e+00 100.0%  3.200e+02      100.0%  0.000e+00   0.0%
 
 ------------------------------------------------------------------------------------------------------------------------
 See the 'Profiling' chapter of the users' manual for details on interpreting output.
@@ -68,108 +68,105 @@ Event                Count      Time (sec)     Flop                             
 
 --- Event Stage 0: Main Stage
 
-BuildTwoSided          5 1.0 2.2022e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-cuBLAS Init            1 1.0 1.9781e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxCreate            11 1.0 4.1690e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxDestroy           11 1.0 4.3642e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxSetUp             11 1.0 2.4046e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxSetDevice          6 1.0 9.1463e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxDuplicate          9 1.0 4.6158e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxWaitForCtx        18 1.0 5.9112e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxFork               3 1.0 1.0475e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxJoin               3 1.0 5.1697e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxSync               8 1.0 3.6810e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DCtxMark              16 1.0 6.5351e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-MatMult                5 1.0 2.0246e-01 1.0 2.29e+07 1.0 0.0e+00 0.0e+00 0.0e+00  1 50  0  0  0   1 50  0  0  0   113    3341      2 1.48e-01    0 0.00e+00  100
-MatConvert             3 1.0 1.1783e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-MatScale               3 1.0 1.3815e-03 1.0 5.66e+06 1.0 0.0e+00 0.0e+00 0.0e+00  0 12  0  0  0   0 12  0  0  0  4100       0      0 0.00e+00    0 0.00e+00  0
-MatAssemblyBegin      13 1.0 9.0500e-06 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-MatAssemblyEnd        13 1.0 6.6511e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-MatZeroEntries         4 1.0 1.1976e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-MatMatMultSym          3 1.0 5.1356e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-MatMatMultNum          3 1.0 2.3613e-01 1.0 7.94e+04 1.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-MatCUSPARSCopyTo       1 1.0 4.0684e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      1 1.40e-01    0 0.00e+00  0
-KSPSetUp               1 1.0 6.0574e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-KSPSolve               1 1.0 2.2613e-01 1.0 2.30e+07 1.0 0.0e+00 0.0e+00 0.0e+00  1 50  0  0  0   1 50  0  0  0   102     836      8 1.56e-01    3 1.44e-04  100
-KSPGMRESOrthog         4 1.0 7.0259e-03 1.0 7.68e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0    11      13      4 1.60e-04    3 1.44e-04  100
-PCSetUp                1 1.0 1.9100e-07 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-PCApply                5 1.0 1.8467e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDM PreProcessing       1 1.0 1.3443e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  5  0  0  0  0   5  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDM PreProcessing but the MPI part       1 1.0 2.1440e-06 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDM PreProcessing MPI Interface       1 1.0 3.7100e-07 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDM PreProcessing FEM       1 1.0 1.3353e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  5  0  0  0  0   5  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDMCommSetup           1 1.0 1.7884e+00 1.0 7.94e+04 1.0 1.0e+00 1.3e+02 0.0e+00  7  0 100 100  0   7  0 100 100  0     0       0      0 0.00e+00    0 0.00e+00  0
-VecMDot                4 1.0 1.0165e-03 1.0 3.84e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0    38      64      0 0.00e+00    3 1.44e-04  100
-VecNorm                5 1.0 1.2799e-02 1.0 1.92e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     1       2      1 7.68e-03    0 0.00e+00  100
-VecScale              10 1.0 2.8852e-03 1.0 2.83e+07 1.0 0.0e+00 0.0e+00 0.0e+00  0 62  0  0  0   0 62  0  0  0  9820   10840      0 0.00e+00    0 0.00e+00  100
-VecCopy               10 1.0 1.7166e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-VecSet                 5 1.0 1.4870e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-VecAXPY                1 1.0 1.3135e-05 1.0 3.84e+03 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0   292     638      0 0.00e+00    0 0.00e+00  100
-VecAYPX                7 1.0 1.7794e-02 1.0 1.13e+07 1.0 0.0e+00 0.0e+00 0.0e+00  0 25  0  0  0   0 25  0  0  0   638      43      0 0.00e+00    3 2.27e+01  0
-VecMAXPY               5 1.0 6.0119e-03 1.0 5.38e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     9      10      5 2.24e-04    0 0.00e+00  100
-VecScatterBegin       12 1.0 1.3577e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      1 7.68e-03    0 0.00e+00  0
-VecScatterEnd         12 1.0 4.4774e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-VecNormalize           5 1.0 1.4996e-02 1.0 2.88e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     2       2      1 7.68e-03    0 0.00e+00  100
-VecCUDACopyTo          2 1.0 3.0617e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      2 1.54e-02    0 0.00e+00  0
-VecCUDACopyFrom        4 1.0 1.9511e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    4 2.27e+01  0
-SFSetGraph             5 1.0 1.4187e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-SFSetUp                5 1.0 1.0486e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-SFPack                12 1.0 2.4760e-06 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-SFUnpack              12 1.0 4.2260e-06 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDMAssemble            1 1.0 8.4893e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00 33  0  0  0  0  33  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDMPhysSolve           1 1.0 3.3815e+00 1.0 5.66e+06 1.0 0.0e+00 0.0e+00 0.0e+00 13 12  0  0  0  13 12  0  0  0     2       0      0 0.00e+00    0 0.00e+00  0
-DDMSubSetup            1 1.0 6.2847e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00 24  0  0  0  0  24  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDMOffsetCompute       1 1.0 1.9697e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-physRhsLoop            3 1.0 1.7217e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-physSolve              1 1.0 3.2126e+00 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00 12  0  0  0  0  12  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDM Assemble before solve       1 1.0 2.2482e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-DDM MVP: Local Solve       4 1.0 1.7760e-01 1.0 2.27e+07 1.0 0.0e+00 0.0e+00 0.0e+00  1 49  0  0  0   1 49  0  0  0   128   57180      0 0.00e+00    0 0.00e+00  100
-DDM MVP: Copying       4 1.0 1.7181e-03 1.0 1.54e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     9      43      1 7.68e-03    0 0.00e+00  100
-DDM MVP: Alg. Vol. RHS       4 1.0 2.2811e-02 1.0 1.96e+05 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     9      32      1 1.40e-01    0 0.00e+00  100
-Alg: scatter           5 1.0 1.2280e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
-Alg: matmul            5 1.0 1.0636e-02 1.0 2.46e+05 1.0 0.0e+00 0.0e+00 0.0e+00  0  1  0  0  0   0  1  0  0  0    23      40      1 1.40e-01    0 0.00e+00  100
+BuildTwoSided         10 1.0 4.4182e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+cuBLAS Init            1 1.0 2.6337e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxCreate          3821 1.0 2.1457e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxDestroy         3821 1.0 2.2404e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxSetUp           3821 1.0 7.4258e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxSetDevice         10 1.0 1.9677e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxDuplicate       3819 1.0 3.7553e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxWaitForCtx      7638 1.0 6.8764e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxFork             480 1.0 7.9174e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxJoin             480 1.0 6.6362e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxSync             488 1.0 8.9697e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DCtxMark            1924 1.0 4.9131e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatMult              482 1.0 5.9622e-01 1.0 1.15e+07 1.0 0.0e+00 0.0e+00 0.0e+00 28  1  0  0  0  28  1  0  0  0    19     485      2 7.54e-02    0 0.00e+00  100
+MatConvert             6 1.0 3.5538e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatScale               6 1.0 1.4479e-05 1.0 1.24e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0   857       0      0 0.00e+00    0 0.00e+00  0
+MatAssemblyBegin      25 1.0 2.6220e-06 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatAssemblyEnd        25 1.0 2.5888e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatZeroEntries         7 1.0 3.8570e-06 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatMatMultSym          6 1.0 1.7942e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+MatMatMultNum          6 1.0 1.4502e-04 1.0 3.56e+04 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0   245       0      0 0.00e+00    0 0.00e+00  0
+MatCUSPARSCopyTo       1 1.0 1.3318e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      1 6.73e-02    0 0.00e+00  0
+KSPSetUp               1 1.0 2.9873e-01 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00 14  0  0  0  0  14  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+KSPSolve               1 1.0 1.4616e+00 1.0 9.54e+08 1.0 0.0e+00 0.0e+00 0.0e+00 69 100  0  0  0  69 100  0  0  0   653    1269    485 1.95e+00  480 1.85e+00  100
+KSPGMRESOrthog       481 1.0 7.5119e-01 1.0 9.38e+08 1.0 0.0e+00 0.0e+00 0.0e+00 35 98  0  0  0  35 98  0  0  0  1249    1381    481 1.85e+00  480 1.85e+00  100
+PCSetUp                1 1.0 2.7000e-07 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+PCApply              482 1.0 1.7463e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM PreProcessing       1 1.0 7.9244e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM PreProcessing but the MPI part       1 1.0 3.4100e-07 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM PreProcessing MPI Interface       1 1.0 2.9000e-07 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM PreProcessing FEM       1 1.0 7.8619e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMCommSetup           1 1.0 5.6813e-03 1.0 3.56e+04 1.0 1.0e+00 3.2e+02 0.0e+00  0  0 100 100  0   0  0 100 100  0     6       0      0 0.00e+00    0 0.00e+00  0
+VecMDot              481 1.0 6.3229e-01 1.0 4.69e+08 1.0 0.0e+00 0.0e+00 0.0e+00 30 49  0  0  0  30 49  0  0  0   741     796      0 0.00e+00  480 1.85e+00  100
+VecNorm              482 1.0 4.7893e-02 1.0 1.95e+06 1.0 0.0e+00 0.0e+00 0.0e+00  2  0  0  0  0   2  0  0  0  0    41      49      1 8.10e-03    0 0.00e+00  100
+VecScale             482 1.0 1.0664e-02 1.0 9.76e+05 1.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0    91     165      0 0.00e+00    0 0.00e+00  100
+VecCopy              490 1.0 1.7131e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+VecSet                 5 1.0 1.6959e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+VecAXPY                1 1.0 1.4577e-05 1.0 4.05e+03 1.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0   278     988      0 0.00e+00    0 0.00e+00  100
+VecAYPX              487 1.0 1.0658e-02 1.0 1.97e+06 1.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0   185     401      0 0.00e+00    6 4.96e-02  99
+VecMAXPY             482 1.0 1.0938e-01 1.0 4.71e+08 1.0 0.0e+00 0.0e+00 0.0e+00  5 49  0  0  0   5 49  0  0  0  4308    5224    482 1.86e+00    0 0.00e+00  100
+VecScatterBegin     1451 1.0 1.6875e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      1 8.10e-03    0 0.00e+00  0
+VecScatterEnd       1451 1.0 1.1310e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+VecNormalize         482 1.0 5.9619e-02 1.0 2.92e+06 1.0 0.0e+00 0.0e+00 0.0e+00  3  0  0  0  0   3  0  0  0  0    49      64      1 8.10e-03    0 0.00e+00  100
+VecCUDACopyTo          2 1.0 5.0585e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      2 1.62e-02    0 0.00e+00  0
+VecCUDACopyFrom        7 1.0 9.8275e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    7 5.77e-02  0
+SFSetGraph            10 1.0 2.3773e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+SFSetUp               10 1.0 1.7668e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+SFPack              1451 1.0 1.4063e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+SFUnpack            1451 1.0 1.5390e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMAssemble            1 1.0 5.3297e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMPhysSolve           1 1.0 6.7685e-02 1.0 1.24e+04 1.0 0.0e+00 0.0e+00 0.0e+00  3  0  0  0  0   3  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMSubSetup            1 1.0 2.8544e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+GPUUploadLocalSystemMatrices       1 1.0 2.4064e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+GPUUploadRHSMatrix       1 1.0 4.4737e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDMOffsetCompute       1 1.0 2.2904e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+physRhsLoop            6 1.0 7.4761e-05 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+physSolve              1 1.0 6.5658e-02 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  3  0  0  0  0   3  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM Assemble before solve       1 1.0 4.1124e-04 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM MVP: Local Solve     481 1.0 5.2293e-01 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00 25  0  0  0  0  25  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+DDM MVP: Copying     481 1.0 1.6789e-02 1.0 1.95e+06 1.0 0.0e+00 0.0e+00 0.0e+00  1  0  0  0  0   1  0  0  0  0   116     401      1 8.10e-03    0 0.00e+00  100
+DDM MVP: Alg. Vol. RHS     481 1.0 4.8154e-02 1.0 9.49e+06 1.0 0.0e+00 0.0e+00 0.0e+00  2  1  0  0  0   2  1  0  0  0   197     506      1 6.73e-02    0 0.00e+00  100
+Alg: scatter         482 1.0 9.7236e-03 1.0 0.00e+00 0.0 0.0e+00 0.0e+00 0.0e+00  0  0  0  0  0   0  0  0  0  0     0       0      0 0.00e+00    0 0.00e+00  0
+Alg: matmul          482 1.0 3.6638e-02 1.0 9.51e+06 1.0 0.0e+00 0.0e+00 0.0e+00  2  1  0  0  0   2  1  0  0  0   260     506      1 6.73e-02    0 0.00e+00  100
 ---------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 Object Type          Creations   Destructions. Reports information only for process 0.
 
 --- Event Stage 0: Main Stage
 
-           Container    15             15
-  PetscDeviceContext     6              0
+           Container    18             18
+  PetscDeviceContext    10              0
               Viewer     3              3
-       Krylov Solver     4              4
-              Matrix    18             14
-      Preconditioner     4              4
-              Vector    40             38
-           Index Set    10             10
-   Star Forest Graph     7              6
+       Krylov Solver     7              7
+              Matrix    33             26
+      Preconditioner     7              7
+           Index Set    18             16
+              Vector   534            531
+   Star Forest Graph    12              9
     Distributed Mesh     1              1
      Discrete System     1              1
            Weak Form     1              1
 ========================================================================================================================
-Average time to get PetscTime(): 2.5e-08
+Average time to get PetscTime(): 2.2e-08
 #PETSc Option Table entries:
--gpumres 0 # (source: command line)
--ksp_gmres_restart 20 # (source: command line)
--L 100 # (source: command line)
--lc 0.042 # (source: command line)
+-backend magma # (source: command line)
+-ksp_gmres_restart 5000 # (source: command line)
+-L 1.0 # (source: command line)
 -log_view :perfs.txt # (source: command line)
 -log_view_gpu_time # (source: command line)
--magma 0 # (source: command line)
--nDom 3 # (source: command line)
--order 5 # (source: command line)
--saveSolution 1 # (source: command line)
--sparseMult 0 # (source: command line)
--use_gpu_aware_mpi 0 # (source: command line)
--vbatch 0 # (source: command line)
+-nDom 6 # (source: command line)
+-order 1 # (source: command line)
+-use_gpu_aware_mpi 1 # (source: command line)
 #End of PETSc Option Table entries
 Compiled without FORTRAN kernels
 Compiled with full precision matrices (default)
 sizeof(short) 2 sizeof(int) 4 sizeof(long) 8 sizeof(void*) 8 sizeof(PetscScalar) 16 sizeof(PetscInt) 4
 Configure options: -download-mumps --with-scalar-type=complex -download-scalapack -download-parmetis -download-metis -download-ptscotch --known-64-bit-blas-indices=0 -march=native --with-openmp --with-debugging=0 --with-precision=double --with-fortran-bindings=0 --with-cuda --with-cuda-dir=/usr/local/cuda --with-cudac=nvcc PETSC_ARCH=arch-linux-c-opt --with-clean --force --prefix=/usr/local/petsc
 -----------------------------------------
-Libraries compiled on 2025-07-31 11:45:41 on ACEFedora
-Machine characteristics: Linux-6.15.8-200.fc42.x86_64-x86_64-with-glibc2.41
+Libraries compiled on 2025-09-23 10:14:51 on ACEFedora
+Machine characteristics: Linux-6.16.7-200.fc42.x86_64-x86_64-with-glibc2.41
 Using PETSc directory: /usr/local/petsc
 Using PETSc arch: 
 -----------------------------------------
@@ -183,6 +180,6 @@ Using include paths: -I/usr/local/petsc/include -I/usr/local/cuda/include
 
 Using C linker: mpicc
 Using Fortran linker: mpif90
-Using libraries: -Wl,-rpath,/usr/local/petsc/lib -L/usr/local/petsc/lib -lpetsc -Wl,-rpath,/usr/local/petsc/lib -L/usr/local/petsc/lib -Wl,-rpath,/usr/local/cuda/lib64 -L/usr/local/cuda/lib64 -L/usr/local/cuda/lib64/stubs -Wl,-rpath,/opt/openmpi/lib -L/opt/openmpi/lib -Wl,-rpath,/usr/local/lib64 -L/usr/local/lib64 -Wl,-rpath,/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15 -Wl,-rpath,/usr/local/lib -L/usr/local/lib -Wl,-rpath,/home/roland/Source/petsc -L/home/roland/Source/petsc -lzmumps -lmumps_common -lpord -lpthread -lscalapack -lopenblas -lptesmumps -lptscotchparmetisv3 -lptscotch -lptscotcherr -lesmumps -lscotch -lscotcherr -lparmetis -lmetis -lm -lcudart -lnvtx3interop -lcufft -lcublas -lcusparse -lcusolver -lcurand -lcuda -lX11 -lmpi_usempif08 -lmpi_usempi_ignore_tkr -lmpi_mpifh -lmpi -lgfortran -lm -lgfortran -lm -lgcc_s -lquadmath -lstdc++ -lquadmath
+Using libraries: -Wl,-rpath,/usr/local/petsc/lib -L/usr/local/petsc/lib -lpetsc -Wl,-rpath,/usr/local/petsc/lib -L/usr/local/petsc/lib -Wl,-rpath,/usr/local/cuda/lib64 -L/usr/local/cuda/lib64 -L/usr/local/cuda/lib64/stubs -Wl,-rpath,/opt/openmpi/lib -L/opt/openmpi/lib -Wl,-rpath,/usr/local/lib64 -L/usr/local/lib64 -Wl,-rpath,/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15 -Wl,-rpath,/usr/local/lib -L/usr/local/lib -Wl,-rpath,/home/roland/Source/petsc -L/home/roland/Source/petsc -lzmumps -lmumps_common -lpord -lpthread -lscalapack -lflexiblas -lptesmumps -lptscotchparmetisv3 -lptscotch -lptscotcherr -lesmumps -lscotch -lscotcherr -lparmetis -lmetis -lm -lcudart -lnvtx3interop -lcufft -lcublas -lcusparse -lcusolver -lcurand -lcuda -lX11 -lmpi_usempif08 -lmpi_usempi_ignore_tkr -lmpi_mpifh -lmpi -lgfortran -lm -lgfortran -lm -lgcc_s -lquadmath -lstdc++ -lquadmath
 -----------------------------------------
 

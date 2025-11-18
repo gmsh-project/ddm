@@ -1,0 +1,1746 @@
+GmshDDM (GmshFEM) (1 thread):[0m
+# November 14, 2025, 16:01:42[0m
+# ./tuto -lc 0.07 -nDom 400 -Lx 1.0 -Ly 1.0 -Lz 10.0 -backend magmaschur -iopath  -order 1 -use_gpu_aware_mpi 1 -fullmesh 1 -log_view_gpu_time -log_view :perfs.txt -ksp_gmres_restart 80 [0m
+Info	: Using backend: magmaschur[0m
+Creating cube with size: 1 x 1 x 10
+Info    : Meshing 1D...
+Info    : [  0%] Meshing curve 1 (Line)
+Info    : [ 10%] Meshing curve 2 (Line)
+Info    : [ 20%] Meshing curve 3 (Line)
+Info    : [ 30%] Meshing curve 4 (Line)
+Info    : [ 40%] Meshing curve 5 (Line)
+Info    : [ 50%] Meshing curve 6 (Line)
+Info    : [ 60%] Meshing curve 7 (Line)
+Info    : [ 60%] Meshing curve 8 (Line)
+Info    : [ 70%] Meshing curve 9 (Line)
+Info    : [ 80%] Meshing curve 10 (Line)
+Info    : [ 90%] Meshing curve 11 (Line)
+Info    : [100%] Meshing curve 12 (Line)
+Info    : Done meshing 1D (Wall 0.000719465s, CPU 0.000712s)
+Info    : Meshing 2D...
+Info    : [  0%] Meshing surface 1 (Plane, Frontal-Delaunay)
+Info    : [ 20%] Meshing surface 2 (Plane, Frontal-Delaunay)
+Info    : [ 40%] Meshing surface 3 (Plane, Frontal-Delaunay)
+Info    : [ 60%] Meshing surface 4 (Plane, Frontal-Delaunay)
+Info    : [ 70%] Meshing surface 5 (Plane, Frontal-Delaunay)
+Info    : [ 90%] Meshing surface 6 (Plane, Frontal-Delaunay)
+Info    : Done meshing 2D (Wall 0.171864s, CPU 0.167114s)
+Info    : Meshing 3D...
+Info    : 3D Meshing 1 volume with 1 connected component
+Info    : Input mesh hash ba79da41fe2120de
+Info    : Creating an empty mesh with 10221 vertices
+Info    : Initialization of tet. mesh
+Info    : Delaunay of      10217 points on   1 threads - mesh.nvert: 4         
+Info    : All volumes of the BRep were found and colorized accordingly
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      22493 points on   1 threads - mesh.nvert: 10221     
+Info    :           -      20603 points filtered
+Info    :           =       1890 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      22878 points on   1 threads - mesh.nvert: 12111     
+Info    :           -      17654 points filtered
+Info    :           =       5224 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of      18588 points on   1 threads - mesh.nvert: 17335     
+Info    :           -      13160 points filtered
+Info    :           =       5428 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of       3558 points on   1 threads - mesh.nvert: 22763     
+Info    :           -       1850 points filtered
+Info    :           =       1708 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of        308 points on   1 threads - mesh.nvert: 24471     
+Info    :           -         91 points filtered
+Info    :           =        217 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of         19 points on   1 threads - mesh.nvert: 24688     
+Info    :           -          4 points filtered
+Info    :           =         15 points added
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Delaunay of          1 points on   1 threads - mesh.nvert: 24703     
+Info    : Computing interpolated mesh sizes...
+Info    : Done computing interpolated mesh sizes
+Info    : Improving       4136 tet. on   1 thrd (S & ER)
+Info    : Improving        124 tet. on   1 thrd (S & ER)
+Info    : Improving         33 tet. on   1 thrd (S & ER)
+Info    : Improving         27 tet. on   1 thrd (S & ER)
+Info    : Improving         26 tet. on   1 thrd (S & ER)
+Info    : Improving         26 tet. on   1 thrd (GSC)
+Info    : Improving          1 tet. on   1 thrd (S & ER)
+Info    :  	Final tet. mesh contains 140878 tetrahedra
+Info    :  	Final tet. mesh contains 24704 vertices
+Info    : tEmptyMesh  	 = 	    0.032
+Info    : tVerifyBnd  	 = 	    0.006
+Info    : tBndRecovery	 = 	    0.000 (boundary not altered)
+Info    : tConvertMesh	 = 	    0.000 (nothing to convert)
+Info    : tRefine     	 = 	    0.126
+Info    : tOptimize   	 = 	    0.019
+Info    : Done meshing 3D (Wall 0.420838s, CPU 0.400266s)
+Info    : 24704 nodes 141578 elements
+Info    : Partitioning mesh...
+Info    : Running METIS with npart:400, sizeof(idx_t):64, ptype:rb, ufactor:default, ctype:shem, rtype:greedy, objtype:cut, minconn:default
+Info    : 400 partitions, 31385 total edge-cuts
+Info    : Done partitioning mesh (Wall 0.749491s, CPU 0.731715s)
+Info    :  - Repartition of 8 points: 0(min) 1(max) 0.02(avg)
+Info    :  - Repartition of 692 lines: 0(min) 14(max) 1.73(avg)
+Info    :  - Repartition of 20438 triangles: 0(min) 147(max) 51.095(avg)
+Info    :  - Repartition of 120440 tetrahedra: 300(min) 303(max) 301.1(avg)
+Info    : Creating partition topology...
+Info    :  - Creating partition surfaces
+Info    :  - Creating partition curves
+Info    :  - Creating partition points
+Info    : Done creating partition topology (Wall 0.446451s, CPU 0.428918s)
+Info    : Writing './crustal_400_1.msh'...
+Info    : Done writing './crustal_400_1.msh'
+Info    : Clearing all models and views...
+Info    : Done clearing all models and views
+Rank 0 has finished generating mesh
+Info	: Number of sources: 1[0m
+Info    : Reading './crustal_400_1.msh'...
+Info    : 27 entities
+Info    : 400 partitions
+Info    : 9559 partition entities
+Info    : 24704 nodes
+Info    : 180897 elements
+Info    : [  0%] Reading elements                                                                                Info    : [ 10%] Reading elements                                                                                Info    : [ 20%] Reading elements                                                                                Info    : [ 30%] Reading elements                                                                                Info    : [ 40%] Reading elements                                                                                Info    : [ 50%] Reading elements                                                                                Info    : [ 60%] Reading elements                                                                                Info    : [ 70%] Reading elements                                                                                Info    : [ 80%] Reading elements                                                                                Info    : [ 90%] Reading elements                                                                                                                                                                Info    : Done reading './crustal_400_1.msh'
+Info	: All ranks are done constructing mesh object of type CompleteMesh.[0m
+Using 16 threads
+Info	: Getting topology on rank 0 with size 400[0m
+Topology constructed
+Using double precision
+SubdomainField constructor done
+Number of subdomains: 400
+InterfaceField constructor done
+Using MAGMASCHUR as a GPU Backend.[0m
+Using CUDA.[0m
+PetscDevice Object: 1 MPI process
+  type: cuda
+  id: 0
+  [0] name: NVIDIA RTX 3000 Ada Generation Laptop GPU
+    Compute capability: 8.9
+    Multiprocessor Count: 36
+    Maximum Grid Dimensions: 2147483647 x 65535 x 65535
+    Maximum Block Dimensions: 1024 x 1024 x 64
+    Maximum Threads Per Block: 1024
+    Warp Size: 32
+    Total Global Memory (bytes): 8187084800
+    Total Constant Memory (bytes): 65536
+    Shared Memory Per Block (bytes): 49152
+    Multiprocessor Clock Rate (kHz): 1530000
+    Memory Clock Rate (kHz): 8001000
+    Memory Bus Width (bits): 128
+    Peak Memory Bandwidth (GB/s): 256.032000
+    Can map host memory: PETSC_TRUE
+    Can execute multiple kernels concurrently: PETSC_TRUE
+Rank 0 using device 0
+Topology size: 400
+End of Forumaltion constructor
+Terms added to the formulation
+Pre-prepro time: 384 ms
+Info	: Pre-processing Helmholtz...[0m
+Info	: Assembling Algebraic matrices[0m
+Info	: _setupG_ijIndices done.[0m
+Info	: All rstart values gathered:[0m
+Info	: 0 53570 [0m
+Info	: Building volume to interface scatterers[0m
+Info	: Preprocessing of algebraic part is done.[0m
+Info	: Setting up global interface scatter.[0m
+Info	: Global interface scatter setup complete.[0m
+Uploading local system matrices to MAGMA backend
+A Size : 115 B Size : 195
+ - Required memory : 0.0950272
+ this->_lda : 115 _numMatrices : 400
+ Size A: 5290000
+ Size of Magma_Scalar : 16
+convertMatrixCrsVectorToBatchedDenseMatrix end
+MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: 251.658 MB (3%)
+uploadRHSMatrix
+ - ldb :  195
+ - lddb :  224
+ - ldMult :  115
+ - lddMult :  128
+ - sizeMult :  8970000
+ - Required memory : 0.144768
+Allocaiton ...
+Allocation done
+Required sparse memory : 0
+ - padded size :  115
+ - rhsMat_m :  115
+ - rhsMat_n :  195
+_ldda : 128
+_lddb : 224
+_lda : 115
+_ldb : 195
+_ASize : 115
+_BSize : 195
+ - ldx :  195
+ - lddx :  224
+- _lddb : 224
+- _ldb : 195
+- _numRhs : 0
+setRHSMatrix end
+MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: 438.305 MB (5%)
+Info	:  - NUMRHS :  1[0m
+Info	:  - Solving volume_0[0m
+Uploading local system RHS to MAGMA backend
+MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: 442.499 MB (5%)
+factAndSolve start
+MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: 440.402 MB (5%)
+Getting first transmission solutiondd
+_lddx : 224 _numRhs : 1 _numMatrices : 400 _ldx : 195
+Getting first total solution
+_numRhs : 1
+_solveAllVolumeAndExtractRhs: fact done in 0.255599s on rank 0.[0m
+Info	: Done DDM assembling in 2.81931s[0m
+Creating outgoing G volumes for Magma backend
+Info	: Done pre-processing and assembling in 3.55274s[0m
+Info	: Solving Helmholtz using gmres...[0m
+Reallocating GRead
+allocateGread start
+ - localGSize :  53570
+ - inputIndices size :  53570
+MagmaSchurBackend::allocateGread : Used GPU memory after factorization: 442.499 MB (5%)
+ - Gread allocated
+Has a monitor ? 0[0m
+Info	:  - Iteration 0: absolute residual = 13.7704, relative residual = 1[0m
+Info	:  - Iteration 1: absolute residual = 8.77194, relative residual = 0.637016[0m
+Info	:  - Iteration 2: absolute residual = 7.02309, relative residual = 0.510015[0m
+Info	:  - Iteration 3: absolute residual = 5.66376, relative residual = 0.411301[0m
+Info	:  - Iteration 4: absolute residual = 4.90385, relative residual = 0.356116[0m
+Info	:  - Iteration 5: absolute residual = 4.24866, relative residual = 0.308537[0m
+Info	:  - Iteration 6: absolute residual = 3.84216, relative residual = 0.279017[0m
+Info	:  - Iteration 7: absolute residual = 3.46827, relative residual = 0.251865[0m
+Info	:  - Iteration 8: absolute residual = 3.17508, relative residual = 0.230573[0m
+Info	:  - Iteration 9: absolute residual = 2.93434, relative residual = 0.213091[0m
+Info	:  - Iteration 10: absolute residual = 2.73885, relative residual = 0.198895[0m
+Info	:  - Iteration 11: absolute residual = 2.55585, relative residual = 0.185605[0m
+Info	:  - Iteration 12: absolute residual = 2.37521, relative residual = 0.172487[0m
+Info	:  - Iteration 13: absolute residual = 2.23912, relative residual = 0.162604[0m
+Info	:  - Iteration 14: absolute residual = 2.10885, relative residual = 0.153144[0m
+Info	:  - Iteration 15: absolute residual = 2.00944, relative residual = 0.145925[0m
+Info	:  - Iteration 16: absolute residual = 1.90263, relative residual = 0.138169[0m
+Info	:  - Iteration 17: absolute residual = 1.81682, relative residual = 0.131937[0m
+Info	:  - Iteration 18: absolute residual = 1.73617, relative residual = 0.12608[0m
+Info	:  - Iteration 19: absolute residual = 1.66322, relative residual = 0.120783[0m
+Info	:  - Iteration 20: absolute residual = 1.59568, relative residual = 0.115878[0m
+Info	:  - Iteration 21: absolute residual = 1.52691, relative residual = 0.110884[0m
+Info	:  - Iteration 22: absolute residual = 1.47623, relative residual = 0.107203[0m
+Info	:  - Iteration 23: absolute residual = 1.41244, relative residual = 0.102571[0m
+Info	:  - Iteration 24: absolute residual = 1.36898, relative residual = 0.099415[0m
+Info	:  - Iteration 25: absolute residual = 1.31614, relative residual = 0.095578[0m
+Info	:  - Iteration 26: absolute residual = 1.27586, relative residual = 0.0926529[0m
+Info	:  - Iteration 27: absolute residual = 1.23595, relative residual = 0.0897545[0m
+Info	:  - Iteration 28: absolute residual = 1.19725, relative residual = 0.0869439[0m
+Info	:  - Iteration 29: absolute residual = 1.16186, relative residual = 0.0843742[0m
+Info	:  - Iteration 30: absolute residual = 1.12643, relative residual = 0.0818008[0m
+Info	:  - Iteration 31: absolute residual = 1.09699, relative residual = 0.0796629[0m
+Info	:  - Iteration 32: absolute residual = 1.06428, relative residual = 0.0772878[0m
+Info	:  - Iteration 33: absolute residual = 1.03992, relative residual = 0.075519[0m
+Info	:  - Iteration 34: absolute residual = 1.01309, relative residual = 0.0735701[0m
+Info	:  - Iteration 35: absolute residual = 0.993393, relative residual = 0.0721399[0m
+Info	:  - Iteration 36: absolute residual = 0.969795, relative residual = 0.0704263[0m
+Info	:  - Iteration 37: absolute residual = 0.948773, relative residual = 0.0688997[0m
+Info	:  - Iteration 38: absolute residual = 0.927408, relative residual = 0.0673481[0m
+Info	:  - Iteration 39: absolute residual = 0.90809, relative residual = 0.0659453[0m
+Info	:  - Iteration 40: absolute residual = 0.890595, relative residual = 0.0646748[0m
+Info	:  - Iteration 41: absolute residual = 0.873157, relative residual = 0.0634085[0m
+Info	:  - Iteration 42: absolute residual = 0.857419, relative residual = 0.0622656[0m
+Info	:  - Iteration 43: absolute residual = 0.841328, relative residual = 0.061097[0m
+Info	:  - Iteration 44: absolute residual = 0.828156, relative residual = 0.0601405[0m
+Info	:  - Iteration 45: absolute residual = 0.812779, relative residual = 0.0590238[0m
+Info	:  - Iteration 46: absolute residual = 0.801342, relative residual = 0.0581933[0m
+Info	:  - Iteration 47: absolute residual = 0.786821, relative residual = 0.0571387[0m
+Info	:  - Iteration 48: absolute residual = 0.776006, relative residual = 0.0563533[0m
+Info	:  - Iteration 49: absolute residual = 0.765145, relative residual = 0.0555647[0m
+Info	:  - Iteration 50: absolute residual = 0.754678, relative residual = 0.0548046[0m
+Info	:  - Iteration 51: absolute residual = 0.744709, relative residual = 0.0540806[0m
+Info	:  - Iteration 52: absolute residual = 0.735758, relative residual = 0.0534306[0m
+Info	:  - Iteration 53: absolute residual = 0.727267, relative residual = 0.0528139[0m
+Info	:  - Iteration 54: absolute residual = 0.717888, relative residual = 0.0521329[0m
+Info	:  - Iteration 55: absolute residual = 0.710655, relative residual = 0.0516076[0m
+Info	:  - Iteration 56: absolute residual = 0.702018, relative residual = 0.0509804[0m
+Info	:  - Iteration 57: absolute residual = 0.694543, relative residual = 0.0504375[0m
+Info	:  - Iteration 58: absolute residual = 0.686704, relative residual = 0.0498683[0m
+Info	:  - Iteration 59: absolute residual = 0.679903, relative residual = 0.0493744[0m
+Info	:  - Iteration 60: absolute residual = 0.672859, relative residual = 0.0488629[0m
+Info	:  - Iteration 61: absolute residual = 0.665931, relative residual = 0.0483597[0m
+Info	:  - Iteration 62: absolute residual = 0.659029, relative residual = 0.0478585[0m
+Info	:  - Iteration 63: absolute residual = 0.65232, relative residual = 0.0473714[0m
+Info	:  - Iteration 64: absolute residual = 0.646514, relative residual = 0.0469497[0m
+Info	:  - Iteration 65: absolute residual = 0.639917, relative residual = 0.0464706[0m
+Info	:  - Iteration 66: absolute residual = 0.634722, relative residual = 0.0460934[0m
+Info	:  - Iteration 67: absolute residual = 0.627981, relative residual = 0.0456039[0m
+Info	:  - Iteration 68: absolute residual = 0.622968, relative residual = 0.0452398[0m
+Info	:  - Iteration 69: absolute residual = 0.617346, relative residual = 0.0448315[0m
+Info	:  - Iteration 70: absolute residual = 0.612313, relative residual = 0.044466[0m
+Info	:  - Iteration 71: absolute residual = 0.607122, relative residual = 0.044089[0m
+Info	:  - Iteration 72: absolute residual = 0.601649, relative residual = 0.0436916[0m
+Info	:  - Iteration 73: absolute residual = 0.596856, relative residual = 0.0433436[0m
+Info	:  - Iteration 74: absolute residual = 0.591884, relative residual = 0.0429824[0m
+Info	:  - Iteration 75: absolute residual = 0.587744, relative residual = 0.0426818[0m
+Info	:  - Iteration 76: absolute residual = 0.582862, relative residual = 0.0423273[0m
+Info	:  - Iteration 77: absolute residual = 0.578837, relative residual = 0.042035[0m
+Info	:  - Iteration 78: absolute residual = 0.57432, relative residual = 0.041707[0m
+Info	:  - Iteration 79: absolute residual = 0.570607, relative residual = 0.0414374[0m
+Info	:  - Iteration 80: absolute residual = 0.566127, relative residual = 0.041112[0m
+Info	:  - Iteration 81: absolute residual = 0.563621, relative residual = 0.04093[0m
+Info	:  - Iteration 82: absolute residual = 0.561281, relative residual = 0.0407601[0m
+Info	:  - Iteration 83: absolute residual = 0.558674, relative residual = 0.0405707[0m
+Info	:  - Iteration 84: absolute residual = 0.556422, relative residual = 0.0404072[0m
+Info	:  - Iteration 85: absolute residual = 0.55383, relative residual = 0.040219[0m
+Info	:  - Iteration 86: absolute residual = 0.551742, relative residual = 0.0400674[0m
+Info	:  - Iteration 87: absolute residual = 0.549367, relative residual = 0.0398949[0m
+Info	:  - Iteration 88: absolute residual = 0.547551, relative residual = 0.039763[0m
+Info	:  - Iteration 89: absolute residual = 0.545037, relative residual = 0.0395805[0m
+Info	:  - Iteration 90: absolute residual = 0.542946, relative residual = 0.0394286[0m
+Info	:  - Iteration 91: absolute residual = 0.540665, relative residual = 0.039263[0m
+Info	:  - Iteration 92: absolute residual = 0.538617, relative residual = 0.0391142[0m
+Info	:  - Iteration 93: absolute residual = 0.536505, relative residual = 0.0389609[0m
+Info	:  - Iteration 94: absolute residual = 0.53379, relative residual = 0.0387637[0m
+Info	:  - Iteration 95: absolute residual = 0.531666, relative residual = 0.0386095[0m
+Info	:  - Iteration 96: absolute residual = 0.529207, relative residual = 0.0384309[0m
+Info	:  - Iteration 97: absolute residual = 0.527207, relative residual = 0.0382856[0m
+Info	:  - Iteration 98: absolute residual = 0.524588, relative residual = 0.0380955[0m
+Info	:  - Iteration 99: absolute residual = 0.522532, relative residual = 0.0379461[0m
+Info	:  - Iteration 100: absolute residual = 0.520225, relative residual = 0.0377786[0m
+Info	:  - Iteration 101: absolute residual = 0.517952, relative residual = 0.0376136[0m
+Info	:  - Iteration 102: absolute residual = 0.515661, relative residual = 0.0374472[0m
+Info	:  - Iteration 103: absolute residual = 0.513439, relative residual = 0.0372858[0m
+Info	:  - Iteration 104: absolute residual = 0.511404, relative residual = 0.037138[0m
+Info	:  - Iteration 105: absolute residual = 0.509118, relative residual = 0.036972[0m
+Info	:  - Iteration 106: absolute residual = 0.50717, relative residual = 0.0368306[0m
+Info	:  - Iteration 107: absolute residual = 0.504606, relative residual = 0.0366444[0m
+Info	:  - Iteration 108: absolute residual = 0.502509, relative residual = 0.0364921[0m
+Info	:  - Iteration 109: absolute residual = 0.500186, relative residual = 0.0363234[0m
+Info	:  - Iteration 110: absolute residual = 0.498137, relative residual = 0.0361746[0m
+Info	:  - Iteration 111: absolute residual = 0.495663, relative residual = 0.0359949[0m
+Info	:  - Iteration 112: absolute residual = 0.493544, relative residual = 0.035841[0m
+Info	:  - Iteration 113: absolute residual = 0.490977, relative residual = 0.0356546[0m
+Info	:  - Iteration 114: absolute residual = 0.488364, relative residual = 0.0354649[0m
+Info	:  - Iteration 115: absolute residual = 0.485985, relative residual = 0.0352921[0m
+Info	:  - Iteration 116: absolute residual = 0.483205, relative residual = 0.0350902[0m
+Info	:  - Iteration 117: absolute residual = 0.480771, relative residual = 0.0349135[0m
+Info	:  - Iteration 118: absolute residual = 0.478048, relative residual = 0.0347157[0m
+Info	:  - Iteration 119: absolute residual = 0.475755, relative residual = 0.0345492[0m
+Info	:  - Iteration 120: absolute residual = 0.473094, relative residual = 0.0343559[0m
+Info	:  - Iteration 121: absolute residual = 0.471004, relative residual = 0.0342042[0m
+Info	:  - Iteration 122: absolute residual = 0.468527, relative residual = 0.0340243[0m
+Info	:  - Iteration 123: absolute residual = 0.466224, relative residual = 0.033857[0m
+Info	:  - Iteration 124: absolute residual = 0.463669, relative residual = 0.0336715[0m
+Info	:  - Iteration 125: absolute residual = 0.46106, relative residual = 0.033482[0m
+Info	:  - Iteration 126: absolute residual = 0.458622, relative residual = 0.033305[0m
+Info	:  - Iteration 127: absolute residual = 0.455976, relative residual = 0.0331129[0m
+Info	:  - Iteration 128: absolute residual = 0.453726, relative residual = 0.0329495[0m
+Info	:  - Iteration 129: absolute residual = 0.45104, relative residual = 0.0327544[0m
+Info	:  - Iteration 130: absolute residual = 0.448854, relative residual = 0.0325957[0m
+Info	:  - Iteration 131: absolute residual = 0.446287, relative residual = 0.0324093[0m
+Info	:  - Iteration 132: absolute residual = 0.444261, relative residual = 0.0322621[0m
+Info	:  - Iteration 133: absolute residual = 0.441735, relative residual = 0.0320787[0m
+Info	:  - Iteration 134: absolute residual = 0.439147, relative residual = 0.0318908[0m
+Info	:  - Iteration 135: absolute residual = 0.436448, relative residual = 0.0316947[0m
+Info	:  - Iteration 136: absolute residual = 0.434006, relative residual = 0.0315174[0m
+Info	:  - Iteration 137: absolute residual = 0.431697, relative residual = 0.0313497[0m
+Info	:  - Iteration 138: absolute residual = 0.429224, relative residual = 0.0311702[0m
+Info	:  - Iteration 139: absolute residual = 0.427178, relative residual = 0.0310216[0m
+Info	:  - Iteration 140: absolute residual = 0.424904, relative residual = 0.0308565[0m
+Info	:  - Iteration 141: absolute residual = 0.422754, relative residual = 0.0307003[0m
+Info	:  - Iteration 142: absolute residual = 0.420229, relative residual = 0.030517[0m
+Info	:  - Iteration 143: absolute residual = 0.418251, relative residual = 0.0303733[0m
+Info	:  - Iteration 144: absolute residual = 0.41601, relative residual = 0.0302106[0m
+Info	:  - Iteration 145: absolute residual = 0.414042, relative residual = 0.0300676[0m
+Info	:  - Iteration 146: absolute residual = 0.412052, relative residual = 0.0299231[0m
+Info	:  - Iteration 147: absolute residual = 0.409989, relative residual = 0.0297733[0m
+Info	:  - Iteration 148: absolute residual = 0.408209, relative residual = 0.029644[0m
+Info	:  - Iteration 149: absolute residual = 0.406085, relative residual = 0.0294898[0m
+Info	:  - Iteration 150: absolute residual = 0.404445, relative residual = 0.0293707[0m
+Info	:  - Iteration 151: absolute residual = 0.40271, relative residual = 0.0292447[0m
+Info	:  - Iteration 152: absolute residual = 0.401054, relative residual = 0.0291244[0m
+Info	:  - Iteration 153: absolute residual = 0.399095, relative residual = 0.0289822[0m
+Info	:  - Iteration 154: absolute residual = 0.397535, relative residual = 0.0288689[0m
+Info	:  - Iteration 155: absolute residual = 0.396015, relative residual = 0.0287585[0m
+Info	:  - Iteration 156: absolute residual = 0.394429, relative residual = 0.0286433[0m
+Info	:  - Iteration 157: absolute residual = 0.393129, relative residual = 0.028549[0m
+Info	:  - Iteration 158: absolute residual = 0.39188, relative residual = 0.0284583[0m
+Info	:  - Iteration 159: absolute residual = 0.390873, relative residual = 0.0283851[0m
+Info	:  - Iteration 160: absolute residual = 0.389805, relative residual = 0.0283075[0m
+Info	:  - Iteration 161: absolute residual = 0.389274, relative residual = 0.028269[0m
+Info	:  - Iteration 162: absolute residual = 0.38878, relative residual = 0.0282331[0m
+Info	:  - Iteration 163: absolute residual = 0.388279, relative residual = 0.0281967[0m
+Info	:  - Iteration 164: absolute residual = 0.387763, relative residual = 0.0281593[0m
+Info	:  - Iteration 165: absolute residual = 0.387217, relative residual = 0.0281196[0m
+Info	:  - Iteration 166: absolute residual = 0.386724, relative residual = 0.0280838[0m
+Info	:  - Iteration 167: absolute residual = 0.386183, relative residual = 0.0280445[0m
+Info	:  - Iteration 168: absolute residual = 0.385603, relative residual = 0.0280024[0m
+Info	:  - Iteration 169: absolute residual = 0.384845, relative residual = 0.0279473[0m
+Info	:  - Iteration 170: absolute residual = 0.384218, relative residual = 0.0279019[0m
+Info	:  - Iteration 171: absolute residual = 0.383446, relative residual = 0.0278458[0m
+Info	:  - Iteration 172: absolute residual = 0.382874, relative residual = 0.0278042[0m
+Info	:  - Iteration 173: absolute residual = 0.382121, relative residual = 0.0277495[0m
+Info	:  - Iteration 174: absolute residual = 0.381361, relative residual = 0.0276944[0m
+Info	:  - Iteration 175: absolute residual = 0.380597, relative residual = 0.0276389[0m
+Info	:  - Iteration 176: absolute residual = 0.379864, relative residual = 0.0275856[0m
+Info	:  - Iteration 177: absolute residual = 0.379094, relative residual = 0.0275297[0m
+Info	:  - Iteration 178: absolute residual = 0.378145, relative residual = 0.0274608[0m
+Info	:  - Iteration 179: absolute residual = 0.377338, relative residual = 0.0274022[0m
+Info	:  - Iteration 180: absolute residual = 0.376299, relative residual = 0.0273267[0m
+Info	:  - Iteration 181: absolute residual = 0.375593, relative residual = 0.0272755[0m
+Info	:  - Iteration 182: absolute residual = 0.374722, relative residual = 0.0272122[0m
+Info	:  - Iteration 183: absolute residual = 0.373968, relative residual = 0.0271574[0m
+Info	:  - Iteration 184: absolute residual = 0.373077, relative residual = 0.0270928[0m
+Info	:  - Iteration 185: absolute residual = 0.372206, relative residual = 0.0270295[0m
+Info	:  - Iteration 186: absolute residual = 0.37134, relative residual = 0.0269666[0m
+Info	:  - Iteration 187: absolute residual = 0.370401, relative residual = 0.0268984[0m
+Info	:  - Iteration 188: absolute residual = 0.369556, relative residual = 0.026837[0m
+Info	:  - Iteration 189: absolute residual = 0.368584, relative residual = 0.0267665[0m
+Info	:  - Iteration 190: absolute residual = 0.367781, relative residual = 0.0267082[0m
+Info	:  - Iteration 191: absolute residual = 0.366839, relative residual = 0.0266398[0m
+Info	:  - Iteration 192: absolute residual = 0.366144, relative residual = 0.0265893[0m
+Info	:  - Iteration 193: absolute residual = 0.365269, relative residual = 0.0265258[0m
+Info	:  - Iteration 194: absolute residual = 0.364483, relative residual = 0.0264687[0m
+Info	:  - Iteration 195: absolute residual = 0.36359, relative residual = 0.0264038[0m
+Info	:  - Iteration 196: absolute residual = 0.362756, relative residual = 0.0263433[0m
+Info	:  - Iteration 197: absolute residual = 0.361831, relative residual = 0.0262761[0m
+Info	:  - Iteration 198: absolute residual = 0.360911, relative residual = 0.0262092[0m
+Info	:  - Iteration 199: absolute residual = 0.360062, relative residual = 0.0261476[0m
+Info	:  - Iteration 200: absolute residual = 0.359297, relative residual = 0.0260921[0m
+Info	:  - Iteration 201: absolute residual = 0.35863, relative residual = 0.0260436[0m
+Info	:  - Iteration 202: absolute residual = 0.35785, relative residual = 0.0259869[0m
+Info	:  - Iteration 203: absolute residual = 0.357241, relative residual = 0.0259427[0m
+Info	:  - Iteration 204: absolute residual = 0.356345, relative residual = 0.0258777[0m
+Info	:  - Iteration 205: absolute residual = 0.355542, relative residual = 0.0258194[0m
+Info	:  - Iteration 206: absolute residual = 0.354767, relative residual = 0.0257631[0m
+Info	:  - Iteration 207: absolute residual = 0.35407, relative residual = 0.0257125[0m
+Info	:  - Iteration 208: absolute residual = 0.353245, relative residual = 0.0256526[0m
+Info	:  - Iteration 209: absolute residual = 0.35238, relative residual = 0.0255898[0m
+Info	:  - Iteration 210: absolute residual = 0.351524, relative residual = 0.0255276[0m
+Info	:  - Iteration 211: absolute residual = 0.350746, relative residual = 0.0254711[0m
+Info	:  - Iteration 212: absolute residual = 0.35015, relative residual = 0.0254278[0m
+Info	:  - Iteration 213: absolute residual = 0.349373, relative residual = 0.0253714[0m
+Info	:  - Iteration 214: absolute residual = 0.348628, relative residual = 0.0253173[0m
+Info	:  - Iteration 215: absolute residual = 0.347908, relative residual = 0.025265[0m
+Info	:  - Iteration 216: absolute residual = 0.347266, relative residual = 0.0252184[0m
+Info	:  - Iteration 217: absolute residual = 0.346501, relative residual = 0.0251628[0m
+Info	:  - Iteration 218: absolute residual = 0.345861, relative residual = 0.0251163[0m
+Info	:  - Iteration 219: absolute residual = 0.345196, relative residual = 0.0250681[0m
+Info	:  - Iteration 220: absolute residual = 0.344476, relative residual = 0.0250158[0m
+Info	:  - Iteration 221: absolute residual = 0.343728, relative residual = 0.0249614[0m
+Info	:  - Iteration 222: absolute residual = 0.342854, relative residual = 0.024898[0m
+Info	:  - Iteration 223: absolute residual = 0.341987, relative residual = 0.024835[0m
+Info	:  - Iteration 224: absolute residual = 0.341055, relative residual = 0.0247673[0m
+Info	:  - Iteration 225: absolute residual = 0.340289, relative residual = 0.0247117[0m
+Info	:  - Iteration 226: absolute residual = 0.339363, relative residual = 0.0246444[0m
+Info	:  - Iteration 227: absolute residual = 0.338556, relative residual = 0.0245859[0m
+Info	:  - Iteration 228: absolute residual = 0.337824, relative residual = 0.0245327[0m
+Info	:  - Iteration 229: absolute residual = 0.337009, relative residual = 0.0244735[0m
+Info	:  - Iteration 230: absolute residual = 0.336153, relative residual = 0.0244114[0m
+Info	:  - Iteration 231: absolute residual = 0.335261, relative residual = 0.0243466[0m
+Info	:  - Iteration 232: absolute residual = 0.334484, relative residual = 0.0242901[0m
+Info	:  - Iteration 233: absolute residual = 0.333581, relative residual = 0.0242246[0m
+Info	:  - Iteration 234: absolute residual = 0.332732, relative residual = 0.0241629[0m
+Info	:  - Iteration 235: absolute residual = 0.331747, relative residual = 0.0240914[0m
+Info	:  - Iteration 236: absolute residual = 0.330883, relative residual = 0.0240286[0m
+Info	:  - Iteration 237: absolute residual = 0.330015, relative residual = 0.0239656[0m
+Info	:  - Iteration 238: absolute residual = 0.329179, relative residual = 0.0239049[0m
+Info	:  - Iteration 239: absolute residual = 0.328315, relative residual = 0.0238422[0m
+Info	:  - Iteration 240: absolute residual = 0.327221, relative residual = 0.0237627[0m
+Info	:  - Iteration 241: absolute residual = 0.326459, relative residual = 0.0237073[0m
+Info	:  - Iteration 242: absolute residual = 0.325721, relative residual = 0.0236538[0m
+Info	:  - Iteration 243: absolute residual = 0.324998, relative residual = 0.0236013[0m
+Info	:  - Iteration 244: absolute residual = 0.324246, relative residual = 0.0235467[0m
+Info	:  - Iteration 245: absolute residual = 0.323451, relative residual = 0.023489[0m
+Info	:  - Iteration 246: absolute residual = 0.322642, relative residual = 0.0234302[0m
+Info	:  - Iteration 247: absolute residual = 0.321931, relative residual = 0.0233785[0m
+Info	:  - Iteration 248: absolute residual = 0.321203, relative residual = 0.0233257[0m
+Info	:  - Iteration 249: absolute residual = 0.320415, relative residual = 0.0232685[0m
+Info	:  - Iteration 250: absolute residual = 0.319644, relative residual = 0.0232125[0m
+Info	:  - Iteration 251: absolute residual = 0.318758, relative residual = 0.0231481[0m
+Info	:  - Iteration 252: absolute residual = 0.317975, relative residual = 0.0230913[0m
+Info	:  - Iteration 253: absolute residual = 0.317162, relative residual = 0.0230323[0m
+Info	:  - Iteration 254: absolute residual = 0.316364, relative residual = 0.0229742[0m
+Info	:  - Iteration 255: absolute residual = 0.315494, relative residual = 0.0229111[0m
+Info	:  - Iteration 256: absolute residual = 0.314689, relative residual = 0.0228527[0m
+Info	:  - Iteration 257: absolute residual = 0.313774, relative residual = 0.0227862[0m
+Info	:  - Iteration 258: absolute residual = 0.312937, relative residual = 0.0227254[0m
+Info	:  - Iteration 259: absolute residual = 0.312055, relative residual = 0.0226614[0m
+Info	:  - Iteration 260: absolute residual = 0.311162, relative residual = 0.0225965[0m
+Info	:  - Iteration 261: absolute residual = 0.310436, relative residual = 0.0225438[0m
+Info	:  - Iteration 262: absolute residual = 0.309749, relative residual = 0.0224939[0m
+Info	:  - Iteration 263: absolute residual = 0.309091, relative residual = 0.0224461[0m
+Info	:  - Iteration 264: absolute residual = 0.308325, relative residual = 0.0223905[0m
+Info	:  - Iteration 265: absolute residual = 0.307664, relative residual = 0.0223424[0m
+Info	:  - Iteration 266: absolute residual = 0.307047, relative residual = 0.0222977[0m
+Info	:  - Iteration 267: absolute residual = 0.306395, relative residual = 0.0222503[0m
+Info	:  - Iteration 268: absolute residual = 0.305644, relative residual = 0.0221958[0m
+Info	:  - Iteration 269: absolute residual = 0.304961, relative residual = 0.0221462[0m
+Info	:  - Iteration 270: absolute residual = 0.304265, relative residual = 0.0220956[0m
+Info	:  - Iteration 271: absolute residual = 0.303533, relative residual = 0.0220425[0m
+Info	:  - Iteration 272: absolute residual = 0.302804, relative residual = 0.0219896[0m
+Info	:  - Iteration 273: absolute residual = 0.302131, relative residual = 0.0219407[0m
+Info	:  - Iteration 274: absolute residual = 0.301458, relative residual = 0.0218918[0m
+Info	:  - Iteration 275: absolute residual = 0.300657, relative residual = 0.0218336[0m
+Info	:  - Iteration 276: absolute residual = 0.299861, relative residual = 0.0217758[0m
+Info	:  - Iteration 277: absolute residual = 0.299065, relative residual = 0.021718[0m
+Info	:  - Iteration 278: absolute residual = 0.298242, relative residual = 0.0216583[0m
+Info	:  - Iteration 279: absolute residual = 0.297563, relative residual = 0.021609[0m
+Info	:  - Iteration 280: absolute residual = 0.296907, relative residual = 0.0215613[0m
+Info	:  - Iteration 281: absolute residual = 0.296284, relative residual = 0.0215161[0m
+Info	:  - Iteration 282: absolute residual = 0.295614, relative residual = 0.0214674[0m
+Info	:  - Iteration 283: absolute residual = 0.294815, relative residual = 0.0214094[0m
+Info	:  - Iteration 284: absolute residual = 0.294016, relative residual = 0.0213514[0m
+Info	:  - Iteration 285: absolute residual = 0.293174, relative residual = 0.0212903[0m
+Info	:  - Iteration 286: absolute residual = 0.292408, relative residual = 0.0212346[0m
+Info	:  - Iteration 287: absolute residual = 0.291728, relative residual = 0.0211852[0m
+Info	:  - Iteration 288: absolute residual = 0.290958, relative residual = 0.0211293[0m
+Info	:  - Iteration 289: absolute residual = 0.290197, relative residual = 0.0210741[0m
+Info	:  - Iteration 290: absolute residual = 0.289355, relative residual = 0.0210129[0m
+Info	:  - Iteration 291: absolute residual = 0.288487, relative residual = 0.0209499[0m
+Info	:  - Iteration 292: absolute residual = 0.287625, relative residual = 0.0208873[0m
+Info	:  - Iteration 293: absolute residual = 0.286757, relative residual = 0.0208242[0m
+Info	:  - Iteration 294: absolute residual = 0.28571, relative residual = 0.0207482[0m
+Info	:  - Iteration 295: absolute residual = 0.284774, relative residual = 0.0206802[0m
+Info	:  - Iteration 296: absolute residual = 0.283806, relative residual = 0.0206099[0m
+Info	:  - Iteration 297: absolute residual = 0.28283, relative residual = 0.0205391[0m
+Info	:  - Iteration 298: absolute residual = 0.281924, relative residual = 0.0204733[0m
+Info	:  - Iteration 299: absolute residual = 0.281072, relative residual = 0.0204114[0m
+Info	:  - Iteration 300: absolute residual = 0.280068, relative residual = 0.0203385[0m
+Info	:  - Iteration 301: absolute residual = 0.279105, relative residual = 0.0202685[0m
+Info	:  - Iteration 302: absolute residual = 0.278064, relative residual = 0.020193[0m
+Info	:  - Iteration 303: absolute residual = 0.276977, relative residual = 0.020114[0m
+Info	:  - Iteration 304: absolute residual = 0.275656, relative residual = 0.020018[0m
+Info	:  - Iteration 305: absolute residual = 0.274414, relative residual = 0.0199279[0m
+Info	:  - Iteration 306: absolute residual = 0.273319, relative residual = 0.0198484[0m
+Info	:  - Iteration 307: absolute residual = 0.271938, relative residual = 0.0197481[0m
+Info	:  - Iteration 308: absolute residual = 0.270875, relative residual = 0.0196709[0m
+Info	:  - Iteration 309: absolute residual = 0.269661, relative residual = 0.0195827[0m
+Info	:  - Iteration 310: absolute residual = 0.268213, relative residual = 0.0194776[0m
+Info	:  - Iteration 311: absolute residual = 0.266718, relative residual = 0.019369[0m
+Info	:  - Iteration 312: absolute residual = 0.265175, relative residual = 0.019257[0m
+Info	:  - Iteration 313: absolute residual = 0.263556, relative residual = 0.0191394[0m
+Info	:  - Iteration 314: absolute residual = 0.261898, relative residual = 0.019019[0m
+Info	:  - Iteration 315: absolute residual = 0.260276, relative residual = 0.0189012[0m
+Info	:  - Iteration 316: absolute residual = 0.258623, relative residual = 0.0187811[0m
+Info	:  - Iteration 317: absolute residual = 0.256919, relative residual = 0.0186574[0m
+Info	:  - Iteration 318: absolute residual = 0.254701, relative residual = 0.0184963[0m
+Info	:  - Iteration 319: absolute residual = 0.252642, relative residual = 0.0183468[0m
+Info	:  - Iteration 320: absolute residual = 0.250629, relative residual = 0.0182006[0m
+Info	:  - Iteration 321: absolute residual = 0.249351, relative residual = 0.0181078[0m
+Info	:  - Iteration 322: absolute residual = 0.247214, relative residual = 0.0179526[0m
+Info	:  - Iteration 323: absolute residual = 0.24515, relative residual = 0.0178027[0m
+Info	:  - Iteration 324: absolute residual = 0.243414, relative residual = 0.0176766[0m
+Info	:  - Iteration 325: absolute residual = 0.241433, relative residual = 0.0175328[0m
+Info	:  - Iteration 326: absolute residual = 0.239463, relative residual = 0.0173897[0m
+Info	:  - Iteration 327: absolute residual = 0.237449, relative residual = 0.0172435[0m
+Info	:  - Iteration 328: absolute residual = 0.235376, relative residual = 0.017093[0m
+Info	:  - Iteration 329: absolute residual = 0.233255, relative residual = 0.016939[0m
+Info	:  - Iteration 330: absolute residual = 0.231194, relative residual = 0.0167893[0m
+Info	:  - Iteration 331: absolute residual = 0.2291, relative residual = 0.0166372[0m
+Info	:  - Iteration 332: absolute residual = 0.226974, relative residual = 0.0164828[0m
+Info	:  - Iteration 333: absolute residual = 0.224789, relative residual = 0.0163241[0m
+Info	:  - Iteration 334: absolute residual = 0.22263, relative residual = 0.0161673[0m
+Info	:  - Iteration 335: absolute residual = 0.220229, relative residual = 0.015993[0m
+Info	:  - Iteration 336: absolute residual = 0.218246, relative residual = 0.015849[0m
+Info	:  - Iteration 337: absolute residual = 0.21622, relative residual = 0.0157019[0m
+Info	:  - Iteration 338: absolute residual = 0.214199, relative residual = 0.0155551[0m
+Info	:  - Iteration 339: absolute residual = 0.21189, relative residual = 0.0153874[0m
+Info	:  - Iteration 340: absolute residual = 0.20961, relative residual = 0.0152218[0m
+Info	:  - Iteration 341: absolute residual = 0.207407, relative residual = 0.0150619[0m
+Info	:  - Iteration 342: absolute residual = 0.205272, relative residual = 0.0149068[0m
+Info	:  - Iteration 343: absolute residual = 0.203278, relative residual = 0.014762[0m
+Info	:  - Iteration 344: absolute residual = 0.201101, relative residual = 0.0146039[0m
+Info	:  - Iteration 345: absolute residual = 0.199176, relative residual = 0.0144641[0m
+Info	:  - Iteration 346: absolute residual = 0.197155, relative residual = 0.0143174[0m
+Info	:  - Iteration 347: absolute residual = 0.195388, relative residual = 0.014189[0m
+Info	:  - Iteration 348: absolute residual = 0.193485, relative residual = 0.0140508[0m
+Info	:  - Iteration 349: absolute residual = 0.191787, relative residual = 0.0139276[0m
+Info	:  - Iteration 350: absolute residual = 0.190195, relative residual = 0.0138119[0m
+Info	:  - Iteration 351: absolute residual = 0.188567, relative residual = 0.0136937[0m
+Info	:  - Iteration 352: absolute residual = 0.187016, relative residual = 0.0135811[0m
+Info	:  - Iteration 353: absolute residual = 0.185284, relative residual = 0.0134553[0m
+Info	:  - Iteration 354: absolute residual = 0.183796, relative residual = 0.0133472[0m
+Info	:  - Iteration 355: absolute residual = 0.182202, relative residual = 0.0132315[0m
+Info	:  - Iteration 356: absolute residual = 0.180772, relative residual = 0.0131276[0m
+Info	:  - Iteration 357: absolute residual = 0.1789, relative residual = 0.0129917[0m
+Info	:  - Iteration 358: absolute residual = 0.177366, relative residual = 0.0128803[0m
+Info	:  - Iteration 359: absolute residual = 0.175471, relative residual = 0.0127427[0m
+Info	:  - Iteration 360: absolute residual = 0.174023, relative residual = 0.0126375[0m
+Info	:  - Iteration 361: absolute residual = 0.172424, relative residual = 0.0125214[0m
+Info	:  - Iteration 362: absolute residual = 0.171131, relative residual = 0.0124275[0m
+Info	:  - Iteration 363: absolute residual = 0.169663, relative residual = 0.0123209[0m
+Info	:  - Iteration 364: absolute residual = 0.168203, relative residual = 0.0122149[0m
+Info	:  - Iteration 365: absolute residual = 0.166816, relative residual = 0.0121141[0m
+Info	:  - Iteration 366: absolute residual = 0.165223, relative residual = 0.0119985[0m
+Info	:  - Iteration 367: absolute residual = 0.163825, relative residual = 0.0118969[0m
+Info	:  - Iteration 368: absolute residual = 0.162176, relative residual = 0.0117771[0m
+Info	:  - Iteration 369: absolute residual = 0.16079, relative residual = 0.0116766[0m
+Info	:  - Iteration 370: absolute residual = 0.158989, relative residual = 0.0115457[0m
+Info	:  - Iteration 371: absolute residual = 0.157513, relative residual = 0.0114385[0m
+Info	:  - Iteration 372: absolute residual = 0.155937, relative residual = 0.0113241[0m
+Info	:  - Iteration 373: absolute residual = 0.154324, relative residual = 0.011207[0m
+Info	:  - Iteration 374: absolute residual = 0.152481, relative residual = 0.0110732[0m
+Info	:  - Iteration 375: absolute residual = 0.150683, relative residual = 0.0109426[0m
+Info	:  - Iteration 376: absolute residual = 0.149041, relative residual = 0.0108233[0m
+Info	:  - Iteration 377: absolute residual = 0.147165, relative residual = 0.0106871[0m
+Info	:  - Iteration 378: absolute residual = 0.14536, relative residual = 0.010556[0m
+Info	:  - Iteration 379: absolute residual = 0.143502, relative residual = 0.0104211[0m
+Info	:  - Iteration 380: absolute residual = 0.14185, relative residual = 0.0103011[0m
+Info	:  - Iteration 381: absolute residual = 0.139925, relative residual = 0.0101613[0m
+Info	:  - Iteration 382: absolute residual = 0.138221, relative residual = 0.0100376[0m
+Info	:  - Iteration 383: absolute residual = 0.136288, relative residual = 0.0098972[0m
+Info	:  - Iteration 384: absolute residual = 0.134425, relative residual = 0.00976192[0m
+Info	:  - Iteration 385: absolute residual = 0.132494, relative residual = 0.00962167[0m
+Info	:  - Iteration 386: absolute residual = 0.130542, relative residual = 0.00947996[0m
+Info	:  - Iteration 387: absolute residual = 0.128726, relative residual = 0.00934805[0m
+Info	:  - Iteration 388: absolute residual = 0.126797, relative residual = 0.00920795[0m
+Info	:  - Iteration 389: absolute residual = 0.124959, relative residual = 0.00907448[0m
+Info	:  - Iteration 390: absolute residual = 0.12297, relative residual = 0.00893003[0m
+Info	:  - Iteration 391: absolute residual = 0.121088, relative residual = 0.00879335[0m
+Info	:  - Iteration 392: absolute residual = 0.118913, relative residual = 0.00863546[0m
+Info	:  - Iteration 393: absolute residual = 0.116831, relative residual = 0.00848425[0m
+Info	:  - Iteration 394: absolute residual = 0.11452, relative residual = 0.00831639[0m
+Info	:  - Iteration 395: absolute residual = 0.112531, relative residual = 0.00817199[0m
+Info	:  - Iteration 396: absolute residual = 0.110311, relative residual = 0.00801074[0m
+Info	:  - Iteration 397: absolute residual = 0.108137, relative residual = 0.00785291[0m
+Info	:  - Iteration 398: absolute residual = 0.105944, relative residual = 0.00769365[0m
+Info	:  - Iteration 399: absolute residual = 0.103521, relative residual = 0.00751763[0m
+Info	:  - Iteration 400: absolute residual = 0.10171, relative residual = 0.00738617[0m
+Info	:  - Iteration 401: absolute residual = 0.100196, relative residual = 0.00727621[0m
+Info	:  - Iteration 402: absolute residual = 0.0984548, relative residual = 0.00714976[0m
+Info	:  - Iteration 403: absolute residual = 0.0969797, relative residual = 0.00704264[0m
+Info	:  - Iteration 404: absolute residual = 0.0955732, relative residual = 0.00694051[0m
+Info	:  - Iteration 405: absolute residual = 0.0940079, relative residual = 0.00682683[0m
+Info	:  - Iteration 406: absolute residual = 0.0925767, relative residual = 0.0067229[0m
+Info	:  - Iteration 407: absolute residual = 0.0912171, relative residual = 0.00662416[0m
+Info	:  - Iteration 408: absolute residual = 0.0898878, relative residual = 0.00652763[0m
+Info	:  - Iteration 409: absolute residual = 0.0884735, relative residual = 0.00642492[0m
+Info	:  - Iteration 410: absolute residual = 0.087209, relative residual = 0.0063331[0m
+Info	:  - Iteration 411: absolute residual = 0.085952, relative residual = 0.00624181[0m
+Info	:  - Iteration 412: absolute residual = 0.0847576, relative residual = 0.00615508[0m
+Info	:  - Iteration 413: absolute residual = 0.0836001, relative residual = 0.00607102[0m
+Info	:  - Iteration 414: absolute residual = 0.0826141, relative residual = 0.00599942[0m
+Info	:  - Iteration 415: absolute residual = 0.0815378, relative residual = 0.00592125[0m
+Info	:  - Iteration 416: absolute residual = 0.0806886, relative residual = 0.00585959[0m
+Info	:  - Iteration 417: absolute residual = 0.0797708, relative residual = 0.00579293[0m
+Info	:  - Iteration 418: absolute residual = 0.0788292, relative residual = 0.00572456[0m
+Info	:  - Iteration 419: absolute residual = 0.0778691, relative residual = 0.00565483[0m
+Info	:  - Iteration 420: absolute residual = 0.0769754, relative residual = 0.00558993[0m
+Info	:  - Iteration 421: absolute residual = 0.076146, relative residual = 0.0055297[0m
+Info	:  - Iteration 422: absolute residual = 0.0752392, relative residual = 0.00546385[0m
+Info	:  - Iteration 423: absolute residual = 0.0743979, relative residual = 0.00540276[0m
+Info	:  - Iteration 424: absolute residual = 0.0735946, relative residual = 0.00534442[0m
+Info	:  - Iteration 425: absolute residual = 0.0728972, relative residual = 0.00529377[0m
+Info	:  - Iteration 426: absolute residual = 0.0721586, relative residual = 0.00524014[0m
+Info	:  - Iteration 427: absolute residual = 0.0715071, relative residual = 0.00519283[0m
+Info	:  - Iteration 428: absolute residual = 0.0708413, relative residual = 0.00514448[0m
+Info	:  - Iteration 429: absolute residual = 0.0702523, relative residual = 0.00510171[0m
+Info	:  - Iteration 430: absolute residual = 0.0695671, relative residual = 0.00505194[0m
+Info	:  - Iteration 431: absolute residual = 0.0689292, relative residual = 0.00500563[0m
+Info	:  - Iteration 432: absolute residual = 0.0683475, relative residual = 0.00496338[0m
+Info	:  - Iteration 433: absolute residual = 0.0677837, relative residual = 0.00492244[0m
+Info	:  - Iteration 434: absolute residual = 0.067285, relative residual = 0.00488622[0m
+Info	:  - Iteration 435: absolute residual = 0.0667452, relative residual = 0.00484702[0m
+Info	:  - Iteration 436: absolute residual = 0.0662812, relative residual = 0.00481333[0m
+Info	:  - Iteration 437: absolute residual = 0.0658413, relative residual = 0.00478138[0m
+Info	:  - Iteration 438: absolute residual = 0.0654393, relative residual = 0.00475219[0m
+Info	:  - Iteration 439: absolute residual = 0.0649884, relative residual = 0.00471944[0m
+Info	:  - Iteration 440: absolute residual = 0.0645788, relative residual = 0.0046897[0m
+Info	:  - Iteration 441: absolute residual = 0.0641323, relative residual = 0.00465727[0m
+Info	:  - Iteration 442: absolute residual = 0.063729, relative residual = 0.00462799[0m
+Info	:  - Iteration 443: absolute residual = 0.0633613, relative residual = 0.00460128[0m
+Info	:  - Iteration 444: absolute residual = 0.0630043, relative residual = 0.00457536[0m
+Info	:  - Iteration 445: absolute residual = 0.0626376, relative residual = 0.00454873[0m
+Info	:  - Iteration 446: absolute residual = 0.0622712, relative residual = 0.00452212[0m
+Info	:  - Iteration 447: absolute residual = 0.0619336, relative residual = 0.0044976[0m
+Info	:  - Iteration 448: absolute residual = 0.0615934, relative residual = 0.0044729[0m
+Info	:  - Iteration 449: absolute residual = 0.0612646, relative residual = 0.00444902[0m
+Info	:  - Iteration 450: absolute residual = 0.0609681, relative residual = 0.00442749[0m
+Info	:  - Iteration 451: absolute residual = 0.0606838, relative residual = 0.00440685[0m
+Info	:  - Iteration 452: absolute residual = 0.0604219, relative residual = 0.00438783[0m
+Info	:  - Iteration 453: absolute residual = 0.0601819, relative residual = 0.0043704[0m
+Info	:  - Iteration 454: absolute residual = 0.0599604, relative residual = 0.00435431[0m
+Info	:  - Iteration 455: absolute residual = 0.0597305, relative residual = 0.00433761[0m
+Info	:  - Iteration 456: absolute residual = 0.0594946, relative residual = 0.00432048[0m
+Info	:  - Iteration 457: absolute residual = 0.0592761, relative residual = 0.00430461[0m
+Info	:  - Iteration 458: absolute residual = 0.0590368, relative residual = 0.00428724[0m
+Info	:  - Iteration 459: absolute residual = 0.0587925, relative residual = 0.0042695[0m
+Info	:  - Iteration 460: absolute residual = 0.058524, relative residual = 0.00425[0m
+Info	:  - Iteration 461: absolute residual = 0.0582631, relative residual = 0.00423105[0m
+Info	:  - Iteration 462: absolute residual = 0.0580073, relative residual = 0.00421247[0m
+Info	:  - Iteration 463: absolute residual = 0.0577944, relative residual = 0.00419701[0m
+Info	:  - Iteration 464: absolute residual = 0.0575753, relative residual = 0.0041811[0m
+Info	:  - Iteration 465: absolute residual = 0.0573407, relative residual = 0.00416407[0m
+Info	:  - Iteration 466: absolute residual = 0.0570805, relative residual = 0.00414517[0m
+Info	:  - Iteration 467: absolute residual = 0.0568137, relative residual = 0.0041258[0m
+Info	:  - Iteration 468: absolute residual = 0.0565552, relative residual = 0.00410702[0m
+Info	:  - Iteration 469: absolute residual = 0.0562965, relative residual = 0.00408824[0m
+Info	:  - Iteration 470: absolute residual = 0.0560416, relative residual = 0.00406973[0m
+Info	:  - Iteration 471: absolute residual = 0.055772, relative residual = 0.00405015[0m
+Info	:  - Iteration 472: absolute residual = 0.0554862, relative residual = 0.00402939[0m
+Info	:  - Iteration 473: absolute residual = 0.0552, relative residual = 0.00400861[0m
+Info	:  - Iteration 474: absolute residual = 0.0549441, relative residual = 0.00399003[0m
+Info	:  - Iteration 475: absolute residual = 0.0546809, relative residual = 0.00397091[0m
+Info	:  - Iteration 476: absolute residual = 0.0544068, relative residual = 0.00395101[0m
+Info	:  - Iteration 477: absolute residual = 0.0541005, relative residual = 0.00392877[0m
+Info	:  - Iteration 478: absolute residual = 0.0537901, relative residual = 0.00390622[0m
+Info	:  - Iteration 479: absolute residual = 0.0535214, relative residual = 0.00388671[0m
+Info	:  - Iteration 480: absolute residual = 0.0532692, relative residual = 0.0038684[0m
+Info	:  - Iteration 481: absolute residual = 0.0530854, relative residual = 0.00385505[0m
+Info	:  - Iteration 482: absolute residual = 0.0529009, relative residual = 0.00384165[0m
+Info	:  - Iteration 483: absolute residual = 0.052714, relative residual = 0.00382808[0m
+Info	:  - Iteration 484: absolute residual = 0.0525259, relative residual = 0.00381442[0m
+Info	:  - Iteration 485: absolute residual = 0.0523518, relative residual = 0.00380178[0m
+Info	:  - Iteration 486: absolute residual = 0.0521771, relative residual = 0.00378909[0m
+Info	:  - Iteration 487: absolute residual = 0.0520004, relative residual = 0.00377626[0m
+Info	:  - Iteration 488: absolute residual = 0.0518107, relative residual = 0.00376248[0m
+Info	:  - Iteration 489: absolute residual = 0.0516215, relative residual = 0.00374874[0m
+Info	:  - Iteration 490: absolute residual = 0.0514597, relative residual = 0.00373699[0m
+Info	:  - Iteration 491: absolute residual = 0.0513007, relative residual = 0.00372544[0m
+Info	:  - Iteration 492: absolute residual = 0.0511508, relative residual = 0.00371456[0m
+Info	:  - Iteration 493: absolute residual = 0.050985, relative residual = 0.00370252[0m
+Info	:  - Iteration 494: absolute residual = 0.0508364, relative residual = 0.00369173[0m
+Info	:  - Iteration 495: absolute residual = 0.0506597, relative residual = 0.0036789[0m
+Info	:  - Iteration 496: absolute residual = 0.0505034, relative residual = 0.00366754[0m
+Info	:  - Iteration 497: absolute residual = 0.0503334, relative residual = 0.0036552[0m
+Info	:  - Iteration 498: absolute residual = 0.0501846, relative residual = 0.00364439[0m
+Info	:  - Iteration 499: absolute residual = 0.0500266, relative residual = 0.00363292[0m
+Info	:  - Iteration 500: absolute residual = 0.0498716, relative residual = 0.00362166[0m
+Info	:  - Iteration 501: absolute residual = 0.0497077, relative residual = 0.00360976[0m
+Info	:  - Iteration 502: absolute residual = 0.0495576, relative residual = 0.00359886[0m
+Info	:  - Iteration 503: absolute residual = 0.0494297, relative residual = 0.00358957[0m
+Info	:  - Iteration 504: absolute residual = 0.04928, relative residual = 0.0035787[0m
+Info	:  - Iteration 505: absolute residual = 0.0491563, relative residual = 0.00356972[0m
+Info	:  - Iteration 506: absolute residual = 0.0490108, relative residual = 0.00355916[0m
+Info	:  - Iteration 507: absolute residual = 0.048876, relative residual = 0.00354937[0m
+Info	:  - Iteration 508: absolute residual = 0.0487317, relative residual = 0.00353888[0m
+Info	:  - Iteration 509: absolute residual = 0.0486287, relative residual = 0.0035314[0m
+Info	:  - Iteration 510: absolute residual = 0.0485109, relative residual = 0.00352285[0m
+Info	:  - Iteration 511: absolute residual = 0.0483891, relative residual = 0.003514[0m
+Info	:  - Iteration 512: absolute residual = 0.0482756, relative residual = 0.00350576[0m
+Info	:  - Iteration 513: absolute residual = 0.0481672, relative residual = 0.00349789[0m
+Info	:  - Iteration 514: absolute residual = 0.048064, relative residual = 0.0034904[0m
+Info	:  - Iteration 515: absolute residual = 0.0479493, relative residual = 0.00348207[0m
+Info	:  - Iteration 516: absolute residual = 0.0478517, relative residual = 0.00347498[0m
+Info	:  - Iteration 517: absolute residual = 0.0477205, relative residual = 0.00346545[0m
+Info	:  - Iteration 518: absolute residual = 0.0476137, relative residual = 0.00345769[0m
+Info	:  - Iteration 519: absolute residual = 0.0475057, relative residual = 0.00344985[0m
+Info	:  - Iteration 520: absolute residual = 0.0473926, relative residual = 0.00344164[0m
+Info	:  - Iteration 521: absolute residual = 0.0472752, relative residual = 0.00343311[0m
+Info	:  - Iteration 522: absolute residual = 0.0471551, relative residual = 0.00342439[0m
+Info	:  - Iteration 523: absolute residual = 0.0470486, relative residual = 0.00341665[0m
+Info	:  - Iteration 524: absolute residual = 0.046901, relative residual = 0.00340594[0m
+Info	:  - Iteration 525: absolute residual = 0.0467872, relative residual = 0.00339768[0m
+Info	:  - Iteration 526: absolute residual = 0.0466697, relative residual = 0.00338914[0m
+Info	:  - Iteration 527: absolute residual = 0.0465673, relative residual = 0.00338171[0m
+Info	:  - Iteration 528: absolute residual = 0.046436, relative residual = 0.00337217[0m
+Info	:  - Iteration 529: absolute residual = 0.0463024, relative residual = 0.00336247[0m
+Info	:  - Iteration 530: absolute residual = 0.0461595, relative residual = 0.00335209[0m
+Info	:  - Iteration 531: absolute residual = 0.0460119, relative residual = 0.00334137[0m
+Info	:  - Iteration 532: absolute residual = 0.0458592, relative residual = 0.00333029[0m
+Info	:  - Iteration 533: absolute residual = 0.0456996, relative residual = 0.0033187[0m
+Info	:  - Iteration 534: absolute residual = 0.0455514, relative residual = 0.00330793[0m
+Info	:  - Iteration 535: absolute residual = 0.0453888, relative residual = 0.00329613[0m
+Info	:  - Iteration 536: absolute residual = 0.045271, relative residual = 0.00328757[0m
+Info	:  - Iteration 537: absolute residual = 0.0450962, relative residual = 0.00327488[0m
+Info	:  - Iteration 538: absolute residual = 0.0449446, relative residual = 0.00326386[0m
+Info	:  - Iteration 539: absolute residual = 0.0447437, relative residual = 0.00324927[0m
+Info	:  - Iteration 540: absolute residual = 0.0445569, relative residual = 0.00323571[0m
+Info	:  - Iteration 541: absolute residual = 0.0443218, relative residual = 0.00321864[0m
+Info	:  - Iteration 542: absolute residual = 0.0440545, relative residual = 0.00319923[0m
+Info	:  - Iteration 543: absolute residual = 0.0438426, relative residual = 0.00318384[0m
+Info	:  - Iteration 544: absolute residual = 0.0436338, relative residual = 0.00316868[0m
+Info	:  - Iteration 545: absolute residual = 0.0434311, relative residual = 0.00315396[0m
+Info	:  - Iteration 546: absolute residual = 0.0431701, relative residual = 0.003135[0m
+Info	:  - Iteration 547: absolute residual = 0.0429521, relative residual = 0.00311917[0m
+Info	:  - Iteration 548: absolute residual = 0.0426655, relative residual = 0.00309836[0m
+Info	:  - Iteration 549: absolute residual = 0.0424291, relative residual = 0.00308119[0m
+Info	:  - Iteration 550: absolute residual = 0.0421127, relative residual = 0.00305821[0m
+Info	:  - Iteration 551: absolute residual = 0.0418029, relative residual = 0.00303572[0m
+Info	:  - Iteration 552: absolute residual = 0.041482, relative residual = 0.00301241[0m
+Info	:  - Iteration 553: absolute residual = 0.0411617, relative residual = 0.00298915[0m
+Info	:  - Iteration 554: absolute residual = 0.0408433, relative residual = 0.00296603[0m
+Info	:  - Iteration 555: absolute residual = 0.0404801, relative residual = 0.00293965[0m
+Info	:  - Iteration 556: absolute residual = 0.0401831, relative residual = 0.00291808[0m
+Info	:  - Iteration 557: absolute residual = 0.0398312, relative residual = 0.00289253[0m
+Info	:  - Iteration 558: absolute residual = 0.0395242, relative residual = 0.00287024[0m
+Info	:  - Iteration 559: absolute residual = 0.0391571, relative residual = 0.00284358[0m
+Info	:  - Iteration 560: absolute residual = 0.0388088, relative residual = 0.00281829[0m
+Info	:  - Iteration 561: absolute residual = 0.0385617, relative residual = 0.00280034[0m
+Info	:  - Iteration 562: absolute residual = 0.038315, relative residual = 0.00278242[0m
+Info	:  - Iteration 563: absolute residual = 0.0380812, relative residual = 0.00276544[0m
+Info	:  - Iteration 564: absolute residual = 0.037823, relative residual = 0.0027467[0m
+Info	:  - Iteration 565: absolute residual = 0.0375937, relative residual = 0.00273005[0m
+Info	:  - Iteration 566: absolute residual = 0.0373186, relative residual = 0.00271007[0m
+Info	:  - Iteration 567: absolute residual = 0.0370177, relative residual = 0.00268822[0m
+Info	:  - Iteration 568: absolute residual = 0.036737, relative residual = 0.00266783[0m
+Info	:  - Iteration 569: absolute residual = 0.0364156, relative residual = 0.00264449[0m
+Info	:  - Iteration 570: absolute residual = 0.036118, relative residual = 0.00262288[0m
+Info	:  - Iteration 571: absolute residual = 0.0358295, relative residual = 0.00260193[0m
+Info	:  - Iteration 572: absolute residual = 0.0355985, relative residual = 0.00258516[0m
+Info	:  - Iteration 573: absolute residual = 0.0353135, relative residual = 0.00256446[0m
+Info	:  - Iteration 574: absolute residual = 0.0350827, relative residual = 0.0025477[0m
+Info	:  - Iteration 575: absolute residual = 0.0348142, relative residual = 0.0025282[0m
+Info	:  - Iteration 576: absolute residual = 0.0345765, relative residual = 0.00251094[0m
+Info	:  - Iteration 577: absolute residual = 0.0343123, relative residual = 0.00249175[0m
+Info	:  - Iteration 578: absolute residual = 0.0340686, relative residual = 0.00247406[0m
+Info	:  - Iteration 579: absolute residual = 0.0338109, relative residual = 0.00245534[0m
+Info	:  - Iteration 580: absolute residual = 0.0335683, relative residual = 0.00243773[0m
+Info	:  - Iteration 581: absolute residual = 0.0333533, relative residual = 0.00242211[0m
+Info	:  - Iteration 582: absolute residual = 0.0331284, relative residual = 0.00240578[0m
+Info	:  - Iteration 583: absolute residual = 0.0329147, relative residual = 0.00239026[0m
+Info	:  - Iteration 584: absolute residual = 0.0326773, relative residual = 0.00237302[0m
+Info	:  - Iteration 585: absolute residual = 0.0324724, relative residual = 0.00235814[0m
+Info	:  - Iteration 586: absolute residual = 0.0322485, relative residual = 0.00234188[0m
+Info	:  - Iteration 587: absolute residual = 0.0320443, relative residual = 0.00232705[0m
+Info	:  - Iteration 588: absolute residual = 0.0318605, relative residual = 0.0023137[0m
+Info	:  - Iteration 589: absolute residual = 0.0316824, relative residual = 0.00230077[0m
+Info	:  - Iteration 590: absolute residual = 0.0315144, relative residual = 0.00228857[0m
+Info	:  - Iteration 591: absolute residual = 0.0313545, relative residual = 0.00227696[0m
+Info	:  - Iteration 592: absolute residual = 0.0311793, relative residual = 0.00226424[0m
+Info	:  - Iteration 593: absolute residual = 0.0310324, relative residual = 0.00225356[0m
+Info	:  - Iteration 594: absolute residual = 0.0308853, relative residual = 0.00224288[0m
+Info	:  - Iteration 595: absolute residual = 0.0307277, relative residual = 0.00223144[0m
+Info	:  - Iteration 596: absolute residual = 0.0305705, relative residual = 0.00222002[0m
+Info	:  - Iteration 597: absolute residual = 0.0304084, relative residual = 0.00220825[0m
+Info	:  - Iteration 598: absolute residual = 0.0302645, relative residual = 0.0021978[0m
+Info	:  - Iteration 599: absolute residual = 0.0301274, relative residual = 0.00218784[0m
+Info	:  - Iteration 600: absolute residual = 0.0299787, relative residual = 0.00217704[0m
+Info	:  - Iteration 601: absolute residual = 0.0298337, relative residual = 0.00216652[0m
+Info	:  - Iteration 602: absolute residual = 0.0296898, relative residual = 0.00215607[0m
+Info	:  - Iteration 603: absolute residual = 0.0295169, relative residual = 0.00214351[0m
+Info	:  - Iteration 604: absolute residual = 0.0293768, relative residual = 0.00213334[0m
+Info	:  - Iteration 605: absolute residual = 0.0292304, relative residual = 0.0021227[0m
+Info	:  - Iteration 606: absolute residual = 0.0290805, relative residual = 0.00211182[0m
+Info	:  - Iteration 607: absolute residual = 0.0289366, relative residual = 0.00210137[0m
+Info	:  - Iteration 608: absolute residual = 0.0287861, relative residual = 0.00209044[0m
+Info	:  - Iteration 609: absolute residual = 0.028641, relative residual = 0.0020799[0m
+Info	:  - Iteration 610: absolute residual = 0.0284923, relative residual = 0.00206911[0m
+Info	:  - Iteration 611: absolute residual = 0.0283115, relative residual = 0.00205597[0m
+Info	:  - Iteration 612: absolute residual = 0.0281431, relative residual = 0.00204374[0m
+Info	:  - Iteration 613: absolute residual = 0.0279422, relative residual = 0.00202915[0m
+Info	:  - Iteration 614: absolute residual = 0.0277446, relative residual = 0.00201481[0m
+Info	:  - Iteration 615: absolute residual = 0.0275512, relative residual = 0.00200076[0m
+Info	:  - Iteration 616: absolute residual = 0.0273715, relative residual = 0.00198771[0m
+Info	:  - Iteration 617: absolute residual = 0.0271651, relative residual = 0.00197273[0m
+Info	:  - Iteration 618: absolute residual = 0.0269555, relative residual = 0.0019575[0m
+Info	:  - Iteration 619: absolute residual = 0.0267466, relative residual = 0.00194233[0m
+Info	:  - Iteration 620: absolute residual = 0.0265091, relative residual = 0.00192508[0m
+Info	:  - Iteration 621: absolute residual = 0.0262817, relative residual = 0.00190857[0m
+Info	:  - Iteration 622: absolute residual = 0.0260235, relative residual = 0.00188982[0m
+Info	:  - Iteration 623: absolute residual = 0.025799, relative residual = 0.00187352[0m
+Info	:  - Iteration 624: absolute residual = 0.025553, relative residual = 0.00185565[0m
+Info	:  - Iteration 625: absolute residual = 0.0253124, relative residual = 0.00183818[0m
+Info	:  - Iteration 626: absolute residual = 0.0250557, relative residual = 0.00181954[0m
+Info	:  - Iteration 627: absolute residual = 0.0247955, relative residual = 0.00180064[0m
+Info	:  - Iteration 628: absolute residual = 0.0244881, relative residual = 0.00177832[0m
+Info	:  - Iteration 629: absolute residual = 0.0241905, relative residual = 0.00175671[0m
+Info	:  - Iteration 630: absolute residual = 0.0238798, relative residual = 0.00173415[0m
+Info	:  - Iteration 631: absolute residual = 0.023507, relative residual = 0.00170707[0m
+Info	:  - Iteration 632: absolute residual = 0.0231734, relative residual = 0.00168284[0m
+Info	:  - Iteration 633: absolute residual = 0.0228326, relative residual = 0.0016581[0m
+Info	:  - Iteration 634: absolute residual = 0.022463, relative residual = 0.00163126[0m
+Info	:  - Iteration 635: absolute residual = 0.0220304, relative residual = 0.00159984[0m
+Info	:  - Iteration 636: absolute residual = 0.0216374, relative residual = 0.0015713[0m
+Info	:  - Iteration 637: absolute residual = 0.0211841, relative residual = 0.00153839[0m
+Info	:  - Iteration 638: absolute residual = 0.0207982, relative residual = 0.00151036[0m
+Info	:  - Iteration 639: absolute residual = 0.0203522, relative residual = 0.00147797[0m
+Info	:  - Iteration 640: absolute residual = 0.0198973, relative residual = 0.00144493[0m
+Info	:  - Iteration 641: absolute residual = 0.0196146, relative residual = 0.00142441[0m
+Info	:  - Iteration 642: absolute residual = 0.0192642, relative residual = 0.00139896[0m
+Info	:  - Iteration 643: absolute residual = 0.0189503, relative residual = 0.00137617[0m
+Info	:  - Iteration 644: absolute residual = 0.0186559, relative residual = 0.00135479[0m
+Info	:  - Iteration 645: absolute residual = 0.0183402, relative residual = 0.00133186[0m
+Info	:  - Iteration 646: absolute residual = 0.0180369, relative residual = 0.00130983[0m
+Info	:  - Iteration 647: absolute residual = 0.0177458, relative residual = 0.0012887[0m
+Info	:  - Iteration 648: absolute residual = 0.0174193, relative residual = 0.00126499[0m
+Info	:  - Iteration 649: absolute residual = 0.0171186, relative residual = 0.00124315[0m
+Info	:  - Iteration 650: absolute residual = 0.0168144, relative residual = 0.00122106[0m
+Info	:  - Iteration 651: absolute residual = 0.0165218, relative residual = 0.00119981[0m
+Info	:  - Iteration 652: absolute residual = 0.0162299, relative residual = 0.00117861[0m
+Info	:  - Iteration 653: absolute residual = 0.0159439, relative residual = 0.00115784[0m
+Info	:  - Iteration 654: absolute residual = 0.0156824, relative residual = 0.00113885[0m
+Info	:  - Iteration 655: absolute residual = 0.0154038, relative residual = 0.00111862[0m
+Info	:  - Iteration 656: absolute residual = 0.0151366, relative residual = 0.00109922[0m
+Info	:  - Iteration 657: absolute residual = 0.0148677, relative residual = 0.00107969[0m
+Info	:  - Iteration 658: absolute residual = 0.014621, relative residual = 0.00106177[0m
+Info	:  - Iteration 659: absolute residual = 0.014362, relative residual = 0.00104296[0m
+Info	:  - Iteration 660: absolute residual = 0.0141408, relative residual = 0.0010269[0m
+Info	:  - Iteration 661: absolute residual = 0.0138825, relative residual = 0.00100814[0m
+Info	:  - Iteration 662: absolute residual = 0.0136575, relative residual = 0.000991801[0m
+Info	:  - Iteration 663: absolute residual = 0.0134122, relative residual = 0.000973991[0m
+Info	:  - Iteration 664: absolute residual = 0.0131875, relative residual = 0.000957675[0m
+Info	:  - Iteration 665: absolute residual = 0.0129507, relative residual = 0.000940474[0m
+Info	:  - Iteration 666: absolute residual = 0.0127171, relative residual = 0.000923514[0m
+Info	:  - Iteration 667: absolute residual = 0.0125063, relative residual = 0.000908206[0m
+Info	:  - Iteration 668: absolute residual = 0.0122828, relative residual = 0.000891973[0m
+Info	:  - Iteration 669: absolute residual = 0.0120852, relative residual = 0.000877623[0m
+Info	:  - Iteration 670: absolute residual = 0.0118666, relative residual = 0.00086175[0m
+Info	:  - Iteration 671: absolute residual = 0.0116727, relative residual = 0.000847672[0m
+Info	:  - Iteration 672: absolute residual = 0.0114651, relative residual = 0.000832594[0m
+Info	:  - Iteration 673: absolute residual = 0.0112858, relative residual = 0.00081957[0m
+Info	:  - Iteration 674: absolute residual = 0.0110932, relative residual = 0.000805587[0m
+Info	:  - Iteration 675: absolute residual = 0.0109151, relative residual = 0.000792652[0m
+Info	:  - Iteration 676: absolute residual = 0.0107098, relative residual = 0.000777741[0m
+Info	:  - Iteration 677: absolute residual = 0.0105595, relative residual = 0.000766829[0m
+Info	:  - Iteration 678: absolute residual = 0.0103939, relative residual = 0.000754803[0m
+Info	:  - Iteration 679: absolute residual = 0.010248, relative residual = 0.000744204[0m
+Info	:  - Iteration 680: absolute residual = 0.0101012, relative residual = 0.000733549[0m
+Info	:  - Iteration 681: absolute residual = 0.00995379, relative residual = 0.000722842[0m
+Info	:  - Iteration 682: absolute residual = 0.00982304, relative residual = 0.000713347[0m
+Info	:  - Iteration 683: absolute residual = 0.00968458, relative residual = 0.000703292[0m
+Info	:  - Iteration 684: absolute residual = 0.00956842, relative residual = 0.000694856[0m
+Info	:  - Iteration 685: absolute residual = 0.00943995, relative residual = 0.000685527[0m
+Info	:  - Iteration 686: absolute residual = 0.00934207, relative residual = 0.000678419[0m
+Info	:  - Iteration 687: absolute residual = 0.00923336, relative residual = 0.000670524[0m
+Info	:  - Iteration 688: absolute residual = 0.00913685, relative residual = 0.000663516[0m
+Info	:  - Iteration 689: absolute residual = 0.00903928, relative residual = 0.000656431[0m
+Info	:  - Iteration 690: absolute residual = 0.00896025, relative residual = 0.000650691[0m
+Info	:  - Iteration 691: absolute residual = 0.00887122, relative residual = 0.000644226[0m
+Info	:  - Iteration 692: absolute residual = 0.00879765, relative residual = 0.000638883[0m
+Info	:  - Iteration 693: absolute residual = 0.00871716, relative residual = 0.000633038[0m
+Info	:  - Iteration 694: absolute residual = 0.00863902, relative residual = 0.000627364[0m
+Info	:  - Iteration 695: absolute residual = 0.00857221, relative residual = 0.000622512[0m
+Info	:  - Iteration 696: absolute residual = 0.00849993, relative residual = 0.000617263[0m
+Info	:  - Iteration 697: absolute residual = 0.00843662, relative residual = 0.000612665[0m
+Info	:  - Iteration 698: absolute residual = 0.00836998, relative residual = 0.000607826[0m
+Info	:  - Iteration 699: absolute residual = 0.00831106, relative residual = 0.000603547[0m
+Info	:  - Iteration 700: absolute residual = 0.00824128, relative residual = 0.00059848[0m
+Info	:  - Iteration 701: absolute residual = 0.00818114, relative residual = 0.000594112[0m
+Info	:  - Iteration 702: absolute residual = 0.00812035, relative residual = 0.000589698[0m
+Info	:  - Iteration 703: absolute residual = 0.00806054, relative residual = 0.000585355[0m
+Info	:  - Iteration 704: absolute residual = 0.00799667, relative residual = 0.000580716[0m
+Info	:  - Iteration 705: absolute residual = 0.00794381, relative residual = 0.000576878[0m
+Info	:  - Iteration 706: absolute residual = 0.00788962, relative residual = 0.000572942[0m
+Info	:  - Iteration 707: absolute residual = 0.00784395, relative residual = 0.000569626[0m
+Info	:  - Iteration 708: absolute residual = 0.00779682, relative residual = 0.000566203[0m
+Info	:  - Iteration 709: absolute residual = 0.00774427, relative residual = 0.000562387[0m
+Info	:  - Iteration 710: absolute residual = 0.00769752, relative residual = 0.000558992[0m
+Info	:  - Iteration 711: absolute residual = 0.00764555, relative residual = 0.000555218[0m
+Info	:  - Iteration 712: absolute residual = 0.00759774, relative residual = 0.000551746[0m
+Info	:  - Iteration 713: absolute residual = 0.00754166, relative residual = 0.000547673[0m
+Info	:  - Iteration 714: absolute residual = 0.00749226, relative residual = 0.000544086[0m
+Info	:  - Iteration 715: absolute residual = 0.00743874, relative residual = 0.0005402[0m
+Info	:  - Iteration 716: absolute residual = 0.00738163, relative residual = 0.000536052[0m
+Info	:  - Iteration 717: absolute residual = 0.00732641, relative residual = 0.000532042[0m
+Info	:  - Iteration 718: absolute residual = 0.00726832, relative residual = 0.000527824[0m
+Info	:  - Iteration 719: absolute residual = 0.00720478, relative residual = 0.000523209[0m
+Info	:  - Iteration 720: absolute residual = 0.00714362, relative residual = 0.000518768[0m
+Info	:  - Iteration 721: absolute residual = 0.00710185, relative residual = 0.000515735[0m
+Info	:  - Iteration 722: absolute residual = 0.00705358, relative residual = 0.000512229[0m
+Info	:  - Iteration 723: absolute residual = 0.00701012, relative residual = 0.000509073[0m
+Info	:  - Iteration 724: absolute residual = 0.00696491, relative residual = 0.00050579[0m
+Info	:  - Iteration 725: absolute residual = 0.00692164, relative residual = 0.000502648[0m
+Info	:  - Iteration 726: absolute residual = 0.00688132, relative residual = 0.00049972[0m
+Info	:  - Iteration 727: absolute residual = 0.00683936, relative residual = 0.000496673[0m
+Info	:  - Iteration 728: absolute residual = 0.00680196, relative residual = 0.000493957[0m
+Info	:  - Iteration 729: absolute residual = 0.00676412, relative residual = 0.000491209[0m
+Info	:  - Iteration 730: absolute residual = 0.00673147, relative residual = 0.000488837[0m
+Info	:  - Iteration 731: absolute residual = 0.00669681, relative residual = 0.000486321[0m
+Info	:  - Iteration 732: absolute residual = 0.006666, relative residual = 0.000484083[0m
+Info	:  - Iteration 733: absolute residual = 0.00663439, relative residual = 0.000481788[0m
+Info	:  - Iteration 734: absolute residual = 0.00660841, relative residual = 0.000479901[0m
+Info	:  - Iteration 735: absolute residual = 0.00657902, relative residual = 0.000477767[0m
+Info	:  - Iteration 736: absolute residual = 0.00654952, relative residual = 0.000475625[0m
+Info	:  - Iteration 737: absolute residual = 0.00651974, relative residual = 0.000473462[0m
+Info	:  - Iteration 738: absolute residual = 0.00648877, relative residual = 0.000471213[0m
+Info	:  - Iteration 739: absolute residual = 0.00645998, relative residual = 0.000469123[0m
+Info	:  - Iteration 740: absolute residual = 0.00643111, relative residual = 0.000467025[0m
+Info	:  - Iteration 741: absolute residual = 0.00640616, relative residual = 0.000465214[0m
+Info	:  - Iteration 742: absolute residual = 0.00638196, relative residual = 0.000463456[0m
+Info	:  - Iteration 743: absolute residual = 0.00635829, relative residual = 0.000461738[0m
+Info	:  - Iteration 744: absolute residual = 0.00633436, relative residual = 0.00046[0m
+Info	:  - Iteration 745: absolute residual = 0.00631275, relative residual = 0.00045843[0m
+Info	:  - Iteration 746: absolute residual = 0.00628838, relative residual = 0.00045666[0m
+Info	:  - Iteration 747: absolute residual = 0.00626319, relative residual = 0.000454831[0m
+Info	:  - Iteration 748: absolute residual = 0.00623946, relative residual = 0.000453108[0m
+Info	:  - Iteration 749: absolute residual = 0.00621408, relative residual = 0.000451265[0m
+Info	:  - Iteration 750: absolute residual = 0.00619001, relative residual = 0.000449517[0m
+Info	:  - Iteration 751: absolute residual = 0.00616577, relative residual = 0.000447757[0m
+Info	:  - Iteration 752: absolute residual = 0.00614491, relative residual = 0.000446242[0m
+Info	:  - Iteration 753: absolute residual = 0.00611921, relative residual = 0.000444375[0m
+Info	:  - Iteration 754: absolute residual = 0.00609893, relative residual = 0.000442902[0m
+Info	:  - Iteration 755: absolute residual = 0.00607686, relative residual = 0.0004413[0m
+Info	:  - Iteration 756: absolute residual = 0.00605236, relative residual = 0.000439521[0m
+Info	:  - Iteration 757: absolute residual = 0.00602519, relative residual = 0.000437548[0m
+Info	:  - Iteration 758: absolute residual = 0.00600164, relative residual = 0.000435838[0m
+Info	:  - Iteration 759: absolute residual = 0.00597761, relative residual = 0.000434092[0m
+Info	:  - Iteration 760: absolute residual = 0.00595307, relative residual = 0.000432311[0m
+Info	:  - Iteration 761: absolute residual = 0.00593075, relative residual = 0.00043069[0m
+Info	:  - Iteration 762: absolute residual = 0.00590663, relative residual = 0.000428938[0m
+Info	:  - Iteration 763: absolute residual = 0.00588563, relative residual = 0.000427413[0m
+Info	:  - Iteration 764: absolute residual = 0.0058622, relative residual = 0.000425712[0m
+Info	:  - Iteration 765: absolute residual = 0.00584, relative residual = 0.000424099[0m
+Info	:  - Iteration 766: absolute residual = 0.0058123, relative residual = 0.000422088[0m
+Info	:  - Iteration 767: absolute residual = 0.00578894, relative residual = 0.000420391[0m
+Info	:  - Iteration 768: absolute residual = 0.00576465, relative residual = 0.000418628[0m
+Info	:  - Iteration 769: absolute residual = 0.00574156, relative residual = 0.000416951[0m
+Info	:  - Iteration 770: absolute residual = 0.00571158, relative residual = 0.000414774[0m
+Info	:  - Iteration 771: absolute residual = 0.00568708, relative residual = 0.000412994[0m
+Info	:  - Iteration 772: absolute residual = 0.00566345, relative residual = 0.000411278[0m
+Info	:  - Iteration 773: absolute residual = 0.00563571, relative residual = 0.000409264[0m
+Info	:  - Iteration 774: absolute residual = 0.00560822, relative residual = 0.000407267[0m
+Info	:  - Iteration 775: absolute residual = 0.0055805, relative residual = 0.000405255[0m
+Info	:  - Iteration 776: absolute residual = 0.00555622, relative residual = 0.000403492[0m
+Info	:  - Iteration 777: absolute residual = 0.00552548, relative residual = 0.000401259[0m
+Info	:  - Iteration 778: absolute residual = 0.0055017, relative residual = 0.000399532[0m
+Info	:  - Iteration 779: absolute residual = 0.00547207, relative residual = 0.00039738[0m
+Info	:  - Iteration 780: absolute residual = 0.00544737, relative residual = 0.000395587[0m
+Info	:  - Iteration 781: absolute residual = 0.00541902, relative residual = 0.000393528[0m
+Info	:  - Iteration 782: absolute residual = 0.00539743, relative residual = 0.00039196[0m
+Info	:  - Iteration 783: absolute residual = 0.00537256, relative residual = 0.000390154[0m
+Info	:  - Iteration 784: absolute residual = 0.00534785, relative residual = 0.00038836[0m
+Info	:  - Iteration 785: absolute residual = 0.00532658, relative residual = 0.000386815[0m
+Info	:  - Iteration 786: absolute residual = 0.00530102, relative residual = 0.000384959[0m
+Info	:  - Iteration 787: absolute residual = 0.0052783, relative residual = 0.000383309[0m
+Info	:  - Iteration 788: absolute residual = 0.00525388, relative residual = 0.000381536[0m
+Info	:  - Iteration 789: absolute residual = 0.00523126, relative residual = 0.000379893[0m
+Info	:  - Iteration 790: absolute residual = 0.00520341, relative residual = 0.000377871[0m
+Info	:  - Iteration 791: absolute residual = 0.00518284, relative residual = 0.000376376[0m
+Info	:  - Iteration 792: absolute residual = 0.00515808, relative residual = 0.000374579[0m
+Info	:  - Iteration 793: absolute residual = 0.00513338, relative residual = 0.000372785[0m
+Info	:  - Iteration 794: absolute residual = 0.00511071, relative residual = 0.000371139[0m
+Info	:  - Iteration 795: absolute residual = 0.00508906, relative residual = 0.000369566[0m
+Info	:  - Iteration 796: absolute residual = 0.00506894, relative residual = 0.000368106[0m
+Info	:  - Iteration 797: absolute residual = 0.00504393, relative residual = 0.000366289[0m
+Info	:  - Iteration 798: absolute residual = 0.00502368, relative residual = 0.000364818[0m
+Info	:  - Iteration 799: absolute residual = 0.00499612, relative residual = 0.000362817[0m
+Info	:  - Iteration 800: absolute residual = 0.00497177, relative residual = 0.000361049[0m
+Info	:  - Iteration 801: absolute residual = 0.00495589, relative residual = 0.000359895[0m
+Info	:  - Iteration 802: absolute residual = 0.00494104, relative residual = 0.000358817[0m
+Info	:  - Iteration 803: absolute residual = 0.00492722, relative residual = 0.000357813[0m
+Info	:  - Iteration 804: absolute residual = 0.0049144, relative residual = 0.000356883[0m
+Info	:  - Iteration 805: absolute residual = 0.00490352, relative residual = 0.000356092[0m
+Info	:  - Iteration 806: absolute residual = 0.00488982, relative residual = 0.000355098[0m
+Info	:  - Iteration 807: absolute residual = 0.00487663, relative residual = 0.00035414[0m
+Info	:  - Iteration 808: absolute residual = 0.00486343, relative residual = 0.000353181[0m
+Info	:  - Iteration 809: absolute residual = 0.00484828, relative residual = 0.000352081[0m
+Info	:  - Iteration 810: absolute residual = 0.00483603, relative residual = 0.000351191[0m
+Info	:  - Iteration 811: absolute residual = 0.00482232, relative residual = 0.000350196[0m
+Info	:  - Iteration 812: absolute residual = 0.0048107, relative residual = 0.000349352[0m
+Info	:  - Iteration 813: absolute residual = 0.0047961, relative residual = 0.000348292[0m
+Info	:  - Iteration 814: absolute residual = 0.00478465, relative residual = 0.00034746[0m
+Info	:  - Iteration 815: absolute residual = 0.00477094, relative residual = 0.000346464[0m
+Info	:  - Iteration 816: absolute residual = 0.00475811, relative residual = 0.000345533[0m
+Info	:  - Iteration 817: absolute residual = 0.00474336, relative residual = 0.000344462[0m
+Info	:  - Iteration 818: absolute residual = 0.00472993, relative residual = 0.000343486[0m
+Info	:  - Iteration 819: absolute residual = 0.00471687, relative residual = 0.000342538[0m
+Info	:  - Iteration 820: absolute residual = 0.00470103, relative residual = 0.000341387[0m
+Info	:  - Iteration 821: absolute residual = 0.00468649, relative residual = 0.000340332[0m
+Info	:  - Iteration 822: absolute residual = 0.00467071, relative residual = 0.000339186[0m
+Info	:  - Iteration 823: absolute residual = 0.00465842, relative residual = 0.000338293[0m
+Info	:  - Iteration 824: absolute residual = 0.00464331, relative residual = 0.000337196[0m
+Info	:  - Iteration 825: absolute residual = 0.00463078, relative residual = 0.000336286[0m
+Info	:  - Iteration 826: absolute residual = 0.00461456, relative residual = 0.000335108[0m
+Info	:  - Iteration 827: absolute residual = 0.00459926, relative residual = 0.000333997[0m
+Info	:  - Iteration 828: absolute residual = 0.00458555, relative residual = 0.000333002[0m
+Info	:  - Iteration 829: absolute residual = 0.00457264, relative residual = 0.000332064[0m
+Info	:  - Iteration 830: absolute residual = 0.00455791, relative residual = 0.000330994[0m
+Info	:  - Iteration 831: absolute residual = 0.00454216, relative residual = 0.00032985[0m
+Info	:  - Iteration 832: absolute residual = 0.00453086, relative residual = 0.00032903[0m
+Info	:  - Iteration 833: absolute residual = 0.00451727, relative residual = 0.000328043[0m
+Info	:  - Iteration 834: absolute residual = 0.00450391, relative residual = 0.000327073[0m
+Info	:  - Iteration 835: absolute residual = 0.00448828, relative residual = 0.000325938[0m
+Info	:  - Iteration 836: absolute residual = 0.00447538, relative residual = 0.000325001[0m
+Info	:  - Iteration 837: absolute residual = 0.00445947, relative residual = 0.000323846[0m
+Info	:  - Iteration 838: absolute residual = 0.00444483, relative residual = 0.000322783[0m
+Info	:  - Iteration 839: absolute residual = 0.00443018, relative residual = 0.000321718[0m
+Info	:  - Iteration 840: absolute residual = 0.00441556, relative residual = 0.000320657[0m
+Info	:  - Iteration 841: absolute residual = 0.00440021, relative residual = 0.000319542[0m
+Info	:  - Iteration 842: absolute residual = 0.00438376, relative residual = 0.000318348[0m
+Info	:  - Iteration 843: absolute residual = 0.00436932, relative residual = 0.000317299[0m
+Info	:  - Iteration 844: absolute residual = 0.00434842, relative residual = 0.000315781[0m
+Info	:  - Iteration 845: absolute residual = 0.00432966, relative residual = 0.000314419[0m
+Info	:  - Iteration 846: absolute residual = 0.00431224, relative residual = 0.000313154[0m
+Info	:  - Iteration 847: absolute residual = 0.00429433, relative residual = 0.000311853[0m
+Info	:  - Iteration 848: absolute residual = 0.00427592, relative residual = 0.000310517[0m
+Info	:  - Iteration 849: absolute residual = 0.00425847, relative residual = 0.000309249[0m
+Info	:  - Iteration 850: absolute residual = 0.0042414, relative residual = 0.00030801[0m
+Info	:  - Iteration 851: absolute residual = 0.00422347, relative residual = 0.000306708[0m
+Info	:  - Iteration 852: absolute residual = 0.00420513, relative residual = 0.000305376[0m
+Info	:  - Iteration 853: absolute residual = 0.00418509, relative residual = 0.00030392[0m
+Info	:  - Iteration 854: absolute residual = 0.00416558, relative residual = 0.000302504[0m
+Info	:  - Iteration 855: absolute residual = 0.00414206, relative residual = 0.000300796[0m
+Info	:  - Iteration 856: absolute residual = 0.00411986, relative residual = 0.000299183[0m
+Info	:  - Iteration 857: absolute residual = 0.00409673, relative residual = 0.000297503[0m
+Info	:  - Iteration 858: absolute residual = 0.00407257, relative residual = 0.000295749[0m
+Info	:  - Iteration 859: absolute residual = 0.00404947, relative residual = 0.000294072[0m
+Info	:  - Iteration 860: absolute residual = 0.00402438, relative residual = 0.00029225[0m
+Info	:  - Iteration 861: absolute residual = 0.00399731, relative residual = 0.000290284[0m
+Info	:  - Iteration 862: absolute residual = 0.00396909, relative residual = 0.000288234[0m
+Info	:  - Iteration 863: absolute residual = 0.00394332, relative residual = 0.000286363[0m
+Info	:  - Iteration 864: absolute residual = 0.00391389, relative residual = 0.000284226[0m
+Info	:  - Iteration 865: absolute residual = 0.00388379, relative residual = 0.00028204[0m
+Info	:  - Iteration 866: absolute residual = 0.00385237, relative residual = 0.000279758[0m
+Info	:  - Iteration 867: absolute residual = 0.00382232, relative residual = 0.000277576[0m
+Info	:  - Iteration 868: absolute residual = 0.00379004, relative residual = 0.000275232[0m
+Info	:  - Iteration 869: absolute residual = 0.00375578, relative residual = 0.000272744[0m
+Info	:  - Iteration 870: absolute residual = 0.00372455, relative residual = 0.000270476[0m
+Info	:  - Iteration 871: absolute residual = 0.00369079, relative residual = 0.000268025[0m
+Info	:  - Iteration 872: absolute residual = 0.00365463, relative residual = 0.000265399[0m
+Info	:  - Iteration 873: absolute residual = 0.00361315, relative residual = 0.000262386[0m
+Info	:  - Iteration 874: absolute residual = 0.00357488, relative residual = 0.000259607[0m
+Info	:  - Iteration 875: absolute residual = 0.00353305, relative residual = 0.00025657[0m
+Info	:  - Iteration 876: absolute residual = 0.0034934, relative residual = 0.00025369[0m
+Info	:  - Iteration 877: absolute residual = 0.00345226, relative residual = 0.000250702[0m
+Info	:  - Iteration 878: absolute residual = 0.00341157, relative residual = 0.000247747[0m
+Info	:  - Iteration 879: absolute residual = 0.00336835, relative residual = 0.000244609[0m
+Info	:  - Iteration 880: absolute residual = 0.00332373, relative residual = 0.000241368[0m
+Info	:  - Iteration 881: absolute residual = 0.00328647, relative residual = 0.000238663[0m
+Info	:  - Iteration 882: absolute residual = 0.00324347, relative residual = 0.00023554[0m
+Info	:  - Iteration 883: absolute residual = 0.00320394, relative residual = 0.000232669[0m
+Info	:  - Iteration 884: absolute residual = 0.00316603, relative residual = 0.000229917[0m
+Info	:  - Iteration 885: absolute residual = 0.0031305, relative residual = 0.000227336[0m
+Info	:  - Iteration 886: absolute residual = 0.00309246, relative residual = 0.000224573[0m
+Info	:  - Iteration 887: absolute residual = 0.00305889, relative residual = 0.000222136[0m
+Info	:  - Iteration 888: absolute residual = 0.00302532, relative residual = 0.000219698[0m
+Info	:  - Iteration 889: absolute residual = 0.00298999, relative residual = 0.000217132[0m
+Info	:  - Iteration 890: absolute residual = 0.00295326, relative residual = 0.000214465[0m
+Info	:  - Iteration 891: absolute residual = 0.00292171, relative residual = 0.000212174[0m
+Info	:  - Iteration 892: absolute residual = 0.00289052, relative residual = 0.000209909[0m
+Info	:  - Iteration 893: absolute residual = 0.00285475, relative residual = 0.000207311[0m
+Info	:  - Iteration 894: absolute residual = 0.00282616, relative residual = 0.000205235[0m
+Info	:  - Iteration 895: absolute residual = 0.0027941, relative residual = 0.000202907[0m
+Info	:  - Iteration 896: absolute residual = 0.00276506, relative residual = 0.000200798[0m
+Info	:  - Iteration 897: absolute residual = 0.00272977, relative residual = 0.000198235[0m
+Info	:  - Iteration 898: absolute residual = 0.00270284, relative residual = 0.00019628[0m
+Info	:  - Iteration 899: absolute residual = 0.00267245, relative residual = 0.000194072[0m
+Info	:  - Iteration 900: absolute residual = 0.00264648, relative residual = 0.000192187[0m
+Info	:  - Iteration 901: absolute residual = 0.00261699, relative residual = 0.000190045[0m
+Info	:  - Iteration 902: absolute residual = 0.00259071, relative residual = 0.000188136[0m
+Info	:  - Iteration 903: absolute residual = 0.00256455, relative residual = 0.000186237[0m
+Info	:  - Iteration 904: absolute residual = 0.00254003, relative residual = 0.000184457[0m
+Info	:  - Iteration 905: absolute residual = 0.00251633, relative residual = 0.000182735[0m
+Info	:  - Iteration 906: absolute residual = 0.00248827, relative residual = 0.000180697[0m
+Info	:  - Iteration 907: absolute residual = 0.00246511, relative residual = 0.000179016[0m
+Info	:  - Iteration 908: absolute residual = 0.00243744, relative residual = 0.000177007[0m
+Info	:  - Iteration 909: absolute residual = 0.00241459, relative residual = 0.000175347[0m
+Info	:  - Iteration 910: absolute residual = 0.00238863, relative residual = 0.000173462[0m
+Info	:  - Iteration 911: absolute residual = 0.00236686, relative residual = 0.000171881[0m
+Info	:  - Iteration 912: absolute residual = 0.00234069, relative residual = 0.00016998[0m
+Info	:  - Iteration 913: absolute residual = 0.0023186, relative residual = 0.000168376[0m
+Info	:  - Iteration 914: absolute residual = 0.00229456, relative residual = 0.00016663[0m
+Info	:  - Iteration 915: absolute residual = 0.00227038, relative residual = 0.000164874[0m
+Info	:  - Iteration 916: absolute residual = 0.00224955, relative residual = 0.000163362[0m
+Info	:  - Iteration 917: absolute residual = 0.00222663, relative residual = 0.000161697[0m
+Info	:  - Iteration 918: absolute residual = 0.00220715, relative residual = 0.000160283[0m
+Info	:  - Iteration 919: absolute residual = 0.00218395, relative residual = 0.000158598[0m
+Info	:  - Iteration 920: absolute residual = 0.00216581, relative residual = 0.00015728[0m
+Info	:  - Iteration 921: absolute residual = 0.00214611, relative residual = 0.00015585[0m
+Info	:  - Iteration 922: absolute residual = 0.00212777, relative residual = 0.000154519[0m
+Info	:  - Iteration 923: absolute residual = 0.00210776, relative residual = 0.000153065[0m
+Info	:  - Iteration 924: absolute residual = 0.00209199, relative residual = 0.000151919[0m
+Info	:  - Iteration 925: absolute residual = 0.00207355, relative residual = 0.000150581[0m
+Info	:  - Iteration 926: absolute residual = 0.00205644, relative residual = 0.000149338[0m
+Info	:  - Iteration 927: absolute residual = 0.00203873, relative residual = 0.000148052[0m
+Info	:  - Iteration 928: absolute residual = 0.0020211, relative residual = 0.000146772[0m
+Info	:  - Iteration 929: absolute residual = 0.00200435, relative residual = 0.000145556[0m
+Info	:  - Iteration 930: absolute residual = 0.00198672, relative residual = 0.000144275[0m
+Info	:  - Iteration 931: absolute residual = 0.00197135, relative residual = 0.000143159[0m
+Info	:  - Iteration 932: absolute residual = 0.00195318, relative residual = 0.00014184[0m
+Info	:  - Iteration 933: absolute residual = 0.00193855, relative residual = 0.000140777[0m
+Info	:  - Iteration 934: absolute residual = 0.00192098, relative residual = 0.000139501[0m
+Info	:  - Iteration 935: absolute residual = 0.00190355, relative residual = 0.000138235[0m
+Info	:  - Iteration 936: absolute residual = 0.00188466, relative residual = 0.000136863[0m
+Info	:  - Iteration 937: absolute residual = 0.00186681, relative residual = 0.000135567[0m
+Info	:  - Iteration 938: absolute residual = 0.00184795, relative residual = 0.000134198[0m
+Info	:  - Iteration 939: absolute residual = 0.00183105, relative residual = 0.000132971[0m
+Info	:  - Iteration 940: absolute residual = 0.00181302, relative residual = 0.000131661[0m
+Info	:  - Iteration 941: absolute residual = 0.00179391, relative residual = 0.000130273[0m
+Info	:  - Iteration 942: absolute residual = 0.00177625, relative residual = 0.000128991[0m
+Info	:  - Iteration 943: absolute residual = 0.00175493, relative residual = 0.000127443[0m
+Info	:  - Iteration 944: absolute residual = 0.00173575, relative residual = 0.000126049[0m
+Info	:  - Iteration 945: absolute residual = 0.00171253, relative residual = 0.000124364[0m
+Info	:  - Iteration 946: absolute residual = 0.00169271, relative residual = 0.000122924[0m
+Info	:  - Iteration 947: absolute residual = 0.00166834, relative residual = 0.000121154[0m
+Info	:  - Iteration 948: absolute residual = 0.00164472, relative residual = 0.000119439[0m
+Info	:  - Iteration 949: absolute residual = 0.00161823, relative residual = 0.000117516[0m
+Info	:  - Iteration 950: absolute residual = 0.00159449, relative residual = 0.000115792[0m
+Info	:  - Iteration 951: absolute residual = 0.0015652, relative residual = 0.000113664[0m
+Info	:  - Iteration 952: absolute residual = 0.00153702, relative residual = 0.000111618[0m
+Info	:  - Iteration 953: absolute residual = 0.00151194, relative residual = 0.000109797[0m
+Info	:  - Iteration 954: absolute residual = 0.00148287, relative residual = 0.000107685[0m
+Info	:  - Iteration 955: absolute residual = 0.00145463, relative residual = 0.000105635[0m
+Info	:  - Iteration 956: absolute residual = 0.00142568, relative residual = 0.000103533[0m
+Info	:  - Iteration 957: absolute residual = 0.0013996, relative residual = 0.000101639[0m
+Info	:  - Iteration 958: absolute residual = 0.00137298, relative residual = 9.97057e-05[0m
+Info	:  - Iteration 959: absolute residual = 0.00135082, relative residual = 9.80964e-05[0m
+Info	:  - Iteration 960: absolute residual = 0.00132616, relative residual = 9.63055e-05[0m
+Info	:  - Iteration 961: absolute residual = 0.00131155, relative residual = 9.52441e-05[0m
+Info	:  - Iteration 962: absolute residual = 0.00129412, relative residual = 9.39787e-05[0m
+Info	:  - Iteration 963: absolute residual = 0.00127785, relative residual = 9.27968e-05[0m
+Info	:  - Iteration 964: absolute residual = 0.00126204, relative residual = 9.16494e-05[0m
+Info	:  - Iteration 965: absolute residual = 0.00124442, relative residual = 9.03698e-05[0m
+Info	:  - Iteration 966: absolute residual = 0.00122821, relative residual = 8.91925e-05[0m
+Info	:  - Iteration 967: absolute residual = 0.00121131, relative residual = 8.7965e-05[0m
+Info	:  - Iteration 968: absolute residual = 0.0011964, relative residual = 8.68822e-05[0m
+Info	:  - Iteration 969: absolute residual = 0.00117984, relative residual = 8.56798e-05[0m
+Info	:  - Iteration 970: absolute residual = 0.00116481, relative residual = 8.45883e-05[0m
+Info	:  - Iteration 971: absolute residual = 0.00114992, relative residual = 8.35069e-05[0m
+Info	:  - Iteration 972: absolute residual = 0.00113639, relative residual = 8.25241e-05[0m
+Info	:  - Iteration 973: absolute residual = 0.00112098, relative residual = 8.14056e-05[0m
+Info	:  - Iteration 974: absolute residual = 0.00110804, relative residual = 8.04653e-05[0m
+Info	:  - Iteration 975: absolute residual = 0.00109412, relative residual = 7.94544e-05[0m
+Info	:  - Iteration 976: absolute residual = 0.00108106, relative residual = 7.8506e-05[0m
+Info	:  - Iteration 977: absolute residual = 0.00106846, relative residual = 7.7591e-05[0m
+Info	:  - Iteration 978: absolute residual = 0.00105612, relative residual = 7.66952e-05[0m
+Info	:  - Iteration 979: absolute residual = 0.00104454, relative residual = 7.58541e-05[0m
+Info	:  - Iteration 980: absolute residual = 0.00103212, relative residual = 7.49526e-05[0m
+Info	:  - Iteration 981: absolute residual = 0.00102206, relative residual = 7.42215e-05[0m
+Info	:  - Iteration 982: absolute residual = 0.00101143, relative residual = 7.34498e-05[0m
+Info	:  - Iteration 983: absolute residual = 0.00100241, relative residual = 7.27951e-05[0m
+Info	:  - Iteration 984: absolute residual = 0.000992333, relative residual = 7.2063e-05[0m
+Info	:  - Iteration 985: absolute residual = 0.000983041, relative residual = 7.13882e-05[0m
+Info	:  - Iteration 986: absolute residual = 0.000973937, relative residual = 7.07271e-05[0m
+Info	:  - Iteration 987: absolute residual = 0.000965508, relative residual = 7.01149e-05[0m
+Info	:  - Iteration 988: absolute residual = 0.000957075, relative residual = 6.95026e-05[0m
+Info	:  - Iteration 989: absolute residual = 0.000948947, relative residual = 6.89123e-05[0m
+Info	:  - Iteration 990: absolute residual = 0.000941694, relative residual = 6.83856e-05[0m
+Info	:  - Iteration 991: absolute residual = 0.000934367, relative residual = 6.78535e-05[0m
+Info	:  - Iteration 992: absolute residual = 0.000926727, relative residual = 6.72987e-05[0m
+Info	:  - Iteration 993: absolute residual = 0.000919133, relative residual = 6.67472e-05[0m
+Info	:  - Iteration 994: absolute residual = 0.00091245, relative residual = 6.62619e-05[0m
+Info	:  - Iteration 995: absolute residual = 0.000905813, relative residual = 6.57799e-05[0m
+Info	:  - Iteration 996: absolute residual = 0.000899693, relative residual = 6.53355e-05[0m
+Info	:  - Iteration 997: absolute residual = 0.000893263, relative residual = 6.48685e-05[0m
+Info	:  - Iteration 998: absolute residual = 0.000886762, relative residual = 6.43964e-05[0m
+Info	:  - Iteration 999: absolute residual = 0.000880729, relative residual = 6.39584e-05[0m
+Info	:  - Iteration 1000: absolute residual = 0.000875473, relative residual = 6.35766e-05[0m
+Info	:  - Iteration 1001: absolute residual = 0.00087046, relative residual = 6.32126e-05[0m
+Info	:  - Iteration 1002: absolute residual = 0.000864934, relative residual = 6.28113e-05[0m
+Info	:  - Iteration 1003: absolute residual = 0.000859977, relative residual = 6.24514e-05[0m
+Info	:  - Iteration 1004: absolute residual = 0.000855375, relative residual = 6.21171e-05[0m
+Info	:  - Iteration 1005: absolute residual = 0.00085073, relative residual = 6.17798e-05[0m
+Info	:  - Iteration 1006: absolute residual = 0.000845978, relative residual = 6.14347e-05[0m
+Info	:  - Iteration 1007: absolute residual = 0.000841571, relative residual = 6.11147e-05[0m
+Info	:  - Iteration 1008: absolute residual = 0.000837488, relative residual = 6.08182e-05[0m
+Info	:  - Iteration 1009: absolute residual = 0.000833567, relative residual = 6.05334e-05[0m
+Info	:  - Iteration 1010: absolute residual = 0.000829981, relative residual = 6.0273e-05[0m
+Info	:  - Iteration 1011: absolute residual = 0.000825844, relative residual = 5.99726e-05[0m
+Info	:  - Iteration 1012: absolute residual = 0.000821857, relative residual = 5.9683e-05[0m
+Info	:  - Iteration 1013: absolute residual = 0.000818019, relative residual = 5.94044e-05[0m
+Info	:  - Iteration 1014: absolute residual = 0.000814496, relative residual = 5.91485e-05[0m
+Info	:  - Iteration 1015: absolute residual = 0.000810907, relative residual = 5.88879e-05[0m
+Info	:  - Iteration 1016: absolute residual = 0.000807283, relative residual = 5.86247e-05[0m
+Info	:  - Iteration 1017: absolute residual = 0.00080365, relative residual = 5.83608e-05[0m
+Info	:  - Iteration 1018: absolute residual = 0.000800201, relative residual = 5.81104e-05[0m
+Info	:  - Iteration 1019: absolute residual = 0.000796934, relative residual = 5.78732e-05[0m
+Info	:  - Iteration 1020: absolute residual = 0.000793577, relative residual = 5.76294e-05[0m
+Info	:  - Iteration 1021: absolute residual = 0.000790541, relative residual = 5.74089e-05[0m
+Info	:  - Iteration 1022: absolute residual = 0.000787466, relative residual = 5.71856e-05[0m
+Info	:  - Iteration 1023: absolute residual = 0.000784221, relative residual = 5.69499e-05[0m
+Info	:  - Iteration 1024: absolute residual = 0.000780438, relative residual = 5.66752e-05[0m
+Info	:  - Iteration 1025: absolute residual = 0.000777592, relative residual = 5.64685e-05[0m
+Info	:  - Iteration 1026: absolute residual = 0.000774659, relative residual = 5.62555e-05[0m
+Info	:  - Iteration 1027: absolute residual = 0.000771834, relative residual = 5.60504e-05[0m
+Info	:  - Iteration 1028: absolute residual = 0.000768405, relative residual = 5.58014e-05[0m
+Info	:  - Iteration 1029: absolute residual = 0.000765019, relative residual = 5.55555e-05[0m
+Info	:  - Iteration 1030: absolute residual = 0.000761956, relative residual = 5.5333e-05[0m
+Info	:  - Iteration 1031: absolute residual = 0.000758427, relative residual = 5.50768e-05[0m
+Info	:  - Iteration 1032: absolute residual = 0.000755145, relative residual = 5.48384e-05[0m
+Info	:  - Iteration 1033: absolute residual = 0.000751438, relative residual = 5.45693e-05[0m
+Info	:  - Iteration 1034: absolute residual = 0.000748459, relative residual = 5.43529e-05[0m
+Info	:  - Iteration 1035: absolute residual = 0.000744936, relative residual = 5.40971e-05[0m
+Info	:  - Iteration 1036: absolute residual = 0.000741639, relative residual = 5.38577e-05[0m
+Info	:  - Iteration 1037: absolute residual = 0.000737877, relative residual = 5.35845e-05[0m
+Info	:  - Iteration 1038: absolute residual = 0.00073479, relative residual = 5.33603e-05[0m
+Info	:  - Iteration 1039: absolute residual = 0.000732027, relative residual = 5.31596e-05[0m
+Info	:  - Iteration 1040: absolute residual = 0.000728889, relative residual = 5.29318e-05[0m
+Info	:  - Iteration 1041: absolute residual = 0.000727039, relative residual = 5.27974e-05[0m
+Info	:  - Iteration 1042: absolute residual = 0.000725673, relative residual = 5.26982e-05[0m
+Info	:  - Iteration 1043: absolute residual = 0.000724087, relative residual = 5.2583e-05[0m
+Info	:  - Iteration 1044: absolute residual = 0.000722338, relative residual = 5.2456e-05[0m
+Info	:  - Iteration 1045: absolute residual = 0.000720896, relative residual = 5.23513e-05[0m
+Info	:  - Iteration 1046: absolute residual = 0.0007192, relative residual = 5.22281e-05[0m
+Info	:  - Iteration 1047: absolute residual = 0.000717754, relative residual = 5.21232e-05[0m
+Info	:  - Iteration 1048: absolute residual = 0.000716153, relative residual = 5.20069e-05[0m
+Info	:  - Iteration 1049: absolute residual = 0.000714514, relative residual = 5.18878e-05[0m
+Info	:  - Iteration 1050: absolute residual = 0.00071282, relative residual = 5.17648e-05[0m
+Info	:  - Iteration 1051: absolute residual = 0.000711064, relative residual = 5.16373e-05[0m
+Info	:  - Iteration 1052: absolute residual = 0.000709445, relative residual = 5.15197e-05[0m
+Info	:  - Iteration 1053: absolute residual = 0.000707768, relative residual = 5.1398e-05[0m
+Info	:  - Iteration 1054: absolute residual = 0.000706363, relative residual = 5.12959e-05[0m
+Info	:  - Iteration 1055: absolute residual = 0.000704747, relative residual = 5.11786e-05[0m
+Info	:  - Iteration 1056: absolute residual = 0.000703227, relative residual = 5.10682e-05[0m
+Info	:  - Iteration 1057: absolute residual = 0.000701128, relative residual = 5.09157e-05[0m
+Info	:  - Iteration 1058: absolute residual = 0.000699318, relative residual = 5.07843e-05[0m
+Info	:  - Iteration 1059: absolute residual = 0.000697509, relative residual = 5.06529e-05[0m
+Info	:  - Iteration 1060: absolute residual = 0.000695916, relative residual = 5.05372e-05[0m
+Info	:  - Iteration 1061: absolute residual = 0.000693966, relative residual = 5.03957e-05[0m
+Info	:  - Iteration 1062: absolute residual = 0.000691854, relative residual = 5.02423e-05[0m
+Info	:  - Iteration 1063: absolute residual = 0.000690079, relative residual = 5.01134e-05[0m
+Info	:  - Iteration 1064: absolute residual = 0.000688067, relative residual = 4.99672e-05[0m
+Info	:  - Iteration 1065: absolute residual = 0.00068631, relative residual = 4.98397e-05[0m
+Info	:  - Iteration 1066: absolute residual = 0.000684579, relative residual = 4.9714e-05[0m
+Info	:  - Iteration 1067: absolute residual = 0.000682984, relative residual = 4.95981e-05[0m
+Info	:  - Iteration 1068: absolute residual = 0.000680838, relative residual = 4.94423e-05[0m
+Info	:  - Iteration 1069: absolute residual = 0.000678551, relative residual = 4.92762e-05[0m
+Info	:  - Iteration 1070: absolute residual = 0.000675965, relative residual = 4.90884e-05[0m
+Info	:  - Iteration 1071: absolute residual = 0.000673628, relative residual = 4.89187e-05[0m
+Info	:  - Iteration 1072: absolute residual = 0.000671359, relative residual = 4.87539e-05[0m
+Info	:  - Iteration 1073: absolute residual = 0.000668279, relative residual = 4.85302e-05[0m
+Info	:  - Iteration 1074: absolute residual = 0.00066514, relative residual = 4.83023e-05[0m
+Info	:  - Iteration 1075: absolute residual = 0.000661606, relative residual = 4.80456e-05[0m
+Info	:  - Iteration 1076: absolute residual = 0.000658807, relative residual = 4.78424e-05[0m
+Info	:  - Iteration 1077: absolute residual = 0.000655832, relative residual = 4.76264e-05[0m
+Info	:  - Iteration 1078: absolute residual = 0.000653169, relative residual = 4.7433e-05[0m
+Info	:  - Iteration 1079: absolute residual = 0.000649608, relative residual = 4.71744e-05[0m
+Info	:  - Iteration 1080: absolute residual = 0.0006464, relative residual = 4.69414e-05[0m
+Info	:  - Iteration 1081: absolute residual = 0.000642441, relative residual = 4.66539e-05[0m
+Info	:  - Iteration 1082: absolute residual = 0.000638893, relative residual = 4.63963e-05[0m
+Info	:  - Iteration 1083: absolute residual = 0.000634969, relative residual = 4.61113e-05[0m
+Info	:  - Iteration 1084: absolute residual = 0.000631531, relative residual = 4.58616e-05[0m
+Info	:  - Iteration 1085: absolute residual = 0.000628245, relative residual = 4.5623e-05[0m
+Info	:  - Iteration 1086: absolute residual = 0.000624378, relative residual = 4.53422e-05[0m
+Info	:  - Iteration 1087: absolute residual = 0.000620734, relative residual = 4.50775e-05[0m
+Info	:  - Iteration 1088: absolute residual = 0.000616428, relative residual = 4.47649e-05[0m
+Info	:  - Iteration 1089: absolute residual = 0.000612859, relative residual = 4.45057e-05[0m
+Info	:  - Iteration 1090: absolute residual = 0.000608302, relative residual = 4.41748e-05[0m
+Info	:  - Iteration 1091: absolute residual = 0.00060473, relative residual = 4.39153e-05[0m
+Info	:  - Iteration 1092: absolute residual = 0.00059984, relative residual = 4.35602e-05[0m
+Info	:  - Iteration 1093: absolute residual = 0.000595567, relative residual = 4.32499e-05[0m
+Info	:  - Iteration 1094: absolute residual = 0.000590781, relative residual = 4.29024e-05[0m
+Info	:  - Iteration 1095: absolute residual = 0.00058646, relative residual = 4.25886e-05[0m
+Info	:  - Iteration 1096: absolute residual = 0.000581692, relative residual = 4.22424e-05[0m
+Info	:  - Iteration 1097: absolute residual = 0.000576645, relative residual = 4.18758e-05[0m
+Info	:  - Iteration 1098: absolute residual = 0.000571325, relative residual = 4.14895e-05[0m
+Info	:  - Iteration 1099: absolute residual = 0.000565928, relative residual = 4.10976e-05[0m
+Info	:  - Iteration 1100: absolute residual = 0.000561148, relative residual = 4.07504e-05[0m
+Info	:  - Iteration 1101: absolute residual = 0.00055503, relative residual = 4.03061e-05[0m
+Info	:  - Iteration 1102: absolute residual = 0.000549319, relative residual = 3.98914e-05[0m
+Info	:  - Iteration 1103: absolute residual = 0.000542849, relative residual = 3.94215e-05[0m
+Info	:  - Iteration 1104: absolute residual = 0.000537608, relative residual = 3.90409e-05[0m
+Info	:  - Iteration 1105: absolute residual = 0.000531195, relative residual = 3.85753e-05[0m
+Info	:  - Iteration 1106: absolute residual = 0.000525785, relative residual = 3.81824e-05[0m
+Info	:  - Iteration 1107: absolute residual = 0.000519711, relative residual = 3.77413e-05[0m
+Info	:  - Iteration 1108: absolute residual = 0.000514361, relative residual = 3.73528e-05[0m
+Info	:  - Iteration 1109: absolute residual = 0.000508547, relative residual = 3.69305e-05[0m
+Info	:  - Iteration 1110: absolute residual = 0.000502975, relative residual = 3.65259e-05[0m
+Info	:  - Iteration 1111: absolute residual = 0.000497424, relative residual = 3.61228e-05[0m
+Info	:  - Iteration 1112: absolute residual = 0.000491572, relative residual = 3.56978e-05[0m
+Info	:  - Iteration 1113: absolute residual = 0.000486172, relative residual = 3.53057e-05[0m
+Info	:  - Iteration 1114: absolute residual = 0.000479953, relative residual = 3.48541e-05[0m
+Info	:  - Iteration 1115: absolute residual = 0.00047476, relative residual = 3.4477e-05[0m
+Info	:  - Iteration 1116: absolute residual = 0.000468229, relative residual = 3.40027e-05[0m
+Info	:  - Iteration 1117: absolute residual = 0.000462912, relative residual = 3.36165e-05[0m
+Info	:  - Iteration 1118: absolute residual = 0.000456673, relative residual = 3.31635e-05[0m
+Info	:  - Iteration 1119: absolute residual = 0.000450431, relative residual = 3.27102e-05[0m
+Info	:  - Iteration 1120: absolute residual = 0.00044291, relative residual = 3.2164e-05[0m
+Info	:  - Iteration 1121: absolute residual = 0.000437765, relative residual = 3.17904e-05[0m
+Info	:  - Iteration 1122: absolute residual = 0.000433638, relative residual = 3.14907e-05[0m
+Info	:  - Iteration 1123: absolute residual = 0.0004293, relative residual = 3.11757e-05[0m
+Info	:  - Iteration 1124: absolute residual = 0.000425598, relative residual = 3.09068e-05[0m
+Info	:  - Iteration 1125: absolute residual = 0.000421572, relative residual = 3.06145e-05[0m
+Info	:  - Iteration 1126: absolute residual = 0.000418437, relative residual = 3.03868e-05[0m
+Info	:  - Iteration 1127: absolute residual = 0.000414415, relative residual = 3.00947e-05[0m
+Info	:  - Iteration 1128: absolute residual = 0.000411558, relative residual = 2.98873e-05[0m
+Info	:  - Iteration 1129: absolute residual = 0.00040832, relative residual = 2.96521e-05[0m
+Info	:  - Iteration 1130: absolute residual = 0.000405089, relative residual = 2.94175e-05[0m
+Info	:  - Iteration 1131: absolute residual = 0.000401937, relative residual = 2.91885e-05[0m
+Info	:  - Iteration 1132: absolute residual = 0.000399115, relative residual = 2.89837e-05[0m
+Info	:  - Iteration 1133: absolute residual = 0.000396487, relative residual = 2.87928e-05[0m
+Info	:  - Iteration 1134: absolute residual = 0.000393562, relative residual = 2.85804e-05[0m
+Info	:  - Iteration 1135: absolute residual = 0.000390878, relative residual = 2.83855e-05[0m
+Info	:  - Iteration 1136: absolute residual = 0.000387889, relative residual = 2.81684e-05[0m
+Info	:  - Iteration 1137: absolute residual = 0.000385272, relative residual = 2.79784e-05[0m
+Info	:  - Iteration 1138: absolute residual = 0.000382119, relative residual = 2.77494e-05[0m
+Info	:  - Iteration 1139: absolute residual = 0.000379686, relative residual = 2.75727e-05[0m
+Info	:  - Iteration 1140: absolute residual = 0.000376792, relative residual = 2.73625e-05[0m
+Info	:  - Iteration 1141: absolute residual = 0.00037446, relative residual = 2.71932e-05[0m
+Info	:  - Iteration 1142: absolute residual = 0.00037154, relative residual = 2.69811e-05[0m
+Info	:  - Iteration 1143: absolute residual = 0.000369091, relative residual = 2.68033e-05[0m
+Info	:  - Iteration 1144: absolute residual = 0.000366678, relative residual = 2.66281e-05[0m
+Info	:  - Iteration 1145: absolute residual = 0.000364165, relative residual = 2.64456e-05[0m
+Info	:  - Iteration 1146: absolute residual = 0.000361649, relative residual = 2.62629e-05[0m
+Info	:  - Iteration 1147: absolute residual = 0.000359302, relative residual = 2.60924e-05[0m
+Info	:  - Iteration 1148: absolute residual = 0.000357121, relative residual = 2.5934e-05[0m
+Info	:  - Iteration 1149: absolute residual = 0.000354689, relative residual = 2.57575e-05[0m
+Info	:  - Iteration 1150: absolute residual = 0.000352483, relative residual = 2.55972e-05[0m
+Info	:  - Iteration 1151: absolute residual = 0.000350052, relative residual = 2.54207e-05[0m
+Info	:  - Iteration 1152: absolute residual = 0.00034791, relative residual = 2.52652e-05[0m
+Info	:  - Iteration 1153: absolute residual = 0.00034543, relative residual = 2.5085e-05[0m
+Info	:  - Iteration 1154: absolute residual = 0.000342898, relative residual = 2.49012e-05[0m
+Info	:  - Iteration 1155: absolute residual = 0.000340298, relative residual = 2.47123e-05[0m
+Info	:  - Iteration 1156: absolute residual = 0.00033796, relative residual = 2.45425e-05[0m
+Info	:  - Iteration 1157: absolute residual = 0.000335527, relative residual = 2.43659e-05[0m
+Info	:  - Iteration 1158: absolute residual = 0.000333118, relative residual = 2.41909e-05[0m
+Info	:  - Iteration 1159: absolute residual = 0.000330614, relative residual = 2.40091e-05[0m
+Info	:  - Iteration 1160: absolute residual = 0.000328072, relative residual = 2.38245e-05[0m
+Info	:  - Iteration 1161: absolute residual = 0.00032534, relative residual = 2.36261e-05[0m
+Info	:  - Iteration 1162: absolute residual = 0.000322472, relative residual = 2.34178e-05[0m
+Info	:  - Iteration 1163: absolute residual = 0.00031979, relative residual = 2.32231e-05[0m
+Info	:  - Iteration 1164: absolute residual = 0.000316504, relative residual = 2.29845e-05[0m
+Info	:  - Iteration 1165: absolute residual = 0.000313423, relative residual = 2.27607e-05[0m
+Info	:  - Iteration 1166: absolute residual = 0.000310403, relative residual = 2.25414e-05[0m
+Info	:  - Iteration 1167: absolute residual = 0.000307344, relative residual = 2.23192e-05[0m
+Info	:  - Iteration 1168: absolute residual = 0.000304536, relative residual = 2.21153e-05[0m
+Info	:  - Iteration 1169: absolute residual = 0.00030143, relative residual = 2.18897e-05[0m
+Info	:  - Iteration 1170: absolute residual = 0.000298058, relative residual = 2.16449e-05[0m
+Info	:  - Iteration 1171: absolute residual = 0.000294732, relative residual = 2.14034e-05[0m
+Info	:  - Iteration 1172: absolute residual = 0.000291345, relative residual = 2.11574e-05[0m
+Info	:  - Iteration 1173: absolute residual = 0.000288064, relative residual = 2.09191e-05[0m
+Info	:  - Iteration 1174: absolute residual = 0.000284998, relative residual = 2.06965e-05[0m
+Info	:  - Iteration 1175: absolute residual = 0.000281717, relative residual = 2.04582e-05[0m
+Info	:  - Iteration 1176: absolute residual = 0.0002783, relative residual = 2.02101e-05[0m
+Info	:  - Iteration 1177: absolute residual = 0.000274908, relative residual = 1.99637e-05[0m
+Info	:  - Iteration 1178: absolute residual = 0.000270973, relative residual = 1.9678e-05[0m
+Info	:  - Iteration 1179: absolute residual = 0.00026757, relative residual = 1.94309e-05[0m
+Info	:  - Iteration 1180: absolute residual = 0.000264109, relative residual = 1.91795e-05[0m
+Info	:  - Iteration 1181: absolute residual = 0.000260311, relative residual = 1.89037e-05[0m
+Info	:  - Iteration 1182: absolute residual = 0.000256327, relative residual = 1.86144e-05[0m
+Info	:  - Iteration 1183: absolute residual = 0.000252777, relative residual = 1.83566e-05[0m
+Info	:  - Iteration 1184: absolute residual = 0.000249103, relative residual = 1.80898e-05[0m
+Info	:  - Iteration 1185: absolute residual = 0.000245115, relative residual = 1.78002e-05[0m
+Info	:  - Iteration 1186: absolute residual = 0.000241294, relative residual = 1.75227e-05[0m
+Info	:  - Iteration 1187: absolute residual = 0.000237255, relative residual = 1.72294e-05[0m
+Info	:  - Iteration 1188: absolute residual = 0.000233558, relative residual = 1.6961e-05[0m
+Info	:  - Iteration 1189: absolute residual = 0.000229079, relative residual = 1.66357e-05[0m
+Info	:  - Iteration 1190: absolute residual = 0.000225237, relative residual = 1.63566e-05[0m
+Info	:  - Iteration 1191: absolute residual = 0.000220814, relative residual = 1.60355e-05[0m
+Info	:  - Iteration 1192: absolute residual = 0.000216381, relative residual = 1.57135e-05[0m
+Info	:  - Iteration 1193: absolute residual = 0.000211235, relative residual = 1.53398e-05[0m
+Info	:  - Iteration 1194: absolute residual = 0.000206294, relative residual = 1.4981e-05[0m
+Info	:  - Iteration 1195: absolute residual = 0.000201277, relative residual = 1.46167e-05[0m
+Info	:  - Iteration 1196: absolute residual = 0.000195566, relative residual = 1.4202e-05[0m
+Info	:  - Iteration 1197: absolute residual = 0.000190908, relative residual = 1.38637e-05[0m
+Info	:  - Iteration 1198: absolute residual = 0.000184455, relative residual = 1.3395e-05[0m
+Info	:  - Iteration 1199: absolute residual = 0.000178898, relative residual = 1.29915e-05[0m
+Info	:  - Iteration 1200: absolute residual = 0.000172476, relative residual = 1.25252e-05[0m
+Info	:  - Iteration 1201: absolute residual = 0.000170225, relative residual = 1.23617e-05[0m
+Info	:  - Iteration 1202: absolute residual = 0.000167557, relative residual = 1.21679e-05[0m
+Info	:  - Iteration 1203: absolute residual = 0.000165392, relative residual = 1.20107e-05[0m
+Info	:  - Iteration 1204: absolute residual = 0.000163191, relative residual = 1.18509e-05[0m
+Info	:  - Iteration 1205: absolute residual = 0.000161254, relative residual = 1.17102e-05[0m
+Info	:  - Iteration 1206: absolute residual = 0.000158758, relative residual = 1.15289e-05[0m
+Info	:  - Iteration 1207: absolute residual = 0.000156921, relative residual = 1.13956e-05[0m
+Info	:  - Iteration 1208: absolute residual = 0.000154688, relative residual = 1.12334e-05[0m
+Info	:  - Iteration 1209: absolute residual = 0.000152745, relative residual = 1.10923e-05[0m
+Info	:  - Iteration 1210: absolute residual = 0.000150971, relative residual = 1.09635e-05[0m
+Info	:  - Iteration 1211: absolute residual = 0.000149056, relative residual = 1.08244e-05[0m
+Info	:  - Iteration 1212: absolute residual = 0.000147455, relative residual = 1.07081e-05[0m
+Info	:  - Iteration 1213: absolute residual = 0.00014544, relative residual = 1.05618e-05[0m
+Info	:  - Iteration 1214: absolute residual = 0.00014387, relative residual = 1.04478e-05[0m
+Info	:  - Iteration 1215: absolute residual = 0.000142018, relative residual = 1.03133e-05[0m
+Info	:  - Iteration 1216: absolute residual = 0.000140393, relative residual = 1.01953e-05[0m
+Info	:  - Iteration 1217: absolute residual = 0.000138764, relative residual = 1.0077e-05[0m
+Info	:  - Iteration 1218: absolute residual = 0.000137376, relative residual = 9.97622e-06[0m
+Info	:  - Iteration 1219: absolute residual = 0.000135774, relative residual = 9.85987e-06[0m
+Info	:  - Iteration 1220: absolute residual = 0.000134123, relative residual = 9.74e-06[0m
+Info	:  - Iteration 1221: absolute residual = 0.000132805, relative residual = 9.64426e-06[0m
+Info	:  - Iteration 1222: absolute residual = 0.000131362, relative residual = 9.53949e-06[0m
+Info	:  - Iteration 1223: absolute residual = 0.000130201, relative residual = 9.45513e-06[0m
+Info	:  - Iteration 1224: absolute residual = 0.000128727, relative residual = 9.34813e-06[0m
+Info	:  - Iteration 1225: absolute residual = 0.000127549, relative residual = 9.26259e-06[0m
+Info	:  - Iteration 1226: absolute residual = 0.00012623, relative residual = 9.16682e-06[0m
+Info	:  - Iteration 1227: absolute residual = 0.000125087, relative residual = 9.08381e-06[0m
+Info	:  - Iteration 1228: absolute residual = 0.000123828, relative residual = 8.99234e-06[0m
+Info	:  - Iteration 1229: absolute residual = 0.000122721, relative residual = 8.91194e-06[0m
+Info	:  - Iteration 1230: absolute residual = 0.00012154, relative residual = 8.82617e-06[0m
+Info	:  - Iteration 1231: absolute residual = 0.00012036, relative residual = 8.74048e-06[0m
+Info	:  - Iteration 1232: absolute residual = 0.000119101, relative residual = 8.64911e-06[0m
+Info	:  - Iteration 1233: absolute residual = 0.000117861, relative residual = 8.55904e-06[0m
+Info	:  - Iteration 1234: absolute residual = 0.000116697, relative residual = 8.47449e-06[0m
+Info	:  - Iteration 1235: absolute residual = 0.000115657, relative residual = 8.399e-06[0m
+Info	:  - Iteration 1236: absolute residual = 0.000114642, relative residual = 8.32527e-06[0m
+Info	:  - Iteration 1237: absolute residual = 0.000113611, relative residual = 8.25042e-06[0m
+Info	:  - Iteration 1238: absolute residual = 0.000112735, relative residual = 8.18681e-06[0m
+Info	:  - Iteration 1239: absolute residual = 0.000111784, relative residual = 8.11775e-06[0m
+Info	:  - Iteration 1240: absolute residual = 0.000110961, relative residual = 8.05796e-06[0m
+Info	:  - Iteration 1241: absolute residual = 0.000110119, relative residual = 7.99679e-06[0m
+Info	:  - Iteration 1242: absolute residual = 0.000109253, relative residual = 7.93393e-06[0m
+Info	:  - Iteration 1243: absolute residual = 0.000108413, relative residual = 7.87294e-06[0m
+Info	:  - Iteration 1244: absolute residual = 0.00010756, relative residual = 7.81099e-06[0m
+Info	:  - Iteration 1245: absolute residual = 0.000106667, relative residual = 7.74614e-06[0m
+Info	:  - Iteration 1246: absolute residual = 0.000105802, relative residual = 7.68331e-06[0m
+Info	:  - Iteration 1247: absolute residual = 0.000105031, relative residual = 7.62733e-06[0m
+Info	:  - Iteration 1248: absolute residual = 0.000104137, relative residual = 7.56239e-06[0m
+Info	:  - Iteration 1249: absolute residual = 0.000103347, relative residual = 7.50506e-06[0m
+Info	:  - Iteration 1250: absolute residual = 0.00010241, relative residual = 7.43702e-06[0m
+Info	:  - Iteration 1251: absolute residual = 0.000101445, relative residual = 7.36692e-06[0m
+Info	:  - Iteration 1252: absolute residual = 0.000100406, relative residual = 7.29149e-06[0m
+Info	:  - Iteration 1253: absolute residual = 9.93935e-05, relative residual = 7.21793e-06[0m
+Info	:  - Iteration 1254: absolute residual = 9.82989e-05, relative residual = 7.13844e-06[0m
+Info	:  - Iteration 1255: absolute residual = 9.73394e-05, relative residual = 7.06876e-06[0m
+Info	:  - Iteration 1256: absolute residual = 9.63534e-05, relative residual = 6.99716e-06[0m
+Info	:  - Iteration 1257: absolute residual = 9.54423e-05, relative residual = 6.93099e-06[0m
+Info	:  - Iteration 1258: absolute residual = 9.45325e-05, relative residual = 6.86493e-06[0m
+Info	:  - Iteration 1259: absolute residual = 9.36475e-05, relative residual = 6.80066e-06[0m
+Info	:  - Iteration 1260: absolute residual = 9.27209e-05, relative residual = 6.73337e-06[0m
+Info	:  - Iteration 1261: absolute residual = 9.18014e-05, relative residual = 6.6666e-06[0m
+Info	:  - Iteration 1262: absolute residual = 9.09549e-05, relative residual = 6.60512e-06[0m
+Info	:  - Iteration 1263: absolute residual = 9.00308e-05, relative residual = 6.53801e-06[0m
+Info	:  - Iteration 1264: absolute residual = 8.91609e-05, relative residual = 6.47484e-06[0m
+Info	:  - Iteration 1265: absolute residual = 8.82456e-05, relative residual = 6.40837e-06[0m
+Info	:  - Iteration 1266: absolute residual = 8.72401e-05, relative residual = 6.33536e-06[0m
+Info	:  - Iteration 1267: absolute residual = 8.62876e-05, relative residual = 6.26619e-06[0m
+Info	:  - Iteration 1268: absolute residual = 8.52176e-05, relative residual = 6.18848e-06[0m
+Info	:  - Iteration 1269: absolute residual = 8.41696e-05, relative residual = 6.11238e-06[0m
+Info	:  - Iteration 1270: absolute residual = 8.30894e-05, relative residual = 6.03393e-06[0m
+Info	:  - Iteration 1271: absolute residual = 8.20565e-05, relative residual = 5.95893e-06[0m
+Info	:  - Iteration 1272: absolute residual = 8.10479e-05, relative residual = 5.88568e-06[0m
+Info	:  - Iteration 1273: absolute residual = 8.00156e-05, relative residual = 5.81071e-06[0m
+Info	:  - Iteration 1274: absolute residual = 7.9123e-05, relative residual = 5.7459e-06[0m
+Info	:  - Iteration 1275: absolute residual = 7.82098e-05, relative residual = 5.67957e-06[0m
+Info	:  - Iteration 1276: absolute residual = 7.73173e-05, relative residual = 5.61477e-06[0m
+Info	:  - Iteration 1277: absolute residual = 7.63698e-05, relative residual = 5.54596e-06[0m
+Info	:  - Iteration 1278: absolute residual = 7.54614e-05, relative residual = 5.47999e-06[0m
+Info	:  - Iteration 1279: absolute residual = 7.4564e-05, relative residual = 5.41482e-06[0m
+Info	:  - Iteration 1280: absolute residual = 7.3653e-05, relative residual = 5.34866e-06[0m
+Info	:  - Iteration 1281: absolute residual = 7.2954e-05, relative residual = 5.2979e-06[0m
+Info	:  - Iteration 1282: absolute residual = 7.22442e-05, relative residual = 5.24635e-06[0m
+Info	:  - Iteration 1283: absolute residual = 7.1559e-05, relative residual = 5.1966e-06[0m
+Info	:  - Iteration 1284: absolute residual = 7.09307e-05, relative residual = 5.15097e-06[0m
+Info	:  - Iteration 1285: absolute residual = 7.02758e-05, relative residual = 5.10341e-06[0m
+Info	:  - Iteration 1286: absolute residual = 6.95755e-05, relative residual = 5.05256e-06[0m
+Info	:  - Iteration 1287: absolute residual = 6.89086e-05, relative residual = 5.00413e-06[0m
+Info	:  - Iteration 1288: absolute residual = 6.82743e-05, relative residual = 4.95806e-06[0m
+Info	:  - Iteration 1289: absolute residual = 6.76331e-05, relative residual = 4.9115e-06[0m
+Info	:  - Iteration 1290: absolute residual = 6.70286e-05, relative residual = 4.8676e-06[0m
+Info	:  - Iteration 1291: absolute residual = 6.64263e-05, relative residual = 4.82386e-06[0m
+Info	:  - Iteration 1292: absolute residual = 6.58741e-05, relative residual = 4.78376e-06[0m
+Info	:  - Iteration 1293: absolute residual = 6.53429e-05, relative residual = 4.74518e-06[0m
+Info	:  - Iteration 1294: absolute residual = 6.48798e-05, relative residual = 4.71155e-06[0m
+Info	:  - Iteration 1295: absolute residual = 6.43542e-05, relative residual = 4.67338e-06[0m
+Info	:  - Iteration 1296: absolute residual = 6.38707e-05, relative residual = 4.63827e-06[0m
+Info	:  - Iteration 1297: absolute residual = 6.33661e-05, relative residual = 4.60163e-06[0m
+Info	:  - Iteration 1298: absolute residual = 6.29214e-05, relative residual = 4.56934e-06[0m
+Info	:  - Iteration 1299: absolute residual = 6.2491e-05, relative residual = 4.53808e-06[0m
+Info	:  - Iteration 1300: absolute residual = 6.20573e-05, relative residual = 4.50659e-06[0m
+Info	:  - Iteration 1301: absolute residual = 6.16902e-05, relative residual = 4.47993e-06[0m
+Info	:  - Iteration 1302: absolute residual = 6.13076e-05, relative residual = 4.45214e-06[0m
+Info	:  - Iteration 1303: absolute residual = 6.0947e-05, relative residual = 4.42595e-06[0m
+Info	:  - Iteration 1304: absolute residual = 6.06131e-05, relative residual = 4.40171e-06[0m
+Info	:  - Iteration 1305: absolute residual = 6.02879e-05, relative residual = 4.37809e-06[0m
+Info	:  - Iteration 1306: absolute residual = 5.99531e-05, relative residual = 4.35378e-06[0m
+Info	:  - Iteration 1307: absolute residual = 5.96028e-05, relative residual = 4.32834e-06[0m
+Info	:  - Iteration 1308: absolute residual = 5.9275e-05, relative residual = 4.30454e-06[0m
+Info	:  - Iteration 1309: absolute residual = 5.89632e-05, relative residual = 4.2819e-06[0m
+Info	:  - Iteration 1310: absolute residual = 5.86638e-05, relative residual = 4.26015e-06[0m
+Info	:  - Iteration 1311: absolute residual = 5.83706e-05, relative residual = 4.23886e-06[0m
+Info	:  - Iteration 1312: absolute residual = 5.80749e-05, relative residual = 4.21739e-06[0m
+Info	:  - Iteration 1313: absolute residual = 5.77705e-05, relative residual = 4.19528e-06[0m
+Info	:  - Iteration 1314: absolute residual = 5.75232e-05, relative residual = 4.17732e-06[0m
+Info	:  - Iteration 1315: absolute residual = 5.72576e-05, relative residual = 4.15803e-06[0m
+Info	:  - Iteration 1316: absolute residual = 5.70129e-05, relative residual = 4.14026e-06[0m
+Info	:  - Iteration 1317: absolute residual = 5.67586e-05, relative residual = 4.1218e-06[0m
+Info	:  - Iteration 1318: absolute residual = 5.65159e-05, relative residual = 4.10417e-06[0m
+Info	:  - Iteration 1319: absolute residual = 5.62909e-05, relative residual = 4.08783e-06[0m
+Info	:  - Iteration 1320: absolute residual = 5.60761e-05, relative residual = 4.07224e-06[0m
+Info	:  - Iteration 1321: absolute residual = 5.58795e-05, relative residual = 4.05796e-06[0m
+Info	:  - Iteration 1322: absolute residual = 5.56823e-05, relative residual = 4.04364e-06[0m
+Info	:  - Iteration 1323: absolute residual = 5.54867e-05, relative residual = 4.02943e-06[0m
+Info	:  - Iteration 1324: absolute residual = 5.52784e-05, relative residual = 4.0143e-06[0m
+Info	:  - Iteration 1325: absolute residual = 5.5119e-05, relative residual = 4.00273e-06[0m
+Info	:  - Iteration 1326: absolute residual = 5.4954e-05, relative residual = 3.99075e-06[0m
+Info	:  - Iteration 1327: absolute residual = 5.48163e-05, relative residual = 3.98075e-06[0m
+Info	:  - Iteration 1328: absolute residual = 5.46568e-05, relative residual = 3.96916e-06[0m
+Info	:  - Iteration 1329: absolute residual = 5.4487e-05, relative residual = 3.95683e-06[0m
+Info	:  - Iteration 1330: absolute residual = 5.43508e-05, relative residual = 3.94694e-06[0m
+Info	:  - Iteration 1331: absolute residual = 5.42219e-05, relative residual = 3.93758e-06[0m
+Info	:  - Iteration 1332: absolute residual = 5.40903e-05, relative residual = 3.92803e-06[0m
+Info	:  - Iteration 1333: absolute residual = 5.39513e-05, relative residual = 3.91793e-06[0m
+Info	:  - Iteration 1334: absolute residual = 5.38268e-05, relative residual = 3.90889e-06[0m
+Info	:  - Iteration 1335: absolute residual = 5.36835e-05, relative residual = 3.89849e-06[0m
+Info	:  - Iteration 1336: absolute residual = 5.35551e-05, relative residual = 3.88916e-06[0m
+Info	:  - Iteration 1337: absolute residual = 5.34215e-05, relative residual = 3.87946e-06[0m
+Info	:  - Iteration 1338: absolute residual = 5.32955e-05, relative residual = 3.87031e-06[0m
+Info	:  - Iteration 1339: absolute residual = 5.31507e-05, relative residual = 3.85979e-06[0m
+Info	:  - Iteration 1340: absolute residual = 5.30197e-05, relative residual = 3.85028e-06[0m
+Info	:  - Iteration 1341: absolute residual = 5.2896e-05, relative residual = 3.8413e-06[0m
+Info	:  - Iteration 1342: absolute residual = 5.27616e-05, relative residual = 3.83153e-06[0m
+Info	:  - Iteration 1343: absolute residual = 5.26454e-05, relative residual = 3.8231e-06[0m
+Info	:  - Iteration 1344: absolute residual = 5.2502e-05, relative residual = 3.81269e-06[0m
+Info	:  - Iteration 1345: absolute residual = 5.2355e-05, relative residual = 3.80201e-06[0m
+Info	:  - Iteration 1346: absolute residual = 5.22122e-05, relative residual = 3.79164e-06[0m
+Info	:  - Iteration 1347: absolute residual = 5.21172e-05, relative residual = 3.78474e-06[0m
+Info	:  - Iteration 1348: absolute residual = 5.19871e-05, relative residual = 3.77529e-06[0m
+Info	:  - Iteration 1349: absolute residual = 5.18438e-05, relative residual = 3.76488e-06[0m
+Info	:  - Iteration 1350: absolute residual = 5.17072e-05, relative residual = 3.75497e-06[0m
+Info	:  - Iteration 1351: absolute residual = 5.15676e-05, relative residual = 3.74483e-06[0m
+Info	:  - Iteration 1352: absolute residual = 5.14191e-05, relative residual = 3.73404e-06[0m
+Info	:  - Iteration 1353: absolute residual = 5.1231e-05, relative residual = 3.72039e-06[0m
+Info	:  - Iteration 1354: absolute residual = 5.10791e-05, relative residual = 3.70935e-06[0m
+Info	:  - Iteration 1355: absolute residual = 5.08898e-05, relative residual = 3.6956e-06[0m
+Info	:  - Iteration 1356: absolute residual = 5.07248e-05, relative residual = 3.68362e-06[0m
+Info	:  - Iteration 1357: absolute residual = 5.0543e-05, relative residual = 3.67042e-06[0m
+Info	:  - Iteration 1358: absolute residual = 5.03604e-05, relative residual = 3.65716e-06[0m
+Info	:  - Iteration 1359: absolute residual = 5.01501e-05, relative residual = 3.64189e-06[0m
+Info	:  - Iteration 1360: absolute residual = 4.99316e-05, relative residual = 3.62602e-06[0m
+Info	:  - Iteration 1361: absolute residual = 4.97753e-05, relative residual = 3.61467e-06[0m
+Info	:  - Iteration 1362: absolute residual = 4.96407e-05, relative residual = 3.6049e-06[0m
+Info	:  - Iteration 1363: absolute residual = 4.95151e-05, relative residual = 3.59578e-06[0m
+Info	:  - Iteration 1364: absolute residual = 4.93842e-05, relative residual = 3.58627e-06[0m
+Info	:  - Iteration 1365: absolute residual = 4.92753e-05, relative residual = 3.57836e-06[0m
+Info	:  - Iteration 1366: absolute residual = 4.91433e-05, relative residual = 3.56877e-06[0m
+Info	:  - Iteration 1367: absolute residual = 4.9035e-05, relative residual = 3.56091e-06[0m
+Info	:  - Iteration 1368: absolute residual = 4.89246e-05, relative residual = 3.55289e-06[0m
+Info	:  - Iteration 1369: absolute residual = 4.88039e-05, relative residual = 3.54412e-06[0m
+Info	:  - Iteration 1370: absolute residual = 4.86752e-05, relative residual = 3.53478e-06[0m
+Info	:  - Iteration 1371: absolute residual = 4.85822e-05, relative residual = 3.52803e-06[0m
+Info	:  - Iteration 1372: absolute residual = 4.84937e-05, relative residual = 3.5216e-06[0m
+Info	:  - Iteration 1373: absolute residual = 4.83767e-05, relative residual = 3.5131e-06[0m
+Info	:  - Iteration 1374: absolute residual = 4.82881e-05, relative residual = 3.50667e-06[0m
+Info	:  - Iteration 1375: absolute residual = 4.81848e-05, relative residual = 3.49917e-06[0m
+Info	:  - Iteration 1376: absolute residual = 4.80826e-05, relative residual = 3.49175e-06[0m
+Info	:  - Iteration 1377: absolute residual = 4.79642e-05, relative residual = 3.48315e-06[0m
+Info	:  - Iteration 1378: absolute residual = 4.78601e-05, relative residual = 3.47559e-06[0m
+Info	:  - Iteration 1379: absolute residual = 4.77434e-05, relative residual = 3.46711e-06[0m
+Info	:  - Iteration 1380: absolute residual = 4.76214e-05, relative residual = 3.45826e-06[0m
+Info	:  - Iteration 1381: absolute residual = 4.75003e-05, relative residual = 3.44946e-06[0m
+Info	:  - Iteration 1382: absolute residual = 4.73885e-05, relative residual = 3.44134e-06[0m
+Info	:  - Iteration 1383: absolute residual = 4.72803e-05, relative residual = 3.43348e-06[0m
+Info	:  - Iteration 1384: absolute residual = 4.71556e-05, relative residual = 3.42443e-06[0m
+Info	:  - Iteration 1385: absolute residual = 4.70219e-05, relative residual = 3.41472e-06[0m
+Info	:  - Iteration 1386: absolute residual = 4.68765e-05, relative residual = 3.40416e-06[0m
+Info	:  - Iteration 1387: absolute residual = 4.67569e-05, relative residual = 3.39548e-06[0m
+Info	:  - Iteration 1388: absolute residual = 4.6615e-05, relative residual = 3.38517e-06[0m
+Info	:  - Iteration 1389: absolute residual = 4.64856e-05, relative residual = 3.37577e-06[0m
+Info	:  - Iteration 1390: absolute residual = 4.63475e-05, relative residual = 3.36574e-06[0m
+Info	:  - Iteration 1391: absolute residual = 4.62146e-05, relative residual = 3.35609e-06[0m
+Info	:  - Iteration 1392: absolute residual = 4.60792e-05, relative residual = 3.34626e-06[0m
+Info	:  - Iteration 1393: absolute residual = 4.59409e-05, relative residual = 3.33622e-06[0m
+Info	:  - Iteration 1394: absolute residual = 4.57957e-05, relative residual = 3.32567e-06[0m
+Info	:  - Iteration 1395: absolute residual = 4.56251e-05, relative residual = 3.31329e-06[0m
+Info	:  - Iteration 1396: absolute residual = 4.54633e-05, relative residual = 3.30153e-06[0m
+Info	:  - Iteration 1397: absolute residual = 4.52695e-05, relative residual = 3.28746e-06[0m
+Info	:  - Iteration 1398: absolute residual = 4.50961e-05, relative residual = 3.27487e-06[0m
+Info	:  - Iteration 1399: absolute residual = 4.49013e-05, relative residual = 3.26072e-06[0m
+Info	:  - Iteration 1400: absolute residual = 4.47203e-05, relative residual = 3.24758e-06[0m
+Info	:  - Iteration 1401: absolute residual = 4.45202e-05, relative residual = 3.23305e-06[0m
+Info	:  - Iteration 1402: absolute residual = 4.43263e-05, relative residual = 3.21897e-06[0m
+Info	:  - Iteration 1403: absolute residual = 4.40984e-05, relative residual = 3.20241e-06[0m
+Info	:  - Iteration 1404: absolute residual = 4.38532e-05, relative residual = 3.18461e-06[0m
+Info	:  - Iteration 1405: absolute residual = 4.36339e-05, relative residual = 3.16868e-06[0m
+Info	:  - Iteration 1406: absolute residual = 4.33794e-05, relative residual = 3.1502e-06[0m
+Info	:  - Iteration 1407: absolute residual = 4.31378e-05, relative residual = 3.13265e-06[0m
+Info	:  - Iteration 1408: absolute residual = 4.28596e-05, relative residual = 3.11245e-06[0m
+Info	:  - Iteration 1409: absolute residual = 4.26307e-05, relative residual = 3.09583e-06[0m
+Info	:  - Iteration 1410: absolute residual = 4.23435e-05, relative residual = 3.07498e-06[0m
+Info	:  - Iteration 1411: absolute residual = 4.20802e-05, relative residual = 3.05586e-06[0m
+Info	:  - Iteration 1412: absolute residual = 4.17619e-05, relative residual = 3.03274e-06[0m
+Info	:  - Iteration 1413: absolute residual = 4.1452e-05, relative residual = 3.01024e-06[0m
+Info	:  - Iteration 1414: absolute residual = 4.11257e-05, relative residual = 2.98654e-06[0m
+Info	:  - Iteration 1415: absolute residual = 4.07969e-05, relative residual = 2.96266e-06[0m
+Info	:  - Iteration 1416: absolute residual = 4.04953e-05, relative residual = 2.94076e-06[0m
+Info	:  - Iteration 1417: absolute residual = 4.01603e-05, relative residual = 2.91643e-06[0m
+Info	:  - Iteration 1418: absolute residual = 3.98561e-05, relative residual = 2.89434e-06[0m
+Info	:  - Iteration 1419: absolute residual = 3.95191e-05, relative residual = 2.86987e-06[0m
+Info	:  - Iteration 1420: absolute residual = 3.92246e-05, relative residual = 2.84848e-06[0m
+Info	:  - Iteration 1421: absolute residual = 3.88518e-05, relative residual = 2.82141e-06[0m
+Info	:  - Iteration 1422: absolute residual = 3.8516e-05, relative residual = 2.79702e-06[0m
+Info	:  - Iteration 1423: absolute residual = 3.81177e-05, relative residual = 2.7681e-06[0m
+Info	:  - Iteration 1424: absolute residual = 3.77523e-05, relative residual = 2.74156e-06[0m
+Info	:  - Iteration 1425: absolute residual = 3.73529e-05, relative residual = 2.71256e-06[0m
+Info	:  - Iteration 1426: absolute residual = 3.69117e-05, relative residual = 2.68052e-06[0m
+Info	:  - Iteration 1427: absolute residual = 3.65429e-05, relative residual = 2.65374e-06[0m
+Info	:  - Iteration 1428: absolute residual = 3.61322e-05, relative residual = 2.62391e-06[0m
+Info	:  - Iteration 1429: absolute residual = 3.57288e-05, relative residual = 2.59462e-06[0m
+Info	:  - Iteration 1430: absolute residual = 3.52534e-05, relative residual = 2.56009e-06[0m
+Info	:  - Iteration 1431: absolute residual = 3.4861e-05, relative residual = 2.5316e-06[0m
+Info	:  - Iteration 1432: absolute residual = 3.43275e-05, relative residual = 2.49285e-06[0m
+Info	:  - Iteration 1433: absolute residual = 3.38713e-05, relative residual = 2.45972e-06[0m
+Info	:  - Iteration 1434: absolute residual = 3.33588e-05, relative residual = 2.42251e-06[0m
+Info	:  - Iteration 1435: absolute residual = 3.2925e-05, relative residual = 2.39101e-06[0m
+Info	:  - Iteration 1436: absolute residual = 3.2461e-05, relative residual = 2.35731e-06[0m
+Info	:  - Iteration 1437: absolute residual = 3.20632e-05, relative residual = 2.32842e-06[0m
+Info	:  - Iteration 1438: absolute residual = 3.1631e-05, relative residual = 2.29704e-06[0m
+Info	:  - Iteration 1439: absolute residual = 3.12299e-05, relative residual = 2.26791e-06[0m
+Info	:  - Iteration 1440: absolute residual = 3.08287e-05, relative residual = 2.23877e-06[0m
+Info	:  - Iteration 1441: absolute residual = 3.05585e-05, relative residual = 2.21915e-06[0m
+Info	:  - Iteration 1442: absolute residual = 3.02866e-05, relative residual = 2.1994e-06[0m
+Info	:  - Iteration 1443: absolute residual = 3.00114e-05, relative residual = 2.17942e-06[0m
+Info	:  - Iteration 1444: absolute residual = 2.97808e-05, relative residual = 2.16267e-06[0m
+Info	:  - Iteration 1445: absolute residual = 2.95035e-05, relative residual = 2.14254e-06[0m
+Info	:  - Iteration 1446: absolute residual = 2.92622e-05, relative residual = 2.12501e-06[0m
+Info	:  - Iteration 1447: absolute residual = 2.89761e-05, relative residual = 2.10424e-06[0m
+Info	:  - Iteration 1448: absolute residual = 2.87438e-05, relative residual = 2.08736e-06[0m
+Info	:  - Iteration 1449: absolute residual = 2.84599e-05, relative residual = 2.06675e-06[0m
+Info	:  - Iteration 1450: absolute residual = 2.8226e-05, relative residual = 2.04976e-06[0m
+Info	:  - Iteration 1451: absolute residual = 2.79844e-05, relative residual = 2.03222e-06[0m
+Info	:  - Iteration 1452: absolute residual = 2.77678e-05, relative residual = 2.01649e-06[0m
+Info	:  - Iteration 1453: absolute residual = 2.75611e-05, relative residual = 2.00148e-06[0m
+Info	:  - Iteration 1454: absolute residual = 2.73324e-05, relative residual = 1.98487e-06[0m
+Info	:  - Iteration 1455: absolute residual = 2.71321e-05, relative residual = 1.97032e-06[0m
+Info	:  - Iteration 1456: absolute residual = 2.69268e-05, relative residual = 1.95542e-06[0m
+Info	:  - Iteration 1457: absolute residual = 2.67547e-05, relative residual = 1.94292e-06[0m
+Info	:  - Iteration 1458: absolute residual = 2.65438e-05, relative residual = 1.9276e-06[0m
+Info	:  - Iteration 1459: absolute residual = 2.63779e-05, relative residual = 1.91556e-06[0m
+Info	:  - Iteration 1460: absolute residual = 2.61904e-05, relative residual = 1.90194e-06[0m
+Info	:  - Iteration 1461: absolute residual = 2.60199e-05, relative residual = 1.88956e-06[0m
+Info	:  - Iteration 1462: absolute residual = 2.58502e-05, relative residual = 1.87724e-06[0m
+Info	:  - Iteration 1463: absolute residual = 2.56891e-05, relative residual = 1.86554e-06[0m
+Info	:  - Iteration 1464: absolute residual = 2.55254e-05, relative residual = 1.85365e-06[0m
+Info	:  - Iteration 1465: absolute residual = 2.53482e-05, relative residual = 1.84078e-06[0m
+Info	:  - Iteration 1466: absolute residual = 2.51647e-05, relative residual = 1.82746e-06[0m
+Info	:  - Iteration 1467: absolute residual = 2.49654e-05, relative residual = 1.81298e-06[0m
+Info	:  - Iteration 1468: absolute residual = 2.47857e-05, relative residual = 1.79994e-06[0m
+Info	:  - Iteration 1469: absolute residual = 2.45985e-05, relative residual = 1.78634e-06[0m
+Info	:  - Iteration 1470: absolute residual = 2.44308e-05, relative residual = 1.77416e-06[0m
+Info	:  - Iteration 1471: absolute residual = 2.42285e-05, relative residual = 1.75947e-06[0m
+Info	:  - Iteration 1472: absolute residual = 2.40436e-05, relative residual = 1.74604e-06[0m
+Info	:  - Iteration 1473: absolute residual = 2.38413e-05, relative residual = 1.73135e-06[0m
+Info	:  - Iteration 1474: absolute residual = 2.36417e-05, relative residual = 1.71685e-06[0m
+Info	:  - Iteration 1475: absolute residual = 2.3447e-05, relative residual = 1.70271e-06[0m
+Info	:  - Iteration 1476: absolute residual = 2.32456e-05, relative residual = 1.68809e-06[0m
+Info	:  - Iteration 1477: absolute residual = 2.30332e-05, relative residual = 1.67267e-06[0m
+Info	:  - Iteration 1478: absolute residual = 2.2827e-05, relative residual = 1.65769e-06[0m
+Info	:  - Iteration 1479: absolute residual = 2.26186e-05, relative residual = 1.64255e-06[0m
+Info	:  - Iteration 1480: absolute residual = 2.23803e-05, relative residual = 1.62525e-06[0m
+Info	:  - Iteration 1481: absolute residual = 2.21578e-05, relative residual = 1.60909e-06[0m
+Info	:  - Iteration 1482: absolute residual = 2.19166e-05, relative residual = 1.59158e-06[0m
+Info	:  - Iteration 1483: absolute residual = 2.16953e-05, relative residual = 1.57551e-06[0m
+Info	:  - Iteration 1484: absolute residual = 2.14429e-05, relative residual = 1.55718e-06[0m
+Info	:  - Iteration 1485: absolute residual = 2.11832e-05, relative residual = 1.53832e-06[0m
+Info	:  - Iteration 1486: absolute residual = 2.09246e-05, relative residual = 1.51954e-06[0m
+Info	:  - Iteration 1487: absolute residual = 2.06523e-05, relative residual = 1.49976e-06[0m
+Info	:  - Iteration 1488: absolute residual = 2.03966e-05, relative residual = 1.48119e-06[0m
+Info	:  - Iteration 1489: absolute residual = 2.01321e-05, relative residual = 1.46199e-06[0m
+Info	:  - Iteration 1490: absolute residual = 1.98805e-05, relative residual = 1.44372e-06[0m
+Info	:  - Iteration 1491: absolute residual = 1.96166e-05, relative residual = 1.42456e-06[0m
+Info	:  - Iteration 1492: absolute residual = 1.93564e-05, relative residual = 1.40566e-06[0m
+Info	:  - Iteration 1493: absolute residual = 1.90638e-05, relative residual = 1.38441e-06[0m
+Info	:  - Iteration 1494: absolute residual = 1.88012e-05, relative residual = 1.36534e-06[0m
+Info	:  - Iteration 1495: absolute residual = 1.85125e-05, relative residual = 1.34437e-06[0m
+Info	:  - Iteration 1496: absolute residual = 1.82305e-05, relative residual = 1.32389e-06[0m
+Info	:  - Iteration 1497: absolute residual = 1.79615e-05, relative residual = 1.30436e-06[0m
+Info	:  - Iteration 1498: absolute residual = 1.76887e-05, relative residual = 1.28455e-06[0m
+Info	:  - Iteration 1499: absolute residual = 1.74292e-05, relative residual = 1.26571e-06[0m
+Info	:  - Iteration 1500: absolute residual = 1.71634e-05, relative residual = 1.2464e-06[0m
+Info	:  - Iteration 1501: absolute residual = 1.69022e-05, relative residual = 1.22743e-06[0m
+Info	:  - Iteration 1502: absolute residual = 1.66044e-05, relative residual = 1.20581e-06[0m
+Info	:  - Iteration 1503: absolute residual = 1.63008e-05, relative residual = 1.18376e-06[0m
+Info	:  - Iteration 1504: absolute residual = 1.60002e-05, relative residual = 1.16193e-06[0m
+Info	:  - Iteration 1505: absolute residual = 1.57209e-05, relative residual = 1.14165e-06[0m
+Info	:  - Iteration 1506: absolute residual = 1.54382e-05, relative residual = 1.12112e-06[0m
+Info	:  - Iteration 1507: absolute residual = 1.51311e-05, relative residual = 1.09881e-06[0m
+Info	:  - Iteration 1508: absolute residual = 1.48707e-05, relative residual = 1.07991e-06[0m
+Info	:  - Iteration 1509: absolute residual = 1.45911e-05, relative residual = 1.05961e-06[0m
+Info	:  - Iteration 1510: absolute residual = 1.43147e-05, relative residual = 1.03953e-06[0m
+Info	:  - Iteration 1511: absolute residual = 1.40153e-05, relative residual = 1.01779e-06[0m
+Info	:  - Iteration 1512: absolute residual = 1.37347e-05, relative residual = 9.97412e-07[0m
+Info	: Computing final solution with isAlgebraic = 1[0m
+Info	: GPU Backend timings over 1530 iterations : min = 0.00108868 sec, max = 0.00146748 sec, avg = 0.00111892 sec.[0m
+Info	: GPU Backend performance : AVG : 108.608 GFLOP/s, MIN : 82.8111 GFLOP/s, MAX : 111.625 GFLOP/s, FLOP/Byte : inf GFLOP/Byte.[0m
+Getting final transmission solution
+Fetching solution from MAGMA backend
+Getting final total solution
+Info	: Done solving in 3.82897s[0m
+Info    : Writing './u_0.msh'...
+Info    : Done writing './u_0.msh'
+Info	: Time to save solution: 551 ms[0m
+WARNING! There are options you set that were not used!
+WARNING! could be spelling mistake, etc!
+There are 9 unused database options. They are:
+Option left: name:-backend value: magmaschur source: command line
+Option left: name:-fullmesh value: 1 source: command line
+Option left: name:-iopath (no value) source: command line
+Option left: name:-lc value: 0.07 source: command line
+Option left: name:-Lx value: 1.0 source: command line
+Option left: name:-Ly value: 1.0 source: command line
+Option left: name:-Lz value: 10.0 source: command line
+Option left: name:-nDom value: 400 source: command line
+Option left: name:-order value: 1 source: command line
