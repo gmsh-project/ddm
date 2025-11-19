@@ -9,7 +9,7 @@ sudo rm -i -r -f ~/Source/ddm/build/*
 cmake ./.. -DENABLE_MPI=ON -DENABLE_OPENMP=ON -DCMAKE_BUILD_TYPE=Release -DENABLE_MAGMA=ON -DENABLE_CUDSS=ON -DENABLE_SUPERLUDIST=ON -DENABLE_GINKGO=ON
 make
 sudo make install -j 16
-cd ~/Source/ddm/tutorials/helmholtz/3dWaveguide/build
+cd ~/Source/ddm/tutorials/helmholtz/3dFreeSpace/build
 rm ./u* || true
 rm Makefile || true
 rm CMakeCache.txt || true

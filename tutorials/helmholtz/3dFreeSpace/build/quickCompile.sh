@@ -6,7 +6,7 @@ cd ~/Source/fem/build
 sudo make install -j 16
 cd ~/Source/ddm/build
 sudo make install -j 16
-cd ~/Source/ddm/tutorials/helmholtz/3dWaveguide/build
+cd ~/Source/ddm/tutorials/helmholtz/3dFreeSpace/build
 #rm ./crustal* || true
 make
 rm -f ./log.txt || true
