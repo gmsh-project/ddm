@@ -612,7 +612,13 @@ namespace gmshddm
         }
         MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
         MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+        #ifdef USE_CUDA
         VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+        #else
+        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+        #endif
         std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
       } else {
         if (_rhsMat_m != _paddedMatrixSize) {
