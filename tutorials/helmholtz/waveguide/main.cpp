@@ -1,3 +1,4 @@
+#define THRUST_DEVICE_SYSTEM THRUST_DEVICE_SYSTEM_HIP
 #include "gmsh.h"
 
 #include <fstream>
