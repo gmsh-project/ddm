@@ -1400,7 +1400,7 @@ namespace gmshddm
       // Can desallocate everything but _d_X now  
       
       magma_free(_d_A);
-      magma_free(_d_Mult);
+      //magma_free(_d_Mult);
       // _d_A has G
       magma_malloc( (magma_ptr*) &_d_A, this->_ldda*_ldb*_numMatrices*sizeof(Magma_Scalar) );
       magma_malloc( (magma_ptr*) &_d_Mult,  this->_ldda * _numRhs * _numMatrices * sizeof(Magma_Scalar));
