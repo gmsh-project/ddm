@@ -25,6 +25,7 @@ namespace gmshddm
       InterfaceFieldInterface< T_Scalar >(name), _fields()
     {
       _fields.resize(domains.numberOfSubdomains());
+      std::cout << "Number of subdomains: " << domains.numberOfSubdomains() << std::endl;
 #ifdef DDMGPU
 //#pragma omp parallel for // Breaks MPI on Lucia ?? ?? ?? -> Probably because the tags don't aggree between MPI processes
 #endif

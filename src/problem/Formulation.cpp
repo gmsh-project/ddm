@@ -789,12 +789,16 @@ namespace gmshddm
 
       // If magma -> we suppose that we have lots of small domains -> //ise on the whole set of domains instead of per domains
       // If sparse -> We suppose that we have a few big domains -> //ise per domain
-      if(_gpuBackendType == gmshddm::problem::GPUBackendType::MAGMA) {
+      if(_gpuBackendType != gmshddm::problem::GPUBackendType::CUDSS) {
         std::cout << "Using MAGMA backend with maxThreads = 1" << std::endl;
         gmshfem::common::Options::instance()->maxThreads = 1;
         //omp_set_max_active_levels(2);
       } else {
-        // gmshfem::common::Options::instance()->maxThreads = omp_get_max_threads();
+#ifdef HAVE_OPENMP
+        gmshfem::common::Options::instance()->maxThreads = omp_get_max_threads();
+#else
+        gmshfem::common::Options::instance()->maxThreads = 1;
+#endif
         //omp_set_max_active_levels(2);
       }
 
