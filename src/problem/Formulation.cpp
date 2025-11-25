@@ -35,6 +35,10 @@
 #include <petsc.h>
 #endif
 
+#ifdef HAVE_OPENMP
+#include <omp.h>
+#endif
+
 namespace gmshddm
 {
 
