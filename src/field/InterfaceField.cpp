@@ -27,7 +27,8 @@ namespace gmshddm
       _fields.resize(domains.numberOfSubdomains());
       std::cout << "Number of subdomains: " << domains.numberOfSubdomains() << std::endl;
 #ifdef DDMGPU
-//#pragma omp parallel for // Breaks MPI on Lucia ?? ?? ?? -> Probably because the tags don't aggree between MPI processes
+#ifdef HAVE_OPENMP
+#endif
 #endif
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
