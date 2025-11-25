@@ -1211,9 +1211,9 @@ namespace gmshddm
       }
 
       magma_free(_d_B);
-      magma_free(_d_M12);
-      magma_free(_d_D);
-      magma_free(_d_E);
+      // magma_free(_d_M12);
+      // magma_free(_d_D);
+      // magma_free(_d_E);
 
       size_t freeMem, totalMem;
       #ifdef USE_CUDA
