@@ -4,6 +4,10 @@
 #include <sys/stat.h>
 #include <chrono>
 
+#ifdef HAVE_OPENMP
+#include <omp.h>
+#endif
+
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/MPIInterface.h>
