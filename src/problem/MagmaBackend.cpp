@@ -593,7 +593,15 @@ namespace gmshddm
 
       if (useSparseMult) { // Sparse
         MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
+        
+        #ifdef USE_CUDA
         MatSetType(_sparseFullMatrix, MATSEQAIJCUSPARSE);
+        #elif defined(USE_HIP)
+        MatSetType(_sparseFullMatrix, MATSEQAIJHIPSPARSE);
+        #else
+        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+        #endif
+        
         MatSetSizes(_sparseFullMatrix, _lddMult * this->_numMatrices, _lddb * this->_numMatrices, PETSC_DECIDE, PETSC_DECIDE);
         size_t sparseCount = 0;
         for (size_t i = 0; i < this->_numMatrices; ++i) {
