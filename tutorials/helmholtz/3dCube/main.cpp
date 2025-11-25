@@ -14,6 +14,10 @@
 #include <gmshfem/gmshfemDefines.h>
 #include <gmshddm/Options.h>
 
+#ifdef HAVE_OPENMP
+#include <omp.h>
+#endif
+
 using namespace gmshddm;
 using namespace gmshddm::common;
 using namespace gmshddm::domain;
