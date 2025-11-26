@@ -402,6 +402,7 @@ if(ENABLE_MAGMA)
       find_package( HIP QUIET)
       if (HIP_FOUND)
         set_config_option("HIP" USE_HIP)
+        set(CMAKE_HIP_ARCHITECTURES gfx90a)
         message( STATUS "HIP Version ${HIP_VERSION}" )
         message( STATUS "HIP_INCLUDE_DIRS:   ${HIP_INCLUDE_DIRS}"   )
         message( STATUS "GPU_TARGET:  ${GPU_TARGET}"   )
@@ -535,6 +536,13 @@ if (ENABLE_GINKGO)
     message(WARNING "Could not find Ginkgo library. Disabling Ginkgo.")
   endif()
 endif()
+
+if (DEFINED ENV{CRAY_MPICH_ROOTDIR})
+  list(APPEND EXTRA_INCS "$ENV{MPICH_DIR}/include")
+  link_directories("$ENV{MPICH_DIR}/lib")
+  link_directories("$ENV{CRAY_MPICH_ROOTDIR}/gtl/lib")
+  list(APPEND EXTRA_LIBS -lmpi_gtl_hsa)
+endif() 
 
 #----------------------------------
 #
