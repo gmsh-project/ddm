@@ -4,10 +4,6 @@
 #include <sys/stat.h>
 #include <chrono>
 
-#ifdef HAVE_OPENMP
-#include <omp.h>
-#endif
-
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
 #include <gmshddm/MPIInterface.h>
@@ -133,6 +129,19 @@ int main(int argc, char **argv)
   GmshDdm gmshDdm(argc, argv);
 
   double pi = 3.14159265359;
+
+  std::cout << "OPENMP TEST" << std::endl;
+
+  std::cout << "Without parallel region" << std::endl;
+  for (size_t i = 0; i < 8; i++){
+    std::cout << " i = " << i << std::endl;
+  }
+
+  std::cout << "With parallel region" << std::endl;
+  #pragma omp parallel for
+  for (size_t i = 0; i < 8; i++){
+    std::cout << " i = " << i << std::endl;
+  }
 
   unsigned int nDom = 3;
   gmshDdm.userDefinedParameter(nDom, "nDom");
