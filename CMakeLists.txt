@@ -570,8 +570,6 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/gmshddmDefines.h.in ${CMAK
 
 include_directories(${EXTRA_INCS} ${CMAKE_CURRENT_BINARY_DIR}/common/)
 
-set(CMAKE_VERBOSE_MAKEFILE ON)
-
 # shared lib
 
 include(GNUInstallDirs)
