@@ -140,8 +140,6 @@ if(ENABLE_OPENMP)
   endif()
 endif()
 
-set(CMAKE_VERBOSE_MAKEFILE ON)
-
 if(APPLE AND EXISTS "/usr/local/opt/libomp")
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Xpreprocessor -fopenmp -I/usr/local/opt/libomp/include")
   list(APPEND EXTRA_LIBS "-L/usr/local/opt/libomp/lib -lomp")
