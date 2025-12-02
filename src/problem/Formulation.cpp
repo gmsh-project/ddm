@@ -21,6 +21,7 @@
 
 #include <regex>
 #include <gmshfem/SolverMonitor.h>
+#include "FormulationAPI.h"
 
 #ifdef HAVE_MPI
 #include <mpi.h>

@@ -37,6 +37,10 @@ namespace gmshddm
 
   namespace problem
   {
+    
+    // Forward declaration for custom RHS.
+    template< typename T_Scalar >
+    class FormulationMultiFieldPetsc;
 
     template< class T_Scalar >
     int MatVectProductA(Mat A, Vec X, Vec Y);
@@ -198,6 +202,13 @@ namespace gmshddm
 
       void setSolutionIntoInterfaceFields(const std::vector< T_Scalar > &solution);
 
+      PetscErrorCode createBatchedInterfaceMatrix(size_t numRHS, Mat* out);
+      PetscErrorCode solveAllVolumeAndExtractRhsAPI(const FormulationMultiFieldPetsc<T_Scalar> &customRHS, Mat outputInterfaceRHS);
+      PetscErrorCode computeBatchFinalSolutionAPI(const FormulationMultiFieldPetsc<T_Scalar> &customRHS, FormulationMultiFieldPetsc<T_Scalar> &outputVolumeSol, Mat gSolved);
+      size_t getLocalGSize() const {
+        return this->algebraicHelpers.localGsize;
+      }
+      void forceUpdateMatricesInSubdomainSolvers();
 
       unsigned int numberOfIterations() const;
 
