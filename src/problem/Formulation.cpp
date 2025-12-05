@@ -939,7 +939,7 @@ namespace gmshddm
                 if(recv) {
                   dofKeys[currentSubdomain][currentInterface][currentField]->resize(dofs.size());
                   if(dofs.size()) {
-                    gmshfem::msg::info << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << dofs.size() << gmshfem::msg::endl;
+                    gmshfem::msg::debug << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << tagJI << " size=" << dofs.size() << gmshfem::msg::endl;
                     MPI_Request req;
                     MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), tagJI, MPI_COMM_WORLD, &req);
                     requests.push_back(req);
@@ -959,7 +959,7 @@ namespace gmshddm
                   // set dofs to the associated field
                   (*itField->second)(j, idom).setUnknownDofVector(dofs);
                   if(dofs.size()) {
-                    gmshfem::msg::info << "MPI_Send dofs rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << dofs.size() << gmshfem::msg::endl;
+                    gmshfem::msg::debug << "MPI_Send dofs rank=" << MPI_Rank << " dest=" << mpi::rankOfSubdomain(j) << " tag=" << tagIJ << " size=" << dofs.size() << gmshfem::msg::endl;
                     MPI_Send(&myDofKeys[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), tagIJ, MPI_COMM_WORLD);
                   }
                 }
@@ -3289,7 +3289,7 @@ namespace gmshddm
 
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
-          std::cout << "Setting up g_ij for subdomain " << idom << " on rank " << mpi::getMPIRank() << std::endl;
+          //std::cout << "Setting up g_ij for subdomain " << idom << " on rank " << mpi::getMPIRank() << std::endl;
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
