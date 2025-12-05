@@ -73,7 +73,6 @@ namespace gmshddm
             row++;
         }
 
-      std::cout << "volSize: " << volSize << ", interfaceSize: " << interfaceSize << std::endl;
       auto err = MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, volSize, interfaceSize, rows.data(), cols.data(), vals.data(), &P);
       Mat femPetsc = mat.getPetsc();
       Mat AP;
