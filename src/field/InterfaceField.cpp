@@ -7,6 +7,8 @@
 
 #include <gmshfem/Exception.h>
 
+#include <gmsh.h>
+
 namespace gmshddm
 {
 
@@ -25,7 +27,8 @@ namespace gmshddm
       InterfaceFieldInterface< T_Scalar >(name), _fields()
     {
       _fields.resize(domains.numberOfSubdomains());
-      std::cout << "Number of subdomains: " << domains.numberOfSubdomains() << std::endl;
+      std::vector<int> elementTypes;
+      gmsh::model::mesh::getElementTypes(elementTypes);
 #ifdef DDMGPU
 #ifdef HAVE_OPENMP
 #endif
@@ -33,7 +36,7 @@ namespace gmshddm
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
           //std::cout << "Inserting field " << this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first) << std::endl;
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree/*, 128*/);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree, "", GMSHFEM_DOF_MEMORY_POOL_SIZE, elementTypes);
         }
       }
     }
