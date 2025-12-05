@@ -36,9 +36,11 @@ namespace gmshddm
       void *raw_memory = operator new[](numOfFields * sizeof(gmshfem::field::Field< T_Scalar, T_Form >));
       _fieldArray = static_cast<gmshfem::field::Field< T_Scalar, T_Form > *>(raw_memory);
       _numOfFields = numOfFields;
+      std::vector<int> elementTypes;
+      gmsh::model::mesh::getElementTypes(elementTypes);
 #pragma omp parallel for
       for(size_t i = 0; i < _numOfFields; ++i) {
-        new (&_fieldArray[i]) gmshfem::field::Field< T_Scalar, T_Form >(name + "_" + std::to_string(i), domains(i), type, degree);
+        new (&_fieldArray[i]) gmshfem::field::Field< T_Scalar, T_Form >(name + "_" + std::to_string(i), domains(i), type, degree, "", GMSHFEM_DOF_MEMORY_POOL_SIZE, elementTypes);
       }
 #else
       _useVector = true;
