@@ -37,7 +37,7 @@ namespace gmshddm
       magma_init();
 
       // Determine the device ID to use given the current MPI rank
-      int myDeviceID;
+      PetscInt myDeviceID;
       PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
       std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
       magma_queue_create( myDeviceID, &_queue );
@@ -353,7 +353,6 @@ namespace gmshddm
       #endif
     }
 
-    // Salut Roland de demain je crois que c'est ici le pb hihihi
     template< class T_Scalar >
     void MagmaSchurBackend<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGsize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes)
     {
@@ -361,7 +360,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      std::cout << "Creating outgoing G volumes for Magma backend" << std::endl;
+      std::cout << "Creating outgoing G volumes for Magma Schur backend" << std::endl;
       
       std::vector<PetscInt> interfIndices;
       std::vector<PetscInt> shiftedIndices;
@@ -764,10 +763,10 @@ namespace gmshddm
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         
-        magma_zgetmatrix(this->_lda, _ldb*_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
+        magma_zgetmatrix(this->_lda, (size_t)_ldb*(size_t)_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
         
         magma_zset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, _numMatrices, _queue );
-        magma_zsetmatrix(_ldb, this->_lda * _numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);;
+        magma_zsetmatrix(_ldb, (size_t)this->_lda * (size_t)_numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);;
         magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
         
         //magma_zset_pointer( _dM21_array, _d_M21, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
@@ -786,10 +785,10 @@ namespace gmshddm
         // magma_zprint_gpu( this->_lddb, _ldb*_numMatrices, _d_A, this->_lddb, _queue);
 
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_cgetmatrix(this->_lda, _ldb*_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
+        magma_cgetmatrix(this->_lda, (size_t)_ldb*(size_t)_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
         magma_cset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, _numMatrices, _queue );
-        magma_csetmatrix(_ldb, this->_lda * _numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);
-        magma_cset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
+        magma_csetmatrix(_ldb, (size_t)this->_lda * (size_t)_numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);
+        magma_cset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*(size_t)this->_lda, _numMatrices, _queue );
 
         magmablas_cgemm_batched(MagmaNoTrans, MagmaNoTrans, _BSize, _BSize, _ASize, MAGMA_C_MAKE(1.0,0.0), _dX_array, _lddb, _d_Mult_array, this->_ldda, MAGMA_C_MAKE(0.0,0.0),  _dA_array, _lddb, _numMatrices, _queue);
 
@@ -1302,32 +1301,32 @@ namespace gmshddm
       std::cout << " - localGSize :  " << localGSize << std::endl;
       magma_free(_d_X);
       magma_free(_d_B);
-      magma_malloc( (magma_ptr*) &_d_X, _lddb * _numRhs * _numMatrices * sizeof(Magma_Scalar) );
-      magma_malloc( (magma_ptr*) &_d_B, _lddb * _numRhs * _numMatrices * sizeof(Magma_Scalar) );
+      magma_malloc( (magma_ptr*) &_d_X, (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices * sizeof(Magma_Scalar) );
+      magma_malloc( (magma_ptr*) &_d_B, (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices * sizeof(Magma_Scalar) );
       void* zeroedX = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_numRhs*(size_t)_numMatrices);
       if (zeroedX == NULL) {
         throw gmshfem::common::Exception("Failed to allocate memory for zeroedX");
       }
-      magma_setvector(this->_lddb*_numRhs*_numMatrices, sizeof(Magma_Scalar), zeroedX, 1, _d_X, 1, _queue);
-      magma_setvector(this->_lddb*_numRhs*_numMatrices, sizeof(Magma_Scalar), zeroedX, 1, _d_B, 1, _queue);
+      magma_setvector((size_t)this->_lddb*(size_t)_numRhs*(size_t)_numMatrices, sizeof(Magma_Scalar), zeroedX, 1, _d_X, 1, _queue);
+      magma_setvector((size_t)this->_lddb*(size_t)_numRhs*(size_t)_numMatrices, sizeof(Magma_Scalar), zeroedX, 1, _d_B, 1, _queue);
       free(zeroedX);
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
-        magma_zset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
+        magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, _numMatrices, _queue );
+        magma_zset_pointer( _dB_array, _d_B, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, _numMatrices, _queue );
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_cset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
-        magma_cset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
+        magma_cset_pointer( _dX_array, _d_X, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, _numMatrices, _queue );
+        magma_cset_pointer( _dB_array, _d_B, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, _numMatrices, _queue );
       }
       #ifdef USE_CUDA
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
       #endif
       #ifdef USE_HIP
-      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
-      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1,  _lddb * _numRhs * _numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1,  (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices, (PetscScalar*)_d_X, &_d_X_Petsc);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1,  (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
       #endif
 
-      std::vector< PetscInt > inputIndices;
+      std::vector< PetscInt > inputIndices; // Might be an overflow here ...
       PetscInt rstart, rend;
       VecGetOwnershipRange(Gread, &rstart, &rend);
       PetscInt localSize = rend - rstart;
@@ -1339,7 +1338,7 @@ namespace gmshddm
       // TODO ADAPT TO MULTI RHS !!!!!
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         for (size_t j = 0; j < _localGsSize[_ids[i]]; ++j) {
-          inputIndices.push_back(i * _lddb + j);
+          inputIndices.push_back(i * (size_t)_lddb + j);
         }
       }
       std::cout << " - inputIndices size :  " << inputIndices.size() << std::endl;
