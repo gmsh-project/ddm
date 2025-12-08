@@ -253,13 +253,13 @@ namespace gmshddm
       // Create "Full" PetscMPIVector
       #ifdef USE_CUDA
       VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, this->_numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
-      _outgoingGVolumeVec = &outgoingGVolumeVec;
       #elif defined(USE_HIP)
       VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, this->_numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
       #endif
+      _outgoingGVolumeVec = &outgoingGVolumeVec;
       for (size_t i = 0; i < this->_numMatrices; i++){
         #ifdef USE_CUDA
         VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
