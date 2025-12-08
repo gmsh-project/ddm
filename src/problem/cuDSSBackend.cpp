@@ -25,7 +25,7 @@ namespace gmshddm
       // If we use cuDSS, we assume we use CUDA
       PetscDeviceCreate(PETSC_DEVICE_CUDA, PETSC_DECIDE, &_device);
       PetscDeviceView(_device, NULL);
-      int myDeviceID;
+      PetscInt myDeviceID;
       PetscDeviceGetDeviceId(_device, &myDeviceID); // If there is only one device, use it
       std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
       // TODO How do I select the cuda device to use in cuDSS? -> Petsc calls cudaSetDevice internally, so I don't need to do it here (I think)
