@@ -601,8 +601,8 @@ namespace gmshddm
         #else
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
         #endif
-        
-        MatSetSizes(_sparseFullMatrix, _lddMult * this->_numMatrices, _lddb * this->_numMatrices, PETSC_DECIDE, PETSC_DECIDE);
+        std::cout << "Matrix size : " << _lddMult * this->_numMatrices << " x " << _lddb * this->_numMatrices << std::endl; 
+        MatSetSizes(_sparseFullMatrix, (size_t)_lddMult * (size_t)this->_numMatrices, (size_t)_lddb * (size_t)this->_numMatrices, PETSC_DECIDE, PETSC_DECIDE);
         size_t sparseCount = 0;
         for (size_t i = 0; i < this->_numMatrices; ++i) {
           auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
