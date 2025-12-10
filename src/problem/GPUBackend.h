@@ -37,6 +37,7 @@ namespace gmshddm
       GINKGO,
       SUPERLU,
       MAGMASCHUR,
+      ROCM,
       NONE
     };
 
@@ -46,6 +47,7 @@ namespace gmshddm
       {"ginkgo", GPUBackendType::GINKGO},
       {"superlu", GPUBackendType::SUPERLU},
       {"magmaschur", GPUBackendType::MAGMASCHUR},
+      {"rocm", GPUBackendType::ROCM},
       {"none", GPUBackendType::NONE}
     };
 
