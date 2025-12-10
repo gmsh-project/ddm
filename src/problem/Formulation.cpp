@@ -71,7 +71,7 @@ namespace gmshddm
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, GPUBackendType backend, bool useGPUMRES, bool useSparseMult) :
       _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
-#if defined(HAVE_MAGMA) || defined(HAVE_CUDSS)
+#if defined(HAVE_MAGMA) || defined(HAVE_CUDSS) || defined(HAVE_ROCM)
       _gpuBackendType = backend;
       if (backend == GPUBackendType::NONE) {
         std::cout << "NO GPU USED !" << std::endl;

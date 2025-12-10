@@ -12,6 +12,7 @@
 #cmakedefine HAVE_PETSC
 #cmakedefine HAVE_MPI
 #cmakedefine HAVE_MAGMA
+#cmakedefine HAVE_ROCM
 #cmakedefine HAVE_CUDSS
 #cmakedefine HAVE_SUPERLUDIST
 #cmakedefine HAVE_GINKGO
