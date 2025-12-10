@@ -98,6 +98,10 @@ namespace gmshddm
           gmshfem::msg::print << "Using MAGMASCHUR as a GPU Backend." << gmshfem::msg::endl;
           _useGPUMRES = true; // MAGMASCHUR uses GPUMRES
           _useSparseMult = false; 
+        } else if (backend == GPUBackendType::ROCM) {
+          gmshfem::msg::print << "Using ROCM as a GPU Backend." << gmshfem::msg::endl;
+          _useGPUMRES = true;
+          _useSparseMult = true;
         } else if (backend == GPUBackendType::MAGMA) {
           gmshfem::msg::print << "Using MAGMA as a GPU Backend." << gmshfem::msg::endl;
         } else {
@@ -106,6 +110,12 @@ namespace gmshddm
         
         #ifdef USE_CUDA
         gmshfem::msg::print << "Using CUDA." << gmshfem::msg::endl;
+        if (backend == GPUBackendType::ROCM) {
+          throw gmshfem::common::Exception("ROCM backend is not compatible with CUDA.");
+          _useGPU = false;
+          _useGPUMRES = false;
+          _useSparseMult = false;
+        }
         #elif defined(USE_HIP)
         if (backend == GPUBackendType::CUDSS) {
           throw gmshfem::common::Exception("CUDSS backend is not compatible with HIP.");
@@ -137,6 +147,12 @@ namespace gmshddm
           _useGPUMRES = true; // MAGMASCHUR uses GPUMRES
           _useSparseMult = true; // MAGMASCHUR uses sparse multiplication
           _gpuBackend = new MagmaSchurBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
+          break;
+
+        case GPUBackendType::ROCM:
+          _useGPUMRES = true;
+          _useSparseMult = true;
+          _gpuBackend = new rocBlasBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
           break;
 
         default:
