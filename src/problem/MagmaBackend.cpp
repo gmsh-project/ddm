@@ -127,10 +127,10 @@ namespace gmshddm
       this->_lda = _paddedMatrixSize;
       this->_ldda = magma_roundup(_paddedMatrixSize, 32);
 
-      this->gflops = ( FLOPS_ZGETRS( _lda, 1 ) ) / 1e9 * this->_numMatrices;
-
       _ldx = this->_lda;
       _lddx = this->_ldda;
+
+      this->gflops = ( FLOPS_ZGETRS( _ldx, 1 ) ) / 1e9 * this->_numMatrices;
 
       // Allocate host memory
       _sizeA = (size_t)this->_lda*(size_t)this->_lda*(size_t)this->_numMatrices;
