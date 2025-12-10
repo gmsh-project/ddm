@@ -367,7 +367,7 @@ namespace gmshddm
         VecGetSize(vector, &n);
         VecGetArray(vector, &petscArray);
         for (PetscInt j = 0; j < n; ++j) {
-          petscArray[j] = PetscScalar(_h_X[i*_ldx + j].x, _h_X[i*_ldx + j].y);
+          petscArray[j] = PetscScalar(_h_X[i*_ldx + j].real(), _h_X[i*_ldx + j].imag());
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
@@ -391,7 +391,7 @@ namespace gmshddm
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < m; ++k) {
             PetscScalar value;
-            MatSetValue(matrix, k, j, PetscScalar(_h_X[i*_ldx*_numRhs + j*_ldx + k].x, _h_X[i*_ldx*_numRhs + j*_ldx + k].y) , INSERT_VALUES);
+            MatSetValue(matrix, k, j, PetscScalar(_h_X[i*_ldx*_numRhs + j*_ldx + k].real(), _h_X[i*_ldx*_numRhs + j*_ldx + k].imag()) , INSERT_VALUES);
           }
         }
       }
@@ -436,7 +436,7 @@ namespace gmshddm
       // ONLY WORKS WITH 1 RHS
       _requiredMemory += _lddb * this->_numMatrices * sizeof(rocm_Scalar); // For the multiplication
       std::cout << " TOTAL MEM USAGE : " << _requiredMemory / 1e9 << std::endl;
-      magma_malloc( (magma_ptr*) &_d_B, _lddb*1*this->_numMatrices*sizeof(rocm_Scalar) );
+      hipMalloc( (void**)&_d_B, _lddb*1*this->_numMatrices*sizeof(rocm_Scalar) );
 
       if (useSparseMult) { // Sparse
         MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
@@ -565,7 +565,7 @@ namespace gmshddm
         info = rocsolver_cgesv_strided_batched(_queue, _paddedMatrixSize, _numRhs, _d_A, this->_lda, this->_lda*_paddedMatrixSize, _d_ipiv, this->_lda, _d_X, _ldx, _ldx*_numRhs, _d_info_array, this->_numMatrices);
       }
       if (info != 0) {
-        printf("magma_zgesv_batched returned argument error %lld: %s.\n", (long long) info, magma_strerror( info ));
+        throw gmshfem::common::Exception("Error during rocBlasBackend::factAndSolve");
       }
       // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
       //   if (_MPI_RANK == 0) {
@@ -597,7 +597,7 @@ namespace gmshddm
         //magma_zprint_gpu( _lddx, this->_numMatrices, _d_X, _lddx, _queue);
       } else {
         float alpha = -1.0;  
-        info = magma_cgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, this->_lda, _dX_array, _lddx, _d_info_array, this->_numMatrices ,_queue);
+        info = rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _paddedMatrixSize, _numRhs, _d_A, this->_lda, this->_lda*_paddedMatrixSize, _d_ipiv, this->_lda, _d_X, _ldx, _ldx*_numRhs, this->_numMatrices);
         rocblas_csscal(_queue, this->_numMatrices * _lddx, &alpha, _d_X, 1);
       }
       // test
