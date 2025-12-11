@@ -38,6 +38,7 @@ namespace gmshddm
       SUPERLU,
       MAGMASCHUR,
       ROCM,
+      ROCMSCHUR,
       NONE
     };
 
@@ -48,6 +49,7 @@ namespace gmshddm
       {"superlu", GPUBackendType::SUPERLU},
       {"magmaschur", GPUBackendType::MAGMASCHUR},
       {"rocm", GPUBackendType::ROCM},
+      {"rocmschur", GPUBackendType::ROCMSCHUR},
       {"none", GPUBackendType::NONE}
     };
 

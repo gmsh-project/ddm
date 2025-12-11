@@ -12,7 +12,8 @@ set(SRC
   MagmaSchurBackend.cpp
 #  GinkgoBackend.cpp
 #  superLUBackend.cpp
-  rocBlasBackend.cpp
+  RocBlasBackend.cpp
+  RocBlasSchurBackend.cpp
   GPUBackend.cpp
 )
 
