@@ -57,8 +57,8 @@ namespace gmshddm
     class RocBlasBackend: public GPUBackend<T_Scalar>
     {
       public:
-        using rocm_Scalar = typename rocmTypes<T_Scalar>::rocm_Scalar;
-        using rocm_Pointer = typename rocmTypes<T_Scalar>::rocm_Pointer;
+        using Rocm_Scalar = typename RocmTypes<T_Scalar>::Rocm_Scalar;
+        using Rocm_Pointer = typename RocmTypes<T_Scalar>::Rocm_Pointer;
         RocBlasBackend(bool useGPUMRES, bool sprseMult, int MPI_RANK);
         ~RocBlasBackend();
 
@@ -99,17 +99,17 @@ namespace gmshddm
         // h_A -> Matrix of the systems
         // h_B -> RHS of the systems
         // h_Mult -> Compute RHS
-        rocm_Scalar *_h_A = NULL;
-        rocm_Scalar *_h_B = NULL;
-        rocm_Scalar *_h_X = NULL;
-        rocm_Scalar *_h_Mult = NULL;
-        rocm_Pointer _d_A, _d_B, _d_X, _d_Mult;
+        Rocm_Scalar *_h_A = NULL;
+        Rocm_Scalar *_h_B = NULL;
+        Rocm_Scalar *_h_X = NULL;
+        Rocm_Scalar *_h_Mult = NULL;
+        Rocm_Pointer _d_A, _d_B, _d_X, _d_Mult;
         rocblas_int _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         rocblas_int *_ipiv, *_info;
         rocblas_int *_d_ipiv, *_d_info_array;
-        rocm_Scalar **_dA_array = NULL;
-        rocm_Scalar **_dB_array = NULL;
-        rocm_Scalar **_dX_array = NULL;
+        Rocm_Scalar **_dA_array = NULL;
+        Rocm_Scalar **_dB_array = NULL;
+        Rocm_Scalar **_dX_array = NULL;
 
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
@@ -117,8 +117,8 @@ namespace gmshddm
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
 
-        rocm_Scalar **_d_Mult_array = NULL;
-        rocm_Scalar **_hB_array = NULL;
+        Rocm_Scalar **_d_Mult_array = NULL;
+        Rocm_Scalar **_hB_array = NULL;
 
         rocblas_int **_d_ipiv_array = NULL;
 
