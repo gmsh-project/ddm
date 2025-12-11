@@ -1,6 +1,6 @@
 #include <gmshfem/Message.h>
 #include "gmshddmDefines.h"
-#include "rocBlasBackend.h"
+#include "RocBlasBackend.h"
 #include "MPIInterface.h"
 #include "GmshDdm.h"
 #include <fstream>
@@ -17,7 +17,7 @@ namespace gmshddm
   namespace problem 
   {
     template< class T_Scalar >
-    rocBlasBackend<T_Scalar>::rocBlasBackend(bool GPUMRES, bool sparseMult, int MPI_RANK)
+    RocBlasBackend<T_Scalar>::RocBlasBackend(bool GPUMRES, bool sparseMult, int MPI_RANK)
     {
       #ifdef HAVE_ROCM
       useGPUMRES = GPUMRES;
@@ -45,7 +45,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    rocBlasBackend<T_Scalar>::~rocBlasBackend()
+    RocBlasBackend<T_Scalar>::~RocBlasBackend()
     {
       // Free memory
       #ifdef HAVE_ROCM
@@ -70,7 +70,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool rocBlasBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
+    bool RocBlasBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -194,7 +194,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGsize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes)
+    void RocBlasBackend<T_Scalar>::createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned > &_interfaceSizes, std::map<unsigned, IS> &_interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGsize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -248,7 +248,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
+    void RocBlasBackend<T_Scalar>::uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -305,7 +305,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Vec >& _updatedRHS)
+    void RocBlasBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Vec >& _updatedRHS)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -328,7 +328,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
+    void RocBlasBackend<T_Scalar>::uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -351,7 +351,7 @@ namespace gmshddm
     }
     
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt)
+    void RocBlasBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -375,7 +375,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt)
+    void RocBlasBackend<T_Scalar>::getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -399,7 +399,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
+    void RocBlasBackend<T_Scalar>::uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -519,7 +519,7 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::updateFactRHS(Vec& Gread)
+    void RocBlasBackend<T_Scalar>::updateFactRHS(Vec& Gread)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -540,14 +540,14 @@ namespace gmshddm
 
       } else {
         // Dense multiplication not done because I am lazy
-        throw gmshfem::common::Exception("Dense multiplication not implemented yet in rocBlasBackend");
+        throw gmshfem::common::Exception("Dense multiplication not implemented yet in RocBlasBackend");
       }
       
       #endif
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::factAndSolve(){
+    void RocBlasBackend<T_Scalar>::factAndSolve(){
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
       #else
@@ -565,7 +565,7 @@ namespace gmshddm
         info = rocsolver_cgesv_strided_batched(_queue, _paddedMatrixSize, _numRhs, _d_A, this->_lda, this->_lda*_paddedMatrixSize, _d_ipiv, this->_lda, _d_X, _ldx, _ldx*_numRhs, _d_info_array, this->_numMatrices);
       }
       if (info != 0) {
-        throw gmshfem::common::Exception("Error during rocBlasBackend::factAndSolve");
+        throw gmshfem::common::Exception("Error during RocBlasBackend::factAndSolve");
       }
       // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
       //   if (_MPI_RANK == 0) {
@@ -574,12 +574,12 @@ namespace gmshddm
       // }
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-      std::cout << "rocBlasBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "RocBlasBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       #endif
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::solve()
+    void RocBlasBackend<T_Scalar>::solve()
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -616,7 +616,7 @@ namespace gmshddm
 
     // Allocate the GRead matrix so that I don't do outofbounds access (oups) 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize)
+    void RocBlasBackend<T_Scalar>::allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize)
     {
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
@@ -650,17 +650,17 @@ namespace gmshddm
         VecScatterCreate(_multRHS, indexIS, Gread, outIS, &_fromPaddedToPetsc);
 
       } else {
-        throw gmshfem::common::Exception("Dense multiplication not implemented yet in rocBlasBackend");
+        throw gmshfem::common::Exception("Dense multiplication not implemented yet in RocBlasBackend");
       }
 
-      std::cout << "rocBlasBackend::allocateGread : Allocated Gread of size " << localGSize * sizeof(PetscScalar) / 1e6 << " MB" << std::endl;
+      std::cout << "RocBlasBackend::allocateGread : Allocated Gread of size " << localGSize * sizeof(PetscScalar) / 1e6 << " MB" << std::endl;
       
       #endif
       // d_B has the correct value here !!!
     }
 
     template< class T_Scalar >
-    void rocBlasBackend<T_Scalar>::freeMagmaCPUArrays(){
+    void RocBlasBackend<T_Scalar>::freeMagmaCPUArrays(){
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("ROCM is not available");
       #else
@@ -672,8 +672,8 @@ namespace gmshddm
       #endif
     }
     
-    template class rocBlasBackend<std::complex<double>>;
-    template class rocBlasBackend<std::complex<float>>;
+    template class RocBlasBackend<std::complex<double>>;
+    template class RocBlasBackend<std::complex<float>>;
   } // namespace problem
 } // namespace gmshddm
 

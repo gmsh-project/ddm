@@ -32,18 +32,18 @@ MAGMA can't use std::complex thus when T_Scalar is a complex type, we need to us
 This struct allows us to keep using templates quite easily
 */
 template<class T_Scalar>
-struct rocmTypes
+struct RocmTypes
 {
   #ifdef HAVE_ROCM
-  using rocm_Scalar = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  rocblas_double_complex , 
+  using Rocm_Scalar = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  rocblas_double_complex , 
                 std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, rocblas_float_complex , T_Scalar>>;
 
-  using rocm_Pointer = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  rocblas_double_complex* , 
+  using Rocm_Pointer = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  rocblas_double_complex* , 
                 std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, rocblas_float_complex* , T_Scalar*>>;
   #else
   // Just put anything it shouldn't matter since it won't be used
-  using rocm_Scalar = T_Scalar;
-  using rocm_Pointer = T_Scalar*;
+  using Rocm_Scalar = T_Scalar;
+  using Rocm_Pointer = T_Scalar*;
   #endif
 
 };
@@ -54,13 +54,13 @@ namespace gmshddm
   namespace problem
   {
     template< class T_Scalar > // Magma Scalar and not Template Scalar because Magna can't handle std::complex
-    class rocBlasBackend: public GPUBackend<T_Scalar>
+    class RocBlasBackend: public GPUBackend<T_Scalar>
     {
       public:
         using rocm_Scalar = typename rocmTypes<T_Scalar>::rocm_Scalar;
         using rocm_Pointer = typename rocmTypes<T_Scalar>::rocm_Pointer;
-        rocBlasBackend(bool useGPUMRES, bool sprseMult, int MPI_RANK);
-        ~rocBlasBackend();
+        RocBlasBackend(bool useGPUMRES, bool sprseMult, int MPI_RANK);
+        ~RocBlasBackend();
 
         // Process unordered map of CRS matrices to be used in batched magma routines
         bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
