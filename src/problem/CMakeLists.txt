@@ -13,7 +13,7 @@ set(SRC
 #  GinkgoBackend.cpp
 #  superLUBackend.cpp
   RocBlasBackend.cpp
-  RocBlasSchurBackend.cpp
+  RocSchurBackend.cpp
   GPUBackend.cpp
 )
 

@@ -131,34 +131,34 @@ namespace gmshddm
       //Compute the memory requirements for the batched magma routine
   
       // I consider only 1 rhs per matrix as a initial estimation
-      size_t requiredMemory = this->_lda * this->_lda * this->_numMatrices * sizeof(rocm_Scalar) + this->_lda * this->_numMatrices * sizeof(rocm_Scalar);
+      size_t requiredMemory = this->_lda * this->_lda * this->_numMatrices * sizeof(Rocm_Scalar) + this->_lda * this->_numMatrices * sizeof(Rocm_Scalar);
       this->data = requiredMemory;
       std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
       std::cout << " this->_lda : " << this->_lda << " this->_numMatrices : " << this->_numMatrices << std::endl;
       std::cout << " Size A: " << _sizeA << std::endl;
-      std::cout << " Size of rocm_Scalar : " << sizeof(rocm_Scalar) << std::endl;
+      std::cout << " Size of Rocm_Scalar : " << sizeof(Rocm_Scalar) << std::endl;
       _requiredMemory += requiredMemory;
       
       // Allocate host memory (don't use magma_zmalloc_cpu as it is not template agnostic)
 
-      _h_A = (rocm_Scalar *)calloc(sizeof(rocm_Scalar), _sizeA);
+      _h_A = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _sizeA);
       
-      //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(rocm_Scalar) );
+      //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(Rocm_Scalar) );
       _ipiv = (rocblas_int *)calloc(sizeof(rocblas_int), _sizeIPIV);
 
       // Allocate device memory
-      hipMalloc( (void**)&_d_A, (size_t)this->_lda*(size_t)_paddedMatrixSize*(size_t)this->_numMatrices*(size_t)sizeof(rocm_Scalar) );
+      hipMalloc( (void**)&_d_A, (size_t)this->_lda*(size_t)_paddedMatrixSize*(size_t)this->_numMatrices*(size_t)sizeof(Rocm_Scalar) );
       hipMalloc( (void**)&_d_ipiv, (size_t)this->_lda*(size_t)this->_numMatrices*(size_t)sizeof(rocblas_int) );
       hipMalloc( (void**)&_d_info_array, this->_numMatrices*sizeof(rocblas_int) );
 
-      hipMalloc( (void**) &_dA_array,    this->_numMatrices * sizeof(rocm_Scalar*) );
+      hipMalloc( (void**) &_dA_array,    this->_numMatrices * sizeof(Rocm_Scalar*) );
       hipMalloc( (void**) &_d_ipiv_array, this->_numMatrices * sizeof(rocblas_int*) );
 
-      void* zeroedA = calloc(sizeof(rocm_Scalar), (size_t)this->_lda*(size_t)_paddedMatrixSize*(size_t)this->_numMatrices);
+      void* zeroedA = calloc(sizeof(Rocm_Scalar), (size_t)this->_lda*(size_t)_paddedMatrixSize*(size_t)this->_numMatrices);
       if (zeroedA == NULL) {
         throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
       }
-      hipMemcpy(_d_A, zeroedA, sizeof(rocm_Scalar)*this->_lda*_paddedMatrixSize*this->_numMatrices, hipMemcpyHostToDevice);
+      hipMemcpy(_d_A, zeroedA, sizeof(Rocm_Scalar)*this->_lda*_paddedMatrixSize*this->_numMatrices, hipMemcpyHostToDevice);
       free(zeroedA);
 
       // Fill the arrays
@@ -170,19 +170,19 @@ namespace gmshddm
         auto matrix_a = matrix.a();
         for(long long unsigned i = 0; i < matrix.size(0); ++i) {
           for(long long unsigned j = matrix_ai.at(i); j < matrix_ai.at(i + 1); ++j) {
-            _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = rocm_Scalar(matrix_a.at(j).real(), matrix_a.at(j).imag());
+            _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = Rocm_Scalar(matrix_a.at(j).real(), matrix_a.at(j).imag());
           } 
         }
         // Padd the diagonals that aren't filled with ones
         if (matrix.size(0) < (long long unsigned)this->_lda) {
           for (long long unsigned i = matrix.size(0); i < (long long unsigned)this->_lda; ++i) {
-            _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = rocm_Scalar(1.0, 1.0);
+            _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = Rocm_Scalar(1.0, 1.0);
           }
         }
       }
 
       // Do the funky magma stuff -> Need to do if on template type (awful)
-      hipMemcpy(_d_A, _h_A, sizeof(rocm_Scalar)*this->_lda*this->_lda*this->_numMatrices, hipMemcpyHostToDevice );
+      hipMemcpy(_d_A, _h_A, sizeof(Rocm_Scalar)*this->_lda*this->_lda*this->_numMatrices, hipMemcpyHostToDevice );
       
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
 
@@ -258,27 +258,27 @@ namespace gmshddm
       std::cout << " Size X : " << _sizeX << std::endl;
       // Allocate host memory
       _sizeB = (unsigned long long)_ldb *(unsigned long long)numRhs * (unsigned long long)this->_numMatrices;
-      _h_B = (rocm_Scalar *)calloc(sizeof(rocm_Scalar), _sizeB);
-      _h_X = (rocm_Scalar *)calloc(sizeof(rocm_Scalar), _sizeX);
-      // magma_malloc_cpu( (void**) &_h_X, _sizeX*sizeof(rocm_Scalar) );
-      // magma_malloc_cpu( (void**) &_h_B, _sizeB*sizeof(rocm_Scalar) );
+      _h_B = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _sizeB);
+      _h_X = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _sizeX);
+      // magma_malloc_cpu( (void**) &_h_X, _sizeX*sizeof(Rocm_Scalar) );
+      // magma_malloc_cpu( (void**) &_h_B, _sizeB*sizeof(Rocm_Scalar) );
       // Allocate device memory
-      _requiredMemory += _lddx * _paddedMatrixSize * numRhs * this->_numMatrices * sizeof(rocm_Scalar);
-      hipMalloc( (void**)&_d_X, _lddx*numRhs*this->_numMatrices*sizeof(rocm_Scalar) );
+      _requiredMemory += _lddx * _paddedMatrixSize * numRhs * this->_numMatrices * sizeof(Rocm_Scalar);
+      hipMalloc( (void**)&_d_X, _lddx*numRhs*this->_numMatrices*sizeof(Rocm_Scalar) );
 
       // Stupid fix I hate everything
-      void* zeroedDX = calloc(sizeof(rocm_Scalar), _lddx*numRhs*this->_numMatrices);
+      void* zeroedDX = calloc(sizeof(Rocm_Scalar), _lddx*numRhs*this->_numMatrices);
       if (zeroedDX == NULL) {
         throw gmshfem::common::Exception("Failed to allocate memory for zeroedDX");
       }
-      hipMemcpy(_d_X, zeroedDX, _lddx*numRhs*this->_numMatrices*sizeof(rocm_Scalar), hipMemcpyHostToDevice);
+      hipMemcpy(_d_X, zeroedDX, _lddx*numRhs*this->_numMatrices*sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
       free(zeroedDX);
 
-      void* zeroedDB = calloc(sizeof(rocm_Scalar), _lddb*numRhs*this->_numMatrices);
+      void* zeroedDB = calloc(sizeof(Rocm_Scalar), _lddb*numRhs*this->_numMatrices);
       if (zeroedDB == NULL) {
         throw gmshfem::common::Exception("Failed to allocate memory for zeroedDB");
       }
-      hipMemcpy(_d_B, zeroedDB, _lddb*numRhs*this->_numMatrices*sizeof(rocm_Scalar), hipMemcpyHostToDevice);
+      hipMemcpy(_d_B, zeroedDB, _lddb*numRhs*this->_numMatrices*sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
       free(zeroedDB);
 
       // Fill the arrays
@@ -291,15 +291,15 @@ namespace gmshddm
           for (PetscInt k = 0; k < m; ++k) {
             PetscScalar value;
             MatGetValue(matrix, k, j, &value);
-            _h_X[i*_ldx*numRhs + j*_ldx + k] = rocm_Scalar(value.real(), value.imag());
+            _h_X[i*_ldx*numRhs + j*_ldx + k] = Rocm_Scalar(value.real(), value.imag());
           }
         }
       }
 
       _numRhs = numRhs;
 
-      hipMemcpy( _d_X, _h_X, _ldx * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyHostToDevice );
-      hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyHostToDevice );
+      hipMemcpy( _d_X, _h_X, _ldx * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
+      hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
 
       #endif
     }
@@ -318,11 +318,11 @@ namespace gmshddm
         VecGetSize(vector, &n);
         VecGetArray(vector, &array);
         for (PetscInt j = 0; j < n; ++j) {
-          _h_B[i*_ldb + j] = rocm_Scalar(array[j].real(), array[j].imag()); 
+          _h_B[i*_ldb + j] = Rocm_Scalar(array[j].real(), array[j].imag()); 
         }
       }
 
-      hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyHostToDevice );
+      hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
 
       #endif
     }
@@ -342,10 +342,10 @@ namespace gmshddm
           for (PetscInt k = 0; k < n; ++k) {
             PetscScalar value;
             MatGetValue(matrix, k, j, &value);
-            _h_B[i*_ldb*_numRhs + j*_ldb + k] = rocm_Scalar(value.real(), value.imag());
+            _h_B[i*_ldb*_numRhs + j*_ldb + k] = Rocm_Scalar(value.real(), value.imag());
           }
         }
-        hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyHostToDevice );
+        hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
       }
       #endif
     }
@@ -357,7 +357,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("ROCM is not available");
       #else
       // Fetch array from device
-      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyDeviceToHost );
+      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
       
       // Deal with the padding
       for (size_t i = 0; i < this->_numMatrices; ++i) {
@@ -381,7 +381,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("ROCM is not available");
       #else
       // Fetch array from device
-      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyDeviceToHost );
+      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
       // Deal with the padding
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
@@ -430,13 +430,13 @@ namespace gmshddm
       std::cout << " - lddMult :  " << _lddMult << std::endl;
       std::cout << " - sizeMult :  " << _sizeMult << std::endl;
 
-      size_t requiredMemory = _sizeMult * sizeof(rocm_Scalar) + _rhsMat_n * this->_numMatrices * sizeof(rocm_Scalar);
+      size_t requiredMemory = _sizeMult * sizeof(Rocm_Scalar) + _rhsMat_n * this->_numMatrices * sizeof(Rocm_Scalar);
       std::cout << " - MatMult dense mem usage : " << requiredMemory / 1e9 << std::endl;
 
       // ONLY WORKS WITH 1 RHS
-      _requiredMemory += _lddb * this->_numMatrices * sizeof(rocm_Scalar); // For the multiplication
+      _requiredMemory += _lddb * this->_numMatrices * sizeof(Rocm_Scalar); // For the multiplication
       std::cout << " TOTAL MEM USAGE : " << _requiredMemory / 1e9 << std::endl;
-      hipMalloc( (void**)&_d_B, _lddb*1*this->_numMatrices*sizeof(rocm_Scalar) );
+      hipMalloc( (void**)&_d_B, _lddb*1*this->_numMatrices*sizeof(Rocm_Scalar) );
 
       if (useSparseMult) { // Sparse
         MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
@@ -461,7 +461,7 @@ namespace gmshddm
         MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
         MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
         VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
-        std::cout << "Required sparse memory : " << sparseCount * (sizeof(rocm_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
+        std::cout << "Required sparse memory : " << sparseCount * (sizeof(Rocm_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
       } else {
         if (_rhsMat_m != _paddedMatrixSize) {
           throw gmshfem::common::Exception("Je comprends pas comment c'est possible HAHAHA Roland tu dois réfléchir !");
@@ -470,8 +470,8 @@ namespace gmshddm
         std::cout << "Allocaiton ..." << std::endl;
         // Allocate host memory
 
-        _h_Mult = (rocm_Scalar *)calloc(sizeof(rocm_Scalar), _sizeMult);
-        //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(rocm_Scalar) );
+        _h_Mult = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _sizeMult);
+        //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Rocm_Scalar) );
         
         std::cout << "Allocation done" << std::endl;
         // Fill the arrays
@@ -480,7 +480,7 @@ namespace gmshddm
           auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
           PetscInt m, n; // m = number of rows, n = number of columns
           MatGetSize(matrix, &m, &n);
-          // Would love to do a MatGetValues directly into _h_Mult but I don't think I can do std::complex -> rocm_Scalar ?
+          // Would love to do a MatGetValues directly into _h_Mult but I don't think I can do std::complex -> Rocm_Scalar ?
           // Also _h_Mult must be padded pffffff
           for (PetscInt k = 0; k < n; ++k) {
             for (PetscInt j = 0; j < m; ++j) {
@@ -489,26 +489,26 @@ namespace gmshddm
               if (!(value.real() == 0.0 && value.imag() == 0.0)) {
                 sparseCount++;
               }
-              _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = rocm_Scalar(value.real(), value.imag());
+              _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = Rocm_Scalar(value.real(), value.imag());
             }
           }
         }
 
-        std::cout << "Required sparse memory : " << sparseCount * (sizeof(rocm_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
+        std::cout << "Required sparse memory : " << sparseCount * (sizeof(Rocm_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
 
         // Matrices filled
 
         // Allocate device memory
-        hipMalloc( (void**)&_d_Mult, _lddMult*_rhsMat_n*this->_numMatrices*sizeof(rocm_Scalar) );
+        hipMalloc( (void**)&_d_Mult, _lddMult*_rhsMat_n*this->_numMatrices*sizeof(Rocm_Scalar) );
 
-        void* zeroedDMULT = calloc(sizeof(rocm_Scalar), _lddMult*_rhsMat_n*this->_numMatrices);
+        void* zeroedDMULT = calloc(sizeof(Rocm_Scalar), _lddMult*_rhsMat_n*this->_numMatrices);
         if (zeroedDMULT == NULL) {
           throw gmshfem::common::Exception("Failed to allocate memory for zeroedDMULT");
         }
 
-        hipMemcpy(_d_Mult, zeroedDMULT, sizeof(rocm_Scalar)*_lddMult*_rhsMat_n*this->_numMatrices, hipMemcpyHostToDevice);
+        hipMemcpy(_d_Mult, zeroedDMULT, sizeof(Rocm_Scalar)*_lddMult*_rhsMat_n*this->_numMatrices, hipMemcpyHostToDevice);
         free(zeroedDMULT);
-        hipMemcpy( _d_Mult, _h_Mult, _ldMult * _rhsMat_n * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyHostToDevice );
+        hipMemcpy( _d_Mult, _h_Mult, _ldMult * _rhsMat_n * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         
         std::cout << " - padded size :  " << _paddedMatrixSize << std::endl;
         std::cout << " - rhsMat_m :  " << _rhsMat_m << std::endl;
