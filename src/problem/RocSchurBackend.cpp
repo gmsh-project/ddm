@@ -345,8 +345,8 @@ namespace gmshddm
       hipMalloc( (void**)&_d_B, (size_t)_lddb*(size_t)numRhs*(size_t)_numMatrices*sizeof(Rocm_Scalar) );
       hipMalloc( (void**)&_d_X, (size_t)_lddb*(size_t)numRhs*(size_t)_numMatrices*sizeof(Rocm_Scalar) );
 
-      hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyHostToDevice );
-      hipMemcpy(_d_gin, _h_gin, this->_lda * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyHostToDevice );
+      hipMemcpy( _d_B, _h_B, _ldb * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
+      hipMemcpy(_d_gin, _h_gin, this->_lda * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
 
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
@@ -384,7 +384,7 @@ namespace gmshddm
       std::cout << "Fetching solution from rocm backend" << std::endl;
       _h_X = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _BSize * _numRhs * _numMatrices);
       // Fetch array from device
-      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyDeviceToHost );
+      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
 
       // Deal with the paddin
       for (size_t i = 0; i < _numMatrices; ++i) {
@@ -410,7 +410,7 @@ namespace gmshddm
       #else
       _h_X = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _BSize * _numRhs * _numMatrices);
       // Fetch array from device
-      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(rocm_Scalar), hipMemcpyDeviceToHost );
+      hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
 
       // Deal with the padding
       for (size_t i = 0; i < _numMatrices; ++i) {
@@ -521,7 +521,7 @@ namespace gmshddm
       }
       
       hipFree(_d_A);
-      hipMalloc( (void**) &_d_ipiv, (size_t)this->_ldb*(size_t)_numMatrices*(size_t)sizeof(magma_int_t) );
+      hipMalloc( (void**) &_d_ipiv, (size_t)this->_ldb*(size_t)_numMatrices*(size_t)sizeof(rocblas_int) );
       hipMalloc( (void**) &_d_A, _lddb * _ldb * _numMatrices * sizeof(Rocm_Scalar) );
       hipMalloc( (void**) &_d_X, _lddb * this->_lda * _numMatrices * sizeof(Rocm_Scalar) );
 
@@ -707,7 +707,7 @@ namespace gmshddm
         hipMemcpy(_h_A, _d_A, this->_lda * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
         free(_h_A);
 
-        rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _numRhs, _d_A_inv, this->_ldda, this->_lda*_lda, _d_ipiv_A, this->_lda, _d_gin, _ldda, _ldda*_numRhs, this->_numMatrices);
+        rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _numRhs, _d_A_inv, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_gin, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
         hipFree(_d_A_inv);
 
         hipMalloc( (void**)&_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
@@ -724,7 +724,7 @@ namespace gmshddm
         hipMemcpy(_d_M12, _h_M12, this->_lddb * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
         free(_h_M12);
 
-        rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
+        rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*this->_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
         hipFree(_d_D_inv);
 
         rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _ASize, &Rocm_Scalar(-1.0, 0.0), _d_M12, this->_lddb, this->_lddb*_ASize, _d_gin, this->_ldda, this->_ldda*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
@@ -737,7 +737,7 @@ namespace gmshddm
         hipMemcpy(_h_A, _d_A, this->_lda * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
         free(_h_A);
 
-        rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _numRhs, _d_A_inv, this->_ldda, this->_lda*_lda, _d_ipiv_A, this->_lda, _d_gin, _ldda, _ldda*_numRhs, this->_numMatrices);
+        rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _numRhs, _d_A_inv, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_gin, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
         hipFree(_d_A_inv);
 
         hipMalloc( (void**)&_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
@@ -754,7 +754,7 @@ namespace gmshddm
         hipMemcpy(_d_M12, _h_M12, this->_lddb * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
         free(_h_M12);
 
-        rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
+        rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*this->_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
         hipFree(_d_D_inv);
 
         rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _ASize, &Rocm_Scalar(-1.0, 0.0), _d_M12, this->_lddb, this->_lddb*_ASize, _d_gin, this->_ldda, this->_ldda*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
@@ -926,7 +926,7 @@ namespace gmshddm
       hipMalloc( (void**) &_d_A, (size_t)this->_ldda * (size_t)_ldb * (size_t)_numMatrices * sizeof(Rocm_Scalar) );
       hipMalloc( (void**) &_d_Mult, (size_t)this->_ldda * (size_t)_numRhs * (size_t)_numMatrices * sizeof(Rocm_Scalar) );
       _h_A = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), this->_lda* _numRhs * _numMatrices);
-      magma_int_t info;
+      rocblas_int info;
       // d_mult is probably 0 I hope ...
       hipMemcpy( _d_A, _h_Mult, this->_lda * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -968,7 +968,7 @@ namespace gmshddm
       hipMalloc( (void**) &_d_A, this->_ldda*_ldb*_numMatrices*sizeof(Rocm_Scalar) );
       hipMalloc( (void**) &_d_Mult,  this->_ldda * _numRhs * _numMatrices * sizeof(Rocm_Scalar));
       _h_A = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), this->_lda*_numRhs * _numMatrices);
-      magma_int_t info;
+      rocblas_int info;
       // d_mult is probably 0 I hope ...
       hipMemcpy( _d_A, _h_Mult, this->_lda * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -1040,7 +1040,7 @@ namespace gmshddm
       // Put G back in the GPU (it's currently in _h_Mult)
       // Can desallocate everything but _d_X now
       _h_u = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), this->_lda* _numRhs * _numMatrices);
-      magma_int_t info;
+      rocblas_int info;
       // d_mult is probably 0 I hope ...
       hipMemcpy( _h_u, _d_gin, this->_lda * _numRhs * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
 

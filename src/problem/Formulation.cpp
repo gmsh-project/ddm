@@ -17,7 +17,7 @@
 #include "cuDSSBackend.h"
 #include "MagmaSchurBackend.h"
 #include "RocBlasBackend.h"
-#include "RocBlasSchurBackend.h"
+#include "RocSchurBackend.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -109,7 +109,7 @@ namespace gmshddm
           gmshfem::msg::print << "Using ROCMSCHUR as a GPU Backend." << gmshfem::msg::endl;
           _useGPUMRES = true;
           _useSparseMult = true;
-          
+
         } else if (backend == GPUBackendType::MAGMA) {
           gmshfem::msg::print << "Using MAGMA as a GPU Backend." << gmshfem::msg::endl;
         } else {
