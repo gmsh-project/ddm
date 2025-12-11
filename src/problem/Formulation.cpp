@@ -17,7 +17,7 @@
 #include "cuDSSBackend.h"
 #include "MagmaSchurBackend.h"
 #include "RocBlasBackend.h"
-#include "RocBlasSchurBackend.h"
+#include "RocSchurBackend.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
