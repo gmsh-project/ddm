@@ -25,7 +25,7 @@ MAGMA can't use std::complex thus when T_Scalar is a complex type, we need to us
 This struct allows us to keep using templates quite easily
 */
 template<class T_Scalar>
-struct RocmTypes
+struct RocSchurTypes
 {
   #ifdef HAVE_ROCM
   using Rocm_Scalar = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  rocblas_double_complex , 
@@ -50,8 +50,8 @@ namespace gmshddm
     class RocSchurBackend: public GPUBackend<T_Scalar>
     {
       public:
-        using Rocm_Scalar = typename RocmTypes<T_Scalar>::Rocm_Scalar;
-        using Rocm_Pointer = typename RocmTypes<T_Scalar>::Rocm_Pointer;
+        using Rocm_Scalar = typename RocSchurTypes<T_Scalar>::Rocm_Scalar;
+        using Rocm_Pointer = typename RocSchurTypes<T_Scalar>::Rocm_Pointer;
         RocSchurBackend(bool useGPUMRES, bool sprseMult, int MPI_RANK);
         ~RocSchurBackend();
 
