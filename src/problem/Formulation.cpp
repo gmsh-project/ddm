@@ -1389,7 +1389,7 @@ namespace gmshddm
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->getLHS(_mats[idom]);
-          if (_gpuBackendType == gmshddm::problem::GPUBackendType::MAGMASCHUR || _gpuBackendType == gmshddm::problem::GPUBackendType::MAGMA){
+          if (_gpuBackendType == gmshddm::problem::GPUBackendType::MAGMASCHUR || _gpuBackendType == gmshddm::problem::GPUBackendType::ROCMSCHUR){
             std::unordered_set< PetscInt > interfacesIndices;
             for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
               for(unsigned j : _topology[idom]) {
