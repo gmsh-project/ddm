@@ -394,7 +394,7 @@ namespace gmshddm
         VecGetSize(vector, &n);
         VecGetArray(vector, &petscArray);
         for (PetscInt j = _ASizes[i]; j < n; ++j) {
-          petscArray[j] = PetscScalar(_h_X[i*_ldx + (j - _ASizes[i])].x, _h_X[i*_ldx + (j - _ASizes[i])].y);
+          petscArray[j] = PetscScalar(_h_X[i*_ldx + (j - _ASizes[i])].real(), _h_X[i*_ldx + (j - _ASizes[i])].imag());
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
@@ -419,7 +419,7 @@ namespace gmshddm
         MatGetSize(matrix, &m, &n);
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = _ASizes[i]; k < m; ++k) {
-            MatSetValue(matrix, k, j, PetscScalar(_h_X[i*_ldx*_numRhs + j*_ldx + (k - _ASizes[i])].x, _h_X[i*_ldx*_numRhs + j*_ldx + (k - _ASizes[i])].y) , INSERT_VALUES);
+            MatSetValue(matrix, k, j, PetscScalar(_h_X[i*_ldx*_numRhs + j*_ldx + (k - _ASizes[i])].real(), _h_X[i*_ldx*_numRhs + j*_ldx + (k - _ASizes[i])].imag()) , INSERT_VALUES);
           }
         }
       }
@@ -726,8 +726,9 @@ namespace gmshddm
 
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*this->_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
         hipFree(_d_D_inv);
-
-        rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _ASize, &Rocm_Scalar(-1.0, 0.0), _d_M12, this->_lddb, this->_lddb*_ASize, _d_gin, this->_ldda, this->_ldda*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
+        Rocm_Scalar minus_one = Rocm_Scalar(-1.0, 0.0);
+        Rocm_Scalar zero = Rocm_Scalar(0.0, 0.0);
+        rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _ASize, &minus_one, _d_M12, this->_lddb, this->_lddb*_ASize, _d_gin, this->_ldda, this->_ldda*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         hipFree(_d_M12);
 
       } else {
@@ -757,7 +758,10 @@ namespace gmshddm
         rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*this->_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
         hipFree(_d_D_inv);
 
-        rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _ASize, &Rocm_Scalar(-1.0, 0.0), _d_M12, this->_lddb, this->_lddb*_ASize, _d_gin, this->_ldda, this->_ldda*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
+        Rocm_Scalar minus_one = Rocm_Scalar(-1.0, 0.0);
+        Rocm_Scalar zero = Rocm_Scalar(0.0, 0.0);
+        
+        rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _ASize, &minus_one, _d_M12, this->_lddb, this->_lddb*_ASize, _d_gin, this->_ldda, this->_ldda*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         hipFree(_d_M12);
       }
 
@@ -799,21 +803,23 @@ namespace gmshddm
       
       //std::cout << "Solve Gread" << std::endl;
       //VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
+      Rocm_Scalar minus_one = Rocm_Scalar(-1.0, 0.0);
+      Rocm_Scalar zero = Rocm_Scalar(0.0, 0.0);
 
       auto start = std::chrono::high_resolution_clock::now();
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         //magma_zprint_gpu(this->_lddb, _ldb*_numMatrices, _d_D, this->_lddb, _queue);
         if (_numRhs == 1) {
-          rocblas_zgemv_batched(_queue, rocblas_operation_none, _BSize, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_lddb, _d_B, 1, &Rocm_Scalar(0.0, 0.0), _d_X, 1, _numMatrices);
+          rocblas_zgemv_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
         } else {
-          rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
+          rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         }
 
       } else {
         if (_numRhs == 1) {
-          rocblas_cgemv_batched(_queue, rocblas_operation_none, _BSize, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_lddb, _d_B, 1, &Rocm_Scalar(0.0, 0.0), _d_X, 1, _numMatrices);
+          rocblas_cgemv_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
         } else {
-          rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
+          rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         }
       }
       hipStream_t stream;
@@ -927,12 +933,14 @@ namespace gmshddm
       hipMalloc( (void**) &_d_Mult, (size_t)this->_ldda * (size_t)_numRhs * (size_t)_numMatrices * sizeof(Rocm_Scalar) );
       _h_A = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), this->_lda* _numRhs * _numMatrices);
       rocblas_int info;
+      Rocm_Scalar minus = Rocm_Scalar(-1.0, 0.0);
+      Rocm_Scalar zero = Rocm_Scalar(0.0, 0.0);
       // d_mult is probably 0 I hope ...
       hipMemcpy( _d_A, _h_Mult, this->_lda * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
+        rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &minus, _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &zero, _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
       } else {
-        rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
+        rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &minus, _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &zero, _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
       }
       hipMemcpy( _h_A, _d_Mult, this->_lda * this->_numRhs * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
       free(_h_Mult);
@@ -944,7 +952,7 @@ namespace gmshddm
         VecGetSize(vector, &n);
         VecGetArray(vector, &petscArray);
         for (PetscInt j = 0; j < _ASizes[i]; ++j) {
-          petscArray[j] = PetscScalar(_h_A[i*this->_lda + j].x, _h_A[i*this->_lda + j].y);
+          petscArray[j] = PetscScalar(_h_A[i*this->_lda + j].real(), _h_A[i*this->_lda + j].imag());
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
@@ -969,12 +977,14 @@ namespace gmshddm
       hipMalloc( (void**) &_d_Mult,  this->_ldda * _numRhs * _numMatrices * sizeof(Rocm_Scalar));
       _h_A = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), this->_lda*_numRhs * _numMatrices);
       rocblas_int info;
+      Rocm_Scalar minus = Rocm_Scalar(-1.0, 0.0);
+      Rocm_Scalar zero = Rocm_Scalar(0.0, 0.0);
       // d_mult is probably 0 I hope ...
       hipMemcpy( _d_A, _h_Mult, this->_lda * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
+        rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &minus, _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &zero, _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
       } else {
-        rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &Rocm_Scalar(-1.0, 0.0), _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &Rocm_Scalar(0.0, 0.0), _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
+        rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _ASize, _numRhs, _BSize, &minus, _d_A, this->_ldda, this->_ldda*_BSize, _d_B, _lddb, _lddb*_numRhs, &zero, _d_Mult, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
       }
       hipMemcpy( _h_A, _d_Mult, this->_lda * this->_numRhs * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
       free(_h_Mult);
@@ -986,7 +996,7 @@ namespace gmshddm
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < _ASizes[i]; ++k) {
             PetscScalar value;
-            MatSetValue(matrix, k, j, PetscScalar(_h_A[i*this->_lda*_numRhs + j*this->_lda + k].x, _h_A[i*this->_lda*_numRhs + j*this->_lda + k].y) , INSERT_VALUES);
+            MatSetValue(matrix, k, j, PetscScalar(_h_A[i*this->_lda*_numRhs + j*this->_lda + k].real(), _h_A[i*this->_lda*_numRhs + j*this->_lda + k].imag()) , INSERT_VALUES);
           }
         }
       }
@@ -1019,7 +1029,7 @@ namespace gmshddm
         VecGetSize(vector, &n);
         VecGetArray(vector, &petscArray);
         for (PetscInt j = 0; j < _ASizes[i]; ++j) {
-          petscArray[j] = PetscScalar(_h_u[i*this->_lda + j].x, _h_u[i*this->_lda + j].y);
+          petscArray[j] = PetscScalar(_h_u[i*this->_lda + j].real(), _h_u[i*this->_lda + j].imag());
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
@@ -1050,7 +1060,7 @@ namespace gmshddm
         MatGetSize(matrix, &m, &n);
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < _ASizes[i]; ++k) {
-            MatSetValue(matrix, k, j, PetscScalar(_h_u[i*this->_lda*_numRhs + j*this->_lda + k].x, _h_u[i*this->_lda*_numRhs + j*this->_lda + k].y) , INSERT_VALUES);
+            MatSetValue(matrix, k, j, PetscScalar(_h_u[i*this->_lda*_numRhs + j*this->_lda + k].real(), _h_u[i*this->_lda*_numRhs + j*this->_lda + k].imag()) , INSERT_VALUES);
           }
         }
       }
