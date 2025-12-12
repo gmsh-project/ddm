@@ -810,14 +810,14 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         //magma_zprint_gpu(this->_lddb, _ldb*_numMatrices, _d_D, this->_lddb, _queue);
         if (_numRhs == 1) {
-          rocblas_zgemv_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
+          rocblas_zgemv_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb * this->_lddb, _d_B, 1, this->_lddb, &zero, _d_X, 1, this->_lddb, _numMatrices);
         } else {
           rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         }
 
       } else {
         if (_numRhs == 1) {
-          rocblas_cgemv_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
+          rocblas_cgemv_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb * this->_lddb, _d_B, 1, this->_lddb, &zero, _d_X, 1, this->_lddb, _numMatrices);
         } else {
           rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         }
