@@ -249,9 +249,9 @@ namespace gmshddm
       hipMalloc( (void**)&_d_ipiv_A, (size_t)this->_lda*(size_t)this->_numMatrices*(size_t)sizeof(rocblas_int) );
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        rocsolver_zgetrf_strided_batched(_queue, this->lda, this->_lda, _d_A, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_info_array, _numMatrices);
+        rocsolver_zgetrf_strided_batched(_queue, this->_lda, this->_lda, _d_A, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_info_array, _numMatrices);
       } else {
-        rocsolver_cgetrf_strided_batched(_queue, this->lda, this->_lda, _d_A, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_info_array, _numMatrices);
+        rocsolver_cgetrf_strided_batched(_queue, this->_lda, this->_lda, _d_A, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_info_array, _numMatrices);
       }
 
       hipMemcpy( _h_A, _d_A, this->_lda*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
@@ -632,12 +632,12 @@ namespace gmshddm
         hipMemcpy( _d_D, _h_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         
         // Je peux juste faire un gesv non ???
-        rocsolver_zgetrf_strided_batched(_queue, this->ldb, this->_ldb, _d_D, this->_lddb, this->_ldb*this->_ldb, _d_ipiv, this->_ldb, _d_info_array, _numMatrices);
+        rocsolver_zgetrf_strided_batched(_queue, this->_ldb, this->_ldb, _d_D, this->_lddb, this->_ldb*this->_ldb, _d_ipiv, this->_ldb, _d_info_array, _numMatrices);
         hipMemcpy( _h_D, _d_D, this->_ldb*this->_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
 
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, _d_D, this->_ldb, this->_ldb*_BSize, _d_ipiv, this->_ldb, _d_A, _lddb, _lddb*_BSize, this->_numMatrices);
-        
-        rocblas_zdscal(_queue, _ldb * this->_numMatrices, &moins_un, _d_A, 1);
+        double moins_un_real = -1.0;
+        rocblas_zdscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
         hipFree(_d_D);
       
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
@@ -648,12 +648,12 @@ namespace gmshddm
         hipMemcpy( _d_D, _h_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         
         // Je peux juste faire un gesv non ???
-        rocsolver_cgetrf_strided_batched(_queue, this->ldb, this->_ldb, _d_D, this->_lddb, this->_ldb*this->_ldb, _d_ipiv, this->_ldb, _d_info_array, _numMatrices);
+        rocsolver_cgetrf_strided_batched(_queue, this->_ldb, this->_ldb, _d_D, this->_lddb, this->_ldb*this->_ldb, _d_ipiv, this->_ldb, _d_info_array, _numMatrices);
         hipMemcpy( _h_D, _d_D, this->_ldb*this->_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
 
         rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, _d_D, this->_ldb, this->_ldb*_BSize, _d_ipiv, this->_ldb, _d_A, _lddb, _lddb*_BSize, this->_numMatrices);
-        
-        rocblas_cdscal(_queue, _ldb * this->_numMatrices, &moins_un, _d_A, 1);
+        float moins_un_real = -1.0f;
+        rocblas_cdscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
         hipFree(_d_D);
 
       }
@@ -810,14 +810,14 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         //magma_zprint_gpu(this->_lddb, _ldb*_numMatrices, _d_D, this->_lddb, _queue);
         if (_numRhs == 1) {
-          rocblas_zgemv_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
+          rocblas_zgemv_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
         } else {
           rocblas_zgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         }
 
       } else {
         if (_numRhs == 1) {
-          rocblas_cgemv_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
+          rocblas_cgemv_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, &minus_one, _d_A, this->_lddb, _d_B, 1, &zero, _d_X, 1, _numMatrices);
         } else {
           rocblas_cgemm_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _numRhs, _BSize, &minus_one, _d_A, this->_lddb, this->_lddb*_BSize, _d_B, _lddx, _lddx*_numRhs, &zero, _d_X, _lddb, _lddb*_numRhs, this->_numMatrices);
         }
