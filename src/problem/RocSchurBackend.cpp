@@ -653,7 +653,7 @@ namespace gmshddm
 
         rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, _d_D, this->_ldb, this->_ldb*_BSize, _d_ipiv, this->_ldb, _d_A, _lddb, _lddb*_BSize, this->_numMatrices);
         float moins_un_real = -1.0f;
-        rocblas_cdscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
+        rocblas_csscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
         hipFree(_d_D);
 
       }
