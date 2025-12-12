@@ -91,6 +91,7 @@ namespace gmshddm
 
       for (size_t i = 0; i < _numMatrices; i++){
         _ASizes.push_back(indices[_ids[i]]);
+        std::cout << _ASizes[i] << " ";
         if (indices[_ids[i]] > _ASize) {
           _ASize = indices[_ids[i]];
         }
