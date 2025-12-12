@@ -1,7 +1,7 @@
 // Convert MatrixCrs to dense magma matrix
 
-#ifndef H_MAGMASCHUR_BACKEND
-#define H_MAGMASCHUR_BACKEND
+#ifndef H_ROCSCHUR_BACKEND
+#define H_ROCSCHUR_BACKEND
 
 #include "gmshddmDefines.h"
 #include "GPUBackend.h" // Include the GPUBackend interface
