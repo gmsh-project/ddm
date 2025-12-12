@@ -515,9 +515,9 @@ namespace gmshddm
       hipMemcpy( _d_Mult, _h_Mult, this->_lda*_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _BSize, _d_A, this->_lda, this->_lda*_paddedMatrixSize, _d_ipiv_A, this->_lda, _d_Mult, _ldda, _ldda*_BSize, this->_numMatrices);
+        rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _BSize, _d_A, this->_lda, this->_lda*_paddedMatrixSize, _d_ipiv_A, this->_lda, _d_Mult, this->_ldda, this->_ldda*_BSize, this->_numMatrices);
       } else {
-        rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _BSize, _d_A, this->_lda, this->_lda*_paddedMatrixSize, _d_ipiv_A, this->_lda, _d_Mult, _ldda, _ldda*_BSize, this->_numMatrices);
+        rocsolver_cgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _BSize, _d_A, this->_lda, this->_lda*_paddedMatrixSize, _d_ipiv_A, this->_lda, _d_Mult, this->_ldda, this->_ldda*_BSize, this->_numMatrices);
       }
       
       hipFree(_d_A);

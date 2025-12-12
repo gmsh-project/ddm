@@ -113,7 +113,7 @@ namespace gmshddm
         Rocm_Pointer _d_A, _d_X, _d_B, _d_Mult, _d_D, _d_A_inv, _d_gin, _d_u, _d_D_inv, _d_M12, _d_M21, _d_E;
         rocblas_int _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         rocblas_int *_ipiv, *_info;
-        rocblas_int *_d_ipiv_A, *_d_ipiv *_d_info_array;
+        rocblas_int *_d_ipiv_A, *_d_ipiv, *_d_info_array;
         Rocm_Scalar **_dA_array = NULL;
         Rocm_Scalar **_dA_inv_array = NULL;
         Rocm_Scalar **_dB_array = NULL;
