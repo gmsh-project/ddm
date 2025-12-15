@@ -103,12 +103,12 @@ namespace gmshddm
         } else if (backend == GPUBackendType::ROCM) {
           gmshfem::msg::print << "Using ROCM as a GPU Backend." << gmshfem::msg::endl;
           _useGPUMRES = true;
-          _useSparseMult = true;
+          _useSparseMult = false;
 
         } else if (backend == GPUBackendType::ROCMSCHUR) {
           gmshfem::msg::print << "Using ROCMSCHUR as a GPU Backend." << gmshfem::msg::endl;
           _useGPUMRES = true;
-          _useSparseMult = true;
+          _useSparseMult = false;
 
         } else if (backend == GPUBackendType::MAGMA) {
           gmshfem::msg::print << "Using MAGMA as a GPU Backend." << gmshfem::msg::endl;
@@ -3901,7 +3901,7 @@ namespace gmshddm
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
         
-      if (!(formulation->_gpuBackendType == GPUBackendType::MAGMASCHUR || formulation->_gpuBackendType == GPUBackendType::ROCMSCHUR)){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+      if (!formulation->_gpuBackendType == GPUBackendType::MAGMASCHUR && !formulation->_gpuBackendType == GPUBackendType::ROCMSCHUR){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
         if (formulation->_useGPU){
           if(formulation->_useGPUMRES){ //formulation->_useGPUMRES
             VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
@@ -3925,6 +3925,8 @@ namespace gmshddm
       } else { // Kinda Cursed ...
         VecCopy(formulation->algebraicHelpers.Gread, Y);
       }
+
+      VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
       // Optim: scatter globally to distributed vec
       if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
