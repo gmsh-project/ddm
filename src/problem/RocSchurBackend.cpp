@@ -639,7 +639,7 @@ namespace gmshddm
         double moins_un_real = -1.0;
         rocblas_zdscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
         hipFree(_d_D);
-        hipMemcpy( _h_D, _d_A, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+        hipMemcpy( _h_D, _d_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
         // for (size_t i = 0; i < this->_ldb; i++) {
         //   for (size_t j = 0; j < this->_ldb; j++) {
         //     std::cout << _h_D[j*this->_ldb + i] << " ";

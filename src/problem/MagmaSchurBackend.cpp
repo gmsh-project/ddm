@@ -954,11 +954,11 @@ namespace gmshddm
         //magma_zprint_gpu( this->_lddb, _ldb, _d_Mult, this->_lddb, _queue);
         //magma_zprint_gpu( this->_lddb, _ldb, _d_A, this->_lddb, _queue);
         magma_zgetrf_nopiv_batched( this->_ldb, this->_ldb, _dD_array, this->_lddb, _d_info_array, _numMatrices, _queue);
-        //magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_D, this->_lddb, _h_D, this->_ldb, _queue); // h_A has Alu
+        magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_D, this->_lddb, _h_D, this->_ldb, _queue); // h_A has Alu
         magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _BSize, _BSize, _dD_array, this->_lddb, _dA_array, this->_lddb, _d_info_array, this->_numMatrices ,_queue);
         magma_zdscal((size_t)this->_numMatrices * (size_t)_ldb * (size_t)_lddb, -1.0, _d_A, 1, _queue);
         magma_free(_d_D);
-        magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_A, this->_lddb, _h_D, this->_ldb, _queue); // h_A has Alu
+        //magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_A, this->_lddb, _h_D, this->_ldb, _queue); // h_A has Alu
         //magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
         
         //magma_zgemm_batched(MagmaNoTrans, MagmaNoTrans, _BSize, _BSize, _BSize, MAGMA_Z_MAKE(-1.0,0.0), _d_Mult_array, _lddb, _dA_array, this->_lddb, MAGMA_Z_MAKE(0.0,0.0),  _dD_array, this->_lddb, _numMatrices, _queue);
