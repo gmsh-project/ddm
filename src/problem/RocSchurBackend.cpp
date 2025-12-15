@@ -633,13 +633,12 @@ namespace gmshddm
         hipMemcpy( _d_D, _h_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         
         // Je peux juste faire un gesv non ???
-        rocsolver_zgetrf_strided_batched(_queue, this->_ldb, this->_ldb, _d_D, this->_lddb, this->_ldb*this->_ldb, _d_ipiv, this->_ldb, _d_info_array, _numMatrices);
-
-        rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, _d_D, this->_ldb, this->_ldb*_BSize, _d_ipiv, this->_ldb, _d_A, _lddb, _lddb*_BSize, this->_numMatrices);
+        rocsolver_zgesv_strided_batched(_queue, _BSize, _BSize, _d_D, this->_ldb, this->_ldb*_BSize, _d_ipiv, this->_ldb, _d_A, _ldb, _ldb*_ldb, _d_info_array, this->_numMatrices);
+        
         double moins_un_real = -1.0;
         rocblas_zdscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
-        hipFree(_d_D);
         hipMemcpy( _h_D, _d_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+        hipFree(_d_D);
         // for (size_t i = 0; i < this->_ldb; i++) {
         //   for (size_t j = 0; j < this->_ldb; j++) {
         //     std::cout << _h_D[j*this->_ldb + i] << " ";
