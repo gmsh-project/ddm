@@ -553,7 +553,7 @@ namespace gmshddm
       std::cout << "_lddx : " << _lddx << " _numRhs : " << _numRhs << " _numMatrices : " << _numMatrices << " _ldx : " << _ldx << std::endl;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
-        magma_zprint_cpu(_ldx, _numRhs, _h_X, _ldx, _queue);
+        magma_zprint(_ldx, _numRhs, _h_X, _ldx, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_cgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
       } else if constexpr(std::is_same_v<T_Scalar, double>) {
