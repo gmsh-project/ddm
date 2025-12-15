@@ -553,6 +553,7 @@ namespace gmshddm
       std::cout << "_lddx : " << _lddx << " _numRhs : " << _numRhs << " _numMatrices : " << _numMatrices << " _ldx : " << _ldx << std::endl;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
+        magma_zprint_cpu(_ldx, _numRhs, _h_X, _ldx, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_cgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
       } else if constexpr(std::is_same_v<T_Scalar, double>) {
@@ -1079,7 +1080,7 @@ namespace gmshddm
         magma_setvector(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A_inv, 1, _queue);
         free(zeroedA);
         magma_zsetmatrix(this->_lda, this->_lda * _numMatrices, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
-        magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
+        //magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
         magma_free_cpu(_h_A);
         magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
         
@@ -1110,7 +1111,7 @@ namespace gmshddm
         magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_D_inv, 1, _queue);
         free(zeroedD);
         magma_zsetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
-        magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
+        //magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
         magma_free_cpu(_h_D);
         magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
         //magma_free(_d_M12); 1113
@@ -1122,7 +1123,7 @@ namespace gmshddm
         magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _BSize, _ASize, _dD_inv_array, this->_lddb, _dM12_array, this->_lddb, _d_info_array, this->_numMatrices ,_queue);
         magma_free(_d_D_inv);
 
-        magma_zprint_gpu(this->_lddb, _ASize, _d_M12, this->_lddb, _queue);
+        //magma_zprint_gpu(this->_lddb, _ASize, _d_M12, this->_lddb, _queue);
 
         // magmablas_zgemm_batched(
         //   magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans,
