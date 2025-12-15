@@ -795,7 +795,7 @@ namespace gmshddm
       #ifndef HAVE_ROCM
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      //std::cout << "solveOnly" << std::endl;
+      std::cout << "solveOnly" << std::endl;
       
       // Gread (gin) -> _d_B
       // Gread (after solve = gout) -> _d_X
