@@ -258,12 +258,12 @@ namespace gmshddm
       hipMemcpy( _h_A, _d_A, this->_lda*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
 
       // Debug : print the first _h_A matrix
-      for (size_t i = 0; i < this->_lda; i++){
-        for (size_t j = 0; j < this->_lda; j++){
-          std::cout << _h_A[0*this->_lda*this->_lda + j*this->_lda + i] << " ";
-        }
-        std::cout << std::endl;
-      }
+      // for (size_t i = 0; i < this->_lda; i++){
+      //   for (size_t j = 0; j < this->_lda; j++){
+      //     std::cout << _h_A[0*this->_lda*this->_lda + j*this->_lda + i] << " ";
+      //   }
+      //   std::cout << std::endl;
+      // }
 
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
 
@@ -406,6 +406,7 @@ namespace gmshddm
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
+      VecView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       free(_h_X);
       #endif
     }
@@ -431,6 +432,7 @@ namespace gmshddm
           }
         }
       }
+      MatView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       free(_h_X);
       #endif
     }
@@ -809,8 +811,8 @@ namespace gmshddm
       // VecView(sol, PETSC_VIEWER_STDOUT_WORLD);
       // VecRestoreSubVector(*_Gread, temps, &x);
       
-      std::cout << "Solve Gread" << std::endl;
-      VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
+      // std::cout << "Solve Gread" << std::endl;
+      // VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
       Rocm_Scalar minus_one = Rocm_Scalar(-1.0, 0.0);
       Rocm_Scalar zero = Rocm_Scalar(0.0, 0.0);
 

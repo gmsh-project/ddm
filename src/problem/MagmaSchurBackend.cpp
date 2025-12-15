@@ -294,7 +294,7 @@ namespace gmshddm
         //magma_zgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
         //magma_zprint_gpu(this->_ldda, this->_lda*_numMatrices, _d_A, this->_ldda, _queue);
         //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
-        magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
+        //magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
         
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_csetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
@@ -469,7 +469,7 @@ namespace gmshddm
 
         magma_csetmatrix( this->_lda, _numRhs*_numMatrices, _h_gin, this->_lda, _d_gin, this->_ldda, _queue );
         magma_cset_pointer( _dgin_array, _d_gin, this->_ldda, 0, 0, this->_ldda*_numRhs, _numMatrices, _queue );
-        magma_cset_pointer( _du_array, _d_u, this->_ldda, 0, 0, this->_ldda*_numRhs, _numMatrices, _queue );
+        //magma_cset_pointer( _du_array, _d_u, this->_ldda, 0, 0, this->_ldda*_numRhs, _numMatrices, _queue );
       } else if constexpr(std::is_same_v<T_Scalar, double>) {
         magma_dset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
       } else {
@@ -539,6 +539,7 @@ namespace gmshddm
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
+      VecView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       magma_free_cpu(_h_X);
       #endif
     }
@@ -572,6 +573,7 @@ namespace gmshddm
           }
         }
       }
+      MatView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       magma_free_cpu(_h_X);
       #endif
     }
