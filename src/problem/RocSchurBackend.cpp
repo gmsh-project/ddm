@@ -712,6 +712,12 @@ namespace gmshddm
         hipMemcpy( _d_A_inv, zeroedA, this->_ldda*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         free(zeroedA);
         hipMemcpy(_d_A_inv, _h_A, this->_lda * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
+        for (size_t i = 0; i < this->_lda; i++) {
+          for (size_t j = 0; j < this->_lda; j++) {
+            std::cout << _h_A[j*this->_lda + i] << " ";
+          }
+          std::cout << std::endl;
+        }
         free(_h_A);
 
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _numRhs, _d_A_inv, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_gin, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
@@ -725,6 +731,12 @@ namespace gmshddm
         hipMemcpy(_d_D_inv, zeroedD, this->_lddb*this->_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
         free(zeroedD);
         hipMemcpy(_d_D_inv, _h_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
+        for (size_t i = 0; i < this->_ldb; i++) {
+          for (size_t j = 0; j < this->_ldb; j++) {
+            std::cout << _h_D[j*this->_ldb + i] << " ";
+          }
+          std::cout << std::endl;
+        }
         free(_h_D);
         //magma_free(_d_M12); 1113
         hipMalloc( (void**)&_d_M12, (size_t)this->_lddb*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
