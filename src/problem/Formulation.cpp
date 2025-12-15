@@ -1679,7 +1679,7 @@ namespace gmshddm
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_useGPU){
           _gpuBackend->solve();
-          if(!_useGPUMRES || _gpuBackendType == GPUBackendType::MAGMASCHUR){ //!_useGPUMRES
+          if(!_useGPUMRES || _gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){ //!_useGPUMRES
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolume);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
@@ -3007,7 +3007,7 @@ namespace gmshddm
         gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
         
         // Will PROBABLY destroy the code if too much VRAM is used
-        if (_useGPU && _useGPUMRES && _gpuBackendType != GPUBackendType::MAGMASCHUR){ // _useMagma && _useGPUMRES
+        if (_useGPU && _useGPUMRES && _gpuBackendType != GPUBackendType::MAGMASCHUR && _gpuBackendType != GPUBackendType::ROCMSCHUR){ // _useMagma && _useGPUMRES
           // HMMMMMMM
         } else {
           VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
@@ -3901,7 +3901,7 @@ namespace gmshddm
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
         
-      if (!(formulation->_gpuBackendType == GPUBackendType::MAGMASCHUR)){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+      if (!(formulation->_gpuBackendType == GPUBackendType::MAGMASCHUR || formulation->_gpuBackendType == GPUBackendType::ROCMSCHUR)){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
         if (formulation->_useGPU){
           if(formulation->_useGPUMRES){ //formulation->_useGPUMRES
             VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
