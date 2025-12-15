@@ -1065,7 +1065,9 @@ namespace gmshddm
       rocblas_int info;
       // d_mult is probably 0 I hope ...
       hipMemcpy( _h_u, _d_gin, this->_lda * _numRhs * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-
+      for (size_t i = 0; i < this->_lda; ++i) {
+        std::cout << "_h_u[" << i << "] = " << _h_u[i] << std::endl;
+      }
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
