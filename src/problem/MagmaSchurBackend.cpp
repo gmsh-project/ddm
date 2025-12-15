@@ -321,6 +321,14 @@ namespace gmshddm
         magma_fgetrf_batched( this->_lda, this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _d_info_array, _numMatrices, _queue);
         magma_fgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
       }
+
+      // Debug : print the first _h_A matrix
+      for (size_t i = 0; i < this->_lda; i++){
+        for (size_t j = 0; j < this->_lda; j++){
+          std::cout << _h_A[0*this->_lda*this->_lda + j*this->_lda + i] << " ";
+        }
+        std::cout << std::endl;
+      }
       
       // Inv is in _DA !!!
 
