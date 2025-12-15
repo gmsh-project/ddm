@@ -256,14 +256,7 @@ namespace gmshddm
       }
 
       hipMemcpy( _h_A, _d_A, this->_lda*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-
-      // Debug : print the first _h_A matrix
-      // for (size_t i = 0; i < this->_lda; i++){
-      //   for (size_t j = 0; j < this->_lda; j++){
-      //     std::cout << _h_A[0*this->_lda*this->_lda + j*this->_lda + i] << " ";
-      //   }
-      //   std::cout << std::endl;
-      // }
+      
 
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
 
@@ -406,7 +399,6 @@ namespace gmshddm
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
-      VecView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       free(_h_X);
       #endif
     }
@@ -432,7 +424,6 @@ namespace gmshddm
           }
         }
       }
-      MatView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       free(_h_X);
       #endif
     }
@@ -550,6 +541,11 @@ namespace gmshddm
       free(zeroedM12);
 
       hipMemcpy(_h_Mult, _d_Mult, this->_lda*_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+      for (size_t i = 0; i < this->_lda; i++){
+        for (size_t j = 0; j < _ldb; j++){
+          std::cout << "_h_Mult[" << i << "][" << j << "] = " << _h_Mult[i*this->_lda + j].real() << " + " << _h_Mult[i*this->_lda + j].imag() << "i" << std::endl;
+        }
+      }
       hipMemcpy(_d_X, _h_M12, this->_lddb*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
       Rocm_Scalar alpha_z = Rocm_Scalar(1.0, 0.0);
       Rocm_Scalar beta_z = Rocm_Scalar(0.0, 0.0);
