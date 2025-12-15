@@ -725,7 +725,7 @@ namespace gmshddm
         }
         hipMemcpy(_d_D_inv, zeroedD, this->_lddb*this->_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
         free(zeroedD);
-        hipMemcpy(_h_D, _d_D_inv, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+        hipMemcpy(_d_D_inv, _h_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         free(_h_D);
         //magma_free(_d_M12); 1113
         hipMalloc( (void**)&_d_M12, (size_t)this->_lddb*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
