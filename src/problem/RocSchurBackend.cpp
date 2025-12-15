@@ -712,7 +712,7 @@ namespace gmshddm
         hipMalloc( (void**)&_d_A_inv, (size_t)this->_ldda*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
         hipMemcpy( _d_A_inv, zeroedA, this->_ldda*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         free(zeroedA);
-        hipMemcpy(_h_A, _d_A, this->_lda * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+        hipMemcpy(_d_A_inv, _h_A, this->_lda * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         free(_h_A);
 
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _numRhs, _d_A_inv, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_gin, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
