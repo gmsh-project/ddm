@@ -1520,7 +1520,6 @@ namespace gmshddm
       // d_mult is probably 0 I hope ...
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zgetmatrix( this->_lda, _numRhs*_numMatrices, _d_gin, this->_ldda, _h_u, this->_lda, _queue );
-        magma_zprint(this->_lda, _numRhs, _h_u, this->_lda);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_cgetmatrix( this->_lda, _numRhs*_numMatrices, _d_gin, this->_ldda, _h_u, this->_lda, _queue );
       } else if constexpr(std::is_same_v<T_Scalar, double>) {
@@ -1562,7 +1561,7 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zgetmatrix( this->_lda, _numRhs*_numMatrices, _d_gin, this->_ldda, _h_u, this->_lda, _queue );
         //magma_zprint_gpu(this->_ldda, _numRhs*_numMatrices, _d_u, this->_ldda, _queue);
-        //magma_zprint(this->_lda, _numRhs*_numMatrices, _h_u, this->_lda);
+        magma_zprint(this->_lda, _numRhs, _h_u, this->_lda);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_cgetmatrix( this->_lda, _numRhs*_numMatrices, _d_gin, this->_ldda, _h_u, this->_lda, _queue );
       } else if constexpr(std::is_same_v<T_Scalar, double>) {
