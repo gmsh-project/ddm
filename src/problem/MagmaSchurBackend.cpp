@@ -294,6 +294,7 @@ namespace gmshddm
         //magma_zgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
         //magma_zprint_gpu(this->_ldda, this->_lda*_numMatrices, _d_A, this->_ldda, _queue);
         //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+        magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
         
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_csetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
@@ -323,7 +324,7 @@ namespace gmshddm
       }
       
       // Inv is in _DA !!!
-      magma_zprint( this->_lda, this->_lda, _d_A, this->_lda, _queue);
+      
       //Async because it should be fast and we have time before needing it
       //magma_copyvector_async(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), _d_A, 1, _d_A_inv, 1, _queue);
 
