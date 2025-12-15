@@ -641,12 +641,12 @@ namespace gmshddm
         rocblas_zdscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
         hipFree(_d_D);
         hipMemcpy( _h_D, _d_A, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-        for (size_t i = 0; i < this->_ldb; i++) {
-          for (size_t j = 0; j < this->_ldb; j++) {
-            std::cout << _h_D[j*this->_ldb + i] << " ";
-          }
-          std::cout << std::endl;
-        }
+        // for (size_t i = 0; i < this->_ldb; i++) {
+        //   for (size_t j = 0; j < this->_ldb; j++) {
+        //     std::cout << _h_D[j*this->_ldb + i] << " ";
+        //   }
+        //   std::cout << std::endl;
+        // }
       
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         rocblas_cgeam_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _BSize, &moins_un, _d_E, this->_lddb, this->_lddb * _BSize, &alpha_z, _d_A, this->_lddb, this->_lddb * _BSize, _d_E, this->_lddb, this->_lddb*_BSize, this->_numMatrices);
@@ -725,7 +725,7 @@ namespace gmshddm
         }
         hipMemcpy(_d_D_inv, zeroedD, this->_lddb*this->_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
         free(zeroedD);
-        hipMemcpy(_h_D, _d_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+        hipMemcpy(_h_D, _d_D_inv, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
         free(_h_D);
         //magma_free(_d_M12); 1113
         hipMalloc( (void**)&_d_M12, (size_t)this->_lddb*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
