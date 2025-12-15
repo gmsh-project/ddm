@@ -764,7 +764,6 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         
         magma_zgetmatrix(this->_lda, (size_t)_ldb*(size_t)_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
-        magma_zprint(this->_lda, _ldb, _h_Mult, this->_lda);
         magma_zset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, _numMatrices, _queue );
         magma_zsetmatrix(_ldb, (size_t)this->_lda * (size_t)_numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);;
         magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
@@ -959,6 +958,8 @@ namespace gmshddm
         magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _BSize, _BSize, _dD_array, this->_lddb, _dA_array, this->_lddb, _d_info_array, this->_numMatrices ,_queue);
         magma_zdscal((size_t)this->_numMatrices * (size_t)_ldb * (size_t)_lddb, -1.0, _d_A, 1, _queue);
         magma_free(_d_D);
+
+        magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
         
         //magma_zgemm_batched(MagmaNoTrans, MagmaNoTrans, _BSize, _BSize, _BSize, MAGMA_Z_MAKE(-1.0,0.0), _d_Mult_array, _lddb, _dA_array, this->_lddb, MAGMA_Z_MAKE(0.0,0.0),  _dD_array, this->_lddb, _numMatrices, _queue);
         //magma_zprint_gpu( this->_lddb, _ldb, _d_D, this->_lddb, _queue);
