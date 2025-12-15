@@ -3901,7 +3901,7 @@ namespace gmshddm
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
         
-      if (!formulation->_gpuBackendType == GPUBackendType::MAGMASCHUR && !formulation->_gpuBackendType == GPUBackendType::ROCMSCHUR){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+      if (formulation->_gpuBackendType != GPUBackendType::MAGMASCHUR && formulation->_gpuBackendType != GPUBackendType::ROCMSCHUR){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
         if (formulation->_useGPU){
           if(formulation->_useGPUMRES){ //formulation->_useGPUMRES
             VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
