@@ -634,7 +634,6 @@ namespace gmshddm
         
         // Je peux juste faire un gesv non ???
         rocsolver_zgetrf_strided_batched(_queue, this->_ldb, this->_ldb, _d_D, this->_lddb, this->_ldb*this->_ldb, _d_ipiv, this->_ldb, _d_info_array, _numMatrices);
-        hipMemcpy( _h_D, _d_D, this->_ldb*this->_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
 
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _BSize, _d_D, this->_ldb, this->_ldb*_BSize, _d_ipiv, this->_ldb, _d_A, _lddb, _lddb*_BSize, this->_numMatrices);
         double moins_un_real = -1.0;
@@ -730,9 +729,18 @@ namespace gmshddm
         //magma_free(_d_M12); 1113
         hipMalloc( (void**)&_d_M12, (size_t)this->_lddb*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
         hipMemcpy(_d_M12, _h_M12, this->_lddb * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
-        free(_h_M12);
+        //free(_h_M12);
 
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*this->_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
+        
+        hipMemcpy(_h_M12, _d_M12, this->_lddb*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+        for (size_t i = 0; i < this->_ldb; i++) {
+          for (size_t j = 0; j < this->_lda; j++) {
+            std::cout << _h_M12[j*this->_lddb + i] << " ";
+          }
+          std::cout << std::endl;
+        }
+        
         hipFree(_d_D_inv);
         Rocm_Scalar minus_one = Rocm_Scalar(-1.0, 0.0);
         Rocm_Scalar zero = Rocm_Scalar(0.0, 0.0);
