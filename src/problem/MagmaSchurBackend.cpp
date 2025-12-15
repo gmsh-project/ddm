@@ -294,7 +294,6 @@ namespace gmshddm
         //magma_zgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
         //magma_zprint_gpu(this->_ldda, this->_lda*_numMatrices, _d_A, this->_ldda, _queue);
         //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
-        //magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
         
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_csetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
@@ -324,7 +323,7 @@ namespace gmshddm
       }
       
       // Inv is in _DA !!!
-      
+
       //Async because it should be fast and we have time before needing it
       //magma_copyvector_async(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), _d_A, 1, _d_A_inv, 1, _queue);
 
@@ -539,7 +538,6 @@ namespace gmshddm
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
-      VecView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       magma_free_cpu(_h_X);
       #endif
     }
@@ -573,7 +571,6 @@ namespace gmshddm
           }
         }
       }
-      MatView(_whereToPutIt[_ids[0]], PETSC_VIEWER_STDOUT_WORLD);
       magma_free_cpu(_h_X);
       #endif
     }
@@ -767,7 +764,7 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         
         magma_zgetmatrix(this->_lda, (size_t)_ldb*(size_t)_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
-        
+        magma_zprint(this->_lda, _ldb, _h_Mult, this->_lda);
         magma_zset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, _numMatrices, _queue );
         magma_zsetmatrix(_ldb, (size_t)this->_lda * (size_t)_numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);;
         magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
