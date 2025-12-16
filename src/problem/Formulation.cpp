@@ -2826,7 +2826,7 @@ namespace gmshddm
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
           //MatView(this->_volumePhysicalSols[idom], PETSC_VIEWER_STDOUT_WORLD);
         }
-        VecView(this->_volumePhysicalSols[0], PETSC_VIEWER_STDOUT_WORLD);
+        MatView(this->_volumePhysicalSols[0], PETSC_VIEWER_STDOUT_WORLD);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
