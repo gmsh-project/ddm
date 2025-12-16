@@ -2838,6 +2838,7 @@ namespace gmshddm
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
           PetscCall(MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
+          VecView(in, PETSC_VIEWER_STDOUT_WORLD);
           PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
           PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
           PetscCall(MatDenseRestoreColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
