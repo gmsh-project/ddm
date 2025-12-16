@@ -1624,9 +1624,9 @@ namespace gmshddm
 
       // Call the AbstractIterativeSolver object
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
-      MatView(X, PETSC_VIEWER_STDOUT_WORLD);
-      MatView(Y, PETSC_VIEWER_STDOUT_WORLD);
-      MatView(RHS, PETSC_VIEWER_STDOUT_WORLD);
+      VecView(X, PETSC_VIEWER_STDOUT_WORLD);
+      VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
+      VecView(RHS, PETSC_VIEWER_STDOUT_WORLD);
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
       _numberOfIterations = solver.absoluteResidual().size();
 
