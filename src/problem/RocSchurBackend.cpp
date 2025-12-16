@@ -626,7 +626,7 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
 
         // C'est une addition 
-        rocblas_zgeam_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _BSize, &moins_un, _d_E, this->_lddb, this->_lddb * _BSize, &alpha_z, _d_A, this->_lddb, this->_lddb * _BSize, _d_E, this->_lddb, this->_lddb*_BSize, this->_numMatrices);
+        rocblas_zgeam_strided_batched(_queue, rocblas_operation_none, rocblas_operation_none, _BSize, _BSize, &moins_un, _d_E, this->_lddb, this->_lddb * _BSize, &alpha_z, _d_A, this->_lddb, this->_lddb * _BSize, _d_A, this->_lddb, this->_lddb*_BSize, this->_numMatrices);
         //magmablas_zgeadd_batched(_BSize, _BSize, MAGMA_Z_MAKE(-1.0,0.0), _dE_array, this->_lddb, _dA_array, this->_lddb, _numMatrices, _queue);
         hipFree(_d_E);
         hipMalloc( (void**)&_d_D, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*sizeof(Rocm_Scalar) );
