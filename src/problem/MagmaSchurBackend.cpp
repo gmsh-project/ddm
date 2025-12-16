@@ -1123,7 +1123,7 @@ namespace gmshddm
         magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _BSize, _ASize, _dD_inv_array, this->_lddb, _dM12_array, this->_lddb, _d_info_array, this->_numMatrices ,_queue);
         magma_free(_d_D_inv);
 
-        //magma_zprint_gpu(this->_lddb, _ASize, _d_M12, this->_lddb, _queue);
+        magma_zprint_gpu(this->_lddb, _ASize * this->_numMatrices, _d_M12, this->_lddb, _queue);
 
         // magmablas_zgemm_batched(
         //   magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans,
