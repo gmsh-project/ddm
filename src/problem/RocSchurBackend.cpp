@@ -412,7 +412,7 @@ namespace gmshddm
       _h_X = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _BSize * _numRhs * _numMatrices);
       // Fetch array from device
       hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-      for (size_t i = 0; i < _ldx; i++){
+      for (size_t i = 0; i < _ldx * _numRhs * this->_numMatrices; i++){
         std::cout << _h_X[i].real() << " " << _h_X[i].imag() << std::endl;
       }
 
@@ -1065,7 +1065,7 @@ namespace gmshddm
       rocblas_int info;
       // d_mult is probably 0 I hope ...
       hipMemcpy( _h_u, _d_gin, this->_lda * _numRhs * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-      for (size_t i = 0; i < this->_lda; ++i) {
+      for (size_t i = 0; i < this->_lda * _numRhs * _numMatrices; ++i) {
         std::cout << "_h_u[" << i << "] = " << _h_u[i] << std::endl;
       }
       for (size_t i = 0; i < _numMatrices; ++i) {
