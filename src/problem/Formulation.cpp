@@ -1448,9 +1448,6 @@ namespace gmshddm
 
       // Call the AbstractIterativeSolver object
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
-      VecView(X, PETSC_VIEWER_STDOUT_WORLD);
-      VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
-      VecView(RHS, PETSC_VIEWER_STDOUT_WORLD);
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
       _numberOfIterations = solver.absoluteResidual().size();
 
@@ -2989,7 +2986,7 @@ namespace gmshddm
         _gpuBackend->factAndSolve(); // Works on HIP !
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
-        _gpuBackend->getFirstSolution(this->_volumePhysicalSols);
+        _gpuBackend->getFirstSolution(this->_volumePhysicalSols); // C'est lui qui est cassé !!!
 
         // Scale the solution
         // ToDo Not do that
@@ -3000,6 +2997,7 @@ namespace gmshddm
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
           //MatView(this->_volumePhysicalSols[idom], PETSC_VIEWER_STDOUT_WORLD);
         }
+        VecView(this->_volumePhysicalSols[0], PETSC_VIEWER_STDOUT_WORLD);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
