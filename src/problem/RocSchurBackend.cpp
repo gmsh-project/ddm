@@ -714,6 +714,15 @@ namespace gmshddm
         hipMemcpy( _d_A_inv, zeroedA, this->_ldda*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
         free(zeroedA);
         hipMemcpy(_d_A_inv, _h_A, this->_lda * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
+        for (size_t i = 0; i < this->_numMatrices; i++) {
+          std::cout << "M12 matrix " << i << ":" << std::endl;
+          for (size_t row = 0; row < this->_lddb; row++) {
+            for (size_t col = 0; col < this->_lda; col++) {
+              std::cout << _h_A[i*this->_lda*this->_lda + col*this->_lddb + row].real() << "+" << _h_A[i*this->_lda*this->_lda + col*this->_lddb + row].imag() << "j ";
+            }
+            std::cout << std::endl;
+          }
+        }
         free(_h_A);
 
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _ASize, _numRhs, _d_A_inv, this->_ldda, this->_lda*this->_lda, _d_ipiv_A, this->_lda, _d_gin, this->_ldda, this->_ldda*_numRhs, this->_numMatrices);
@@ -731,20 +740,20 @@ namespace gmshddm
         //magma_free(_d_M12); 1113
         hipMalloc( (void**)&_d_M12, (size_t)this->_lddb*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
         hipMemcpy(_d_M12, _h_M12, this->_lddb * this->_lda * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
-        //free(_h_M12);
+        free(_h_M12);
         
         rocsolver_zgetrs_strided_batched(_queue, rocblas_operation_none, _BSize, _ASize, _d_D_inv, this->_lddb, this->_ldb*this->_lda, _d_ipiv, this->_ldb, _d_M12, this->_lddb, this->_lddb*_ASize, this->_numMatrices);
         
-        hipMemcpy(_h_M12, _d_M12, this->_lddb*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-        for (size_t i = 0; i < this->_numMatrices; i++) {
-          std::cout << "M12 matrix " << i << ":" << std::endl;
-          for (size_t row = 0; row < this->_lddb; row++) {
-            for (size_t col = 0; col < this->_lda; col++) {
-              std::cout << _h_M12[i*this->_lddb*this->_lda + col*this->_lddb + row].real() << "+" << _h_M12[i*this->_lddb*this->_lda + col*this->_lddb + row].imag() << "j ";
-            }
-            std::cout << std::endl;
-          }
-        }
+        // hipMemcpy(_h_M12, _d_M12, this->_lddb*this->_lda*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
+        // for (size_t i = 0; i < this->_numMatrices; i++) {
+        //   std::cout << "M12 matrix " << i << ":" << std::endl;
+        //   for (size_t row = 0; row < this->_lddb; row++) {
+        //     for (size_t col = 0; col < this->_lda; col++) {
+        //       std::cout << _h_M12[i*this->_lddb*this->_lda + col*this->_lddb + row].real() << "+" << _h_M12[i*this->_lddb*this->_lda + col*this->_lddb + row].imag() << "j ";
+        //     }
+        //     std::cout << std::endl;
+        //   }
+        // }
         
         hipFree(_d_D_inv);
         Rocm_Scalar minus_one = Rocm_Scalar(-1.0, 0.0);
