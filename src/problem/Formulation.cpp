@@ -2997,7 +2997,6 @@ namespace gmshddm
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
           //MatView(this->_volumePhysicalSols[idom], PETSC_VIEWER_STDOUT_WORLD);
         }
-        MatView(this->_volumePhysicalSols[0], PETSC_VIEWER_STDOUT_WORLD);
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
@@ -4097,8 +4096,6 @@ namespace gmshddm
       } else { // Kinda Cursed ...
         VecCopy(formulation->algebraicHelpers.Gread, Y);
       }
-      
-      VecView(Y, PETSC_VIEWER_STDOUT_WORLD);
       
       // Optim: scatter globally to distributed vec
       if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
