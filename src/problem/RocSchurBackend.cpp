@@ -412,9 +412,6 @@ namespace gmshddm
       _h_X = (Rocm_Scalar *)calloc(sizeof(Rocm_Scalar), _BSize * _numRhs * _numMatrices);
       // Fetch array from device
       hipMemcpy(_h_X, _d_X, _ldx * _numRhs * this->_numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-      for (size_t i = 0; i < _ldx * _numRhs * this->_numMatrices; i++){
-        std::cout << _h_X[i].real() << " " << _h_X[i].imag() << std::endl;
-      }
 
       // Deal with the padding
       for (size_t i = 0; i < _numMatrices; ++i) {
@@ -727,15 +724,6 @@ namespace gmshddm
         hipMemcpy(_d_D_inv, zeroedD, this->_lddb*this->_ldb*_numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice);
         free(zeroedD);
         hipMemcpy(_d_D_inv, _h_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyHostToDevice );
-        for (size_t i = 0; i < this->_numMatrices; i++) {
-          std::cout << "M12 matrix " << i << ":" << std::endl;
-          for (size_t row = 0; row < this->_lddb; row++) {
-            for (size_t col = 0; col < this->_lda; col++) {
-              std::cout << _h_D[i*this->_ldb*this->_ldb + col*this->_lddb + row].real() << "+" << _h_D[i*this->_ldb*this->_ldb + col*this->_lddb + row].imag() << "j ";
-            }
-            std::cout << std::endl;
-          }
-        }
         free(_h_D);
         //magma_free(_d_M12); 1113
         hipMalloc( (void**)&_d_M12, (size_t)this->_lddb*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Rocm_Scalar) );
@@ -1083,9 +1071,6 @@ namespace gmshddm
       rocblas_int info;
       // d_mult is probably 0 I hope ...
       hipMemcpy( _h_u, _d_gin, this->_lda * _numRhs * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
-      for (size_t i = 0; i < this->_lda * _numRhs * _numMatrices; ++i) {
-        std::cout << "_h_u[" << i << "] = " << _h_u[i] << std::endl;
-      }
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
