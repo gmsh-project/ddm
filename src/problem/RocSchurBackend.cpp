@@ -636,7 +636,7 @@ namespace gmshddm
         rocsolver_zgesv_strided_batched(_queue, _BSize, _BSize, _d_D, this->_ldb, this->_ldb*_BSize, _d_ipiv, this->_ldb, _d_A, _ldb, _ldb*_ldb, _d_info_array, this->_numMatrices);
         
         double moins_un_real = -1.0;
-        rocblas_zdscal(_queue, _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
+        rocblas_zdscal(_queue, _ldb * _ldb * this->_numMatrices, &moins_un_real, _d_A, 1);
         hipMemcpy( _h_D, _d_D, this->_ldb * this->_ldb * _numMatrices * sizeof(Rocm_Scalar), hipMemcpyDeviceToHost );
         hipFree(_d_D);
         // for (size_t i = 0; i < this->_ldb; i++) {
