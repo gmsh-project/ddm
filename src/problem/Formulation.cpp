@@ -1400,7 +1400,7 @@ namespace gmshddm
             else {
               _volume[idom]->removeSystem();
               _volume[idom]->initSystem();
-              _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic, _entitiesHolder);
               _volume[idom]->assemble();
               _deactivateBilinear(idom);
             }
@@ -1480,7 +1480,7 @@ namespace gmshddm
           else {
             _volume[idom]->removeSystem();
             _volume[idom]->initSystem();
-            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+          _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic, _entitiesHolder);
           }
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
@@ -2814,6 +2814,7 @@ namespace gmshddm
           gmsh::model::getEntities(_entitiesHolder->_entities[dim], dim);
           gmsh::model::mesh::getElementTypes(_entitiesHolder->_elementTypes[dim], dim);
         }
+        gmsh::model::getEntities(_entitiesHolder->_allEntities);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
 #ifdef HAVE_OPENMP     
 #pragma omp parallel for
