@@ -194,7 +194,7 @@ int main(int argc, char **argv)
   } else {
     useGPUMRES = false;
     useSparseMult = false;
-    saveSolution = false;
+    saveSolution = true;
     saveFunction = false;
   }
 
@@ -314,7 +314,7 @@ int main(int argc, char **argv)
 
   std::cout << "Topology constructed" << std::endl;
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
+  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, selectedBackend);
 
   // Create fields
   // TODO : Why is it HierarchicalH1 broken ???

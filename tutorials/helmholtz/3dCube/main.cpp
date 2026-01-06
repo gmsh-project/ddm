@@ -214,14 +214,16 @@ int main(int argc, char **argv)
   std::cout << "Using single precision" << std::endl;
   #endif
   //SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  //SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
   SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
   std::cout << "SubdomainField constructor done" << std::endl;
 
+  //InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order); // Ultra lent
   InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
   std::cout << "InterfaceField constructor done" << std::endl;
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
+  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend);
 
   ScalarType im(0., 1.);
 

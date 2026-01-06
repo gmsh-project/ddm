@@ -15,16 +15,9 @@ namespace gmshddm
   namespace problem 
   {
     template< class T_Scalar >
-    MagmaBackend<T_Scalar>::MagmaBackend(bool GPUMRES, bool sparseMult, int MPI_RANK)
+    MagmaBackend<T_Scalar>::MagmaBackend(int MPI_RANK)
     {
       #ifdef HAVE_MAGMA
-      useGPUMRES = GPUMRES;
-      if (useGPUMRES){
-        useSparseMult = sparseMult;
-      } else {
-        useSparseMult = false;
-      }
-      
       _MPI_RANK = MPI_RANK;
       _totalNDom = 0;
       PetscDevice _device;
@@ -58,8 +51,6 @@ namespace gmshddm
     {
       // Free memory
       #ifdef HAVE_MAGMA
-      if (!useGPUMRES)
-        this->freeMagmaCPUArrays();
       magma_free( _d_A );
       magma_free( _d_B );
       magma_free( _d_Mult );
@@ -591,116 +582,43 @@ namespace gmshddm
       std::cout << " TOTAL MEM USAGE : " << _requiredMemory / 1e9 << std::endl;
       magma_malloc( (magma_ptr*) &_d_B, _lddb*1*this->_numMatrices*sizeof(Magma_Scalar) );
 
-      if (useSparseMult) { // Sparse
-        MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
-        
-        #ifdef USE_CUDA
-        MatSetType(_sparseFullMatrix, MATSEQAIJCUSPARSE);
-        #elif defined(USE_HIP)
-        MatSetType(_sparseFullMatrix, MATSEQAIJHIPSPARSE);
-        #else
-        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
-        #endif
-        std::cout << "Matrix size : " << _lddMult * this->_numMatrices << " x " << _lddb * this->_numMatrices << std::endl; 
-        MatSetSizes(_sparseFullMatrix, (size_t)_lddMult * (size_t)this->_numMatrices, (size_t)_lddb * (size_t)this->_numMatrices, PETSC_DECIDE, PETSC_DECIDE);
-        size_t sparseCount = 0;
-        for (size_t i = 0; i < this->_numMatrices; ++i) {
-          auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
-          MatGetSize(matrix, &m, &n);
-          for (PetscInt j = 0; j < m; ++j) {
-            for (PetscInt k = 0; k < n; ++k) {
-              PetscScalar value;
-              MatGetValue(matrix, j, k, &value);
-              if (!(value.real() == 0.0 && value.imag() == 0.0)) {
-                sparseCount++;
-                MatSetValue(_sparseFullMatrix, i * _lddMult + j, i * _lddb + k, value, INSERT_VALUES); // Awful
-              }
-            }
-          }
-        }
-        MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
-        MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
-        #ifdef USE_CUDA
-        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
-        #elif defined(USE_HIP)
-        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
-        #else
-        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
-        #endif
-        std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
-      } else {
-        if (_rhsMat_m != _paddedMatrixSize) {
-          throw gmshfem::common::Exception("Je comprends pas comment c'est possible HAHAHA Roland tu dois réfléchir !");
-        }
-        
-        std::cout << "Allocaiton ..." << std::endl;
-        // Allocate host memory
-
-        _h_Mult = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeMult);
-        //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
-        
-        std::cout << "Allocation done" << std::endl;
-        // Fill the arrays
-        size_t sparseCount = 0;
-        for (size_t i = 0; i < this->_numMatrices; ++i) {
-          auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
-          PetscInt m, n; // m = number of rows, n = number of columns
-          MatGetSize(matrix, &m, &n);
-          // Would love to do a MatGetValues directly into _h_Mult but I don't think I can do std::complex -> Magma_Scalar ?
-          // Also _h_Mult must be padded pffffff
+      MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
+      
+      #ifdef USE_CUDA
+      MatSetType(_sparseFullMatrix, MATSEQAIJCUSPARSE);
+      #elif defined(USE_HIP)
+      MatSetType(_sparseFullMatrix, MATSEQAIJHIPSPARSE);
+      #else
+      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+      #endif
+      std::cout << "Matrix size : " << _lddMult * this->_numMatrices << " x " << _lddb * this->_numMatrices << std::endl; 
+      MatSetSizes(_sparseFullMatrix, (size_t)_lddMult * (size_t)this->_numMatrices, (size_t)_lddb * (size_t)this->_numMatrices, PETSC_DECIDE, PETSC_DECIDE);
+      size_t sparseCount = 0;
+      for (size_t i = 0; i < this->_numMatrices; ++i) {
+        auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
+        MatGetSize(matrix, &m, &n);
+        for (PetscInt j = 0; j < m; ++j) {
           for (PetscInt k = 0; k < n; ++k) {
-            for (PetscInt j = 0; j < m; ++j) {
-              PetscScalar value;
-              MatGetValue(matrix, j, k, &value);
-              if (!(value.real() == 0.0 && value.imag() == 0.0)) {
-                sparseCount++;
-              }
-              if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-                _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = MAGMA_Z_MAKE(value.real(), value.imag());
-              } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-                _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = MAGMA_C_MAKE(value.real(), value.imag());
-              } else if constexpr(std::is_same_v<T_Scalar, double>) {
-                _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = value;
-              } else {
-                _h_Mult[i*_ldMult*_rhsMat_n + k*_ldMult + j] = value;
-              }
+            PetscScalar value;
+            MatGetValue(matrix, j, k, &value);
+            if (!(value.real() == 0.0 && value.imag() == 0.0)) {
+              sparseCount++;
+              MatSetValue(_sparseFullMatrix, i * _lddMult + j, i * _lddb + k, value, INSERT_VALUES); // Awful
             }
           }
         }
-
-        std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
-
-        // Matrices filled
-
-        // Allocate device memory
-        magma_malloc( (magma_ptr*) &_d_Mult, _lddMult*_rhsMat_n*this->_numMatrices*sizeof(Magma_Scalar) );
-        magma_malloc( (void**) &_d_Mult_array,    this->_numMatrices * sizeof(Magma_Scalar*) );
-
-        void* zeroedDMULT = calloc(sizeof(Magma_Scalar), _lddMult*_rhsMat_n*this->_numMatrices);
-        if (zeroedDMULT == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedDMULT");
-        }
-        magma_setvector(_lddMult*_rhsMat_n*this->_numMatrices, sizeof(Magma_Scalar), zeroedDMULT, 1, _d_Mult, 1, _queue);
-        free(zeroedDMULT);
-        
-        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-          magma_zsetmatrix( _ldMult, _rhsMat_n*this->_numMatrices, _h_Mult, _ldMult, _d_Mult, _lddMult, _queue );
-          magma_zset_pointer( _d_Mult_array, _d_Mult, _ldMult, 0, 0, _lddMult*_rhsMat_n, this->_numMatrices, _queue );
-        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-          magma_csetmatrix( _ldMult, _rhsMat_n*this->_numMatrices, _h_Mult, _ldMult, _d_Mult, _lddMult, _queue );
-          magma_cset_pointer( _d_Mult_array, _d_Mult, _ldMult, 0, 0, _lddMult*_rhsMat_n, this->_numMatrices, _queue );
-        } else if constexpr(std::is_same_v<T_Scalar, double>) {
-          magma_dsetmatrix( _ldMult, _rhsMat_n*this->_numMatrices, _h_Mult, _ldMult, _d_Mult, _lddMult, _queue );
-          magma_dset_pointer( _d_Mult_array, _d_Mult, _ldMult, 0, 0, _lddMult*_rhsMat_n, this->_numMatrices, _queue );
-        } else {
-          magma_ssetmatrix( _ldMult, _rhsMat_n*this->_numMatrices, _h_Mult, _ldMult, _d_Mult, _lddMult, _queue );
-          magma_sset_pointer( _d_Mult_array, _d_Mult, _ldMult, 0, 0, _lddMult*_rhsMat_n, this->_numMatrices, _queue );
-        }
-        std::cout << " - padded size :  " << _paddedMatrixSize << std::endl;
-        std::cout << " - rhsMat_m :  " << _rhsMat_m << std::endl;
-        std::cout << " - rhsMat_n :  " << _rhsMat_n << std::endl;
-        std::cout << "setRHSMatrix end" <<std::endl;
       }
+      MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+      MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+      #ifdef USE_CUDA
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+      #elif defined(USE_HIP)
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+      #else
+      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+      #endif
+      std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
+      
       #endif
     }
 
@@ -718,37 +636,10 @@ namespace gmshddm
       //   //magma_zprint_gpu(_lddb, _numRhs*this->_numMatrices, _d_B, _lddb, _queue);
       // }
 
-      if (useSparseMult){
-        VecScatterBegin(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
-        VecScatterEnd(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
-        MatMult(_sparseFullMatrix, _multRHS, *_outgoingGVolumeVec);
-        //VecView(*_outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
-
-      } else {
-        if (_numRhs == 1){
-          if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-            magmablas_zgemv_batched(MagmaNoTrans, _ldMult, _rhsMat_n, MAGMA_Z_MAKE(1.0,0.0), _d_Mult_array, _lddMult, _dB_array, 1, MAGMA_Z_MAKE(0.0,0.0), _dX_array, 1, this->_numMatrices, _queue);
-          } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-            magmablas_cgemv_batched(MagmaNoTrans, _ldMult, _rhsMat_n, MAGMA_C_MAKE(1.0,0.0), _d_Mult_array, _lddMult, _dB_array, 1, MAGMA_C_MAKE(0.0,0.0), _dX_array, 1, this->_numMatrices, _queue);
-          } else if constexpr(std::is_same_v<T_Scalar, double>) {
-            magmablas_dgemv_batched(MagmaNoTrans, _ldMult, _rhsMat_n, 1.0, _d_Mult_array, _lddMult, _dB_array, 1, 0.0, _dX_array, 1, this->_numMatrices, _queue);
-          } else {
-            magmablas_sgemv_batched(MagmaNoTrans, _ldMult, _rhsMat_n, 1.0, _d_Mult_array, _lddMult, _dB_array, 1, 0.0, _dX_array, 1, this->_numMatrices, _queue);
-          }
-          
-        } else {
-          if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-            magma_zgemm_batched(MagmaNoTrans, MagmaNoTrans, _ldMult, _rhsMat_n, _numRhs, MAGMA_Z_MAKE(1.0,0.0), _d_Mult_array, _lddMult, _dB_array, _lddb, MAGMA_Z_MAKE(0.0,0.0), _dX_array, _lddx, this->_numMatrices, _queue);
-          } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-            magma_cgemm_batched(MagmaNoTrans, MagmaNoTrans, _ldMult, _rhsMat_n, _numRhs, MAGMA_C_MAKE(1.0,0.0), _d_Mult_array, _lddMult, _dB_array, _lddb, MAGMA_C_MAKE(0.0,0.0), _dX_array, _lddx, this->_numMatrices, _queue);
-          } else if constexpr(std::is_same_v<T_Scalar, double>) {
-            magma_dgemm_batched(MagmaNoTrans, MagmaNoTrans, _ldMult, _rhsMat_n, _numRhs, 1.0, _d_Mult_array, _lddMult, _dB_array, _lddb, 0.0, _dX_array, _lddx, this->_numMatrices, _queue);
-          } else {
-            magma_sgemm_batched(MagmaNoTrans, MagmaNoTrans, _ldMult, _rhsMat_n, _numRhs, 1.0, _d_Mult_array, _lddMult, _dB_array, _lddb, 0.0, _dX_array, _lddx, this->_numMatrices, _queue);
-          }
-        }
-      }
-
+      VecScatterBegin(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
+      VecScatterEnd(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
+      MatMult(_sparseFullMatrix, _multRHS, *_outgoingGVolumeVec);
+      //VecView(*_outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
       
       #endif
     }
@@ -846,48 +737,27 @@ namespace gmshddm
       VecHIPGetArray(Gread, &petscArray);
       #endif
       // with sparse we need to pad -> use _localGsCudaPtr to determine the local sizes
-      if (useSparseMult) { // Sparse
-        // Create _multRHS to Gread scatter (basically copy withoput the padding)
-        std::vector< PetscInt > inputIndices;
-        PetscInt rstart, rend;
-        VecGetOwnershipRange(Gread, &rstart, &rend);
-        PetscInt localSize = rend - rstart;
-        // for (size_t i = 0; i < this->_numMatrices; ++i) {
-        //   std::cout << " - local size (GRead) " << _ids[i] << " : " << _localGsSize[_ids[i]createOutgoingGVolumes] << std::endl;
-        // }
-        IS outIS;
-        ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &outIS);
+      // Create _multRHS to Gread scatter (basically copy withoput the padding)
+      std::vector< PetscInt > inputIndices;
+      PetscInt rstart, rend;
+      VecGetOwnershipRange(Gread, &rstart, &rend);
+      PetscInt localSize = rend - rstart;
+      // for (size_t i = 0; i < this->_numMatrices; ++i) {
+      //   std::cout << " - local size (GRead) " << _ids[i] << " : " << _localGsSize[_ids[i]createOutgoingGVolumes] << std::endl;
+      // }
+      IS outIS;
+      ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &outIS);
 
-        for (size_t i = 0; i < this->_numMatrices; ++i) {
-          for (size_t j = 0; j < _localGsSize[_ids[i]]; ++j) {
-            inputIndices.push_back(i * _lddb + j);
-          }
+      for (size_t i = 0; i < this->_numMatrices; ++i) {
+        for (size_t j = 0; j < _localGsSize[_ids[i]]; ++j) {
+          inputIndices.push_back(i * _lddb + j);
         }
-
-        IS indexIS;
-        ISCreateGeneral(MPI_COMM_WORLD, inputIndices.size(), inputIndices.data(), PETSC_COPY_VALUES, &indexIS);
-        VecScatterCreate(Gread, outIS, _multRHS, indexIS, &_fromPetscToPadded);
-        VecScatterCreate(_multRHS, indexIS, Gread, outIS, &_fromPaddedToPetsc);
-
-      } else {
-        magma_copyvector_async(2 * localGSize, sizeof(double), petscArray, 1, _d_B, 1, _queue);
-        VecDestroy(&Gread);
-        #ifdef USE_CUDA
-        VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
-        #endif
-        #ifdef USE_HIP
-        VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
-        #endif
-        for (size_t i = 0; i < this->_numMatrices; ++i) {
-          auto pointer = reinterpret_cast<Magma_Scalar*>(_d_B + _localGsCudaPtr[_ids[i]]);
-          // Yes, I'm technically doing a out of bounds access and yes I don't care 😎 -> I'm not anymore (I think ???)
-          // I'm not in the sense that technically, _d_B is allocated to fully take the padding into account
-          // But technically, when GEMV is called, it might fetch into other "RHS" (which are the ones of the other matrices)
-          // (but it's ok since the matrix is padded with zeros)
-          _hB_array[i] = pointer;
-        }
-        magma_setvector(this->_numMatrices, sizeof(Magma_Scalar*), _hB_array, 1, _dB_array, 1, _queue); 
       }
+
+      IS indexIS;
+      ISCreateGeneral(MPI_COMM_WORLD, inputIndices.size(), inputIndices.data(), PETSC_COPY_VALUES, &indexIS);
+      VecScatterCreate(Gread, outIS, _multRHS, indexIS, &_fromPetscToPadded);
+      VecScatterCreate(_multRHS, indexIS, Gread, outIS, &_fromPaddedToPetsc);
 
       std::cout << "MagmaBackend::allocateGread : Allocated Gread of size " << localGSize * sizeof(PetscScalar) / 1e6 << " MB" << std::endl;
       
