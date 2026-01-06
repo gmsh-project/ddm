@@ -83,9 +83,6 @@ namespace gmshddm
     
     public:
       GPUBackendType _gpuBackendType = GPUBackendType::NONE;
-      bool _useGPU;
-      bool _useGPUMRES;
-      bool _useSparseMult;
       std::unique_ptr<gmshfem::system::AbstractMonitor> _monitor;
 
       unsigned int _numberOfIterations;
@@ -179,8 +176,8 @@ namespace gmshddm
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
       Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface);
-      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, GPUBackendType useMagma, bool useGPUMRES, bool useSparseMult);
-      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma, bool useGPUMRES, bool useSparseMult);
+      Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, GPUBackendType useMagma);
+      Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, GPUBackendType useMagma);
       ~Formulation();
 
       unsigned int size() const;

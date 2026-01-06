@@ -15,15 +15,9 @@ namespace gmshddm
   namespace problem 
   {
     template< class T_Scalar >
-    MagmaSchurBackend<T_Scalar>::MagmaSchurBackend(bool GPUMRES, bool sparseMult, int MPI_RANK)
+    MagmaSchurBackend<T_Scalar>::MagmaSchurBackend(int MPI_RANK)
     {
       #ifdef HAVE_MAGMA
-      useGPUMRES = GPUMRES;
-      if (useGPUMRES){
-        useSparseMult = sparseMult;
-      } else {
-        useSparseMult = false;
-      }
       
       _MPI_RANK = MPI_RANK;
       _totalNDom = 0;
@@ -58,8 +52,6 @@ namespace gmshddm
     {
       // Free memory
       #ifdef HAVE_MAGMA
-      if (!useGPUMRES)
-        this->freeMagmaCPUArrays();
       magma_free( _d_A );
       magma_free( _d_B );
       magma_free( _d_Mult );

@@ -52,7 +52,7 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
-      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _useGPUMRES(false), _useSparseMult(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       _topology.resize(topology.size());
       for(auto i = 0ULL; i < topology.size(); ++i) {
@@ -69,115 +69,75 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, GPUBackendType backend, bool useGPUMRES, bool useSparseMult) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology, GPUBackendType backend) :
       _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
-#if defined(HAVE_MAGMA) || defined(HAVE_CUDSS) || defined(HAVE_ROCM)
+#if defined(USE_CUDA) || defined(USE_HIP)
+
       _gpuBackendType = backend;
-      if (backend == GPUBackendType::NONE) {
-        std::cout << "NO GPU USED !" << std::endl;
-        _useGPU = false;
-        _useGPUMRES = false;
-        _useSparseMult = false;
-      } else {
-        _useGPU = true;
-        #if defined(USE_CUDA) || defined(USE_HIP)
-        _useGPUMRES = useGPUMRES;
-        _useSparseMult = useSparseMult;
-        #else
-        if (useGPUMRES){
-          gmshfem::msg::warning << "Neither CUDA nor HIP found ! PETSC GPU support won't be used." << gmshfem::msg::endl;
-          _useGPUMRES = false;
-          _useSparseMult = false;
-        }
-        #endif
-        if (backend == GPUBackendType::CUDSS) {
-          gmshfem::msg::print << "Using CUDSS as a GPU Backend." << gmshfem::msg::endl;
-          _useGPUMRES = true; // CUDSS uses GPUMRES
-          _useSparseMult = true; // CUDSS uses sparse multiplication
-          
-        } else if (backend == GPUBackendType::MAGMASCHUR) {
-          gmshfem::msg::print << "Using MAGMASCHUR as a GPU Backend." << gmshfem::msg::endl;
-          _useGPUMRES = true; // MAGMASCHUR uses GPUMRES
-          _useSparseMult = false; 
-        } else if (backend == GPUBackendType::ROCM) {
-          gmshfem::msg::print << "Using ROCM as a GPU Backend." << gmshfem::msg::endl;
-          _useGPUMRES = true;
-          _useSparseMult = false;
+      switch (backend) 
+      {
+      case GPUBackendType::NONE:
+        break;
 
-        } else if (backend == GPUBackendType::ROCMSCHUR) {
-          gmshfem::msg::print << "Using ROCMSCHUR as a GPU Backend." << gmshfem::msg::endl;
-          _useGPUMRES = true;
-          _useSparseMult = false;
+      case GPUBackendType::MAGMA:
+      #ifdef HAVE_MAGMA
+        _gpuBackend = new MagmaBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        break;
+      #else
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAGMA but MAGMA GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        break;
+      #endif
 
-        } else if (backend == GPUBackendType::MAGMA) {
-          gmshfem::msg::print << "Using MAGMA as a GPU Backend." << gmshfem::msg::endl;
-        } else {
-          gmshfem::msg::print << "No GPU backend selected." << gmshfem::msg::endl;
-        }
-        
-        #ifdef USE_CUDA
-        gmshfem::msg::print << "Using CUDA." << gmshfem::msg::endl;
-        if (backend == GPUBackendType::ROCM) {
-          throw gmshfem::common::Exception("ROCM backend is not compatible with CUDA.");
-          _useGPU = false;
-          _useGPUMRES = false;
-          _useSparseMult = false;
-        }
-        #elif defined(USE_HIP)
-        if (backend == GPUBackendType::CUDSS) {
-          throw gmshfem::common::Exception("CUDSS backend is not compatible with HIP.");
-          _useGPU = false;
-          _useGPUMRES = false;
-          _useSparseMult = false;
-        }
-        gmshfem::msg::print << "Using HIP." << gmshfem::msg::endl;
-        #else
-        gmshfem::msg::print << "Elif broken" << gmshfem::msg::endl;
-        #endif
-      }
-      
-      if (_useGPU){
-        switch (backend) 
-        {
-        case GPUBackendType::MAGMA:
-          _gpuBackend = new MagmaBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
-          break;
+      case GPUBackendType::CUDSS:
+      #if defined(HAVE_CUDSS) && defined(USE_CUDA) // USE_CUDSS shouldn't be definded if CUDA is not available (I HOPE)
+        _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        break;
+      #else
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with cuDSS but cuDSS GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        break;
+      #endif
 
-        case GPUBackendType::CUDSS:
-          // Sanity check
-          _useGPUMRES = true; // CUDSS uses GPUMRES
-          _useSparseMult = true; // CUDSS uses sparse multiplication
-          _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
-          break;
+      case GPUBackendType::MAGMASCHUR:
+      #ifdef HAVE_MAGMA
+        _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        break;
+      #else
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAGMA but MAGMASCHUR GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        break;
+      #endif
 
-        case GPUBackendType::MAGMASCHUR:
-          _useGPUMRES = true; // MAGMASCHUR uses GPUMRES
-          _useSparseMult = true; // MAGMASCHUR uses sparse multiplication
-          _gpuBackend = new MagmaSchurBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
-          break;
+      case GPUBackendType::ROCM:
+      #if defined(HAVE_ROCM) && defined(USE_HIP)
+        _gpuBackend = new RocBlasBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        break;
+      #else
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with ROCm but ROCm GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        break;
+      #endif
 
-        case GPUBackendType::ROCM:
-          _useGPUMRES = true;
-          _useSparseMult = true;
-          _gpuBackend = new RocBlasBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
-          break;
-
-        case GPUBackendType::ROCMSCHUR:
-          _useGPUMRES = true;
-          _useSparseMult = true;
-          _gpuBackend = new RocSchurBackend<T_Scalar>(_useGPUMRES, _useSparseMult, gmshddm::mpi::getMPIRank());
-          break;
-
-        default:
-          throw gmshfem::common::Exception("Unknown GPU backend type.");
-          break;
-        }
-        
+      case GPUBackendType::ROCMSCHUR:
+      #if defined(HAVE_ROCM) && defined(USE_HIP)
+        _gpuBackend = new RocSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        break;
+      #else
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with ROCm but ROCmSchur GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        break;
+      #endif
+      default:
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "Selected GPU backend is not recognized. GPU support won't be used." << gmshfem::msg::endl;
+        break;
       }
 #else
-      if(useMagma) {
-        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAMGA. MAGMA won't be used." << gmshfem::msg::endl;
+      if (backend != GPUBackendType::NONE) {
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with CUDA nor HIP but a GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        _gpuBackendType = GPUBackendType::NONE;
       }
 #endif
       _topology.resize(topology.size());
@@ -198,13 +158,13 @@ namespace gmshddm
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
-      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _useGPU(false), _useGPUMRES(false), _useSparseMult(false), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
+      _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
     }
 
     template< class T_Scalar >
-    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, bool useMagma, bool useGPUMRES, bool useSparseMult) :
+    Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface, GPUBackendType useMagma) :
       _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
       #warning "Still usable ?"
@@ -270,7 +230,7 @@ namespace gmshddm
       if(algebraicHelpers.superG) {
         VecDestroy(&algebraicHelpers.superG);
       }
-      if(_useGPU) {
+      if(_gpuBackendType != GPUBackendType::NONE) {
         delete _gpuBackend;
       }
     }
@@ -739,7 +699,7 @@ namespace gmshddm
     void Formulation< T_Scalar >::togglePhysicalAndArtificialSourceTerms()
     {
 #ifdef HAVE_OPENMP
-#pragma omp parallel for if(_useGPUMRES)
+#pragma omp parallel for if(_gpuBackendType != GPUBackendType::NONE)
 #endif
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         unsigned long idom = algebraicHelpers.myDoms[incre];
@@ -823,8 +783,7 @@ namespace gmshddm
 
       // If magma -> we suppose that we have lots of small domains -> //ise on the whole set of domains instead of per domains
       // If sparse -> We suppose that we have a few big domains -> //ise per domain
-      if(_gpuBackendType != gmshddm::problem::GPUBackendType::CUDSS) {
-        std::cout << "Using MAGMA backend with maxThreads = 1" << std::endl;
+      if(_gpuBackendType != gmshddm::problem::GPUBackendType::CUDSS && _gpuBackendType != gmshddm::problem::GPUBackendType::NONE) {
         gmshfem::common::Options::instance()->maxThreads = 1;
         //omp_set_max_active_levels(2);
       } else {
@@ -1296,7 +1255,7 @@ namespace gmshddm
 
       PetscLogEventEnd(prepro_MPI_Part, 0, 0, 0, 0);
 
-      if (!_useGPUMRES)
+      if (_gpuBackendType == GPUBackendType::NONE)
         _infoNumberOfDofs();
 
       PetscLogEventEnd(prepro, 0, 0, 0, 0);
@@ -1317,7 +1276,7 @@ namespace gmshddm
       if(mustAssemble) {
 
         assemble();
-        if (_useGPUMRES){ // _useGPUMRES
+        if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize, algebraicHelpers.superOutgoingGVolume, algebraicHelpers.outgoingGVolume);
           //_gpuBackend->freeMagmaCPUArrays();
         }
@@ -1363,7 +1322,7 @@ namespace gmshddm
 
       // Clear volume
 #ifdef HAVE_OPENMP
-#pragma omp parallel for if(_useGPUMRES)
+#pragma omp parallel for if(_gpuBackendType != GPUBackendType::NONE)
 #endif
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         unsigned long idom = algebraicHelpers.myDoms[incre];
@@ -1383,7 +1342,7 @@ namespace gmshddm
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
       std::unordered_map<unsigned long long, PetscInt> _indices;
-      if (_useGPU){
+      if (_gpuBackendType != GPUBackendType::NONE){
         PetscLogEventBegin(uploadLocalSystemMatrices, 0, 0, 0, 0);
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
@@ -1416,8 +1375,8 @@ namespace gmshddm
         if (mem) {
           _gpuBackend->uploadRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         } else {
-          // Too little VRAM available -> Don't use Magma
-          _useGPU = false;
+          // Should probably throw instead of silently switching to CPU ...
+          _gpuBackendType = GPUBackendType::NONE;
           gmshfem::msg::warning << "Not enough VRAM available to use Magma. Switching to CPU PETSc for direct solving." << gmshfem::msg::endl;
         }
         PetscLogEventEnd(uploadRHSMatrix, 0, 0, 0, 0);
@@ -1502,7 +1461,7 @@ namespace gmshddm
       PetscInt globSize;
 
       // Create Petsc distributed vector - let Petsc compute the global vector size
-      if(_useGPUMRES) {
+      if(_gpuBackendType != GPUBackendType::NONE) {
         #ifdef USE_CUDA
         VecCreateMPICUDA(MPI_COMM_WORLD, locSize, PETSC_DETERMINE, &RHS);
         #elif defined(USE_HIP)
@@ -1557,10 +1516,10 @@ namespace gmshddm
       PetscLogEvent assemble3;
       PetscLogEventRegister("DDM Assemble before solve", 0, &assemble3);
       PetscLogEventBegin(assemble3, 0, 0, 0, 0);
-      if(_useGPUMRES){
+      if(_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
 #ifdef HAVE_OPENMP
-#pragma omp parallel for if (_useGPUMRES)
+#pragma omp parallel for
 #endif
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           unsigned long idom = algebraicHelpers.myDoms[incre];
@@ -1608,9 +1567,8 @@ namespace gmshddm
       }
       PetscLogEventEnd(assemble3, 0, 0, 0, 0);
 
-      // NO NEED TO CALL ALLOCATEGREAD AND SETMULTRHS AFTER THIS POINT !!!s
-      if (_useGPU && _useGPUMRES){
-        std::cout << "Reallocating GRead" << std::endl;
+      if (_gpuBackendType != GPUBackendType::NONE){
+
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           unsigned long idom = algebraicHelpers.myDoms[incre];
           auto [shift, endIdx] = _offsets[idom];
@@ -1672,14 +1630,14 @@ namespace gmshddm
       }
 
       // Get FLOPS
-      _gpuBackend->computeFlops();
-
+      if (_gpuBackendType != GPUBackendType::NONE)
+        _gpuBackend->computeFlops();
 
       if(sameMatrixWithArtificialAndPhysicalSources) {
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
-        if (_useGPU){
+        if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
-          if(!_useGPUMRES || _gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){ //!_useGPUMRES
+          if(_gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolume);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
@@ -2382,7 +2340,7 @@ namespace gmshddm
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
 
-      if (_useGPUMRES){
+      if (_gpuBackendType != GPUBackendType::NONE){
         PetscLogEventBegin(matmult, 0, 0, 0, 0);
         _gpuBackend->updateFactRHS(algebraicHelpers.Gread);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
@@ -2393,7 +2351,7 @@ namespace gmshddm
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
       
 
-      if (_useGPU){
+      if (_gpuBackendType != GPUBackendType::NONE){
         PetscLogEventBegin(offsetStuff, 0, 0, 0, 0);
         for(unsigned iter = 0; iter < algebraicHelpers.myDoms.size(); ++iter) {
           unsigned idom = algebraicHelpers.myDoms[iter];
@@ -2648,7 +2606,7 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      if (_useGPUMRES){
+      if (_gpuBackendType != GPUBackendType::NONE){
         // Assume lots of subdomains -> cache getEntities calls
         _entitiesHolder = std::make_shared< gmshfem::problem::EntitiesHolder >();
         for(auto dim = 0; dim <= 3; dim++) {
@@ -2712,7 +2670,7 @@ namespace gmshddm
     {
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
-      if (_useGPUMRES){
+      if (_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = 0;
 #ifdef HAVE_OPENMP
 #pragma omp parallel for
@@ -2793,7 +2751,7 @@ namespace gmshddm
         }
         PetscLogEventEnd(volrhs, 0, 0, 0, 0);
 
-        if (_useGPU){
+        if (_gpuBackendType != GPUBackendType::NONE){
           this->_volumeRHSs[idom] = b;
           this->_volumePhysicalSols[idom] = b;
         } else {
@@ -2809,7 +2767,7 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-      if (_useGPU){
+      if (_gpuBackendType != GPUBackendType::NONE){
         _gpuBackend->uploadLocalSystemRHS(this->_volumeRHSs, numRhs);
         PetscLogEventBegin(solve, 0, 0, 0, 0);
         timeFact.tick();
@@ -3006,11 +2964,8 @@ namespace gmshddm
         gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
         algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
         gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-        
-        // Will PROBABLY destroy the code if too much VRAM is used
-        if (_useGPU && _useGPUMRES && _gpuBackendType != GPUBackendType::MAGMASCHUR && _gpuBackendType != GPUBackendType::ROCMSCHUR){ // _useMagma && _useGPUMRES
-          // HMMMMMMM
-        } else {
+
+        if (_gpuBackendType == GPUBackendType::NONE || _gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){
           VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
           VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
         }
@@ -3045,15 +3000,14 @@ namespace gmshddm
 
       algebraicHelpers.localGsize = currentOffset;
       algebraicHelpers.allRStarts.resize(mpi::getMPISize());
-      if (_useGPUMRES){ // USE_CUDA OR USE_HIP SHOULD be defined (I hope)
+      if (_gpuBackendType != GPUBackendType::NONE){ // USE_CUDA OR USE_HIP SHOULD be defined (I hope)
         #ifdef USE_CUDA
         VecCreateMPICUDA(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
         #elif defined(USE_HIP)
         VecCreateMPIHIP(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
         #else
-        // Something is wrong should warn about it
-        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        _useGPUMRES = false;
+        // Something is very wrong should warn about it
+        gmshfem::msg::warning << "CUDA or HIP not detected but GPU backend type is set!" << gmshfem::msg::endl;
         VecCreateMPI(MPI_COMM_WORLD, currentOffset, PETSC_DECIDE, &(algebraicHelpers.Gread));
         #endif
       } else {
@@ -3098,15 +3052,14 @@ namespace gmshddm
       algebraicHelpers.fromVolumeToInterfaceScatters.clear();
 
       Vec localgout;
-      if (_useGPUMRES){
+      if (_gpuBackendType != GPUBackendType::NONE){
         #ifdef USE_CUDA
         VecCreateSeqCUDA(MPI_COMM_SELF, currentOffset, &localgout);
         #elif defined(USE_HIP)
         VecCreateSeqHIP(MPI_COMM_SELF, currentOffset, &localgout);
         #else
         // Something is wrong should warn about it
-        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        _useGPUMRES = false;
+        gmshfem::msg::warning << "Neither CUDA nor HIP detected but GPU backend type is set!" << gmshfem::msg::endl;
         VecCreateSeq(MPI_COMM_SELF, currentOffset, &localgout);
         #endif
       } else {
@@ -3116,15 +3069,14 @@ namespace gmshddm
         auto idom = algebraicHelpers.myDoms[incre];
         ISCreateStride(MPI_COMM_SELF, algebraicHelpers.interfaceSizes[idom], interfaceOffsets[idom], 1, &algebraicHelpers.shiftedIdentity[idom]);
         Vec dummyIn;
-        if (_useGPUMRES){
+        if (_gpuBackendType != GPUBackendType::NONE){
           #ifdef USE_CUDA
           VecCreateSeqCUDA(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn); // Breaks when FEM bugs out on Lumi OPENMP since there are 0 dofs for some reason
           #elif defined(USE_HIP)
           VecCreateSeqHIP(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
           #else
           // Something is wrong should warn about it
-          gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-          _useGPUMRES = false;
+          gmshfem::msg::warning << "Neither CUDA nor HIP detected but GPU backend type is set!" << gmshfem::msg::endl;
           VecCreateSeq(MPI_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), &dummyIn);
           #endif
         } else {
@@ -3303,7 +3255,7 @@ namespace gmshddm
         }
       } else {
 
-        // Retarded shit but I HATE this code
+        // stupid shit but I HATE this code
 
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
@@ -3528,15 +3480,14 @@ namespace gmshddm
 
       // Vectors with correct layout of a g vector
       Vec dummyVecIn, dummyVecOut;
-      if (_useGPUMRES){
+      if (_gpuBackendType != GPUBackendType::NONE){
         #ifdef USE_CUDA
         PetscCall(VecCreateMPICUDA(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
         #elif defined(USE_HIP)
         PetscCall(VecCreateMPIHIP(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
         #else
         // Something is wrong should warn about it
-        gmshfem::msg::warning << "GPUMRES requested but neither CUDA nor HIP detected ! -> switching GPUMRES off" << gmshfem::msg::endl;
-        _useGPUMRES = false;
+        gmshfem::msg::warning << "CUDA or HIP not detected but GPU backend type is set!" << gmshfem::msg::endl;
         PetscCall(VecCreateMPI(MPI_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DETERMINE, &dummyVecIn));
         #endif
       } else {
@@ -3861,15 +3812,9 @@ namespace gmshddm
 
       PetscLogEventBegin(solve, 0, 0, 0, 0);
       
-      if (formulation->_useGPU){
+      if (formulation->_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         formulation->_gpuBackend->solve();
-        
-        if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
-          PetscLogEventBegin(getSolution, 0, 0, 0, 0);
-          formulation->_gpuBackend->getSolution(formulation->algebraicHelpers.outgoingGVolume);
-          PetscLogEventEnd(getSolution, 0, 0, 0, 0);
-        }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
@@ -3898,23 +3843,14 @@ namespace gmshddm
 
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       Vec local;
-      if (!formulation->_useGPUMRES){ // formulation->_useGPUMRES
+      if (formulation->_gpuBackendType == GPUBackendType::NONE){
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
         
       if (formulation->_gpuBackendType != GPUBackendType::MAGMASCHUR && formulation->_gpuBackendType != GPUBackendType::ROCMSCHUR){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
-        if (formulation->_useGPU){
-          if(formulation->_useGPUMRES){ //formulation->_useGPUMRES
-            VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
-            VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
-          } else {
-            for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-              if(mpi::isItMySubdomain(idom)) {
-                VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
-                VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], formulation->algebraicHelpers.outgoingGVolume.at(idom), local, INSERT_VALUES, SCATTER_FORWARD);
-              }
-            }
-          }
+        if (formulation->_gpuBackendType != GPUBackendType::NONE){
+          VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
         } else {
           for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
@@ -3928,7 +3864,7 @@ namespace gmshddm
       }
       
       // Optim: scatter globally to distributed vec
-      if (!formulation->_useGPUMRES){ //!formulation->_useGPUMRES
+      if (formulation->_gpuBackendType == GPUBackendType::NONE){
         VecCopy(local, Y);
         VecDestroy(&local);
       }
@@ -3979,7 +3915,7 @@ namespace gmshddm
 
       std::map< unsigned, Mat > sols;
       PetscLogEventBegin(solve, 0, 0, 0, 0);
-      if (formulation->_useGPU){
+      if (formulation->_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         formulation->_gpuBackend->solve();
         formulation->_gpuBackend->getSolution(formulation->algebraicHelpers.outgoingGVolumeMat);
