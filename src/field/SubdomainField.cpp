@@ -65,7 +65,7 @@ namespace gmshddm
     template< class T_Scalar, gmshfem::field::Form T_Form >
     ParrallelFieldManager< T_Scalar, T_Form >::~ParrallelFieldManager()
     {
-      // Yes I mem leak but breaks on Lucia ???
+      // TODO : Fix this destructor to properly handle both cases
       // for(size_t i = 0; i < _numOfFields; ++i) {
       //   _fieldArray[i].~Field< T_Scalar, T_Form >();
       // }
