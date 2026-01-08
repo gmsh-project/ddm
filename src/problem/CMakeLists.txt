@@ -7,14 +7,6 @@ set(SRC
   Formulation.cpp
   Solvers.cpp
   SparseMatrixHelpers.cpp
-  cuDSSBackend.cpp
-  MagmaBackend.cpp
-  MagmaSchurBackend.cpp
-#  GinkgoBackend.cpp
-#  superLUBackend.cpp
-  RocBlasBackend.cpp
-  RocSchurBackend.cpp
-  GPUBackend.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
