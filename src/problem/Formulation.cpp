@@ -3255,7 +3255,7 @@ namespace gmshddm
         }
       } else {
 
-        // stupid shit but I HATE this code
+        // Not great code but works for now
 
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];

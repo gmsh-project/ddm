@@ -135,7 +135,3 @@ namespace gmshddm
     
   } // namespace problem
 } // namespace gmshddm
-
-// General TODO : -> Try to not use copys when possible (use pointers) -> can't since I have to do some filling ?
-// Sparse for the SPMV/SPMM ? -> Need to find libs that can handle it OR do it myself (omg)
-// -> Need to find a way to handle the case where the memory is not enough for the batched magma routine (do multiple batch ?)
