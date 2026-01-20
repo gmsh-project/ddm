@@ -789,6 +789,7 @@ namespace gmshddm
       } else {
 #ifdef HAVE_OPENMP
         gmshfem::common::Options::instance()->maxThreads = omp_get_max_threads();
+        std::cout << "Using " << gmshfem::common::Options::instance()->maxThreads << " threads for DDM pre-processing." << std::endl;
 #else
         gmshfem::common::Options::instance()->maxThreads = 1;
 #endif
@@ -806,13 +807,17 @@ namespace gmshddm
       }
       s_printResources("DDM pre-processing begin", true);
 
-      PetscLogEvent prepro, prepro_MPI_Part, prepro_MPI_Interface, prepro_fem;
+      PetscLogEvent prepro, prepro_MPI_Part, prepro_MPI_Interface, prepro_fem, comm_setup, prepro_alge, assemble2, greadGPUsetup;
       PetscLogEventRegister("DDM PreProcessing", 0, &prepro);
       PetscLogEventRegister("DDM PreProcessing but the MPI part", 0, &prepro_MPI_Part);
       PetscLogEventRegister("DDM PreProcessing MPI Interface", 0, &prepro_MPI_Interface);
       PetscLogEventRegister("DDM PreProcessing FEM", 0, &prepro_fem);
-      PetscLogEventBegin(prepro, 0, 0, 0, 0);
+      PetscLogEventRegister("DDM PreProcessing CommSetup", 0, &comm_setup);
+      PetscLogEventRegister("DDM PreProcessing Algebraic", 0, &prepro_alge);
+      PetscLogEventRegister("DDM PreProcessing Assemble2", 0, &assemble2);
+      PetscLogEventRegister("DDM PreProcessing GreadGPUSetup", 0, &greadGPUsetup);
 
+      PetscLogEventBegin(prepro, 0, 0, 0, 0);
       PetscLogEventBegin(prepro_MPI_Interface, 0, 0, 0, 0);
       // Build interface field mapping
       if(MPI_Size != 1) {
@@ -1258,29 +1263,32 @@ namespace gmshddm
       if (_gpuBackendType == GPUBackendType::NONE)
         _infoNumberOfDofs();
 
-      PetscLogEventEnd(prepro, 0, 0, 0, 0);
-
       // Setup communication before assembly
-      PetscLogEvent comm_setup;
-      PetscLogEventRegister("DDMCommSetup", 0, &comm_setup);
 #define USE_ASSEMBLY
 #ifdef USE_ASSEMBLY
       MPI_Barrier(MPI_COMM_WORLD);
-      PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
+      PetscLogEventBegin(prepro_alge, 0, 0, 0, 0);
       _preproAlgebraic();
+      PetscLogEventEnd(prepro_alge, 0, 0, 0, 0);
+      PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
       PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 #endif
 
+      
       if(mustAssemble) {
-
+        PetscLogEventBegin(assemble2, 0, 0, 0, 0);
         assemble();
+        PetscLogEventEnd(assemble2, 0, 0, 0, 0);
         if (_gpuBackendType != GPUBackendType::NONE){
+          PetscLogEventBegin(greadGPUsetup, 0, 0, 0, 0);
           _gpuBackend->createOutgoingGVolumes(algebraicHelpers.fromVolumeToInterfaceScatter, algebraicHelpers.interfaceSizes, algebraicHelpers.interfaceIndices, algebraicHelpers.shiftedIdentity, algebraicHelpers.localGsize, algebraicHelpers.superOutgoingGVolume, algebraicHelpers.outgoingGVolume);
+          PetscLogEventEnd(greadGPUsetup, 0, 0, 0, 0);
           //_gpuBackend->freeMagmaCPUArrays();
         }
         //VecView(algebraicHelpers.superOutgoingGVolume, PETSC_VIEWER_STDOUT_WORLD); 
+        PetscLogEventEnd(prepro, 0, 0, 0, 0);
         time.tock();
         if(MPI_Rank == 0) {
           gmshfem::msg::info << "Done pre-processing and assembling in " << time << "s" << gmshfem::msg::endl;
@@ -1289,6 +1297,7 @@ namespace gmshddm
         return time;
       }
       else {
+        PetscLogEventEnd(prepro, 0, 0, 0, 0);
         time.tock();
         if(MPI_Rank == 0) {
           gmshfem::msg::info << "Done pre-processing (no assembly) in " << time << "s" << gmshfem::msg::endl;
@@ -1443,6 +1452,13 @@ namespace gmshddm
       gmshfem::common::Timer time;
       time.tick();
 
+      gmshfem::common::Timer preSolve;
+      preSolve.tick();
+
+      gmshfem::common::Timer solveOnly;
+
+      gmshfem::common::Timer postSolve;
+
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Solving " << _name << " using " << solver.solverName() << "..." << gmshfem::msg::endl;
       }
@@ -1581,8 +1597,18 @@ namespace gmshddm
       }
 
       // Call the AbstractIterativeSolver object
+      preSolve.tock();
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << "Pre-solve done in " << preSolve << "s" << gmshfem::msg::endl;
+      }
       gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
+      solveOnly.tick();
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get()); // Don't think I need to touch this ?
+      solveOnly.tock();
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << "Iterative process done in " << solveOnly << "s" << gmshfem::msg::endl;
+      }
+      postSolve.tick();
       _numberOfIterations = solver.absoluteResidual().size();
 
 
@@ -1729,12 +1755,16 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM iterative solver end");
 
-      time.tock();
+      //PetscFinalize();
+      postSolve.tock();
       if(MPI_Rank == 0) {
-        gmshfem::msg::info << "Done solving in " << time << "s" << gmshfem::msg::endl;
+        gmshfem::msg::info << "Post-solve done in " << postSolve << "s" << gmshfem::msg::endl;
       }
 
-      //PetscFinalize();
+      time.tock();
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << "Full solving in " << time << "s" << gmshfem::msg::endl;
+      }
 
       return time;
     }
