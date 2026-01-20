@@ -34,7 +34,7 @@ namespace gmshddm
       _relativeResidual.push_back(rnorm / _absoluteResidual[0]);
 
       const unsigned int MPI_Rank = mpi::getMPIRank();
-      if(MPI_Rank == 0) {
+      if(MPI_Rank == 0 && iteration % 100 == 0) {
         gmshfem::msg::info << " - Iteration " << iteration << ": absolute residual = " << _absoluteResidual.back() << ", relative residual = " << _relativeResidual.back() << gmshfem::msg::endl;
       }
       gmshddm::common::s_printResources("DDM Iteration");
@@ -94,6 +94,8 @@ namespace gmshddm
 #ifndef HAVE_PETSC
       gmshfem::msg::error << "PETSc is required for KSP iterative solvers." << gmshfem::msg::endl;
 #endif
+      gmshfem::common::Timer time;
+      time.tick();
       std::string solverBase = _solverName;
       std::set< std::string > solverMod;
       {
@@ -134,7 +136,17 @@ namespace gmshddm
       }
       else if(solverBase == "bcgsl")
         KSPBCGSLSetEll(ksp, 6);
+      time.tock();
+      gmshfem::msg::info << "KSP solver setup done in " << time << " s" << gmshfem::msg::endl;
+      gmshfem::common::Timer solveTime;
+      solveTime.tick();
       KSPSolve(ksp, RHS, Y);
+      solveTime.tock();
+      gmshfem::msg::info << "KSP solver converged in " << solveTime << " s" << gmshfem::msg::endl;
+      PetscInt counter;
+      KSPGetIterationNumber(ksp, &counter);
+      gmshfem::msg::info << "KSP solver converged in " << counter << " iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
+      gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast<double>(counter) << " s" << gmshfem::msg::endl;
       KSPDestroy(&ksp);
     }
 
