@@ -573,12 +573,13 @@ namespace gmshddm
       std::cout << " - ldMult :  " << _ldMult << std::endl;
       std::cout << " - lddMult :  " << _lddMult << std::endl;
       std::cout << " - sizeMult :  " << _sizeMult << std::endl;
+      std::cout << " - numRhs :  " << _numRhs << std::endl;
 
       size_t requiredMemory = _sizeMult * sizeof(Magma_Scalar) + _rhsMat_n * this->_numMatrices * sizeof(Magma_Scalar);
       std::cout << " - MatMult dense mem usage : " << requiredMemory / 1e9 << std::endl;
 
-      // ONLY WORKS WITH 1 RHS
-      _requiredMemory += _lddb * this->_numMatrices * sizeof(Magma_Scalar); // For the multiplication
+      // ONLY WORKS WITH 1 RHS (WHY IS NUMRHS = 0 HERE ????)
+      _requiredMemory += _lddb * 1 * this->_numMatrices * sizeof(Magma_Scalar); // For the multiplication
       std::cout << " TOTAL MEM USAGE : " << _requiredMemory / 1e9 << std::endl;
       magma_malloc( (magma_ptr*) &_d_B, _lddb*1*this->_numMatrices*sizeof(Magma_Scalar) );
 
@@ -610,13 +611,24 @@ namespace gmshddm
       }
       MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
       MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
-      #ifdef USE_CUDA
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
-      #elif defined(USE_HIP)
-      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
-      #else
-      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
-      #endif
+      if (_numRhs > 1) {
+        #ifdef USE_CUDA
+        MatCreateSeqDenseCUDA(PETSC_COMM_SELF, _lddb * this->_numMatrices, _numRhs, (PetscScalar*)_d_B, &_multRHSMat);
+        #elif defined(USE_HIP)
+        
+        #else
+        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+        #endif
+      } else {
+        #ifdef USE_CUDA
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+        #else
+        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+        #endif
+      }
+      
       std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
       
       #endif
@@ -638,7 +650,11 @@ namespace gmshddm
 
       VecScatterBegin(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
       VecScatterEnd(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
-      MatMult(_sparseFullMatrix, _multRHS, *_outgoingGVolumeVec);
+      if (_numRhs > 1) {
+        //MatMatMult(_sparseFullMatrix, _multRHSMat, *_outgoingGVolumeMat); // H M M M M
+      } else {
+        MatMult(_sparseFullMatrix, _multRHS, *_outgoingGVolumeVec);
+      }
       //VecView(*_outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
       
       #endif
@@ -716,6 +732,7 @@ namespace gmshddm
       if (this->min > time) this->min = time;
       if (this->max < time) this->max = time;
       this->avg += time;
+      std::cout << " - MAGMA solve time : " << time << " s" << std::endl;
       this->itCount++;
       #endif
     }
