@@ -552,7 +552,11 @@ namespace gmshddm
       PetscScalar *petscArray;
       std::cout << "Local G size = " << localGSize << std::endl;
       VecCUDAGetArray(Gread, &petscArray);
-      cudaMemcpy(_batch_b_values_d, petscArray, (size_t)2 * (size_t)localGSize * (size_t)sizeof(double), cudaMemcpyDeviceToDevice);
+      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+        cudaMemcpy(_batch_b_values_d, petscArray, (size_t)2 * (size_t)localGSize * (size_t)sizeof(double), cudaMemcpyDeviceToDevice);
+      } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+        cudaMemcpy(_batch_b_values_d, petscArray, (size_t)2 * (size_t)localGSize * (size_t)sizeof(float), cudaMemcpyDeviceToDevice);
+      }
       VecCUDARestoreArray(Gread, &petscArray);
       VecDestroy(&Gread);
       std::cout << "cuDSSBackend::allocateGread : Allocating Gread with size " << localGSize << std::endl;
