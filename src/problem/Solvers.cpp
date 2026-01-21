@@ -144,9 +144,11 @@ namespace gmshddm
       solveTime.tock();
       gmshfem::msg::info << "KSP solver converged in " << solveTime << " s" << gmshfem::msg::endl;
       PetscInt counter;
-      KSPGetIterationNumber(ksp, &counter);
-      gmshfem::msg::info << "KSP solver converged in " << counter << " iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
-      gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast<double>(counter) << " s" << gmshfem::msg::endl;
+      PetscInt restart;
+      KSPGMRESGetRestart(ksp, &restart);
+      KSPGetTotalIterations(ksp, &counter);
+      gmshfem::msg::info << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart << " ) iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
+      gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast<double>(counter + counter/restart) << " s" << gmshfem::msg::endl;
       KSPDestroy(&ksp);
     }
 
