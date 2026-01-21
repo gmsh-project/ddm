@@ -109,7 +109,9 @@ namespace gmshddm
 
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
+        Mat* _outgoingGVolumeMat;
         Vec _multRHS;
+        Mat _multRHSMat;
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
 
