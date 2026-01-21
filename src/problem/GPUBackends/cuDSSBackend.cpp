@@ -30,6 +30,7 @@ namespace gmshddm
       std::cout << "Rank " << _MPI_RANK << " using device " << myDeviceID << std::endl;
       // TODO How do I select the cuda device to use in cuDSS? -> Petsc calls cudaSetDevice internally, so I don't need to do it here (I think)
 
+      cudaSetDevice(myDeviceID); // Just to be sure
       cudssStatus_t status;
 
       status = cudssCreate(&_cudssHandle);
