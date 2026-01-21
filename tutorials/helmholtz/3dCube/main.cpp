@@ -12,6 +12,8 @@
 #include <gmshddm/MPIInterface.h>
 #include <gmshfem/Message.h>
 #include <gmshfem/gmshfemDefines.h>
+#include <gmshfem/Timer.h>
+#include <gmshfem/Message.h>
 #include <gmshddm/Options.h>
 
 #ifdef HAVE_OPENMP
@@ -127,6 +129,7 @@ int main(int argc, char **argv)
 
   std::vector< std::tuple< double, double, double > > sources;
   sources.emplace_back(Lx*0.5, Ly*0.5, 0.1);
+  //sources.emplace_back(Lx*0.5, Ly*0.5, Lz - 0.4);
 
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
@@ -183,7 +186,8 @@ int main(int argc, char **argv)
 
   std::cout << "Using " << omp_get_max_threads() << " threads" << std::endl;
 
-  auto start = std::chrono::high_resolution_clock::now();
+  gmshfem::common::Timer prePreProTimer;
+  prePreProTimer.tick();
 
   Subdomain omega(nDom);
   Subdomain gammaOut(nDom);
@@ -267,8 +271,8 @@ int main(int argc, char **argv)
   
   std::cout << "Terms added to the formulation" << std::endl; // Suprisingly fast
 
-  auto time = std::chrono::high_resolution_clock::now();
-  std::cout << "Pre-prepro time: " << std::chrono::duration_cast<std::chrono::milliseconds>(time - start).count() << " ms" << std::endl;
+  prePreProTimer.tock();
+  gmshfem::msg::info << "Pre-prepro time: " << prePreProTimer << " s" << gmshfem::msg::endl;
 
   // Solve the DDM formulation
   formulation.pre();
@@ -296,9 +300,14 @@ int main(int argc, char **argv)
   }*/
   int iterMax = 1000000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve("gmres", 1e-6, iterMax, true);
+  if (sources.size() > 1)
+    formulation.solveAllAlgebraically(1e-6, iterMax, true, false);
+  else
+    formulation.solve("gmres", 1e-6, iterMax, true);
 
   if (saveSolution){
+    if (sources.size() > 1)
+      formulation.loadSolution(0); // Why the fuck can I only save 1 solution ??? What is the point ????
     // gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
     // gmsh::write(iopath + "/mesh.msh");
   //   int mid = nDom / 2;
