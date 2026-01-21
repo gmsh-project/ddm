@@ -732,7 +732,7 @@ namespace gmshddm
       if (this->min > time) this->min = time;
       if (this->max < time) this->max = time;
       this->avg += time;
-      std::cout << " - MAGMA solve time : " << time << " s" << std::endl;
+      //std::cout << " - MAGMA solve time : " << time << " s" << std::endl;
       this->itCount++;
       #endif
     }
