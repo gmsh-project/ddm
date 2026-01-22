@@ -271,9 +271,6 @@ int main(int argc, char **argv)
   
   std::cout << "Terms added to the formulation" << std::endl; // Suprisingly fast
 
-  prePreProTimer.tock();
-  gmshfem::msg::info << "Pre-prepro time: " << prePreProTimer << " s" << gmshfem::msg::endl;
-
   // Solve the DDM formulation
   formulation.pre();
   /*if (!formulation.checkSameMVPonOnes(1)) {
@@ -300,6 +297,8 @@ int main(int argc, char **argv)
   }*/
   int iterMax = 1000000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
+  prePreProTimer.tock();
+  gmshfem::msg::info << "Prepro time: " << prePreProTimer << " s" << gmshfem::msg::endl;
   if (sources.size() > 1)
     formulation.solveAllAlgebraically(1e-6, iterMax, true, false);
   else
