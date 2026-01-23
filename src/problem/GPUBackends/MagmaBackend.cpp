@@ -697,6 +697,7 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
+      std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / 1e6 << " MB" << std::endl;
       std::cout << "MAGMABackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       #endif
     }

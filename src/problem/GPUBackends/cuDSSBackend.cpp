@@ -508,6 +508,7 @@ namespace gmshddm
       size_t freeMem, totalMem;
       cudaMemGetInfo(&freeMem, &totalMem);
       this->data = (totalMem - freeMem);
+      std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / 1e6 << " MB" << std::endl;
       std::cout << "cuDSSBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
