@@ -75,6 +75,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       // Since magma need batched methods to have BOTH matrices of the same size AND number of RHS, we need to do some filling (they also need to be square . . .)
       _paddedMatrixSize = 0; // WITH MPI IT MIGHT NOT BE THE SAME FOR EVERYONE (DON'T KNOW IF IT'S A PROBLEM)
       this->_numMatrices = _mats.size();
@@ -230,6 +232,8 @@ namespace gmshddm
       // h_A will never be used again ! -> we can free it now
       std::cout << "Freeing h_A" << std::endl;
       magma_free_cpu(_h_A);
+      timer.tock();
+      gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
       #endif
     }
@@ -240,6 +244,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       std::cout << "Creating outgoing global volumes" << std::endl;
       // Create "Full" PetscMPIVector
       #ifdef USE_CUDA
@@ -306,7 +312,8 @@ namespace gmshddm
       ISDestroy(&superShiftedIdentity);
 
       this->freeMagmaCPUArrays(); // Free the CPU arrays as they are not needed anymore
-
+      timer.tock();
+      gmshfem::msg::info << "createOutgoingGVolumes executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
     
@@ -316,6 +323,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       _sizeX = _ldx * numRhs * this->_numMatrices;
       std::cout << " _ldx : " << _ldx << " _lddx : " << _lddx << " numRhs : " << numRhs << " this->_numMatrices : " << this->_numMatrices << std::endl;
       std::cout << " Size X : " << _sizeX << std::endl;
@@ -393,7 +402,8 @@ namespace gmshddm
         magma_ssetmatrix( _ldb, _numRhs*this->_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
         magma_sset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, this->_numMatrices, _queue );
       }
-
+      timer.tock();
+      gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -403,7 +413,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-
+      gmshfem::common::Timer timer;
+      timer.tick();
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto vector = _updatedRHS[_ids[i]]; // Make sure that the order is correct
         PetscInt n;
@@ -431,7 +442,8 @@ namespace gmshddm
       } else {
         magma_ssetmatrix( _ldb, _numRhs*this->_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
       }
-
+      timer.tock();
+      gmshfem::msg::info << "uploadMultiplicationRHS executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -441,7 +453,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-
+      gmshfem::common::Timer timer;
+      timer.tick();
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _updatedRHS[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
@@ -471,6 +484,8 @@ namespace gmshddm
           magma_ssetmatrix( _ldb, _numRhs*this->_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
         }
       }
+      timer.tock();
+      gmshfem::msg::info << "uploadMultiplicationRHS executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
     
@@ -544,6 +559,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       std::cout << "setRHSMatrix" << std::endl;
       // Get the size of the matrices
       PetscInt m, n;
@@ -630,7 +647,8 @@ namespace gmshddm
       }
       
       std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
-      
+      timer.tock();
+      gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -665,6 +683,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
       //   if (_MPI_RANK == 0) {
       //     magma_zprint_gpu( _lddx, this->_numMatrices, _d_X, _lddx, _queue);
@@ -697,6 +717,8 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
+      timer.tock();
+      gmshfem::msg::info << "factAndSolve executed in " << timer << " s" << gmshfem::msg::endl;
       std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / 1e6 << " MB" << std::endl;
       std::cout << "MAGMABackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       #endif
@@ -745,6 +767,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       PetscScalar *petscArray;
       // Get array
       #ifdef USE_CUDA
@@ -777,7 +801,8 @@ namespace gmshddm
       VecScatterCreate(Gread, outIS, _multRHS, indexIS, &_fromPetscToPadded);
       VecScatterCreate(_multRHS, indexIS, Gread, outIS, &_fromPaddedToPetsc);
 
-      std::cout << "MagmaBackend::allocateGread : Allocated Gread of size " << localGSize * sizeof(PetscScalar) / 1e6 << " MB" << std::endl;
+      timer.tock();
+      gmshfem::msg::info << "MagmaBackend::allocateGread executed in " << timer << " s" << gmshfem::msg::endl;
       
       #endif
       // d_B has the correct value here !!!

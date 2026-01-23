@@ -77,6 +77,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       std::cout << "Uploading local system matrices to MAGMA backend" << std::endl;
       // Since magma need batched methods to have BOTH matrices of the same size AND number of RHS, we need to do some filling (they also need to be square . . .)
       _paddedMatrixSize = 0;
@@ -343,6 +345,8 @@ namespace gmshddm
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
       std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      timer.tock();
+      gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
       #endif
     }
@@ -354,6 +358,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       // I don't need outgoingGVolumes with Schur since I only consider interface unknowns
       std::cout << "Creating outgoing G volumes for Magma Schur backend" << std::endl;
       
@@ -383,7 +389,8 @@ namespace gmshddm
 
       ISCreateGeneral(MPI_COMM_SELF, interfIndices.size(), interfIndices.data(), PETSC_COPY_VALUES, &_paddedToPetscIN);
       ISCreateGeneral(MPI_COMM_SELF, shiftedIndices.size(), shiftedIndices.data(), PETSC_COPY_VALUES, &_paddedToPetscOUT);
-
+      timer.tock();
+      gmshfem::msg::info << "createOutgoingGVolumes executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
     
@@ -393,6 +400,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       std::cout << "Uploading local system RHS to MAGMA backend" << std::endl;
       _numRhs = numRhs;
       
@@ -478,6 +487,8 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
+      timer.tock();
+      gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
       std::cout << "MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
@@ -490,6 +501,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       // Nothing to do here I think
+      gmshfem::msg::info << "uploadMultiplicationRHS executed in 0.0 s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -500,6 +512,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       // Nothing to do here I think
+      gmshfem::msg::info << "uploadMultiplicationRHS executed in 0.0 s" << gmshfem::msg::endl;
       #endif
     }
     
@@ -577,6 +590,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       std::cout << "uploadRHSMatrix" << std::endl;
       // Get the size of the matrices
       
@@ -1077,7 +1092,8 @@ namespace gmshddm
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
       std::cout << "MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-
+      timer.tock();
+      gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -1096,7 +1112,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      std::cout << "factAndSolve start" <<std::endl;
+      gmshfem::common::Timer timer;
+      timer.tick();
 
       // Actually ... we need to compute the first U thanks to A^-1 (only and not A^-1*M21) 
       //_d_gin -> has g_in
@@ -1262,6 +1279,8 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
+      timer.tock();
+      gmshfem::msg::info << "factAndSolve executed in " << timer << " s" << gmshfem::msg::endl;
       std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) * (size_t)2 / 1e6 << " MB" << std::endl;
       std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
@@ -1337,7 +1356,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      std::cout << "allocateGread start" <<std::endl;
+      gmshfem::common::Timer timer;
+      timer.tick();
 
       _Gread = &Gread;
       std::cout << " - localGSize :  " << localGSize << std::endl;
@@ -1413,7 +1433,8 @@ namespace gmshddm
       std::cout << "MagmaSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       std::cout << " - Gread allocated" << std::endl;
-
+      timer.tock();
+      gmshfem::msg::info << "allocateGread executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
       // d_B has the correct value here !!!
     }
@@ -1542,7 +1563,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      // WALLAH _numRHS c'est 1 !!!!!!! (sinon ... oulalalala)
+      gmshfem::common::Timer timer;
+      timer.tick();
       std::cout << "Getting first transmission solutiodsdn" << std::endl;
       this->getSolution(_whereToPutIt); // We already have the solution for the interface unkowns
       std::cout << "Getting first total solution" << std::endl;
@@ -1576,6 +1598,8 @@ namespace gmshddm
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
       free(_h_u);
+      timer.tock();
+      gmshfem::msg::info << "getFirstSolution executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -1584,6 +1608,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       std::cout << "Getting first transmission solutiondd" << std::endl;
       this->getSolution(_whereToPutIt); // We already have the solution for the interface unkowns
       std::cout << "Getting first total solution" << std::endl;
@@ -1616,6 +1642,8 @@ namespace gmshddm
         }
       }
       free(_h_u);
+      timer.tock();
+      gmshfem::msg::info << "getFirstSolution executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
     

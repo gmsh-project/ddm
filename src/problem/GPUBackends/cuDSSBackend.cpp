@@ -75,6 +75,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       // No need to pad the matrix size since cuDSS allows for non-unifrorm matrix sizes
       this->_numMatrices = _mats.size();
       _ids = new unsigned[this->_numMatrices];
@@ -182,6 +184,8 @@ namespace gmshddm
       delete[] csr_columns_h;
       delete[] csr_values_h;
       
+      timer.tock();
+      gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
 
       #endif
@@ -194,6 +198,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _m_total, (PetscScalar*)_batch_x_values_d, &outgoingGVolumeVec);
       _outgoingGVolumeVec = &outgoingGVolumeVec;
       size_t position = 0;
@@ -239,6 +245,8 @@ namespace gmshddm
       ISDestroy(&superInterfaceIndices);
       ISDestroy(&superShiftedIdentity);
 
+      timer.tock();
+      gmshfem::msg::info << "createOutgoingGVolumes executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
     
@@ -248,7 +256,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-
+      gmshfem::common::Timer timer;
+      timer.tick();
       _numRhs = numRhs;
       
       _batch_x_pointers_h = new Cuda_Scalar*[this->_numMatrices];
@@ -316,7 +325,8 @@ namespace gmshddm
       //   throw gmshfem::common::Exception("cuDSS failed to create batch matrix SOL with status: " + std::to_string(status));
       // }
       //cudssMatrixCreateBatchDn(&_B, this->_numMatrices, _n, _nrhs, _n, _batch_b_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
-
+      timer.tock();
+      gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -326,6 +336,7 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+      gmshfem::msg::info << "uploadMultiplicationRHS executed in 0.0 s" << gmshfem::msg::endl;
       throw gmshfem::common::Exception("cuDSS uses sparse mult and gpumres so this function is not used");
       #endif
     }
@@ -336,7 +347,7 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-
+      gmshfem::msg::info << "uploadMultiplicationRHS executed in 0.0 s" << gmshfem::msg::endl;
       // Mult RHS -> TODO
 
       #endif
@@ -348,7 +359,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-
+      gmshfem::common::Timer timer;
+      timer.tick();
       cudaMemcpy(_batch_x_values_h, _batch_x_values_d, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyDeviceToHost);
       
       size_t position = 0;
@@ -366,7 +378,8 @@ namespace gmshddm
         VecRestoreArray(_whereToPutIt[id], &array);
         position += _m[i] * _nrhs[i];
       } 
- 
+      timer.tock();
+      gmshfem::msg::info << "getSolution executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -376,6 +389,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
 
       cudaMemcpy(_batch_x_values_h, _batch_x_values_d, (size_t)_m_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar), cudaMemcpyDeviceToHost);
 
@@ -395,7 +410,8 @@ namespace gmshddm
         }
         //std::cout << "cuDSSBackend::getSolution : Finished matrix " << _ids[i] << " with position = " << position << std::endl;
       }
-
+      timer.tock();
+      gmshfem::msg::info << "getSolution executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -405,7 +421,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-
+      gmshfem::common::Timer timer;
+      timer.tick();
       _batch_b_pointers_h = new Cuda_Scalar*[this->_numMatrices];
       _batch_b_pointers_d = NULL;
 
@@ -461,7 +478,8 @@ namespace gmshddm
       std::cout << "curr_m = " << curr_m << ", curr_n = " << curr_n << std::endl;
       std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
       std::cout << "Required sparse memory : " << sparseCount * (sizeof(Cuda_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
-     
+      timer.tock();
+      gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
 
@@ -486,7 +504,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-
+      gmshfem::common::Timer timer;
+      timer.tick();
       cudssStatus_t status = cudssExecute(_cudssHandle, CUDSS_PHASE_ANALYSIS, _solverConfig, _solverData, _A, _X, _X);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
@@ -508,6 +527,8 @@ namespace gmshddm
       size_t freeMem, totalMem;
       cudaMemGetInfo(&freeMem, &totalMem);
       this->data = (totalMem - freeMem);
+      timer.tock();
+      gmshfem::msg::info << "factAndSolve executed in " << timer << " s" << gmshfem::msg::endl;
       std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / 1e6 << " MB" << std::endl;
       std::cout << "cuDSSBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
@@ -550,6 +571,8 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+      gmshfem::common::Timer timer;
+      timer.tick();
       PetscScalar *petscArray;
       std::cout << "Local G size = " << localGSize << std::endl;
       VecCUDAGetArray(Gread, &petscArray);
@@ -563,6 +586,9 @@ namespace gmshddm
       std::cout << "cuDSSBackend::allocateGread : Allocating Gread with size " << localGSize << std::endl;
       VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, localGSize, PETSC_DECIDE, (PetscScalar*)_batch_b_values_d, &Gread);
       VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, localGSize, (PetscScalar*)_batch_b_values_d, &_localG); // Local G vector
+      
+      timer.tock();
+      gmshfem::msg::info << "allocateGread executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
     
