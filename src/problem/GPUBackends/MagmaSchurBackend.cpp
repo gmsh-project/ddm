@@ -1262,8 +1262,8 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) * (size_t)2 << std::endl;
-      std::cout << "MagmaSchurBackend::(size_t)_BSize : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) * (size_t)2 / 1e6 << " MB" << std::endl;
+      std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
     }
