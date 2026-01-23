@@ -119,6 +119,9 @@ namespace gmshddm
         // Custom KSP instead of gmshFEM, to customiez subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
 
+        // Cached volume indices for KSP reuse (avoid recomputing every call)
+        std::unordered_map< unsigned, std::vector<PetscInt> > cachedVolumeIndices;
+
       } algebraicHelpers;
 
       struct {
@@ -147,6 +150,7 @@ namespace gmshddm
       void _infoNumberOfDofs() const;
       void _assembleAllVolume();
       PetscErrorCode _solveAllVolumeAndExtractRhs();
+ 
 
       void _activateBilinear (const unsigned long long idom);
       void _deactivateBilinear (const unsigned long long idom);
