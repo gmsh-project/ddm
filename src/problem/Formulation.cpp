@@ -1769,7 +1769,6 @@ namespace gmshddm
       return time;
     }
 
-    // Only used once can ignore for now
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::solveAllAlgebraically(const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
@@ -1791,6 +1790,10 @@ namespace gmshddm
       time.tick();
       PetscInt m, nRHS;
       MatGetSize(_B, &m, &nRHS);
+
+      if (nRHS == 1) {
+        gmshfem::msg::warning << "You are trying to solve a single RHS with solveAllAlgebraically. Consider using solve() instead." << gmshfem::msg::endl;
+      }
 
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Solving " << _name << " with " << nRHS << " right hand sides." << gmshfem::msg::endl;
@@ -1818,9 +1821,20 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
       this->_toggleAlgebraicSourceTerms(false);
 
+      if (_gpuBackendType != GPUBackendType::NONE){
 
+        for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = algebraicHelpers.myDoms[incre];
+          auto [shift, endIdx] = _offsets[idom];
+          _localGsSize[idom] = endIdx - shift;
+          _localGsCudaPtr[idom] = shift;
+        }
+        //VecView(algebraicHelpers.Gread, PETSC_VIEWER_STDOUT_WORLD);
+        _gpuBackend->allocateGread(algebraicHelpers.superG, algebraicHelpers.localGsize, _localGsCudaPtr, _localGsSize);
+        //_gpuBackend->setMultRHS(_localGsCudaPtr, _localGsSize);
+      }
 
-      // Petsc solver
+      // Petsc solver 
       KSP ksp;
       KSPCreate(MPI_COMM_WORLD, &ksp);
       KSPSetOperators(ksp, A, A);
@@ -1881,76 +1895,100 @@ namespace gmshddm
 
       _fromPetscToAlgebraicMultiRHS(SOL);
       if (sameMatrixWithArtificialAndPhysicalSources) {
-        for (unsigned idom = 0; idom < size(); ++idom) {
-          if (!mpi::isItMySubdomain(idom)) continue;
-
-          Mat X;
-          MatDuplicate(_volumePhysicalSols.at(idom), MAT_DO_NOT_COPY_VALUES, &X);
-          KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolumeMat.at(idom), X);
-          MatScale(X, -1.);
-
-          MatAYPX(X, 1.0, _volumePhysicalSols.at(idom), DIFFERENT_NONZERO_PATTERN);
-          if (_volumeSols[idom]) {
-            MatDestroy(&_volumeSols[idom]);
+        if (_gpuBackendType != GPUBackendType::NONE){
+          _gpuBackend->solve();
+          if(_gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){
+            _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolumeMat);
           }
-          _volumeSols[idom] = X;
+          // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
+          for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+            unsigned long idom = algebraicHelpers.myDoms[incre];
+            Mat X;
+            X = algebraicHelpers.outgoingGVolumeMat.at(idom);
+            Mat localPhysicalSols;
+            try {
+              localPhysicalSols = _volumePhysicalSols.at(idom);
+            }
+            catch(std::out_of_range &e) {
+              gmshfem::msg::error << "Physical solution not found for subdomain " << idom << gmshfem::msg::endl;
+              throw;
+            }
+            MatAYPX(X, 1.0, localPhysicalSols, DIFFERENT_NONZERO_PATTERN);
+            if (_volumeSols[idom]) {
+              MatDestroy(&_volumeSols[idom]);
+            }
+            _volumeSols[idom] = X;
+          }
+        } else {
+          for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+            unsigned long idom = algebraicHelpers.myDoms[incre];
+
+            Mat X;
+            MatDuplicate(_volumePhysicalSols.at(idom), MAT_DO_NOT_COPY_VALUES, &X);
+            KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), algebraicHelpers.outgoingGVolumeMat.at(idom), X);
+            MatScale(X, -1.);
+
+            MatAYPX(X, 1.0, _volumePhysicalSols.at(idom), DIFFERENT_NONZERO_PATTERN);
+            if (_volumeSols[idom]) {
+              MatDestroy(&_volumeSols[idom]);
+            }
+            _volumeSols[idom] = X;
+          }
         }
       }
 
       if(!sameMatrixWithArtificialAndPhysicalSources) {
         gmshfem::msg::warning << "The option sameMatrixWithArtificialAndPhysicalSources is not optimal for multi RHS." << gmshfem::msg::endl;
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
-            _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
-            gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            if(sameMatrixWithArtificialAndPhysicalSources) {
-              _volume[idom]->setRHSToZero();
-            }
-            else {
-              _volume[idom]->removeSystem();
-              _volume[idom]->initSystem();
-              _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
-            }
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = algebraicHelpers.myDoms[incre];
+          _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
+          _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _volume[idom]->setRHSToZero();
           }
+          else {
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
 
         // SolveVolumePDE:
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            if(!sameMatrixWithArtificialAndPhysicalSources) {
-              _activateBilinear(idom);
-              _toggleAlgebraicSourceTerms(false);
-              togglePhysicalAndArtificialSourceTerms();
-            }
-            _volume[idom]->setRHSToZero();
-            _volume[idom]->assemble();
-            Mat RHS = algebraicHelpers.outgoingGVolumeMat.at(idom);
-            for(unsigned c = 0; c < _volume[idom]->numRHS(); ++c) {
-              Vec colVec;
-              MatDenseGetColumnVecWrite(RHS, c, &colVec);
-              Vec physicalSource = _volume[idom]->getRHSFactory(c).getPetsc();
-              VecAYPX(colVec, 1.0, physicalSource);
-              VecDestroy(&physicalSource);
-              MatDenseRestoreColumnVecWrite(RHS, c, &colVec);
-            }
-            if(_volumeSols[idom]) {
-              MatDestroy(&_volumeSols[idom]);
-            }
-            MatDuplicate(RHS, MAT_DO_NOT_COPY_VALUES, &_volumeSols[idom]);
-
-            KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), RHS, _volumeSols[idom]);
-            MatScale(_volumeSols[idom], -1.);
-
-            if(sameMatrixWithArtificialAndPhysicalSources) {
-              _activateBilinear(idom);
-              _toggleAlgebraicSourceTerms(false);
-              togglePhysicalAndArtificialSourceTerms();
-            }
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = algebraicHelpers.myDoms[incre];
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          if(!sameMatrixWithArtificialAndPhysicalSources) {
+            _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
           }
+          _volume[idom]->setRHSToZero();
+          _volume[idom]->assemble();
+          Mat RHS = algebraicHelpers.outgoingGVolumeMat.at(idom);
+          for(unsigned c = 0; c < _volume[idom]->numRHS(); ++c) {
+            Vec colVec;
+            MatDenseGetColumnVecWrite(RHS, c, &colVec);
+            Vec physicalSource = _volume[idom]->getRHSFactory(c).getPetsc();
+            VecAYPX(colVec, 1.0, physicalSource);
+            VecDestroy(&physicalSource);
+            MatDenseRestoreColumnVecWrite(RHS, c, &colVec);
+          }
+          if(_volumeSols[idom]) {
+            MatDestroy(&_volumeSols[idom]);
+          }
+          MatDuplicate(RHS, MAT_DO_NOT_COPY_VALUES, &_volumeSols[idom]);
+
+          KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), RHS, _volumeSols[idom]);
+          MatScale(_volumeSols[idom], -1.);
+
+          if(sameMatrixWithArtificialAndPhysicalSources) {
+            _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
+          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
 
@@ -1975,13 +2013,12 @@ namespace gmshddm
         throw gmshfem::common::Exception("This method is only available for algebraic formulations.");
       }
 
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          Vec sol;
-          MatDenseGetColumnVec(_volumeSols[idom], idx, &sol);
-          _volume[idom]->loadPETScSolution(sol);
-          MatDenseRestoreColumnVec(_volumeSols[idom], idx, &sol);
-        }
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
+        Vec sol;
+        MatDenseGetColumnVec(_volumeSols[idom], idx, &sol);
+        _volume[idom]->loadPETScSolution(sol);
+        MatDenseRestoreColumnVec(_volumeSols[idom], idx, &sol);
       }
     }
 
@@ -2377,7 +2414,7 @@ namespace gmshddm
         PetscFunctionReturn(0);
       }
 
-      const PetscScalar * petscArray;
+      const PetscScalar* petscArray;
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
       
 
@@ -2441,7 +2478,7 @@ namespace gmshddm
       PetscLogEventRegister("Alg: matmul", 0, &matmul);
 
       PetscLogEventBegin(checkrhscap, 0, 0, 0, 0);
-      PetscCall(_checkRhsCapacity(n));
+      PetscCall(_checkRhsCapacity(n)); // ??? Pourquoi le faire ici ?????????????
       PetscLogEventEnd(checkrhscap, 0, 0, 0, 0);
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
@@ -2469,6 +2506,14 @@ namespace gmshddm
         }
       }
       PetscLogEventEnd(scatter, 0, 0, 0, 0);
+
+      if (_gpuBackendType != GPUBackendType::NONE){
+        //PetscLogEventBegin(matmult, 0, 0, 0, 0);
+        // SuperG ?
+        _gpuBackend->updateFactRHS(algebraicHelpers.superG);
+        //PetscLogEventEnd(matmult, 0, 0, 0, 0);
+        PetscFunctionReturn(0);
+      }
 
       // No const because of MatCreateDense with array
       PetscScalar *petscArray;
@@ -2535,10 +2580,8 @@ namespace gmshddm
       algebraicHelpers.incomingGVolumeMat.clear();
       algebraicHelpers.outgoingGVolumeMat.clear();
 
-      for (auto idom = 0ULL; idom < size(); ++idom) {
-        if (!mpi::isItMySubdomain(idom)) {
-          continue;
-        }
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         PetscInt numRows = _volume[idom]->getNumberOfUnknownDof();
         PetscInt numCols = capacity;
         PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.incomingGVolumeMat[idom]));
@@ -2566,7 +2609,17 @@ namespace gmshddm
       if (algebraicHelpers.superG) {
         PetscCall(VecDestroy(&algebraicHelpers.superG));
       }
-      PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
+      if (_gpuBackendType != GPUBackendType::NONE){
+        #ifdef USE_CUDA
+        VecCreateMPICUDA(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG);
+        #elif defined(USE_HIP)
+        VecCreateMPIHIP(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG);
+        #else
+        VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG);
+        #endif
+      } else {
+        PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
+      }
       IS inputIS;
       Vec blockGdata, outvec;
       PetscInt rstart, localSize, fullSize;
@@ -2601,10 +2654,8 @@ namespace gmshddm
     {
       unsigned long long shift = 0;
 
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) {
-          continue;
-        }
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
         unsigned long long endIdx = shift;
         for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
           for(unsigned int j : itField->first->neighbors(idom)) {
@@ -2638,6 +2689,7 @@ namespace gmshddm
 
       if (_gpuBackendType != GPUBackendType::NONE){
         // Assume lots of subdomains -> cache getEntities calls
+        // TODO Find (add API to gmsh ?) a way to make each subdomain get only its entities -> looks annoying to do with the current gmsh API (near impossible ?)
         _entitiesHolder = std::make_shared< gmshfem::problem::EntitiesHolder >();
         for(auto dim = 0; dim <= 3; dim++) {
           gmsh::model::getEntities(_entitiesHolder->_entities[dim], dim);
@@ -2646,7 +2698,7 @@ namespace gmshddm
         gmsh::model::getEntities(_entitiesHolder->_allEntities);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
 #ifdef HAVE_OPENMP     
-#pragma omp parallel for
+#pragma omp parallel for // Breaks hierarchical DDM with GPU
 #endif
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
@@ -2833,6 +2885,9 @@ namespace gmshddm
 
         MatDenseRestoreColumnVecWrite(_B, col, &out);
       }
+
+      // Mult RHS -> _B seems correct here !
+      //MatView(_B, PETSC_VIEWER_STDOUT_WORLD);
 
       time.tock();
       gmshfem::msg::print << "_solveAllVolumeAndExtractRhs: fact done in " << timeFact << "s on rank " << mpi::getMPIRank() << "." << gmshfem::msg::endl;
@@ -3889,7 +3944,7 @@ namespace gmshddm
             }
           }
         }
-      } else { // Kinda Cursed ...
+      } else { // Should just allocate Gread and Y on the same memory space imo
         VecCopy(formulation->algebraicHelpers.Gread, Y);
       }
       
@@ -3935,7 +3990,7 @@ namespace gmshddm
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
-      formulation->_fromPetscToAlgebraicMultiRHS(X); // On fait matmul ici H M M M M
+      formulation->_fromPetscToAlgebraicMultiRHS(X);
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
       static int MVPCount = 0;
@@ -3948,28 +4003,28 @@ namespace gmshddm
       if (formulation->_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
         formulation->_gpuBackend->solve();
-        formulation->_gpuBackend->getSolution(formulation->algebraicHelpers.outgoingGVolumeMat);
-        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            PetscCall(MatScale(formulation->algebraicHelpers.outgoingGVolumeMat[idom], -1.));
-            sols[idom] = formulation->algebraicHelpers.outgoingGVolumeMat[idom];
-          }
-        }
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        // formulation->_gpuBackend->getSolution(formulation->algebraicHelpers.outgoingGVolumeMat);
+        // for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+        //   if(mpi::isItMySubdomain(idom)) {
+        //     PetscCall(MatScale(formulation->algebraicHelpers.outgoingGVolumeMat[idom], -1.));
+        //     sols[idom] = formulation->algebraicHelpers.outgoingGVolumeMat[idom];
+        //   }
+        // }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
-        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            //auto volumeRHS = localRHSs[idom];
-            Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
-            Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
-            // For Vec we can put the solution into the RHS. Not true for MatSolve !
-            PetscCall(KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol));
-            PetscCall(MatScale(sol, -1.));
-            sols[idom] = sol;
+        for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          //auto volumeRHS = localRHSs[idom];
+          Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
+          Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
+          // For Vec we can put the solution into the RHS. Not true for MatSolve !
+          PetscCall(KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol));
+          PetscCall(MatScale(sol, -1.));
+          sols[idom] = sol;
 
-            gmshfem::common::Options::instance()->verbose = outerVerbosity;
-          }
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
       
@@ -3979,39 +4034,65 @@ namespace gmshddm
 
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       Mat local;
-      MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      if (formulation->_gpuBackendType == GPUBackendType::NONE){
+        MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
+      }
+
+      if (formulation->_gpuBackendType != GPUBackendType::MAGMASCHUR && formulation->_gpuBackendType != GPUBackendType::ROCMSCHUR ){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+        if (formulation->_gpuBackendType != GPUBackendType::NONE){
+          //VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
+          //VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
+        } else {
+          for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+            unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
+            for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
+              Vec in;
+              Vec out;
+
+              PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
+              PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
+
+              // Parallize subdomains
+              PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+              PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+
+              PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
+              PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
+            }
+          }
+        }
+      } else { // Kinda Cursed ...
+        // Awful but ? Might need to allocate Mat Y and superG on the same memory space (GPU) What is Mat Y actually ??? It's just the Matrix of the interface DOFs I'm pretty sure ... 
+        // I can't ? 
+        for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
           for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
-            Vec in;
             Vec out;
+            PetscCall(MatDenseGetColumnVecWrite(Y, c, &out));
 
-            PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
-            PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
-
-            // Parallize subdomains
-            PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-            PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-
-            PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
+            
+            // I commented this at ENSTA because it didn't compile and I'm doing something else for now (i should just stash this but bon)
+            //PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
             PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
           }
         }
       }
 
-
-      // MatCopy doesn't seem to work with MPI
-      const PetscScalar *arrayIn;
-      PetscScalar *arrayOut;
-      PetscInt mloc, nloc;
-      MatGetSize(local, &mloc, &nloc);
-      MatDenseGetArrayRead(local, &arrayIn);
-      MatDenseGetArrayWrite(Y, &arrayOut);
-      for(size_t k = 0; k < static_cast<size_t>(mloc * nloc); ++k)
-        arrayOut[k] = arrayIn[k];
-      MatDenseRestoreArrayRead(local, &arrayIn);
-      MatDenseRestoreArrayWrite(Y, &arrayOut);
-      MatDestroy(&local);
+      if (formulation->_gpuBackendType == GPUBackendType::NONE){
+        // MatCopy doesn't seem to work with MPI
+        const PetscScalar *arrayIn;
+        PetscScalar *arrayOut;
+        PetscInt mloc, nloc;
+        MatGetSize(local, &mloc, &nloc);
+        MatDenseGetArrayRead(local, &arrayIn);
+        MatDenseGetArrayWrite(Y, &arrayOut);
+        for(size_t k = 0; k < static_cast<size_t>(mloc * nloc); ++k)
+          arrayOut[k] = arrayIn[k];
+        MatDenseRestoreArrayRead(local, &arrayIn);
+        MatDenseRestoreArrayWrite(Y, &arrayOut);
+        MatDestroy(&local);
+      }
+      
       if(IA) {
         MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
       }
