@@ -718,7 +718,7 @@ namespace gmshddm
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
       timer.tock();
-      gmshfem::msg::info << "factAndSolve executed in " << timer << " s" << gmshfem::msg::endl;
+      std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
       std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / 1e6 << " MB" << std::endl;
       std::cout << "MAGMABackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       #endif
