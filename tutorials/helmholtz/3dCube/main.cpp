@@ -113,6 +113,8 @@ int main(int argc, char **argv)
   std::string meshName = iopath + "/crustal";
   // Temp fix for batch jobs -- TODO Make mesh reading not suck
   meshName += backend;
+  meshName += "-";
+  meshName += std::to_string(Lx);
   // meshName += std::to_string(nDom);
   // meshName += "-";
   // meshName += std::to_string(l);
