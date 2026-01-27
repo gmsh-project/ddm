@@ -106,12 +106,14 @@ namespace gmshddm
         auto matrix = _mats[_ids[i]];
         // if (i == 0)
         //   MatView(matrix.getPetsc(), PETSC_VIEWER_STDOUT_SELF);
-        _vectorSize[i] = matrix.size(1); // Pur pari
+        _vectorSize[i] = matrix.size(1); // Pur pari (c'est des matrices carrées sale poire de Roland)
         //std::cout << " - Matrix size :  " << _vectorSize[i] << std::endl;
         if (matrix.size(0) > (unsigned long long)_paddedMatrixSize) {
           _paddedMatrixSize = matrix.size(0);
+          _ASizes.push_back(matrix.size(0)); // Attention ici ASize c'est le Asize + Bsize de Schur j'ai choisis des noms de merde
         } else if (matrix.size(1) > (unsigned long long)_paddedMatrixSize) {
           _paddedMatrixSize = matrix.size(1);
+          _ASizes.push_back(matrix.size(1));
         }
       }
 
@@ -233,6 +235,18 @@ namespace gmshddm
       std::cout << "Freeing h_A" << std::endl;
       magma_free_cpu(_h_A);
       timer.tock();
+
+      size_t internalDofs = 0;
+      size_t interfaceDofs = 0;
+      for (size_t i = 0; i < this->_numMatrices; i++){
+        internalDofs += indices[_ids[i]];
+      }
+      for (size_t i = 0; i < this->_numMatrices; i++){
+        auto matrix = _mats[_ids[i]];
+        interfaceDofs += matrix.size(0) - indices[_ids[i]];
+      }
+      gmshfem::msg::info << "Physical DOFs : "<< internalDofs - 0.5 * interfaceDofs << " Internal DOFs : " << internalDofs << " Interface DOFs : " << interfaceDofs << gmshfem::msg::endl;
+      
       gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
       #endif

@@ -25,6 +25,10 @@
 #define FADDS_GETRS(n_, nrhs_) ((nrhs_) * (n_) * ((n_) - 1 ))
 #define FLOPS_ZGETRS(n_, nrhs_) (6. * FMULS_GETRS((double)(n_), (double)(nrhs_)) + 2.0 * FADDS_GETRS((double)(n_), (double)(nrhs_)) )
 
+#define FMULS_GEMV(m_, n_) ((m_) * (n_) + 2. * (m_))
+#define FADDS_GEMV(m_, n_) ((m_) * (n_)           )
+#define FLOPS_ZGEMV(m_, n_) (6. * FMULS_GEMV((double)(m_), (double)(n_)) + 2.0 * FADDS_GEMV((double)(m_), (double)(n_)) )
+
 namespace gmshddm
 {
   namespace problem

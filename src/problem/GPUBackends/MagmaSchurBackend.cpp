@@ -112,7 +112,7 @@ namespace gmshddm
         }
       }
 
-      this->gflops = ( FLOPS_ZGETRS( _BSize, 1 ) ) / 1e9 * _numMatrices;
+      this->gflops = ( FLOPS_ZGEMV( _BSize, _BSize ) ) / 1e9 * _numMatrices; // Je crois ?
       //std::cout << std::endl;
 
       std::cout << "A Size : " << _ASize << " B Size : " << _BSize << std::endl;
@@ -346,6 +346,13 @@ namespace gmshddm
       #endif
       std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       timer.tock();
+      size_t internalDofs = 0;
+      size_t interfaceDofs = 0;
+      for (size_t i = 0; i < _numMatrices; i++){
+        internalDofs += _ASizes[i];
+        interfaceDofs += _BSizes[i];
+      }
+      gmshfem::msg::info << "Physical DOFs : "<< internalDofs - 0.5 * interfaceDofs << " Internal DOFs : " << internalDofs << " Interface DOFs : " << interfaceDofs << gmshfem::msg::endl;
       gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
       #endif
