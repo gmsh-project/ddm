@@ -84,6 +84,8 @@ namespace gmshddm
         unsigned* _ids;
         unsigned* _vectorSize;
         unsigned* _nrhs;
+        std::vector<unsigned long long> _ASizes;
+        std::vector<unsigned long long> _BSizes;
         PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
         int _MPI_RANK;

@@ -185,6 +185,18 @@ namespace gmshddm
       delete[] csr_values_h;
       
       timer.tock();
+
+      size_t internalDofs = 0;
+      size_t interfaceDofs = 0;
+      for (size_t i = 0; i < this->_numMatrices; i++){
+        internalDofs += indices[_ids[i]];
+      }
+      for (size_t i = 0; i < this->_numMatrices; i++){
+        auto matrix = _mats[_ids[i]];
+        interfaceDofs += matrix.size(0) - indices[_ids[i]];
+      }
+      gmshfem::msg::info << "Physical DOFs : "<< internalDofs - 0.5 * interfaceDofs << " Internal DOFs : " << internalDofs << " Interface DOFs : " << interfaceDofs << gmshfem::msg::endl;
+      
       gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
 
