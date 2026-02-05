@@ -8,6 +8,7 @@
 #ifdef HAVE_CUDSS
 #include <cuda_runtime.h>
 #include <cuComplex.h>
+#include <cuda_profiler_api.h>
 #include "cudss.h"
 #endif
 
@@ -73,6 +74,7 @@ namespace gmshddm
         int _totalNRHS = 0; // Total number of RHS vectors
         unsigned _totalNDom;
         size_t _requiredMemory = 0;
+        bool profile = true; // Stupid but to test only
 
         #ifdef HAVE_CUDSS
         cudssHandle_t _cudssHandle;
