@@ -559,7 +559,15 @@ namespace gmshddm
 
       cudssStatus_t status;
       auto start = std::chrono::high_resolution_clock::now();
+#ifdef USE_CUDA
+      if (profile)
+        cudaProfilerStart();
+      profile = false;
+#endif
       status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
+#ifdef USE_CUDA
+      cudaProfilerStop();
+#endif
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute solve phase with status: " + std::to_string(status));
       }
