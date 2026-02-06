@@ -212,7 +212,7 @@ namespace gmshddm
       size_t getLocalGSize() const {
         return this->algebraicHelpers.localGsize;
       }
-      void forceUpdateMatricesInSubdomainSolvers();
+      void forceUpdateMatricesInSubdomainSolvers(double* assemblyTime, double* kspSetupTime);
 
       unsigned int numberOfIterations() const;
 

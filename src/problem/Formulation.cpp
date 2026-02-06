@@ -31,6 +31,58 @@
 #include <petsc.h>
 #endif
 
+namespace {
+  struct DDMLogEvents {
+    PetscLogEvent commSetup = 0;
+    PetscLogEvent assembly = 0;
+    PetscLogEvent physSolve = 0;
+    PetscLogEvent subSetup = 0;
+    PetscLogEvent mvpAssembly = 0;
+    PetscLogEvent mvpSolve = 0;
+    PetscLogEvent mvpCopying = 0;
+    PetscLogEvent mvpFillG = 0;
+    PetscLogEvent mvpVolRHS = 0;
+    PetscLogEvent mmpSolve = 0;
+    PetscLogEvent mmpCopying = 0;
+    PetscLogEvent mmpVolRHS = 0;
+    PetscLogEvent algScatter = 0;
+    PetscLogEvent algMatmul = 0;
+    PetscLogEvent algMatmult = 0;
+    PetscLogEvent algAssembly = 0;
+    PetscLogEvent algDupl = 0;
+    PetscLogEvent algCheckRhsCap = 0;
+    PetscLogEvent volRhsLoop = 0;
+    PetscLogEvent volSolve = 0;
+    bool initialized = false;
+  };
+  static DDMLogEvents g_logEvents;
+
+  void initDDMLogEvents() {
+    if (g_logEvents.initialized) return;
+    PetscLogEventRegister("DDMCommSetup", 0, &g_logEvents.commSetup);
+    PetscLogEventRegister("DDMAssemble", 0, &g_logEvents.assembly);
+    PetscLogEventRegister("DDMPhysSolve", 0, &g_logEvents.physSolve);
+    PetscLogEventRegister("DDMSubSetup", 0, &g_logEvents.subSetup);
+    PetscLogEventRegister("DDM MVP: RHS Assembly", 0, &g_logEvents.mvpAssembly);
+    PetscLogEventRegister("DDM MVP: Local Solve", 0, &g_logEvents.mvpSolve);
+    PetscLogEventRegister("DDM MVP: Copying", 0, &g_logEvents.mvpCopying);
+    PetscLogEventRegister("DDM MVP: Fill G", 0, &g_logEvents.mvpFillG);
+    PetscLogEventRegister("DDM MVP: Alg. Vol. RHS", 0, &g_logEvents.mvpVolRHS);
+    PetscLogEventRegister("DDM MMP: solve", 0, &g_logEvents.mmpSolve);
+    PetscLogEventRegister("DDM MMP: Copying", 0, &g_logEvents.mmpCopying);
+    PetscLogEventRegister("DDM MMP: Alg. Vol. RHS", 0, &g_logEvents.mmpVolRHS);
+    PetscLogEventRegister("Alg: scatter", 0, &g_logEvents.algScatter);
+    PetscLogEventRegister("Alg: matmul", 0, &g_logEvents.algMatmul);
+    PetscLogEventRegister("Alg: matmult", 0, &g_logEvents.algMatmult);
+    PetscLogEventRegister("Alg: assembly", 0, &g_logEvents.algAssembly);
+    PetscLogEventRegister("Alg: dupl", 0, &g_logEvents.algDupl);
+    PetscLogEventRegister("Alg: checkrhscap", 0, &g_logEvents.algCheckRhsCap);
+    PetscLogEventRegister("physRhsLoop", 0, &g_logEvents.volRhsLoop);
+    PetscLogEventRegister("physSolve", 0, &g_logEvents.volSolve);
+    g_logEvents.initialized = true;
+  }
+}
+
 namespace gmshddm
 {
 
@@ -666,6 +718,8 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::pre(bool mustAssemble)
     {
+      initDDMLogEvents();
+
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
 
@@ -926,15 +980,13 @@ namespace gmshddm
       _infoNumberOfDofs();
 
       // Setup communication before assembly
-      PetscLogEvent comm_setup;
-      PetscLogEventRegister("DDMCommSetup", 0, &comm_setup);
 #define USE_ASSEMBLY
 #ifdef USE_ASSEMBLY
       MPI_Barrier(MPI_COMM_WORLD);
-      PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.commSetup, 0, 0, 0, 0);
       _preproAlgebraic();
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
-      PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.commSetup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 #endif
 
@@ -965,13 +1017,7 @@ namespace gmshddm
       gmshfem::common::Timer time;
       time.tick();
 
-
       const unsigned int MPI_Rank = mpi::getMPIRank();
-      PetscLogEvent assembly_mat, compute_rhs, sub_setup;
-      PetscLogEventRegister("DDMAssemble", 0, &assembly_mat);
-      PetscLogEventRegister("DDMPhysSolve", 0, &compute_rhs);
-      PetscLogEventRegister("DDMSubSetup", 0, &sub_setup);
-
 
       _physicalCommutator = true;
       _artificialCommutator = false;
@@ -986,17 +1032,16 @@ namespace gmshddm
         }
       }
 
-
       // Assemble locally on each processor
       s_printResources("DDM pre-processing before volume assembly");
       MPI_Barrier(MPI_COMM_WORLD);
-      PetscLogEventBegin(assembly_mat, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.assembly, 0, 0, 0, 0);
       _assembleAllVolume();
-      PetscLogEventEnd(assembly_mat, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.assembly, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 
       MPI_Barrier(MPI_COMM_WORLD);
-      PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.subSetup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
 
       gmshfem::common::Timer timeSubsetup;
@@ -1004,7 +1049,7 @@ namespace gmshddm
       _clearSubdomainKSP();
       _setupSubdomainKSP();
       timeSubsetup.tock();
-      PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.subSetup, 0, 0, 0, 0);
       if (MPI_Rank == 0) {
         gmshfem::msg::info << "  Subdomain KSP setup done in " << timeSubsetup << "s" << gmshfem::msg::endl;
       }
@@ -1013,9 +1058,9 @@ namespace gmshddm
       s_printResources("DDM pre-processing before volume solve");
 
       MPI_Barrier(MPI_COMM_WORLD);
-      PetscLogEventBegin(compute_rhs, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.physSolve, 0, 0, 0, 0);
       PetscCallAbort(MPI_COMM_WORLD, _solveAllVolumeAndExtractRhs());
-      PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.physSolve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing end");
@@ -1888,9 +1933,8 @@ namespace gmshddm
 
 
     template< class T_Scalar >
-    void Formulation< T_Scalar >::forceUpdateMatricesInSubdomainSolvers()
+    void Formulation< T_Scalar >::forceUpdateMatricesInSubdomainSolvers(double* assemblyTime, double* kspSetupTime)
     {
-
       _physicalCommutator = true;
       _artificialCommutator = false;
       togglePhysicalAndArtificialSourceTerms();
@@ -1906,66 +1950,22 @@ namespace gmshddm
 
       // Assemble locally on each processor
       s_printResources("DDM pre-processing before volume assembly");
+      gmshfem::common::Timer timeAssembly;
+      timeAssembly.tick();
       MPI_Barrier(MPI_COMM_WORLD);
       _assembleAllVolume();
       MPI_Barrier(MPI_COMM_WORLD);
-
-      MPI_Barrier(MPI_COMM_WORLD);
-      // TODO in the future: optimize for sequence of problems ?
+      timeAssembly.tock();
+      if (assemblyTime)
+        *assemblyTime = timeAssembly.time();
 
       gmshfem::common::Timer timeSubsetup;
       timeSubsetup.tick();
       _clearSubdomainKSP();
       _setupSubdomainKSP();
       timeSubsetup.tock();
-
-      /*_clearSubdomainKSP();
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          _artificialCommutator = false;
-          _physicalCommutator = false;
-          togglePhysicalAndArtificialSourceTerms();
-          _toggleAlgebraicSourceTerms(false);
-          _volume[idom]->assemble();
-
-          _volume[idom]->getLHS(_mats[idom]);
-          Mat petscMat = _mats[idom].getPetsc();
-
-          // Generatie IS of the volume
-          std::unordered_set< PetscInt > interfacesIndices;
-          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-            for(unsigned j : _topology[idom]) {
-              if(!(*itField->first).isDefined(idom, j)) {
-                continue;
-              }
-              for(auto [dofPtr, val] : (*itField->first)(idom, j)) {
-                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                  interfacesIndices.insert(dofPtr->numDof() - 1);
-                }
-              }
-            }
-          }
-
-          // Easier to build the complement but PETSc seems to want to know the part that is solved first.
-          std::vector< PetscInt > indices;
-          indices.reserve(_volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size());
-          for(unsigned i = 0; i < _volume[idom]->getNumberOfUnknownDof(); ++i) {
-            if(interfacesIndices.count(i) == 0) {
-              indices.push_back(i);
-            }
-          }
-
-          //KSP ksp = algebraicHelpers.subdomainSolvers.at(idom);
-          KSP newKsp;
-          size_t mem;
-          getSubdomainSolver(petscMat, indices, &newKsp, mem);
-          if (idom == 1)
-            MatView(petscMat, PETSC_VIEWER_STDOUT_SELF);
-          algebraicHelpers.subdomainSolvers[idom] = newKsp;
-          //PetscCallAbort(MPI_COMM_WORLD, KSPSetOperators(algebraicHelpers.subdomainSolvers.at(idom), petscMat, petscMat));
-          //KSPSetReusePreconditioner(algebraicHelpers.subdomainSolvers.at(idom), PETSC_FALSE);
-        }
-      }*/
+      if (kspSetupTime)
+        *kspSetupTime = timeSubsetup.time();
     }
 
     template< class T_Scalar >
@@ -2396,11 +2396,6 @@ namespace gmshddm
     {
       PetscFunctionBeginUser;
 
-      // Todo : keep buffers of Gmapped, localg. Low overhead for local g ?
-      PetscLogEvent scatter, matmult;
-      PetscLogEventRegister("Alg: scatter", 0, &scatter);
-      PetscLogEventRegister("Alg: matmul", 0, &matmult);
-
       const PetscScalar *petscArray;
       PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
       PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
@@ -2413,18 +2408,16 @@ namespace gmshddm
 
         auto [shift, endIdx] = _offsetOfDomain(idom);
 
-        PetscLogEventBegin(matmult, 0, 0, 0, 0);
+        PetscLogEventBegin(g_logEvents.algMatmul, 0, 0, 0, 0);
         Vec localg;
         PetscCall(VecCreateSeqWithArray(PETSC_COMM_SELF, 1, endIdx - shift, petscArray + shift, &localg));
         PetscCall(MatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), localg, algebraicHelpers.outgoingGVolume.at(idom)));
         PetscCall(VecDestroy(&localg));
-        PetscLogEventEnd(matmult, 0, 0, 0, 0);
+        PetscLogEventEnd(g_logEvents.algMatmul, 0, 0, 0, 0);
         shift = endIdx;
       }
 
-
       VecRestoreArrayRead(algebraicHelpers.Gread, &petscArray);
-      //VecDestroy(&Gmapped);
 
       PetscFunctionReturn(0);
     }
@@ -2437,19 +2430,13 @@ namespace gmshddm
 
       PetscInt m, n;
       PetscCall(MatGetSize(g, &m, &n));
-      PetscLogEvent checkrhscap, dupl, scatter, matmul;
-      PetscLogEventRegister("Alg: checkrhscap", 0, &checkrhscap);
-      PetscLogEventRegister("Alg: dupl", 0, &dupl);
-      PetscLogEventRegister("Alg: scatter", 0, &scatter);
-      PetscLogEventRegister("Alg: matmul", 0, &matmul);
 
-      PetscLogEventBegin(checkrhscap, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.algCheckRhsCap, 0, 0, 0, 0);
       PetscCall(_checkRhsCapacity(n));
-      PetscLogEventEnd(checkrhscap, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.algCheckRhsCap, 0, 0, 0, 0);
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
-
-      PetscLogEventBegin(scatter, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
       if constexpr(useOptimized) {
         Vec gAsAVector;
         const PetscScalar *petscArray;
@@ -2471,14 +2458,10 @@ namespace gmshddm
           PetscCall(MatDenseRestoreColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
         }
       }
-      PetscLogEventEnd(scatter, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
 
       // No const because of MatCreateDense with array
       PetscScalar *petscArray;
-
-      PetscLogEvent assembly, matmult;
-      PetscLogEventRegister("Alg: assembly", 0, &assembly);
-      PetscLogEventRegister("Alg: matmult", 0, &matmult);
 
       if constexpr(useOptimized) {
         PetscCall(VecGetArray(algebraicHelpers.superG, &petscArray));
@@ -2494,13 +2477,13 @@ namespace gmshddm
 
         auto [shift, endIdx] = _offsetOfDomain(idom);
         size_t domGSize = endIdx - shift;
-        PetscLogEventBegin(matmult, 0, 0, 0, 0);
+        PetscLogEventBegin(g_logEvents.algMatmult, 0, 0, 0, 0);
         Mat gDom;
         MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, petscArray + shift, &gDom);
         MatDenseSetLDA(gDom, algebraicHelpers.localGsize);
         PetscCall(MatMatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), gDom, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom)));
         MatDestroy(&gDom);
-        PetscLogEventEnd(matmult, 0, 0, 0, 0);
+        PetscLogEventEnd(g_logEvents.algMatmult, 0, 0, 0, 0);
       }
 
       if constexpr (useOptimized) {
@@ -2734,10 +2717,6 @@ namespace gmshddm
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
-      PetscLogEvent volrhs, solve;
-      PetscLogEventRegister("physRhsLoop", 0, &volrhs);
-      PetscLogEventRegister("physSolve", 0, &solve);
-
       gmshfem::common::Timer time, timeFact;
       time.tick();
 
@@ -2768,7 +2747,7 @@ namespace gmshddm
         MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &x);
         PetscCall(MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b));
         PetscCall(MatZeroEntries(b));
-        PetscLogEventBegin(volrhs, 0, 0, 0, 0);
+        PetscLogEventBegin(g_logEvents.volRhsLoop, 0, 0, 0, 0);
         for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
           Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
           Vec col;
@@ -2777,12 +2756,12 @@ namespace gmshddm
           PetscCall(MatDenseRestoreColumnVecWrite(b, i, &col));
           PetscCall(VecDestroy(&localrhs));
         }
-        PetscLogEventEnd(volrhs, 0, 0, 0, 0);
-        PetscLogEventBegin(solve, 0, 0, 0, 0);
+        PetscLogEventEnd(g_logEvents.volRhsLoop, 0, 0, 0, 0);
+        PetscLogEventBegin(g_logEvents.volSolve, 0, 0, 0, 0);
         timeFact.tick();
         PetscCall(KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x));
         timeFact.tock();
-        PetscLogEventEnd(solve, 0, 0, 0, 0);
+        PetscLogEventEnd(g_logEvents.volSolve, 0, 0, 0, 0);
         PetscCall(MatScale(x, -1.0));
 
 
@@ -3429,13 +3408,6 @@ namespace gmshddm
     {
       PetscFunctionBegin;
 
-      PetscLogEvent assembly, solve, communication;
-      PetscLogEvent fillG;
-      PetscLogEventRegister("DDM MVP: RHS Assembly", 0, &assembly);
-      PetscLogEventRegister("DDM MVP: Local Solve", 0, &solve);
-      PetscLogEventRegister("DDM MVP: Copying", 0, &communication);
-      PetscLogEventRegister("DDM MVP: Fill G", 0, &fillG);
-
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
 
@@ -3445,12 +3417,12 @@ namespace gmshddm
         throw gmshfem::common::Exception("Formulation is null in MatVectProductImpl.");
       }
 
-      PetscLogEventBegin(fillG, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mvpFillG, 0, 0, 0, 0);
       formulation->_fromPetscToInterfaceFields(X);
-      PetscLogEventEnd(fillG, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mvpFillG, 0, 0, 0, 0);
 
       // SolveVolumePDE
-      PetscLogEventBegin(assembly, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mvpAssembly, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -3459,9 +3431,9 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-      PetscLogEventEnd(assembly, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mvpAssembly, 0, 0, 0, 0);
 
-      PetscLogEventBegin(solve, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mvpSolve, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -3469,11 +3441,11 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-      PetscLogEventEnd(solve, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mvpSolve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-      PetscLogEventBegin(communication, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mvpCopying, 0, 0, 0, 0);
       gmshfem::algebra::Vector< T_Scalar > g_local;
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -3496,7 +3468,7 @@ namespace gmshddm
       if(IA) {
         VecAYPX(Y, -1., X);
       }
-      PetscLogEventEnd(communication, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mvpCopying, 0, 0, 0, 0);
 
       PetscFunctionReturn(0);
     }
@@ -3505,13 +3477,6 @@ namespace gmshddm
     int MatVectProductImplAlgebraic(Mat A, Vec X, Vec Y, bool IA)
     {
       PetscFunctionBegin;
-
-      PetscLogEvent assembly, solve, communication;
-      PetscLogEvent volRHS;
-      PetscLogEventRegister("DDM MVP: RHS Assembly", 0, &assembly);
-      PetscLogEventRegister("DDM MVP: Local Solve", 0, &solve);
-      PetscLogEventRegister("DDM MVP: Copying", 0, &communication);
-      PetscLogEventRegister("DDM MVP: Alg. Vol. RHS", 0, &volRHS);
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
@@ -3523,25 +3488,23 @@ namespace gmshddm
       }
 
       // Keep a map of all RHs for each owned subdomain
-      PetscLogEventBegin(volRHS, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mvpVolRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
       auto err = formulation->_fromPetscToAlgebraicRHS(X);
       if(err != PETSC_SUCCESS)
         throw gmshfem::common::Exception("Error in fromPetscToAlgebraicRHS");
-      PetscLogEventEnd(volRHS, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mvpVolRHS, 0, 0, 0, 0);
 
       static int MVPCount = 0;
       if(mpi::getMPIRank() == 0)
         gmshfem::msg::debug << "Doing MVP (algebraic) " << MVPCount++ << gmshfem::msg::endl;
 
-
       std::map<unsigned, Vec> sols;
 
-      PetscLogEventBegin(solve, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mvpSolve, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          //auto volumeRHS = localRHSs[idom];
           auto volumeRHS = formulation->algebraicHelpers.outgoingGVolume.at(idom);
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
           KSPSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, volumeRHS);
@@ -3550,11 +3513,11 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-      PetscLogEventEnd(solve, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mvpSolve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-      PetscLogEventBegin(communication, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mvpCopying, 0, 0, 0, 0);
       Vec local;
       VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
@@ -3572,11 +3535,7 @@ namespace gmshddm
       if(IA) {
         VecAYPX(Y, -1., X);
       }
-      PetscLogEventEnd(communication, 0, 0, 0, 0);
-
-      /*for (auto& pair: localRHSs) {
-        VecDestroy(&pair.second);
-      }*/
+      PetscLogEventEnd(g_logEvents.mvpCopying, 0, 0, 0, 0);
 
       PetscFunctionReturn(0);
     }
@@ -3584,16 +3543,9 @@ namespace gmshddm
     template< class T_Scalar >
     int MatMatProductImpl(Mat A, Mat X, Mat Y, bool IA)
     {
-
       PetscFunctionBegin;
       PetscInt m, n;
       MatGetSize(X, &m, &n);
-
-
-      PetscLogEvent volRHS, solve, communication;
-      PetscLogEventRegister("DDM MMP: solve", 0, &solve);
-      PetscLogEventRegister("DDM MMP: Copying", 0, &communication);
-      PetscLogEventRegister("DDM MMP: Alg. Vol. RHS", 0, &volRHS);
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
@@ -3606,22 +3558,20 @@ namespace gmshddm
       }
 
       // Keep a map of all RHs for each owned subdomain
-      PetscLogEventBegin(volRHS, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mmpVolRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
       formulation->_fromPetscToAlgebraicMultiRHS(X);
-      PetscLogEventEnd(volRHS, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mmpVolRHS, 0, 0, 0, 0);
 
       static int MVPCount = 0;
       if(mpi::getMPIRank() == 0)
         gmshfem::msg::debug << "Doing MMP (algebraic) " << MVPCount++ << gmshfem::msg::endl;
 
-
       std::map< unsigned, Mat > sols;
-      PetscLogEventBegin(solve, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mmpSolve, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          //auto volumeRHS = localRHSs[idom];
           Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
           Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
           // For Vec we can put the solution into the RHS. Not true for MatSolve !
@@ -3632,11 +3582,11 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
-      PetscLogEventEnd(solve, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mmpSolve, 0, 0, 0, 0);
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-      PetscLogEventBegin(communication, 0, 0, 0, 0);
+      PetscLogEventBegin(g_logEvents.mmpCopying, 0, 0, 0, 0);
       Mat local;
       MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
@@ -3658,7 +3608,6 @@ namespace gmshddm
         }
       }
 
-
       // MatCopy doesn't seem to work with MPI
       const PetscScalar *arrayIn;
       PetscScalar *arrayOut;
@@ -3674,7 +3623,7 @@ namespace gmshddm
       if(IA) {
         MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
       }
-      PetscLogEventEnd(communication, 0, 0, 0, 0);
+      PetscLogEventEnd(g_logEvents.mmpCopying, 0, 0, 0, 0);
 
       PetscFunctionReturn(0);
     }
@@ -3682,6 +3631,7 @@ namespace gmshddm
 
     template class Formulation< std::complex< double > >;
     template class Formulation< std::complex< float > >;
+    template int MatMatProductI_A< std::complex< double > >(Mat, Mat, Mat);
 
 
   } // namespace problem
