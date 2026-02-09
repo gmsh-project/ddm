@@ -8,6 +8,7 @@ set(SRC
   Solvers.cpp
   SparseMatrixHelpers.cpp
   FormulationAPI.cpp
+  SwapOperator.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

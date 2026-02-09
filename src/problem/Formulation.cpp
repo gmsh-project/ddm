@@ -22,6 +22,7 @@
 #include <regex>
 #include <gmshfem/SolverMonitor.h>
 #include "FormulationAPI.h"
+#include "SwapOperator.h"
 
 #ifdef HAVE_MPI
 #include <mpi.h>
@@ -83,6 +84,13 @@ namespace {
   }
 }
 
+// Compile-time flags for scatter optimizations.
+// Set to false to revert to legacy column-by-column VecScatter paths.
+static constexpr bool k_useSwapOperatorSingleRHS = false;  // _fromPetscToAlgebraicRHS: use MatShell swap instead of raw VecScatter
+static constexpr bool k_useSwapOperatorMultiRHS  = true;   // _fromPetscToAlgebraicMultiRHS: use MatMatMult with swap operator
+static constexpr bool k_useOptimizedMultiRHS     = true;   // _fromPetscToAlgebraicMultiRHS: use blockedGlobalInterfaceScatter (only when swap=false)
+static constexpr bool k_useStridedVolToIface     = true;   // vol-to-iface extraction: use PetscSFCreateStridedSF instead of column loop
+
 namespace gmshddm
 {
 
@@ -128,6 +136,9 @@ namespace gmshddm
 #ifdef USE_ASSEMBLY
 // Destroy the VecScatters
       for(auto scat : this->algebraicHelpers.fromVolumeToInterfaceScatters) {
+        VecScatterDestroy(&(scat.second));
+      }
+      for(auto &scat : this->algebraicHelpers.stridedVolToIfaceScatters) {
         VecScatterDestroy(&(scat.second));
       }
 
@@ -176,6 +187,9 @@ namespace gmshddm
       }
       if(algebraicHelpers.superG) {
         VecDestroy(&algebraicHelpers.superG);
+      }
+      if(algebraicHelpers.swapOperator) {
+        MatDestroy(&algebraicHelpers.swapOperator);
       }
     }
 
@@ -986,6 +1000,7 @@ namespace gmshddm
       PetscLogEventBegin(g_logEvents.commSetup, 0, 0, 0, 0);
       _preproAlgebraic();
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
+      _buildSwapOperator();
       PetscLogEventEnd(g_logEvents.commSetup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 #endif
@@ -1861,22 +1876,24 @@ namespace gmshddm
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
-      // Get write access on columns, then loop over domains (to avoid deadlocks)
-      for(unsigned col = 0; col < numRhs; ++col) {
-        Vec in, out;
-        PetscCall(MatDenseGetColumnVecWrite(B, col, &out));
-
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
+      // Extract interface DOFs from volume solutions into B
+      if constexpr(k_useStridedVolToIface) {
+        std::unordered_map< unsigned int, Mat > volSols(toDeleteAtEnd.begin(), toDeleteAtEnd.end());
+        PetscCall(_stridedVolToIfaceExtract(numRhs, volSols, B));
+      }
+      else {
+        for(unsigned col = 0; col < numRhs; ++col) {
+          Vec in, out;
+          PetscCall(MatDenseGetColumnVecWrite(B, col, &out));
+          for(unsigned idom = 0; idom < size(); ++idom) {
+            if(!mpi::isItMySubdomain(idom)) continue;
+            PetscCall(MatDenseGetColumnVecRead(toDeleteAtEnd[idom], col, &in));
+            PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
+            PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
+            PetscCall(MatDenseRestoreColumnVecRead(toDeleteAtEnd[idom], col, &in));
           }
-          PetscCall(MatDenseGetColumnVecRead(toDeleteAtEnd[idom], col, &in));
-          PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(MatDenseRestoreColumnVecRead(toDeleteAtEnd[idom], col, &in));
+          MatDenseRestoreColumnVecWrite(B, col, &out);
         }
-
-        MatDenseRestoreColumnVecWrite(B, col, &out);
       }
 
       for (auto [idom, mat] : toDeleteAtEnd) {
@@ -2397,8 +2414,13 @@ namespace gmshddm
       PetscFunctionBeginUser;
 
       const PetscScalar *petscArray;
-      PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
-      PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
+      if constexpr(k_useSwapOperatorSingleRHS) {
+        PetscCall(MatMult(algebraicHelpers.swapOperator, G, algebraicHelpers.Gread));
+      }
+      else {
+        PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, G, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD));
+      }
       PetscCall(VecGetArrayRead(algebraicHelpers.Gread, &petscArray));
 
       for(unsigned idom = 0; idom < size(); ++idom) {
@@ -2426,8 +2448,6 @@ namespace gmshddm
     PetscErrorCode Formulation< T_Scalar >::_fromPetscToAlgebraicMultiRHS(Mat g)
     {
       PetscFunctionBeginUser;
-      constexpr bool useOptimized = true;
-
       PetscInt m, n;
       PetscCall(MatGetSize(g, &m, &n));
 
@@ -2437,7 +2457,14 @@ namespace gmshddm
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
       PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
-      if constexpr(useOptimized) {
+      if constexpr(k_useSwapOperatorMultiRHS) {
+        if(algebraicHelpers.GMatBuffer == nullptr) {
+          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
+        } else {
+          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
+        }
+      }
+      else if constexpr(k_useOptimizedMultiRHS) {
         Vec gAsAVector;
         const PetscScalar *petscArray;
         PetscCall(MatDenseGetArrayRead(g, &petscArray));
@@ -2463,7 +2490,7 @@ namespace gmshddm
       // No const because of MatCreateDense with array
       PetscScalar *petscArray;
 
-      if constexpr(useOptimized) {
+      if constexpr(k_useOptimizedMultiRHS && !k_useSwapOperatorMultiRHS) {
         PetscCall(VecGetArray(algebraicHelpers.superG, &petscArray));
       }
       else {
@@ -2486,7 +2513,7 @@ namespace gmshddm
         PetscLogEventEnd(g_logEvents.algMatmult, 0, 0, 0, 0);
       }
 
-      if constexpr (useOptimized) {
+      if constexpr(k_useOptimizedMultiRHS && !k_useSwapOperatorMultiRHS) {
         PetscCall(VecRestoreArray(algebraicHelpers.superG, &petscArray));
       }
       else {
@@ -2531,16 +2558,28 @@ namespace gmshddm
       }
 
       // Create the matrix of interface DOFs
-      if (algebraicHelpers.GMatBuffer != nullptr) {
-        PetscInt m, n;
-        MatGetLocalSize(algebraicHelpers.GMatBuffer, &m, &n);
-        if (m != static_cast<PetscInt>(algebraicHelpers.localGsize) || n != static_cast<PetscInt>(capacity)) {
-          PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
+      if constexpr(k_useSwapOperatorMultiRHS) {
+        // MatMatMult manages GMatBuffer — just destroy on size mismatch
+        if(algebraicHelpers.GMatBuffer != nullptr) {
+          PetscInt m, n;
+          MatGetLocalSize(algebraicHelpers.GMatBuffer, &m, &n);
+          if(m != static_cast<PetscInt>(algebraicHelpers.localGsize) || n != static_cast<PetscInt>(capacity)) {
+            PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
+            algebraicHelpers.GMatBuffer = nullptr;
+          }
+        }
+      } else {
+        if(algebraicHelpers.GMatBuffer != nullptr) {
+          PetscInt m, n;
+          MatGetLocalSize(algebraicHelpers.GMatBuffer, &m, &n);
+          if(m != static_cast<PetscInt>(algebraicHelpers.localGsize) || n != static_cast<PetscInt>(capacity)) {
+            PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
+            PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
+          }
+        }
+        else {
           PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
         }
-      }
-      else {
-        PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
       }
 
 
@@ -2710,6 +2749,51 @@ namespace gmshddm
 
 
     template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_rebuildStridedVolToIfaceScatters(unsigned numRhs)
+    {
+      PetscFunctionBeginUser;
+      if(numRhs == algebraicHelpers.cachedVolToIfaceNumRhs) {
+        PetscFunctionReturn(0);
+      }
+      // Destroy existing strided scatters
+      for(auto &[idom, scat] : algebraicHelpers.stridedVolToIfaceScatters) {
+        PetscCall(VecScatterDestroy(&scat));
+      }
+      algebraicHelpers.stridedVolToIfaceScatters.clear();
+      // Rebuild for each subdomain on this rank
+      for(unsigned idom = 0; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) continue;
+        PetscInt volSize = _volume[idom]->getNumberOfUnknownDof();
+        PetscCall(PetscSFCreateStridedSF(
+          algebraicHelpers.fromVolumeToInterfaceScatters.at(idom),
+          numRhs, volSize, algebraicHelpers.localGsize,
+          &algebraicHelpers.stridedVolToIfaceScatters[idom]));
+      }
+      algebraicHelpers.cachedVolToIfaceNumRhs = numRhs;
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_stridedVolToIfaceExtract(
+      unsigned numRhs, const std::unordered_map< unsigned int, Mat > &volumeSols, Mat B)
+    {
+      PetscFunctionBeginUser;
+      PetscCall(_rebuildStridedVolToIfaceScatters(numRhs));
+      PetscScalar *bArray;
+      PetscCall(MatDenseGetArray(B, &bArray));
+      for(unsigned idom = 0; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) continue;
+        const PetscScalar *solArray;
+        PetscCall(MatDenseGetArrayRead(volumeSols.at(idom), &solArray));
+        PetscCall(PetscSFBcastBegin(algebraicHelpers.stridedVolToIfaceScatters.at(idom), MPIU_SCALAR, solArray, bArray, MPI_REPLACE));
+        PetscCall(PetscSFBcastEnd(algebraicHelpers.stridedVolToIfaceScatters.at(idom), MPIU_SCALAR, solArray, bArray, MPI_REPLACE));
+        PetscCall(MatDenseRestoreArrayRead(volumeSols.at(idom), &solArray));
+      }
+      PetscCall(MatDenseRestoreArray(B, &bArray));
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_solveAllVolumeAndExtractRhs()
     {
       PetscFunctionBeginUser;
@@ -2770,22 +2854,28 @@ namespace gmshddm
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
 
-      // Get write access on columns, then loop over domains (to avoid deadlocks)
-      for(unsigned col = 0; col < numRhs; ++col) {
-        Vec in, out;
-        PetscCall(MatDenseGetColumnVecWrite(_B, col, &out));
+      // Extract interface DOFs from volume solutions into _B
+      if constexpr(k_useStridedVolToIface) {
+        PetscCall(_stridedVolToIfaceExtract(numRhs, _volumePhysicalSols, _B));
+      }
+      else {
+        // Column-by-column path: get write access on columns, then loop over domains (to avoid deadlocks)
+        for(unsigned col = 0; col < numRhs; ++col) {
+          Vec in, out;
+          PetscCall(MatDenseGetColumnVecWrite(_B, col, &out));
 
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
+          for(unsigned idom = 0; idom < size(); ++idom) {
+            if(!mpi::isItMySubdomain(idom)) {
+              continue;
+            }
+            PetscCall(MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
+            PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
+            PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
+            PetscCall(MatDenseRestoreColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
           }
-          PetscCall(MatDenseGetColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
-          PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters.at(idom), in, out, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(MatDenseRestoreColumnVecRead(this->_volumePhysicalSols[idom], col, &in));
-        }
 
-        MatDenseRestoreColumnVecWrite(_B, col, &out);
+          MatDenseRestoreColumnVecWrite(_B, col, &out);
+        }
       }
 
       time.tock();
@@ -3333,6 +3423,19 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_buildSwapOperator()
+    {
+      PetscFunctionBeginUser;
+      if(!algebraicHelpers.globalInterfaceScatter) {
+        throw gmshfem::common::Exception("Global interface scatter must be built before swap operator.");
+      }
+      PetscCall(buildSwapOperator(algebraicHelpers.globalInterfaceScatter,
+                                  algebraicHelpers.localGsize,
+                                  &algebraicHelpers.swapOperator));
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_setupSubdomainKSP()
     {
       PetscFunctionBeginUser;
@@ -3589,21 +3692,22 @@ namespace gmshddm
       PetscLogEventBegin(g_logEvents.mmpCopying, 0, 0, 0, 0);
       Mat local;
       MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
-            Vec in;
-            Vec out;
-
-            PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
-            PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
-
-            // Parallize subdomains
-            PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-            PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-
-            PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
-            PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
+      if constexpr(k_useStridedVolToIface) {
+        std::unordered_map< unsigned int, Mat > volSols(sols.begin(), sols.end());
+        PetscCall(formulation->_stridedVolToIfaceExtract(n, volSols, local));
+      }
+      else {
+        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
+              Vec in, out;
+              PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
+              PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
+              PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+              PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+              PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
+              PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
+            }
           }
         }
       }

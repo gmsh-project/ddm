@@ -116,11 +116,18 @@ namespace gmshddm
         VecScatter blockedGlobalInterfaceScatter = nullptr;
         Vec superG = nullptr;
 
+        // Swap operator: MatShell wrapping globalInterfaceScatter, maps g_ij -> g_ji
+        Mat swapOperator = nullptr;
+
         // Custom KSP instead of gmshFEM, to customiez subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
 
         // Cached volume indices for KSP reuse (avoid recomputing every call)
         std::unordered_map< unsigned, std::vector<PetscInt> > cachedVolumeIndices;
+
+        // Strided SF cache for fromVolumeToInterfaceScatters (multi-RHS optimization)
+        std::unordered_map< unsigned, VecScatter > stridedVolToIfaceScatters;
+        unsigned cachedVolToIfaceNumRhs = 0;
 
       } algebraicHelpers;
 
@@ -160,8 +167,11 @@ namespace gmshddm
       void _preproAlgebraic();
       void _setupG_ijIndices();
       PetscErrorCode _setupGlobalInterfaceScatter();
+      PetscErrorCode _buildSwapOperator();
       PetscErrorCode _setupSubdomainKSP();
       PetscErrorCode _clearSubdomainKSP();
+      PetscErrorCode _rebuildStridedVolToIfaceScatters(unsigned numRhs);
+      PetscErrorCode _stridedVolToIfaceExtract(unsigned numRhs, const std::unordered_map< unsigned int, Mat > &volumeSols, Mat B);
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
@@ -211,6 +221,9 @@ namespace gmshddm
       PetscErrorCode computeBatchFinalSolutionAPI(const FormulationMultiFieldPetsc<T_Scalar> &customRHS, FormulationMultiFieldPetsc<T_Scalar> &outputVolumeSol, Mat gSolved);
       size_t getLocalGSize() const {
         return this->algebraicHelpers.localGsize;
+      }
+      Mat getSwapOperator() const {
+        return this->algebraicHelpers.swapOperator;
       }
       void forceUpdateMatricesInSubdomainSolvers(double* assemblyTime, double* kspSetupTime);
 
