@@ -8,6 +8,7 @@ set(SRC
   Solvers.cpp
   SparseMatrixHelpers.cpp
   FormulationAPI.cpp
+  ContextDtNCRS.cpp
   SwapOperator.cpp
 )
 

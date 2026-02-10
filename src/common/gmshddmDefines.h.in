@@ -10,6 +10,7 @@
 #cmakedefine HAVE_GMSHFEM
 #cmakedefine HAVE_OPENMP
 #cmakedefine HAVE_PETSC
+#cmakedefine HAVE_SLEPC
 #cmakedefine HAVE_MPI
 
 #define GMSHDDM_MAJOR_VERSION     ${GMSHDDM_MAJOR_VERSION}
