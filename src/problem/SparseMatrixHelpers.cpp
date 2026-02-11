@@ -104,8 +104,7 @@ namespace gmshddm
 
       PetscCall(KSPAppendOptionsPrefix(ksp, "ddm_sub_"));
       PetscCall(KSPSetReusePreconditioner(ksp, PETSC_TRUE));
-      if (gmshddm::mpi::getMPIRank() == 0)
-        PetscCall(KSPSetFromOptions(ksp));
+      PetscCall(KSPSetFromOptions(ksp));
       PC pc;
       PetscCall(KSPGetPC(ksp, &pc));
       if(mode == "lu") {
