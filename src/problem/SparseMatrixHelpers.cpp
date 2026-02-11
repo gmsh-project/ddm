@@ -87,6 +87,34 @@ namespace gmshddm
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     
     #define USE_FULL_LU_ON_FIELDSPLIT
+
+    namespace {
+      PetscErrorCode checkMumpsFactorization(Mat F, const char *label)
+      {
+        PetscFunctionBeginUser;
+
+        MatFactorError ferr;
+        PetscCall(MatFactorGetError(F, &ferr));
+        if(ferr != MAT_FACTOR_NOERROR) {
+          SETERRQ(PETSC_COMM_SELF, PETSC_ERR_LIB,
+                  "MUMPS factorization failed (%s): MatFactorError = %d",
+                  label, (int)ferr);
+        }
+
+        PetscInt infog1 = 0;
+        PetscCall(MatMumpsGetInfog(F, 1, &infog1));
+        if(infog1 < 0) {
+          PetscInt infog2 = 0;
+          PetscCall(MatMumpsGetInfog(F, 2, &infog2));
+          SETERRQ(PETSC_COMM_SELF, PETSC_ERR_LIB,
+                  "MUMPS factorization failed (%s): INFOG(1) = %d, INFOG(2) = %d",
+                  label, (int)infog1, (int)infog2);
+        }
+
+        PetscFunctionReturn(0);
+      }
+    } // anonymous namespace
+
     PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, KSP* out, size_t& outMegaByte)
     {
       PetscFunctionBeginUser;
@@ -113,6 +141,7 @@ namespace gmshddm
         PetscCall(KSPSetUp(ksp));
         Mat F;
         PetscCall(PCFactorGetMatrix(pc, &F));
+        PetscCall(checkMumpsFactorization(F, "lu"));
         PetscInt ival = 0;
         PetscCall(MatMumpsGetInfo(F, 16, &ival));
         outMegaByte = ival;
@@ -140,6 +169,13 @@ namespace gmshddm
           PetscCall(KSPSetTolerances(subksp[i], 1e-6, PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
           PetscCall(KSPSetFromOptions(subksp[i]));
           PetscCall(KSPSetUp(subksp[i]));
+          {
+            Mat Fi;
+            PetscCall(PCFactorGetMatrix(subpc, &Fi));
+            char label[64];
+            snprintf(label, sizeof(label), "split block %d", (int)i);
+            PetscCall(checkMumpsFactorization(Fi, label));
+          }
         }
         PC pc0;
         PetscCall(KSPGetPC(subksp[0], &pc0));
