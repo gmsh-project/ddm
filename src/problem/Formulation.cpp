@@ -2451,15 +2451,7 @@ namespace gmshddm
       PetscInt m, n;
       PetscCall(MatGetSize(g, &m, &n));
 
-      // Invalidate GMatBuffer if column count changed
-      if(algebraicHelpers.GMatBuffer != nullptr) {
-        PetscInt bm, bn;
-        PetscCall(MatGetSize(algebraicHelpers.GMatBuffer, &bm, &bn));
-        if(bn != n) {
-          PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
-          algebraicHelpers.GMatBuffer = nullptr;
-        }
-      }
+      PetscCall(_invalidateGMatBuffer(n));
 
       // Swap g_ij -> g_ji
       PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
@@ -2505,6 +2497,21 @@ namespace gmshddm
 
       PetscCall(MatDenseRestoreArrayRead(swappedG, &petscArray));
 
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_invalidateGMatBuffer(PetscInt ncols)
+    {
+      PetscFunctionBeginUser;
+      if(algebraicHelpers.GMatBuffer != nullptr) {
+        PetscInt bm, bn;
+        PetscCall(MatGetSize(algebraicHelpers.GMatBuffer, &bm, &bn));
+        if(bn != ncols) {
+          PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
+          algebraicHelpers.GMatBuffer = nullptr;
+        }
+      }
       PetscFunctionReturn(0);
     }
 
