@@ -2472,9 +2472,8 @@ namespace gmshddm
         if(!mpi::isItMySubdomain(idom)) {
           continue;
         }
-
         auto [shift, endIdx] = _offsetOfDomain(idom);
-        size_t domGSize = endIdx - shift;
+        PetscInt domGSize = endIdx - shift;
         PetscLogEventBegin(g_logEvents.algMatmult, 0, 0, 0, 0);
         Mat gDom;
         MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, petscArray + shift, &gDom);
