@@ -60,6 +60,10 @@ namespace gmshddm
     int MatMatProductA(Mat A, Mat X, Mat Y);
     template< class T_Scalar >
     int MatMatProductI_A(Mat A, Mat X, Mat Y);
+    template< class T_Scalar >
+    int ScatterMatVecProduct(Mat S, Vec x, Vec y);
+    template< class T_Scalar >
+    int ScatterMatMatProduct(Mat S, Mat X, Mat Y);
 
     template< class T_Scalar >
     class AbstractIterativeSolver;
@@ -118,6 +122,10 @@ namespace gmshddm
 
         // Swap operator: MatShell wrapping globalInterfaceScatter, maps g_ij -> g_ji
         Mat swapOperator = nullptr;
+        // Scatter operator: MatShell wrapping RHS assembly + solve + vol-to-iface
+        Mat scatterOperator = nullptr;
+        // Iteration operator: A = scatter ∘ swap
+        Mat iterationOperator = nullptr;
 
         // Custom KSP instead of gmshFEM, to customiez subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
@@ -151,6 +159,7 @@ namespace gmshddm
       PetscErrorCode _fromPetscToAlgebraicMultiRHS(Mat g);
       PetscErrorCode _applyRhsMatrices(Mat swappedG);
       PetscErrorCode _scatterMultiRHS(Mat swappedG, Mat Y);
+      PetscErrorCode _scatterSingleRHS(Vec x, Vec y);
       PetscErrorCode _invalidateGMatBuffer(PetscInt ncols); // Invalidate GMatBuffer if it cannot hold ncols columns (for multi-RHS), otherwise do nothing
       PetscErrorCode _checkRhsCapacity(const unsigned int capacity);
       std::pair<unsigned long long, unsigned long long> _offsetOfDomain(const unsigned long long idom) const;
@@ -171,6 +180,8 @@ namespace gmshddm
       void _setupG_ijIndices();
       PetscErrorCode _setupGlobalInterfaceScatter();
       PetscErrorCode _buildSwapOperator();
+      PetscErrorCode _buildScatterOperator();
+      PetscErrorCode _buildIterationOperator();
       PetscErrorCode _setupSubdomainKSP();
       PetscErrorCode _clearSubdomainKSP();
       PetscErrorCode _rebuildStridedVolToIfaceScatters(unsigned numRhs);
@@ -228,6 +239,12 @@ namespace gmshddm
       Mat getSwapOperator() const {
         return this->algebraicHelpers.swapOperator;
       }
+      Mat getScatterOperator() const {
+        return this->algebraicHelpers.scatterOperator;
+      }
+      Mat getIterationOperator() const {
+        return this->algebraicHelpers.iterationOperator;
+      }
       void forceUpdateMatricesInSubdomainSolvers(double* assemblyTime, double* kspSetupTime);
 
       unsigned int numberOfIterations() const;
@@ -241,6 +258,8 @@ namespace gmshddm
       friend int MatVectProductImpl< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
       friend int MatVectProductImplAlgebraic< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
       friend int MatMatProductImpl< T_Scalar >(Mat A, Mat X, Mat Y, bool IA);
+      friend int ScatterMatVecProduct< T_Scalar >(Mat S, Vec x, Vec y);
+      friend int ScatterMatMatProduct< T_Scalar >(Mat S, Mat X, Mat Y);
 
 
       // T_Scalar, PetscScalar, T_Interger

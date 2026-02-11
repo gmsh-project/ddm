@@ -188,6 +188,12 @@ namespace gmshddm
       if(algebraicHelpers.superG) {
         VecDestroy(&algebraicHelpers.superG);
       }
+      if(algebraicHelpers.iterationOperator) {
+        MatDestroy(&algebraicHelpers.iterationOperator);
+      }
+      if(algebraicHelpers.scatterOperator) {
+        MatDestroy(&algebraicHelpers.scatterOperator);
+      }
       if(algebraicHelpers.swapOperator) {
         MatDestroy(&algebraicHelpers.swapOperator);
       }
@@ -1001,6 +1007,8 @@ namespace gmshddm
       _preproAlgebraic();
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
       _buildSwapOperator();
+      _buildScatterOperator();
+      _buildIterationOperator();
       PetscLogEventEnd(g_logEvents.commSetup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 #endif
@@ -2028,6 +2036,26 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    int ScatterMatVecProduct(Mat S, Vec x, Vec y)
+    {
+      PetscFunctionBegin;
+      Formulation< T_Scalar > *formulation = nullptr;
+      PetscCall(MatShellGetContext(S, (void **)&formulation));
+      PetscCall(formulation->_scatterSingleRHS(x, y));
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    int ScatterMatMatProduct(Mat S, Mat X, Mat Y)
+    {
+      PetscFunctionBegin;
+      Formulation< T_Scalar > *formulation = nullptr;
+      PetscCall(MatShellGetContext(S, (void **)&formulation));
+      PetscCall(formulation->_scatterMultiRHS(X, Y));
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
     void Formulation<T_Scalar>::_fromPetscToInterfaceFields(Vec G)
     {
       const PetscScalar *petscArray;
@@ -2569,6 +2597,34 @@ namespace gmshddm
       PetscCall(MatDestroy(&local));
       PetscLogEventEnd(g_logEvents.mmpCopying, 0, 0, 0, 0);
 
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_scatterSingleRHS(Vec x, Vec y)
+    {
+      PetscFunctionBeginUser;
+      PetscInt localSize;
+      PetscCall(VecGetLocalSize(x, &localSize));
+
+      // Wrap input/output Vecs as 1-column dense Mats (no copy)
+      const PetscScalar *xArray;
+      PetscScalar *yArray;
+      PetscCall(VecGetArrayRead(x, &xArray));
+      PetscCall(VecGetArray(y, &yArray));
+
+      Mat Xmat, Ymat;
+      PetscCall(MatCreateDense(PETSC_COMM_WORLD, localSize, PETSC_DECIDE, PETSC_DECIDE, 1,
+                               const_cast<PetscScalar *>(xArray), &Xmat));
+      PetscCall(MatCreateDense(PETSC_COMM_WORLD, localSize, PETSC_DECIDE, PETSC_DECIDE, 1,
+                               yArray, &Ymat));
+
+      PetscCall(_scatterMultiRHS(Xmat, Ymat));
+
+      PetscCall(MatDestroy(&Xmat));
+      PetscCall(MatDestroy(&Ymat));
+      PetscCall(VecRestoreArrayRead(x, &xArray));
+      PetscCall(VecRestoreArray(y, &yArray));
       PetscFunctionReturn(0);
     }
 
@@ -3427,6 +3483,54 @@ namespace gmshddm
       PetscCall(buildSwapOperator(algebraicHelpers.globalInterfaceScatter,
                                   algebraicHelpers.localGsize,
                                   &algebraicHelpers.swapOperator));
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_buildScatterOperator()
+    {
+      PetscFunctionBeginUser;
+      PetscInt locSize = algebraicHelpers.localGsize;
+
+      if(algebraicHelpers.scatterOperator) {
+        PetscCall(MatDestroy(&algebraicHelpers.scatterOperator));
+      }
+
+      PetscCall(MatCreateShell(MPI_COMM_WORLD, locSize, locSize,
+                               PETSC_DETERMINE, PETSC_DETERMINE, this,
+                               &algebraicHelpers.scatterOperator));
+      PetscCall(MatShellSetOperation(algebraicHelpers.scatterOperator, MATOP_MULT,
+                                     (void (*)(void)) & ScatterMatVecProduct< T_Scalar >));
+      PetscCall(MatShellSetMatProductOperation(algebraicHelpers.scatterOperator, MATPRODUCT_AB,
+                                               nullptr,
+                                               [](Mat a, Mat b, Mat c, void *) {
+                                                 return ScatterMatMatProduct< T_Scalar >(a, b, c);
+                                               },
+                                               nullptr, MATDENSE, MATDENSE));
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_buildIterationOperator()
+    {
+      PetscFunctionBeginUser;
+      PetscInt locSize = algebraicHelpers.localGsize;
+
+      if(algebraicHelpers.iterationOperator) {
+        PetscCall(MatDestroy(&algebraicHelpers.iterationOperator));
+      }
+
+      PetscCall(MatCreateShell(MPI_COMM_WORLD, locSize, locSize,
+                               PETSC_DETERMINE, PETSC_DETERMINE, this,
+                               &algebraicHelpers.iterationOperator));
+      PetscCall(MatShellSetOperation(algebraicHelpers.iterationOperator, MATOP_MULT,
+                                     (void (*)(void)) & MatVectProductAAlgebraic< T_Scalar >));
+      PetscCall(MatShellSetMatProductOperation(algebraicHelpers.iterationOperator, MATPRODUCT_AB,
+                                               nullptr,
+                                               [](Mat a, Mat b, Mat c, void *) {
+                                                 return MatMatProductA< T_Scalar >(a, b, c);
+                                               },
+                                               nullptr, MATDENSE, MATDENSE));
       PetscFunctionReturn(0);
     }
 
