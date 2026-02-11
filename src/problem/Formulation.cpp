@@ -3584,11 +3584,23 @@ namespace gmshddm
       }
 
       // Keep a map of all RHs for each owned subdomain
-      PetscLogEventBegin(g_logEvents.mmpVolRHS, 0, 0, 0, 0);
-      // It is our responsibility to destroy the vectors afterwards
-      formulation->_fromPetscToAlgebraicMultiRHS(X);
-      PetscLogEventEnd(g_logEvents.mmpVolRHS, 0, 0, 0, 0);
 
+      // SWAP
+      //formulation->_fromPetscToAlgebraicMultiRHS(X);
+      PetscCall(formulation->_invalidateGMatBuffer(n));
+      PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
+      PetscCall(MatMatMult(formulation->algebraicHelpers.swapOperator, X,
+                           formulation->algebraicHelpers.GMatBuffer ? MAT_REUSE_MATRIX : MAT_INITIAL_MATRIX,
+                           PETSC_DEFAULT, &formulation->algebraicHelpers.GMatBuffer));
+      PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
+
+
+      // SCATTER: 1) build RHS from swapped G, 2) solve, 3) scatter back to local interface dofs
+      // 1) Build RHS
+      PetscCall(formulation->_checkRhsCapacity(n));
+      PetscCall(formulation->_applyRhsMatrices(formulation->algebraicHelpers.GMatBuffer));
+
+      // 2) Solve the local problems
       std::map< unsigned, Mat > sols;
       PetscLogEventBegin(g_logEvents.mmpSolve, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
@@ -3606,8 +3618,7 @@ namespace gmshddm
       }
       PetscLogEventEnd(g_logEvents.mmpSolve, 0, 0, 0, 0);
 
-      MPI_Barrier(MPI_COMM_WORLD);
-
+      // 3) scatter back to local interface dofs
       PetscLogEventBegin(g_logEvents.mmpCopying, 0, 0, 0, 0);
       Mat local;
       MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
@@ -3616,6 +3627,7 @@ namespace gmshddm
         PetscCall(formulation->_stridedVolToIfaceExtract(n, volSols, local));
       }
       else {
+        // Legacy
         for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
@@ -3631,20 +3643,21 @@ namespace gmshddm
         }
       }
 
-      // MatCopy doesn't seem to work with MPI
-      const PetscScalar *arrayIn;
-      PetscScalar *arrayOut;
-      PetscInt mloc, nloc;
-      MatGetSize(local, &mloc, &nloc);
-      MatDenseGetArrayRead(local, &arrayIn);
-      MatDenseGetArrayWrite(Y, &arrayOut);
-      for(size_t k = 0; k < static_cast<size_t>(mloc * nloc); ++k)
-        arrayOut[k] = arrayIn[k];
-      MatDenseRestoreArrayRead(local, &arrayIn);
-      MatDenseRestoreArrayWrite(Y, &arrayOut);
-      MatDestroy(&local);
+      // MatCopy doesn't work across communicators (local is COMM_SELF, Y is COMM_WORLD)
+      {
+        PetscInt mloc, nloc;
+        PetscCall(MatGetLocalSize(local, &mloc, &nloc));
+        const PetscScalar *arrayIn;
+        PetscScalar *arrayOut;
+        PetscCall(MatDenseGetArrayRead(local, &arrayIn));
+        PetscCall(MatDenseGetArrayWrite(Y, &arrayOut));
+        PetscCall(PetscArraycpy(arrayOut, arrayIn, mloc * nloc));
+        PetscCall(MatDenseRestoreArrayRead(local, &arrayIn));
+        PetscCall(MatDenseRestoreArrayWrite(Y, &arrayOut));
+      }
+      PetscCall(MatDestroy(&local));
       if(IA) {
-        MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
+        PetscCall(MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN));
       }
       PetscLogEventEnd(g_logEvents.mmpCopying, 0, 0, 0, 0);
 
