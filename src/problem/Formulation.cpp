@@ -2501,6 +2501,78 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_scatterMultiRHS(Mat swappedG, Mat Y)
+    {
+      PetscFunctionBeginUser;
+      PetscInt m, n;
+      PetscCall(MatGetSize(swappedG, &m, &n));
+
+      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
+      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+
+      // 1) Build RHS from swapped G
+      PetscCall(_checkRhsCapacity(n));
+      PetscCall(_applyRhsMatrices(swappedG));
+
+      // 2) Solve the local problems
+      std::map< unsigned, Mat > sols;
+      PetscLogEventBegin(g_logEvents.mmpSolve, 0, 0, 0, 0);
+      for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(mpi::isItMySubdomain(idom)) {
+          gmshfem::common::Options::instance()->verbose = innerVerbosity;
+          Mat volumeRHS = algebraicHelpers.outgoingGVolumeMat.at(idom);
+          Mat sol = algebraicHelpers.incomingGVolumeMat.at(idom);
+          PetscCall(KSPMatSolve(algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol));
+          PetscCall(MatScale(sol, -1.));
+          sols[idom] = sol;
+          gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        }
+      }
+      PetscLogEventEnd(g_logEvents.mmpSolve, 0, 0, 0, 0);
+
+      // 3) Vol-to-iface extract and copy to Y
+      PetscLogEventBegin(g_logEvents.mmpCopying, 0, 0, 0, 0);
+      Mat local;
+      MatCreateSeqDense(MPI_COMM_SELF, algebraicHelpers.localGsize, n, nullptr, &local);
+      if constexpr(k_useStridedVolToIface) {
+        std::unordered_map< unsigned int, Mat > volSols(sols.begin(), sols.end());
+        PetscCall(_stridedVolToIfaceExtract(n, volSols, local));
+      }
+      else {
+        for(auto idom = 0ULL; idom < size(); ++idom) {
+          if(mpi::isItMySubdomain(idom)) {
+            for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
+              Vec in, out;
+              PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
+              PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
+              PetscCall(VecScatterBegin(algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+              PetscCall(VecScatterEnd(algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+              PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
+              PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
+            }
+          }
+        }
+      }
+
+      // MatCopy doesn't work across communicators (local is COMM_SELF, Y is COMM_WORLD)
+      {
+        PetscInt mloc, nloc;
+        PetscCall(MatGetLocalSize(local, &mloc, &nloc));
+        const PetscScalar *arrayIn;
+        PetscScalar *arrayOut;
+        PetscCall(MatDenseGetArrayRead(local, &arrayIn));
+        PetscCall(MatDenseGetArrayWrite(Y, &arrayOut));
+        PetscCall(PetscArraycpy(arrayOut, arrayIn, mloc * nloc));
+        PetscCall(MatDenseRestoreArrayRead(local, &arrayIn));
+        PetscCall(MatDenseRestoreArrayWrite(Y, &arrayOut));
+      }
+      PetscCall(MatDestroy(&local));
+      PetscLogEventEnd(g_logEvents.mmpCopying, 0, 0, 0, 0);
+
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_invalidateGMatBuffer(PetscInt ncols)
     {
       PetscFunctionBeginUser;
@@ -3573,9 +3645,6 @@ namespace gmshddm
       PetscInt m, n;
       MatGetSize(X, &m, &n);
 
-      const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
-      const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
-
       Formulation< T_Scalar > *formulation = nullptr;
       gmshfem::msg::debug << "MMP of size " << m << " x " << n << gmshfem::msg::endl;
       MatShellGetContext(A, (void **)&formulation);
@@ -3583,10 +3652,7 @@ namespace gmshddm
         throw gmshfem::common::Exception("Formulation is null in MatMatProductImpl.");
       }
 
-      // Keep a map of all RHs for each owned subdomain
-
-      // SWAP
-      //formulation->_fromPetscToAlgebraicMultiRHS(X);
+      // SWAP: g_ij -> g_ji
       PetscCall(formulation->_invalidateGMatBuffer(n));
       PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
       PetscCall(MatMatMult(formulation->algebraicHelpers.swapOperator, X,
@@ -3594,72 +3660,13 @@ namespace gmshddm
                            PETSC_DEFAULT, &formulation->algebraicHelpers.GMatBuffer));
       PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
 
+      // SCATTER: RHS assembly -> solve -> vol-to-iface -> Y
+      PetscCall(formulation->_scatterMultiRHS(formulation->algebraicHelpers.GMatBuffer, Y));
 
-      // SCATTER: 1) build RHS from swapped G, 2) solve, 3) scatter back to local interface dofs
-      // 1) Build RHS
-      PetscCall(formulation->_checkRhsCapacity(n));
-      PetscCall(formulation->_applyRhsMatrices(formulation->algebraicHelpers.GMatBuffer));
-
-      // 2) Solve the local problems
-      std::map< unsigned, Mat > sols;
-      PetscLogEventBegin(g_logEvents.mmpSolve, 0, 0, 0, 0);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
-          gmshfem::common::Options::instance()->verbose = innerVerbosity;
-          Mat volumeRHS = formulation->algebraicHelpers.outgoingGVolumeMat.at(idom);
-          Mat sol = formulation->algebraicHelpers.incomingGVolumeMat.at(idom); // Reusing a matrix that is no longer needed
-          // For Vec we can put the solution into the RHS. Not true for MatSolve !
-          PetscCall(KSPMatSolve(formulation->algebraicHelpers.subdomainSolvers[idom], volumeRHS, sol));
-          PetscCall(MatScale(sol, -1.));
-          sols[idom] = sol;
-
-          gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
-      }
-      PetscLogEventEnd(g_logEvents.mmpSolve, 0, 0, 0, 0);
-
-      // 3) scatter back to local interface dofs
-      PetscLogEventBegin(g_logEvents.mmpCopying, 0, 0, 0, 0);
-      Mat local;
-      MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
-      if constexpr(k_useStridedVolToIface) {
-        std::unordered_map< unsigned int, Mat > volSols(sols.begin(), sols.end());
-        PetscCall(formulation->_stridedVolToIfaceExtract(n, volSols, local));
-      }
-      else {
-        // Legacy
-        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
-            for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
-              Vec in, out;
-              PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
-              PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
-              PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-              PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-              PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
-              PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
-            }
-          }
-        }
-      }
-
-      // MatCopy doesn't work across communicators (local is COMM_SELF, Y is COMM_WORLD)
-      {
-        PetscInt mloc, nloc;
-        PetscCall(MatGetLocalSize(local, &mloc, &nloc));
-        const PetscScalar *arrayIn;
-        PetscScalar *arrayOut;
-        PetscCall(MatDenseGetArrayRead(local, &arrayIn));
-        PetscCall(MatDenseGetArrayWrite(Y, &arrayOut));
-        PetscCall(PetscArraycpy(arrayOut, arrayIn, mloc * nloc));
-        PetscCall(MatDenseRestoreArrayRead(local, &arrayIn));
-        PetscCall(MatDenseRestoreArrayWrite(Y, &arrayOut));
-      }
-      PetscCall(MatDestroy(&local));
+      // I - A
       if(IA) {
         PetscCall(MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN));
       }
-      PetscLogEventEnd(g_logEvents.mmpCopying, 0, 0, 0, 0);
 
       PetscFunctionReturn(0);
     }
