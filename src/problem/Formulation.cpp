@@ -3589,10 +3589,6 @@ namespace gmshddm
       formulation->_fromPetscToAlgebraicMultiRHS(X);
       PetscLogEventEnd(g_logEvents.mmpVolRHS, 0, 0, 0, 0);
 
-      static int MVPCount = 0;
-      if(mpi::getMPIRank() == 0)
-        gmshfem::msg::debug << "Doing MMP (algebraic) " << MVPCount++ << gmshfem::msg::endl;
-
       std::map< unsigned, Mat > sols;
       PetscLogEventBegin(g_logEvents.mmpSolve, 0, 0, 0, 0);
       for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
