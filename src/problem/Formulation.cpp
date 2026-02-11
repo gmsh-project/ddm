@@ -2451,22 +2451,39 @@ namespace gmshddm
       PetscInt m, n;
       PetscCall(MatGetSize(g, &m, &n));
 
-      PetscLogEventBegin(g_logEvents.algCheckRhsCap, 0, 0, 0, 0);
+      // Invalidate GMatBuffer if column count changed
+      if(algebraicHelpers.GMatBuffer != nullptr) {
+        PetscInt bm, bn;
+        PetscCall(MatGetSize(algebraicHelpers.GMatBuffer, &bm, &bn));
+        if(bn != n) {
+          PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
+          algebraicHelpers.GMatBuffer = nullptr;
+        }
+      }
+
+      // Swap g_ij -> g_ji
+      PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
+      PetscCall(MatMatMult(algebraicHelpers.swapOperator, g,
+                           algebraicHelpers.GMatBuffer ? MAT_REUSE_MATRIX : MAT_INITIAL_MATRIX,
+                           PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
+      PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
+
+      // RHS assembly
       PetscCall(_checkRhsCapacity(n));
-      PetscLogEventEnd(g_logEvents.algCheckRhsCap, 0, 0, 0, 0);
-      gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
+      PetscCall(_applyRhsMatrices(algebraicHelpers.GMatBuffer));
 
-      PetscCall(_swapMultiRHS(g, n));
+      PetscFunctionReturn(0);
+    }
 
-      // No const because of MatCreateDense with array
-      PetscScalar *petscArray;
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_applyRhsMatrices(Mat swappedG)
+    {
+      PetscFunctionBeginUser;
+      PetscInt m, n;
+      PetscCall(MatGetSize(swappedG, &m, &n));
 
-      if constexpr(k_useOptimizedMultiRHS && !k_useSwapOperatorMultiRHS) {
-        PetscCall(VecGetArray(algebraicHelpers.superG, &petscArray));
-      }
-      else {
-        PetscCall(MatDenseGetArray(algebraicHelpers.GMatBuffer, &petscArray));
-      }
+      const PetscScalar *petscArray;
+      PetscCall(MatDenseGetArrayRead(swappedG, &petscArray));
 
       for(unsigned idom = 0; idom < size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) {
@@ -2476,75 +2493,31 @@ namespace gmshddm
         PetscInt domGSize = endIdx - shift;
         PetscLogEventBegin(g_logEvents.algMatmult, 0, 0, 0, 0);
         Mat gDom;
-        MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n, petscArray + shift, &gDom);
-        MatDenseSetLDA(gDom, algebraicHelpers.localGsize);
-        PetscCall(MatMatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), gDom, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.outgoingGVolumeMat.at(idom)));
-        MatDestroy(&gDom);
+        PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, domGSize, n,
+                                    const_cast<PetscScalar *>(petscArray + shift), &gDom));
+        PetscCall(MatDenseSetLDA(gDom, algebraicHelpers.localGsize));
+        PetscCall(MatMatMult(algebraicHelpers.rhsMatricesSparsified.at(idom), gDom,
+                             MAT_REUSE_MATRIX, PETSC_DEFAULT,
+                             &algebraicHelpers.outgoingGVolumeMat.at(idom)));
+        PetscCall(MatDestroy(&gDom));
         PetscLogEventEnd(g_logEvents.algMatmult, 0, 0, 0, 0);
       }
 
-      if constexpr(k_useOptimizedMultiRHS && !k_useSwapOperatorMultiRHS) {
-        PetscCall(VecRestoreArray(algebraicHelpers.superG, &petscArray));
-      }
-      else {
-        PetscCall(MatDenseRestoreArray(algebraicHelpers.GMatBuffer, &petscArray));
-      }
+      PetscCall(MatDenseRestoreArrayRead(swappedG, &petscArray));
 
-      PetscFunctionReturn(0);
-    }
-
-    template< class T_Scalar >
-    PetscErrorCode Formulation< T_Scalar >::_swapMultiRHS(Mat g, PetscInt n)
-    {
-      PetscFunctionBeginUser;
-      PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
-
-      if constexpr(k_useSwapOperatorMultiRHS) {
-        if(algebraicHelpers.GMatBuffer == nullptr) {
-          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
-        }
-        else {
-          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
-        }
-      }
-      else if constexpr(k_useOptimizedMultiRHS) {
-        Vec gAsAVector;
-        const PetscScalar *petscArray;
-        PetscCall(MatDenseGetArrayRead(g, &petscArray));
-        VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-        PetscCall(VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
-        PetscCall(VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
-        PetscCall(VecDestroy(&gAsAVector));
-        PetscCall(MatDenseRestoreArrayRead(g, &petscArray));
-      }
-      else {
-        for(unsigned col = 0; col < static_cast< size_t >(n); ++col) {
-          Vec gcolin, gcolout;
-          PetscCall(MatDenseGetColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
-          PetscCall(MatDenseGetColumnVecRead(g, col, &gcolin));
-          PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(MatDenseRestoreColumnVecRead(g, col, &gcolin));
-          PetscCall(MatDenseRestoreColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
-        }
-      }
-      PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
       PetscFunctionReturn(0);
     }
 
     template< class T_Scalar >
     PetscErrorCode Formulation< T_Scalar >::_checkRhsCapacity(const unsigned int capacity)
     {
-
       PetscFunctionBeginUser;
 
       if (capacity == algebraicHelpers.rhsCapacity) {
-        gmshfem::msg::debug << "Capacity is already set to " << capacity << gmshfem::msg::endl;
         PetscFunctionReturn(0);
       }
       algebraicHelpers.rhsCapacity = capacity;
 
-      // Cleanup and replace by "capacity" matrices
       gmshfem::msg::debug << "Resizing the algebraic RHS matrices to " << capacity << gmshfem::msg::endl;
       for (auto [idom, mat] : algebraicHelpers.incomingGVolumeMat) {
         PetscCall(MatDestroy(&mat));
@@ -2566,72 +2539,6 @@ namespace gmshddm
         PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.outgoingGVolumeMat[idom]));
       }
 
-      // Create the matrix of interface DOFs
-      if constexpr(k_useSwapOperatorMultiRHS) {
-        // MatMatMult manages GMatBuffer — just destroy on size mismatch
-        if(algebraicHelpers.GMatBuffer != nullptr) {
-          PetscInt m, n;
-          MatGetLocalSize(algebraicHelpers.GMatBuffer, &m, &n);
-          if(m != static_cast<PetscInt>(algebraicHelpers.localGsize) || n != static_cast<PetscInt>(capacity)) {
-            PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
-            algebraicHelpers.GMatBuffer = nullptr;
-          }
-        }
-      } else {
-        if(algebraicHelpers.GMatBuffer != nullptr) {
-          PetscInt m, n;
-          MatGetLocalSize(algebraicHelpers.GMatBuffer, &m, &n);
-          if(m != static_cast<PetscInt>(algebraicHelpers.localGsize) || n != static_cast<PetscInt>(capacity)) {
-            PetscCall(MatDestroy(&algebraicHelpers.GMatBuffer));
-            PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
-          }
-        }
-        else {
-          PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, capacity, nullptr, &algebraicHelpers.GMatBuffer));
-        }
-      }
-
-
-      // For blocked scattering, create a scatter for supervectors with k columns
-      if (algebraicHelpers.blockedGlobalInterfaceScatter != nullptr) {
-        PetscCall(VecScatterDestroy(&algebraicHelpers.blockedGlobalInterfaceScatter));
-      }
-      if (algebraicHelpers.superG) {
-        PetscCall(VecDestroy(&algebraicHelpers.superG));
-      }
-      constexpr size_t maxIntSize = std::numeric_limits<PetscInt>::max();
-      const size_t capacityLarge = capacity * algebraicHelpers.localGsize;
-      const size_t numRanks = mpi::getMPISize();
-      if (capacityLarge * numRanks > maxIntSize) {
-        gmshfem::msg::warning << "The estimted size of the global vector is too large for a PetscInt. The blocked scatter could fail. Estimation: " << capacityLarge * numRanks  << gmshfem::msg::endl;
-      }
-      PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
-      IS inputIS;
-      Vec blockGdata, outvec;
-      PetscInt rstart, localSize, fullSize;
-      localSize = algebraicHelpers.localGsize;
-      PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * localSize, PETSC_DETERMINE, &blockGdata));
-      PetscCall(VecGetSize(blockGdata, &fullSize));
-      PetscCall(VecDuplicate(blockGdata, &outvec));
-      PetscCall(VecGetOwnershipRange(blockGdata, &rstart, nullptr));
-      PetscCall(ISCreateStride(PETSC_COMM_WORLD, capacity * localSize, rstart, 1, &inputIS));
-      // Create data for the output IS
-      IS outputIS;
-      std::vector<PetscInt> outputISindices(capacity * localSize);
-      for(PetscInt i = 0; i < localSize; ++i) {
-        auto [local, rank] = getLocalIndexAndRank(algebraicHelpers.globalInterfaceScatterIndicesOut.at(i), algebraicHelpers.allRStarts);
-        PetscInt rstart = algebraicHelpers.allRStarts[rank] * capacity;
-        PetscInt localSizeOnThatRank = algebraicHelpers.allRStarts[rank + 1] - algebraicHelpers.allRStarts[rank];
-        for (PetscInt c = 0; c < capacity; ++c) {
-          outputISindices[c * localSize + i] = rstart + local + c * localSizeOnThatRank;
-        }
-      }
-      PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize * capacity, outputISindices.data(), PETSC_COPY_VALUES, &outputIS));
-      PetscCall(VecScatterCreate(blockGdata, inputIS, outvec, outputIS, &algebraicHelpers.blockedGlobalInterfaceScatter));
-      PetscCall(VecDestroy(&blockGdata));
-      PetscCall(VecDestroy(&outvec));
-      PetscCall(ISDestroy(&inputIS));
-      PetscCall(ISDestroy(&outputIS));
       PetscFunctionReturn(0);
     }
 

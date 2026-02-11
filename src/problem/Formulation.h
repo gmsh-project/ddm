@@ -149,7 +149,7 @@ namespace gmshddm
 
       PetscErrorCode _fromPetscToAlgebraicRHS(Vec g);
       PetscErrorCode _fromPetscToAlgebraicMultiRHS(Mat g);
-      PetscErrorCode _swapMultiRHS(Mat g, PetscInt n);
+      PetscErrorCode _applyRhsMatrices(Mat swappedG);
       PetscErrorCode _checkRhsCapacity(const unsigned int capacity);
       std::pair<unsigned long long, unsigned long long> _offsetOfDomain(const unsigned long long idom) const;
       bool _isAlgebraic() const;
