@@ -83,7 +83,11 @@ PetscErrorCode gmshddm::problem::buildSwapOperator(VecScatter scatter, PetscInt 
                            PETSC_DETERMINE, PETSC_DETERMINE, ctx, out));
   PetscCall(MatShellSetOperation(*out, MATOP_MULT,
                                  (void (*)(void))&swapMatMult));
+  PetscCall(MatShellSetOperation(*out, MATOP_MULT_TRANSPOSE,
+                                 (void (*)(void))&swapMatMult));
   PetscCall(MatShellSetOperation(*out, MATOP_MAT_MULT_NUMERIC,
+                                 (void (*)(void))&swapMatMatMultNumeric));
+  PetscCall(MatShellSetOperation(*out, MATOP_MAT_TRANSPOSE_MULT_NUMER,
                                  (void (*)(void))&swapMatMatMultNumeric));
   PetscCall(MatShellSetOperation(*out, MATOP_DESTROY,
                                  (void (*)(void))&swapMatDestroy));
