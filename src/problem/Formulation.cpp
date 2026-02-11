@@ -2456,36 +2456,7 @@ namespace gmshddm
       PetscLogEventEnd(g_logEvents.algCheckRhsCap, 0, 0, 0, 0);
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
-      PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
-      if constexpr(k_useSwapOperatorMultiRHS) {
-        if(algebraicHelpers.GMatBuffer == nullptr) {
-          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
-        } else {
-          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
-        }
-      }
-      else if constexpr(k_useOptimizedMultiRHS) {
-        Vec gAsAVector;
-        const PetscScalar *petscArray;
-        PetscCall(MatDenseGetArrayRead(g, &petscArray));
-        VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-        PetscCall(VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
-        PetscCall(VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
-        PetscCall(VecDestroy(&gAsAVector));
-        PetscCall(MatDenseRestoreArrayRead(g, &petscArray));
-      }
-      else {
-        for(unsigned col = 0; col < static_cast< size_t >(n); ++col) {
-          Vec gcolin, gcolout;
-          PetscCall(MatDenseGetColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
-          PetscCall(MatDenseGetColumnVecRead(g, col, &gcolin));
-          PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(MatDenseRestoreColumnVecRead(g, col, &gcolin));
-          PetscCall(MatDenseRestoreColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
-        }
-      }
-      PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
+      PetscCall(_swapMultiRHS(g, n));
 
       // No const because of MatCreateDense with array
       PetscScalar *petscArray;
@@ -2520,6 +2491,45 @@ namespace gmshddm
         PetscCall(MatDenseRestoreArray(algebraicHelpers.GMatBuffer, &petscArray));
       }
 
+      PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    PetscErrorCode Formulation< T_Scalar >::_swapMultiRHS(Mat g, PetscInt n)
+    {
+      PetscFunctionBeginUser;
+      PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
+
+      if constexpr(k_useSwapOperatorMultiRHS) {
+        if(algebraicHelpers.GMatBuffer == nullptr) {
+          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
+        }
+        else {
+          PetscCall(MatMatMult(algebraicHelpers.swapOperator, g, MAT_REUSE_MATRIX, PETSC_DEFAULT, &algebraicHelpers.GMatBuffer));
+        }
+      }
+      else if constexpr(k_useOptimizedMultiRHS) {
+        Vec gAsAVector;
+        const PetscScalar *petscArray;
+        PetscCall(MatDenseGetArrayRead(g, &petscArray));
+        VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
+        PetscCall(VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(VecDestroy(&gAsAVector));
+        PetscCall(MatDenseRestoreArrayRead(g, &petscArray));
+      }
+      else {
+        for(unsigned col = 0; col < static_cast< size_t >(n); ++col) {
+          Vec gcolin, gcolout;
+          PetscCall(MatDenseGetColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
+          PetscCall(MatDenseGetColumnVecRead(g, col, &gcolin));
+          PetscCall(VecScatterBegin(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
+          PetscCall(VecScatterEnd(algebraicHelpers.globalInterfaceScatter, gcolin, gcolout, INSERT_VALUES, SCATTER_FORWARD));
+          PetscCall(MatDenseRestoreColumnVecRead(g, col, &gcolin));
+          PetscCall(MatDenseRestoreColumnVecWrite(algebraicHelpers.GMatBuffer, col, &gcolout));
+        }
+      }
+      PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
       PetscFunctionReturn(0);
     }
 
