@@ -153,6 +153,17 @@ namespace gmshddm
       PetscCall(KSPSetFromOptions(ksp));
       PC pc;
       PetscCall(KSPGetPC(ksp, &pc));
+      {
+        PetscReal norm;
+        PetscCall(MatNorm(volumeProblem, NORM_FROBENIUS, &norm));
+        if(PetscIsNanReal(norm) || PetscIsInfReal(norm)) {
+          char nanLabel[64];
+          snprintf(nanLabel, sizeof(nanLabel), "nan_dom%zu", idom);
+          PetscCall(exportMatrixMarket(volumeProblem, nanLabel));
+          SETERRQ(PETSC_COMM_SELF, PETSC_ERR_FP,
+                  "Subdomain matrix %zu contains NaN/Inf (norm = %g, exported to .mtx)", idom, (double)norm);
+        }
+      }
       if(mode == "lu") {
         PetscCall(PCSetType(pc, PCLU));
         PetscCall(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
