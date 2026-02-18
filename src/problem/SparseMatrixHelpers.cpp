@@ -139,6 +139,7 @@ namespace gmshddm
         PetscCall(PCSetType(pc, PCLU));
         PetscCall(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
         PetscCall(KSPSetUp(ksp));
+        PetscCall(PCSetUp(pc));
         Mat F;
         PetscCall(PCFactorGetMatrix(pc, &F));
         PetscCall(checkMumpsFactorization(F, "lu"));
@@ -169,6 +170,7 @@ namespace gmshddm
           PetscCall(KSPSetTolerances(subksp[i], 1e-6, PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
           PetscCall(KSPSetFromOptions(subksp[i]));
           PetscCall(KSPSetUp(subksp[i]));
+          PetscCall(PCSetUp(subpc));
           {
             Mat Fi;
             PetscCall(PCFactorGetMatrix(subpc, &Fi));
