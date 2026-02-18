@@ -3581,7 +3581,7 @@ namespace gmshddm
           KSP ksp;
           const std::vector<PetscInt>& indices = algebraicHelpers.cachedVolumeIndices[idom];
           size_t peakMem;
-          PetscCall(getSubdomainSolver(subdomainMat, indices, &ksp, peakMem));
+          PetscCall(getSubdomainSolver(subdomainMat, indices, &ksp, peakMem, idom));
           gmshfem::common::Memory mem(1000000*peakMem);
           gmshfem::msg::info << "Subdomain " << idom << " Volume memory measured: " << mem << gmshfem::msg::endl;
           algebraicHelpers.subdomainSolvers[idom] = ksp;
