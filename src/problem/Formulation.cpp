@@ -3779,6 +3779,7 @@ namespace gmshddm
     template class Formulation< std::complex< double > >;
     template class Formulation< std::complex< float > >;
     template int MatMatProductI_A< std::complex< double > >(Mat, Mat, Mat);
+    template int MatMatProductI_A< std::complex< float > >(Mat, Mat, Mat);
 
 
   } // namespace problem
