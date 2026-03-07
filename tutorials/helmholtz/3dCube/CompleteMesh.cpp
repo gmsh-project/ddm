@@ -168,11 +168,12 @@ namespace example
     // save all, as partitioning will create some entities without physical groups
     gmsh::option::setNumber("Mesh.SaveAll", 1);
     //gmsh::option::setNumber("Mesh.SaveFullBrep", 0);
-    if (fullMesh) {
-      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-    } else {
-      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
-    }
+
+    // if (fullMesh) {
+    //   gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+    // } else {
+    //   gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+    // }
 
     //gmsh::model::mesh::setOrder(3);
     //gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
@@ -193,7 +194,23 @@ namespace example
       gmsh::model::mesh::createFaces();
     }
     //gmsh::model::mesh::generateOverlapForEntity(3, volume);
-    gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + ".msh");
+    if (fullMesh) {
+      gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + ".msh");
+    } else {
+      std::cout << "test" << std::endl;
+      std::vector< std::vector< int > > partitions;
+      for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
+        partitions.push_back({});
+      }
+      // Horrible 
+      for (size_t i = 0; i < nDoms; i++){
+        partitions[gmshddm::mpi::rankOfSubdomain(i)].push_back(i);
+      }
+      for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
+        gmsh::model::mesh::writePartitions(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh", partitions[i]);
+      }
+    }
+    
     gmsh::clear();
   }
 
