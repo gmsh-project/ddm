@@ -145,35 +145,15 @@ int main(int argc, char **argv)
   if(loadMesh) {
     mustGenerate = false;
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
-    std::cout << "Rank " << rank << " will generate mesh with nDom = " << nDom << std::endl;
   }
+
+  gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
+  gmshddm::common::Options::instance()->nDom = nDom;
   
   if(mustGenerate && rank == 0) {
     // Define mesh step, independantly of the partition type
     example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, false); //false -> Coarse before partition idk what it does
     std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
-  }
-
-  gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
-  gmshddm::common::Options::instance()->nDom = nDom;
-
-  // OMEGA CURSED SHIT TO FIX ONE DAY AND I WILL I SWEAR
-
-  if (rank == 0 && !fullMesh){
-    gmsh::clear();
-  
-    for (size_t i = 0; i < mpi::getMPISize(); ++i){
-      for (size_t j = 0; j < nDom; ++j) {
-        if (gmshddm::mpi::rankOfSubdomain(j) == i) {
-          std::string fileName = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order) + "_" + std::to_string(j+1) + ".msh";
-          gmsh::merge(fileName);
-          std::remove(fileName.c_str());
-        }
-      }
-      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-      gmsh::write(meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh");
-      gmsh::clear();
-    }
   }
 
   if (rank == 0) 
@@ -303,6 +283,21 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(iterMax, "iter");
   prePreProTimer.tock();
   gmshfem::msg::info << "Prepro time: " << prePreProTimer << " s" << gmshfem::msg::endl;
+
+  // Stuff to get number of DOFs
+  size_t physDofs = 0;
+  for (size_t i = 0; i < nDom; ++i) {
+    if (!isItMySubdomain(i))
+      continue;
+    physDofs += u(i).numberOfUnknownDofs();
+    for (size_t j : topology[i]) {
+      physDofs -= 0.5* g(i, j).numberOfUnknownDofs();
+    }
+  }
+
+   //MPI_Allreduce(MPI_IN_PLACE, &physDofs, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+  gmshfem::msg::info << "Number of physical DOFs: " << physDofs << gmshfem::msg::endl;
+
   if (sources.size() > 1)
     formulation.solveAllAlgebraically(1e-6, iterMax, true, false);
   else
