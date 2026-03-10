@@ -204,7 +204,7 @@ namespace example
       }
       // Horrible 
       for (size_t i = 0; i < nDoms; i++){
-        partitions[gmshddm::mpi::rankOfSubdomain(i)].push_back(i);
+        partitions[gmshddm::mpi::rankOfSubdomain(i)].push_back(i + 1);
       }
       for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
         gmsh::model::mesh::writePartitions(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh", partitions[i]);
