@@ -788,6 +788,8 @@ namespace gmshddm
         magma_malloc( (void**) &_dM12_array, _numMatrices * sizeof(Magma_Scalar*) );
         //magma_malloc( (void**) &_dM21_array, _numMatrices * sizeof(Magma_Scalar*) );
 
+        std::cout << "Allocating : " << ((size_t)this->_ldb*(size_t)_numMatrices*(size_t)sizeof(magma_int_t) + _lddb * _ldb * _numMatrices * sizeof(Magma_Scalar) + 2 * _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar)) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+
         magma_malloc( (magma_ptr*) &_d_ipiv, (size_t)this->_ldb*(size_t)_numMatrices*(size_t)sizeof(magma_int_t) );
         magma_malloc( (magma_ptr*) &_d_A, _lddb * _ldb * _numMatrices * sizeof(Magma_Scalar) );
         magma_malloc( (magma_ptr*) &_d_X, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );
