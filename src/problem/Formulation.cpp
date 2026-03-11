@@ -1375,7 +1375,10 @@ namespace gmshddm
             // Easier to build the complement but PETSc seems to want to know the part that is solved first.
 
             _indices.insert({idom, _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size()});
-          }
+
+        time.tock();
+        if(MPI_Rank == 0) {
+          gmshfem::msg::info << "Done FEM assembling in " << time << "s" << gmshfem::msg::endl;
         }
 
         bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
