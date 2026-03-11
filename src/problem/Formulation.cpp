@@ -1347,6 +1347,11 @@ namespace gmshddm
       PetscLogEventEnd(assembly_mat, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
 
+      time.tock();
+      if(MPI_Rank == 0) {
+        gmshfem::msg::info << "Done FEM assembling in " << time << "s" << gmshfem::msg::endl;
+      }
+
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
@@ -1375,11 +1380,6 @@ namespace gmshddm
             // Easier to build the complement but PETSc seems to want to know the part that is solved first.
 
             _indices.insert({idom, _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size()});
-
-        time.tock();
-        if(MPI_Rank == 0) {
-          gmshfem::msg::info << "Done FEM assembling in " << time << "s" << gmshfem::msg::endl;
-        }
 
         bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
         PetscLogEventEnd(uploadLocalSystemMatrices, 0, 0, 0, 0);
