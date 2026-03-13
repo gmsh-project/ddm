@@ -3022,7 +3022,7 @@ namespace gmshddm
       std::map<unsigned, unsigned> interfaceOffsets;
 
       std::unordered_map< unsigned, unsigned > interfaceSizes;
-      _setupG_ijIndices();
+      auto g_ijIndices = _setupG_ijIndices();
       if (mpi::getMPIRank() == 0)
         gmshfem::msg::info << "_setupG_ijIndices done." << gmshfem::msg::endl;
       MPI_Barrier(MPI_COMM_WORLD);
@@ -3078,7 +3078,7 @@ namespace gmshddm
                 if (!(*itField->first).isDefined(idom, j)) {
                   continue;
                 }
-                const auto& mapping = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+                const auto& mapping = g_ijIndices[idom][{j, itField->first}];
                 for (auto val: mapping) {
                   interfaceDofVec.push_back(val);
                 }
@@ -3188,10 +3188,13 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void Formulation< T_Scalar >::_setupG_ijIndices()
+    auto Formulation< T_Scalar >::_setupG_ijIndices() -> G_ijIndicesMap
     {
-      algebraicHelpers.g_ijIndices.clear();
-      algebraicHelpers.g_ijIndices.resize(size());
+      // Setup g_ijIndices:
+      // g_ijIndices[i][{j, fieldPtr}] gives the the list of local dofs IDs (0-based, in formulation(i))
+      // corresponding to the interface field "fieldPtr" with neighbor j.
+      G_ijIndicesMap g_ijIndices;
+      g_ijIndices.resize(size());
 
       using Key = std::pair< unsigned long long, unsigned long long >;
 
@@ -3202,7 +3205,7 @@ namespace gmshddm
           for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for (unsigned j : _topology[idom]) {
               auto &field = (*itField->first)(idom, j);
-              auto &array = algebraicHelpers.g_ijIndices[idom][{j, itField->first}];
+              auto &array = g_ijIndices[idom][{j, itField->first}];
               for (auto [dofPtr, val] : field) {
                 if (dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                   array.push_back(dofPtr->numDof() - 1);
@@ -3281,8 +3284,8 @@ namespace gmshddm
             // Now loop in order over gji
             size_t k = 0;
             std::pair< unsigned, field::InterfaceFieldInterface< T_Scalar > * > jgpair = {j, itField->first};
-            auto pair = algebraicHelpers.g_ijIndices[idom].insert({jgpair, std::vector< unsigned long long >(fieldji.numberOfUnknownDofs(), 0)});
-            auto &array = algebraicHelpers.g_ijIndices[idom][jgpair];
+            auto pair = g_ijIndices[idom].insert({jgpair, std::vector< unsigned long long >(fieldji.numberOfUnknownDofs(), 0)});
+            auto &array = g_ijIndices[idom][jgpair];
 
             // If i and j are on same rank, no need to transfer keys
             auto jrank = mpi::rankOfSubdomain(j);
@@ -3323,6 +3326,7 @@ namespace gmshddm
 
         } // End of j-loop
       }
+      return g_ijIndices;
     }
 
     template< class T_Scalar >

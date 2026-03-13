@@ -108,10 +108,6 @@ namespace gmshddm
         std::unordered_map< unsigned, VecScatter > fromVolumeToInterfaceScatters;
         std::unordered_map< unsigned, Mat> rhsMatricesSparsified;
 
-        // For each (field, i, j) we need to map the values of g_ji to the volume dofs of g_ij
-        // For each subdomain (i) we have a map from (field, j) to the local dofs of g_ij
-        using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
-        std::vector< std::map<jgPair, std::vector<unsigned long long>> > g_ijIndices;
         std::map<field::InterfaceFieldInterface< T_Scalar > *, unsigned> fieldInterfaceIndices;
 
         VecScatter globalInterfaceScatter = nullptr;
@@ -177,7 +173,9 @@ namespace gmshddm
       void _toggleAlgebraicSourceTerms(bool enable);
       unsigned int _getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const;
       void _preproAlgebraic();
-      void _setupG_ijIndices();
+      using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
+      using G_ijIndicesMap = std::vector< std::map<jgPair, std::vector<unsigned long long>> >;
+      G_ijIndicesMap _setupG_ijIndices();
       PetscErrorCode _setupGlobalInterfaceScatter();
       PetscErrorCode _buildSwapOperator();
       PetscErrorCode _buildScatterOperator();
