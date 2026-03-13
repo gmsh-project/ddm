@@ -3196,9 +3196,9 @@ namespace gmshddm
       G_ijIndicesMap g_ijIndices;
       g_ijIndices.resize(size());
 
-      using Key = std::pair< unsigned long long, unsigned long long >;
-
+      using Key = std::pair< unsigned long long, unsigned long long >; // gmshfem dof keys are (entity,type)
       std::map< unsigned, std::vector< std::vector< unsigned long long > > > keysToSend, keysToReceive;
+
       if(mpi::getMPISize() == 1) {
         for(unsigned idom = 0; idom < size(); ++idom) {
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -3215,13 +3215,16 @@ namespace gmshddm
         }
       }
       else {
+        // For each (idom, j, field) pair, exchange DOF identity keys with the rank owning j.
+        // Each rank sends keys for field(idom, j) and receives keys for field(j, idom).
         std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
 
         for(unsigned idom = 0; idom < size(); ++idom) {
           if(!mpi::isItMySubdomain(idom)) {
             continue;
           }
-          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+          unsigned fieldIdx = 0;
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField, ++fieldIdx) {
             for(unsigned j : _topology[idom]) {
               if(!(*itField->first).isDefined(idom, j)) {
                 continue;
@@ -3243,8 +3246,11 @@ namespace gmshddm
 
               sendReq[jrank].push_back({});
               recvReq[jrank].push_back({});
-              MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToSend[jrank].size(), MPI_COMM_WORLD, &sendReq[jrank].back());
-              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, keysToReceive[jrank].size(), MPI_COMM_WORLD, &recvReq[jrank].back());
+              // Tags encode (idom, j, fieldIdx) so multiple fields on the same (idom, j) pair don't collide
+              int sendTag = static_cast< int >((idom * this->size() + j) * _interfaceFields.size() + fieldIdx);
+              int recvTag = static_cast< int >((j * this->size() + idom) * _interfaceFields.size() + fieldIdx);
+              MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, sendTag, MPI_COMM_WORLD, &sendReq[jrank].back());
+              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, recvTag, MPI_COMM_WORLD, &recvReq[jrank].back());
             }
           }
         }
