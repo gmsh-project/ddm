@@ -3199,15 +3199,14 @@ namespace gmshddm
       using Key = std::pair< unsigned long long, unsigned long long >;
 
       std::map< unsigned, std::vector< std::vector< unsigned long long > > > keysToSend, keysToReceive;
-      std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
       if(mpi::getMPISize() == 1) {
-        for (unsigned idom = 0; idom < size(); ++idom) {
-          for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-            for (unsigned j : _topology[idom]) {
+        for(unsigned idom = 0; idom < size(); ++idom) {
+          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(unsigned j : _topology[idom]) {
               auto &field = (*itField->first)(idom, j);
               auto &array = g_ijIndices[idom][{j, itField->first}];
-              for (auto [dofPtr, val] : field) {
-                if (dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+              for(auto [dofPtr, val] : field) {
+                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                   array.push_back(dofPtr->numDof() - 1);
                 }
               }
@@ -3216,6 +3215,8 @@ namespace gmshddm
         }
       }
       else {
+        std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
+
         for(unsigned idom = 0; idom < size(); ++idom) {
           if(!mpi::isItMySubdomain(idom)) {
             continue;
@@ -3247,18 +3248,19 @@ namespace gmshddm
             }
           }
         }
-      }
-      // Wait for all requests
-      for(auto &[rank, reqs] : sendReq) {
-        for(auto &req : reqs) {
-          MPI_Wait(&req, MPI_STATUS_IGNORE);
+        // Wait for all requests
+        for(auto &[rank, reqs] : sendReq) {
+          for(auto &req : reqs) {
+            MPI_Wait(&req, MPI_STATUS_IGNORE);
+          }
+        }
+        for(auto &[rank, reqs] : recvReq) {
+          for(auto &req : reqs) {
+            MPI_Wait(&req, MPI_STATUS_IGNORE);
+          }
         }
       }
-      for(auto &[rank, reqs] : recvReq) {
-        for(auto &req : reqs) {
-          MPI_Wait(&req, MPI_STATUS_IGNORE);
-        }
-      }
+
 
       // For MPI
       std::map< unsigned, unsigned > currentObject;
@@ -3297,7 +3299,7 @@ namespace gmshddm
                 auto it = ijKeyToDof.find(key);
                 if(it == ijKeyToDof.end()) {
                   gmshfem::msg::error << "Field " << fieldij.name() << " has no corresponding dof in " << fieldji.name() << gmshfem::msg::endl;
-                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on same rank." <<  gmshfem::msg::endl;
+                  gmshfem::msg::error << "Looking for " << key.first << " " << key.second << " on same rank." << gmshfem::msg::endl;
                   throw gmshfem::common::Exception("Field " + fieldij.name() + " has no corresponding dof in " + fieldji.name());
                 }
 
@@ -3326,6 +3328,7 @@ namespace gmshddm
 
         } // End of j-loop
       }
+
       return g_ijIndices;
     }
 
