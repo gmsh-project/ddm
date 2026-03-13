@@ -1375,7 +1375,7 @@ namespace gmshddm
       magma_malloc( (magma_ptr*) &_d_X, (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices * sizeof(Magma_Scalar) );
       magma_malloc( (magma_ptr*) &_d_B, (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices * sizeof(Magma_Scalar) );
       timer.tock();
-      gmshfem::msg::info << " - Allocating Gread step 1 executed in  " << timer.time << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
+      gmshfem::msg::info << " - Allocating Gread step 1 executed in  " << timer.time() << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
       void* zeroedX = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_numRhs*(size_t)_numMatrices);
       if (zeroedX == NULL) {
         throw gmshfem::common::Exception("Failed to allocate memory for zeroedX");
@@ -1384,7 +1384,7 @@ namespace gmshddm
       magma_setvector((size_t)this->_lddb*(size_t)_numRhs*(size_t)_numMatrices, sizeof(Magma_Scalar), zeroedX, 1, _d_B, 1, _queue);
       free(zeroedX);
       timer.tock();
-      gmshfem::msg::info << " - Allocating Gread step 2 executed in  " << timer.time << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
+      gmshfem::msg::info << " - Allocating Gread step 2 executed in  " << timer.time() << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, _numMatrices, _queue );
         magma_zset_pointer( _dB_array, _d_B, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, _numMatrices, _queue );
@@ -1401,7 +1401,7 @@ namespace gmshddm
       VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1,  (size_t)_lddb * (size_t)_numRhs * (size_t)_numMatrices, (PetscScalar*)_d_B, &_d_B_Petsc);
       #endif
       timer.tock();
-      gmshfem::msg::info << " - Allocating Gread step 3 executed in  " << timer.time << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
+      gmshfem::msg::info << " - Allocating Gread step 3 executed in  " << timer.time() << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
 
       std::vector< PetscInt > inputIndices;
       PetscInt rstart, rend;
@@ -1420,7 +1420,7 @@ namespace gmshddm
         }
       }
       timer.tock();
-      gmshfem::msg::info << " - Allocating Gread step 4 executed in  " << timer.time << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
+      gmshfem::msg::info << " - Allocating Gread step 4 executed in  " << timer.time() << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
       std::cout << " - inputIndices size :  " << inputIndices.size() << std::endl;
       IS indexIS;
       ISCreateGeneral(MPI_COMM_WORLD, inputIndices.size(), inputIndices.data(), PETSC_COPY_VALUES, &indexIS);
@@ -1436,7 +1436,7 @@ namespace gmshddm
       #endif
       VecScatterCreate(_d_X_Petsc, _paddedToPetscIN, localGout, _paddedToPetscOUT, &_fromPaddedToPetsc);
       timer.tock();
-      gmshfem::msg::info << " - Allocating Gread step 5 executed in  " << timer.time << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
+      gmshfem::msg::info << " - Allocating Gread step 5 executed in  " << timer.time() << " seconds on rank " << MPI_COMM_WORLD << gmshfem::msg::endl;
       VecDestroy(&localGout);
       ISDestroy(&_paddedToPetscIN);
       ISDestroy(&_paddedToPetscOUT);
