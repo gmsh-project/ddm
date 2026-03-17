@@ -1004,7 +1004,7 @@ namespace gmshddm
         }
       }
 
-      std::cout << "Mean fill-in of D : " << (double)nnz_D / (double)(_ldb * _ldb * _numMatrices) << std::endl;
+      std::cout << "Mean fill-in of D : " << (double)nnz_D / (double)(_ldb * _ldb * _numMatrices) * 100 << " %" << std::endl;
       
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         //magma_zset_pointer( _d_Mult_array, _d_Mult, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
