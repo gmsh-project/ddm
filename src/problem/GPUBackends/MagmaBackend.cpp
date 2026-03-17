@@ -177,6 +177,7 @@ namespace gmshddm
       free(zeroedA);
 
       // Fill the arrays
+      size_t nnz = 0;
       for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
         auto matrix = _mats[id];
@@ -188,12 +189,16 @@ namespace gmshddm
             // Ligne i Colonne aj[j] Valeur a[j]
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
               _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = MAGMA_Z_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
+              nnz++;
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
               _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = MAGMA_C_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
+              nnz++;
             } else if constexpr(std::is_same_v<T_Scalar, double>) {
               _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = matrix_a.at(j);
+              nnz++;
             } else {
               _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = matrix_a.at(j);
+              nnz++;
             }
           } 
         }
@@ -202,16 +207,21 @@ namespace gmshddm
           for (long long unsigned i = matrix.size(0); i < (long long unsigned)this->_lda; ++i) {
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
               _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = MAGMA_Z_MAKE(1.0, 1.0);
+              nnz++;
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
               _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = MAGMA_C_MAKE(1.0, 1.0);
+              nnz++;
             } else if constexpr(std::is_same_v<T_Scalar, double>) {
               _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = 1.0;
+              nnz++;
             } else {
               _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = 1.0;
+              nnz++;
             }
           }
         }
       }
+      std::cout << " Mean matrix fill : " << static_cast<double>(nnz) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_lda) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
 
       // Do the funky magma stuff -> Need to do if on template type (awful)
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {

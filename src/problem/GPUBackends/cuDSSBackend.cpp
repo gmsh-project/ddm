@@ -105,6 +105,7 @@ namespace gmshddm
       void **batch_csr_offsets_d = NULL;
       void **batch_csr_columns_d = NULL;
       void **batch_csr_values_d = NULL;
+      double mean_fill = 0.0;
       
       for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
@@ -112,6 +113,7 @@ namespace gmshddm
         auto matrix_ai = matrix.ai();
         auto matrix_aj = matrix.aj();
         auto matrix_a = matrix.a();
+        mean_fill += static_cast<double>(matrix_a.size()) / static_cast<double>(matrix.size(0)*matrix.size(1));
 
         //std::cout << "Matrix " << matrix_num << " : " << id << ", m = " << matrix.size(0) << ", nnz = " << matrix_a.size() << std::endl;
           
@@ -149,6 +151,9 @@ namespace gmshddm
         cudaMemcpy(batch_csr_columns_h[matrix_num], csr_columns_h[matrix_num], _nnz[matrix_num] * sizeof(int), cudaMemcpyHostToDevice);
         cudaMemcpy(batch_csr_values_h[matrix_num], csr_values_h[matrix_num], _nnz[matrix_num] * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
       }
+
+      mean_fill /= static_cast<double>(this->_numMatrices);
+      std::cout << "Mean fill of the matrices : " << mean_fill * 100 << " %" << std::endl;
 
       this->_lda = this->_lda / this->_numMatrices; // Average size of the matrices
 

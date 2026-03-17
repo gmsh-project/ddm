@@ -163,6 +163,8 @@ namespace gmshddm
       free(zeroedA);
       _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA);
       _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _ASize * _numMatrices);
+      size_t nnz = 0;
+      size_t nnz_M21 = 0;
       // Fill the arrays
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
@@ -235,12 +237,16 @@ namespace gmshddm
             if (!(value.real() == 0.0 && value.imag() == 0.0)) {
               if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
                 _h_A[matrix_num*this->_lda*this->_lda + k*this->_lda + j] = MAGMA_Z_MAKE(value.real(), value.imag());
+                nnz++;
               } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
                 _h_A[matrix_num*this->_lda*this->_lda + k*this->_lda + j] = MAGMA_C_MAKE(value.real(), value.imag());
+                nnz++;
               } else if constexpr(std::is_same_v<T_Scalar, double>) {
                 _h_A[matrix_num*this->_lda*this->_lda + k*this->_lda + j] = value;
+                nnz++;
               } else {
                 _h_A[matrix_num*this->_lda*this->_lda + k*this->_lda + j] = value;
+                nnz++;
               }
             }
           }
@@ -250,12 +256,16 @@ namespace gmshddm
           for (size_t j = _ASizes[matrix_num]; j < this->_lda; j++){
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
               _h_A[matrix_num*this->_lda*this->_lda + j*this->_lda + j] = MAGMA_Z_MAKE(1.0, 0.0);
+              nnz++;
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
               _h_A[matrix_num*this->_lda*this->_lda + j*this->_lda + j] = MAGMA_C_MAKE(1.0, 0.0);
+              nnz++;
             } else if constexpr(std::is_same_v<T_Scalar, double>) {
               _h_A[matrix_num*this->_lda*this->_lda + j*this->_lda + j] = 1.0;
+              nnz++;
             } else {
               _h_A[matrix_num*this->_lda*this->_lda + j*this->_lda + j] = 1.0;
+              nnz++;
             }
           }
         }
@@ -268,17 +278,25 @@ namespace gmshddm
             if (!(value.real() == 0.0 && value.imag() == 0.0)) {
               if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
                 _h_M12[matrix_num*this->_ldb*this->_lda + k*this->_ldb + j] = MAGMA_Z_MAKE(value.real(), value.imag());
+                  nnz_M21++;
               } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
                 _h_M12[matrix_num*this->_ldb*this->_lda + k*this->_ldb + j] = MAGMA_C_MAKE(value.real(), value.imag());
+                nnz_M21++;
               } else if constexpr(std::is_same_v<T_Scalar, double>) {
                 _h_M12[matrix_num*this->_ldb*this->_lda + k*this->_ldb + j] = value;
+                nnz_M21++;
               } else {
                 _h_M12[matrix_num*this->_ldb*this->_lda + k*this->_ldb + j] = value;
+                nnz_M21++;
               }
             }
           }
         }
       }
+
+      std::cout << " Mean matrix fill of the A matrix: " << static_cast<double>(nnz) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_lda) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
+
+      std::cout << " Mean matrix fill of the M12 matrix: " << static_cast<double>(nnz_M21) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_ldb) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zsetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
@@ -940,7 +958,7 @@ namespace gmshddm
       }
 
       _h_D = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ldb * _ldb * _numMatrices);
-
+      size_t nnz_D = 0;
       for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
         auto matrix = _Ds[matrix_num]; // Make sure that the order is correct
         
@@ -953,12 +971,16 @@ namespace gmshddm
             if (!(value.real() == 0.0 && value.imag() == 0.0)) {
               if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
                 _h_D[matrix_num*this->_ldb*this->_ldb + k*this->_ldb + j] = MAGMA_Z_MAKE(value.real(), value.imag());
+                nnz_D++;
               } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
                 _h_D[matrix_num*this->_ldb*this->_ldb + k*this->_ldb + j] = MAGMA_C_MAKE(value.real(), value.imag());
+                nnz_D++;
               } else if constexpr(std::is_same_v<T_Scalar, double>) {
                 _h_D[matrix_num*this->_ldb*this->_ldb + k*this->_ldb + j] = value;
+                nnz_D++;
               } else {
                 _h_D[matrix_num*this->_ldb*this->_ldb + k*this->_ldb + j] = value;
+                nnz_D++;
               }
             }
           }
@@ -967,16 +989,22 @@ namespace gmshddm
           for (size_t j = _BSizes[matrix_num]; j < this->_ldb; j++){
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
               _h_D[matrix_num*this->_ldb*this->_ldb + j*this->_ldb + j] = MAGMA_Z_MAKE(1.0, 0.0);
+              nnz_D++;
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
               _h_D[matrix_num*this->_ldb*this->_ldb + j*this->_ldb + j] = MAGMA_C_MAKE(1.0, 0.0);
+              nnz_D++;
             } else if constexpr(std::is_same_v<T_Scalar, double>) {
               _h_D[matrix_num*this->_ldb*this->_ldb + j*this->_ldb + j] = 1.0;
+              nnz_D++;
             } else {
               _h_D[matrix_num*this->_ldb*this->_ldb + j*this->_ldb + j] = 1.0;
+              nnz_D++;
             }
           }
         }
       }
+
+      std::cout << "Mean fill-in of D : " << (double)nnz_D / (double)(_ldb * _ldb * _numMatrices) << std::endl;
       
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         //magma_zset_pointer( _d_Mult_array, _d_Mult, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
