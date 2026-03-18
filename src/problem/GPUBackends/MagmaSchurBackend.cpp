@@ -1122,15 +1122,16 @@ namespace gmshddm
       std::cout << "setRHSMatrix end" <<std::endl;
       
       // Transfer _h_A on the CPU to count the number of non-zero elements and compute the fill-in of A^-1
-      Magma_Scalar * _h_Am1 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_BSize * this->_BSize * _numMatrices * sizeof(Magma_Scalar));
+      size_t lowerNumMatrixToSaveMemory = std::min((size_t)100, (size_t)_numMatrices); // We limit the number of matrices to transfer to avoid OOM on CPU
+      Magma_Scalar * _h_Am1 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_BSize * this->_BSize * lowerNumMatrixToSaveMemory * sizeof(Magma_Scalar));
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_A, this->_lddb, _h_Am1, this->_ldb, _queue);
+        magma_zgetmatrix(this->_ldb, this->_ldb*lowerNumMatrixToSaveMemory, _d_A, this->_lddb, _h_Am1, this->_ldb, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_cgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_A, this->_lddb, _h_Am1, this->_ldb, _queue);
+        magma_cgetmatrix(this->_ldb, this->_ldb*lowerNumMatrixToSaveMemory, _d_A, this->_lddb, _h_Am1, this->_ldb, _queue);
       }
 
       size_t nnz_A = 0;
-      for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++) {
+      for (size_t matrix_num = 0; matrix_num < lowerNumMatrixToSaveMemory; matrix_num++) {
         for (size_t j = 0; j < this->_BSize; j++) {
           for (size_t i = 0; i < this->_BSize; i++) {
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -1148,7 +1149,7 @@ namespace gmshddm
 
       free(_h_Am1);
 
-      std::cout << "Mean fill-in of A^-1 : " << (double)nnz_A / (double)(this->_BSize * this->_BSize * _numMatrices) * 100 << " %" << std::endl;
+      std::cout << "Mean fill-in of A^-1 : " << (double)nnz_A / (double)(this->_BSize * this->_BSize * lowerNumMatrixToSaveMemory) * 100 << " %" << std::endl;
 
       size_t freeMem, totalMem;
       #ifdef USE_CUDA
