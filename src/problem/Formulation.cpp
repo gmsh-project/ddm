@@ -2701,6 +2701,16 @@ namespace gmshddm
         for(auto dim = 0; dim <= 3; dim++) {
           gmsh::model::getEntities(_entitiesHolder->_entities[dim], dim);
           gmsh::model::mesh::getElementTypes(_entitiesHolder->_elementTypes[dim], dim);
+          for (auto type: _entitiesHolder->_elementTypes[dim]) {
+            _entitiesHolder->_entitiesOfType[dim][type] = gmsh::vectorpair();
+          }
+          for (auto& entity: _entitiesHolder->_entities[dim]) {
+            std::vector<int> elementTypesOfEntity;
+            gmsh::model::mesh::getElementTypes(elementTypesOfEntity, dim, entity.second);
+            for (auto type: elementTypesOfEntity) {
+              _entitiesHolder->_entitiesOfType[dim][type].push_back(entity);
+            }
+          }
         }
         gmsh::model::getEntities(_entitiesHolder->_allEntities);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
