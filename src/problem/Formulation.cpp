@@ -1279,7 +1279,9 @@ namespace gmshddm
       
       if(mustAssemble) {
         PetscLogEventBegin(assemble2, 0, 0, 0, 0);
+        std::cout <<" Assembling..." << std::endl;
         assemble();
+        std::cout <<" Assembling done." << std::endl;
         PetscLogEventEnd(assemble2, 0, 0, 0, 0);
         if (_gpuBackendType != GPUBackendType::NONE){
           PetscLogEventBegin(greadGPUsetup, 0, 0, 0, 0);
@@ -1337,6 +1339,7 @@ namespace gmshddm
         unsigned long idom = algebraicHelpers.myDoms[incre];
         _volume[idom]->setSystemToZero();
       }
+      std::cout <<" Volume cleared..." << std::endl;
 
 
       // Assemble locally on each processor
@@ -2758,15 +2761,17 @@ namespace gmshddm
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
       if (_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = 0;
-#ifdef HAVE_OPENMP
-#pragma omp parallel for
-#endif
+      // This is where the shared pointer breaks openmp
+// #ifdef HAVE_OPENMP
+// #pragma omp parallel for
+// #endif
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           _volume[idom]->assemble();
         }
+        std::cout << "Assembled all volumes." << std::endl;
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
         for(auto idom = 0ULL; idom < size(); ++idom) {
