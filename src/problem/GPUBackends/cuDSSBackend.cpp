@@ -440,6 +440,7 @@ namespace gmshddm
       #else
       gmshfem::common::Timer timer;
       timer.tick();
+
       _batch_b_pointers_h = new Cuda_Scalar*[this->_numMatrices];
       _batch_b_pointers_d = NULL;
 
@@ -464,9 +465,14 @@ namespace gmshddm
       size_t curr_m = 0;
       size_t curr_n = 0;
 
+      std::cout << "Creating sparse full matrix for multiplication..." << std::endl;
+
       MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
       MatSetType(_sparseFullMatrix, MATSEQAIJCUSPARSE);
       MatSetSizes(_sparseFullMatrix, _m_total, _n_total, PETSC_DECIDE, PETSC_DECIDE);
+
+      std::cout << "Preallocating sparse full matrix..." << std::endl;
+
       size_t sparseCount = 0;
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         PetscInt m, n;
@@ -486,6 +492,8 @@ namespace gmshddm
         curr_n += n;
         curr_m += m;
       }
+
+      std::cout << "Beginning assembly of the sparse full matrix for multiplication..." << std::endl;
       
       MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
       MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
