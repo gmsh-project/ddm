@@ -333,8 +333,6 @@ endif()
 
 # OpenMP
 
-#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
-
 if(ENABLE_OPENMP)
   find_package(OpenMP)
   if(OPENMP_FOUND)
@@ -374,7 +372,7 @@ elseif(APPLE AND EXISTS "/opt/homebrew/opt/libomp")
   set_config_option("OpenMP[Homebrew]" HAVE_OPENMP)
 endif()
 
-#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-omit-frame-pointer")
 
 # MAGMA
 
@@ -392,12 +390,15 @@ if(ENABLE_MAGMA)
   
   if(MAGMA_LIB AND MAGMA_INCLUDE_DIR)
     find_package(CUDA QUIET)
+    find_package(CUDAToolkit REQUIRED)
     if(CUDA_FOUND)
       set_config_option("CUDA" USE_CUDA)
       message(STATUS "CUDA version: ${CUDA_VERSION}")
       set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Ajustez l'architecture selon vos besoins
       list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
+      list(APPEND EXTRA_INCS ${CUDAToolkit_INCLUDE_DIRS})
       list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+      list(APPEND EXTRA_LIBS ${CUDAToolkit_LIBRARIES})
     else()
       message(STATUS "CUDA not found, searching for HIP")
       find_package( HIP QUIET)
@@ -592,6 +593,8 @@ endif()
 # F I N A L I Z E
 #
 #----------------------------------
+
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
 
 list(SORT CONFIG_OPTIONS)
 set(GMSHDDM_CONFIG_OPTIONS "")
