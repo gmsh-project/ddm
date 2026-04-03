@@ -130,19 +130,6 @@ int main(int argc, char **argv)
 
   double pi = 3.14159265359;
 
-  std::cout << "OPENMP TEST" << std::endl;
-
-  std::cout << "Without parallel region" << std::endl;
-  for (size_t i = 0; i < 8; i++){
-    std::cout << " i = " << i << std::endl;
-  }
-
-  std::cout << "With parallel region" << std::endl;
-  #pragma omp parallel for
-  for (size_t i = 0; i < 8; i++){
-    std::cout << " i = " << i << std::endl;
-  }
-
   unsigned int nDom = 3;
   gmshDdm.userDefinedParameter(nDom, "nDom");
   double L = 5;
@@ -313,23 +300,31 @@ int main(int argc, char **argv)
   }
 
   std::cout << "Topology constructed" << std::endl;
+
+  #ifdef PETSC_USE_REAL_DOUBLE
+  using ScalarType = std::complex< double >;
+  std::cout << "Using double precision" << std::endl;
+  #else
+  using ScalarType = std::complex< float >;
+  std::cout << "Using single precision" << std::endl;
+  #endif
   // Create DDM formulation
-  gmshddm::problem::Formulation< std::complex< double > > formulation("Helmholtz", topology, selectedBackend);
+  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend);
 
   // Create fields
   // TODO : Why is it HierarchicalH1 broken ???
-  //SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
+  SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  //SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
   std::cout << "SubdomainField constructor done" << std::endl;
 //#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
     u(i).addConstraint(border(i), 0.);
   }
-  u(0).addConstraint(gammaDir(0), sin< std::complex< double > >(pi * y< std::complex< double > >() / l));
+  u(0).addConstraint(gammaDir(0), sin< ScalarType >(pi * y< ScalarType >() / l));
 
   std::cout << "u constraints done" << std::endl;
-  //InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  InterfaceField< std::complex< double >, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
+  InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  //InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
   std::cout << "InterfaceField constructor done" << std::endl;
 //#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) { // Takes a lot of RAM ... ?
@@ -341,7 +336,7 @@ int main(int argc, char **argv)
 
   std::cout << "Corner constraint done" << std::endl;
 
-  std::complex< double > im(0., 1.);
+  ScalarType im(0., 1.);
 
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
