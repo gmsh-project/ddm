@@ -553,7 +553,7 @@ namespace gmshddm
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_cgetmatrix(_lddx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
+        magma_cgetmatrix(_ldx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
       } else if constexpr(std::is_same_v<T_Scalar, double>) {
         magma_dgetmatrix(_lddx, _numRhs*_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
       } else {
@@ -1297,7 +1297,7 @@ namespace gmshddm
         magma_cgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _dA_inv_array, this->_ldda, _dgin_array, this->_ldda, _d_info_array, this->_numMatrices ,_queue);
         
         magma_free(_d_A_inv);
-        magma_free(_d_D_inv);
+
         magma_malloc( (magma_ptr*) &_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
         void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices);
         if (zeroedD == NULL) {
@@ -1308,7 +1308,7 @@ namespace gmshddm
         magma_csetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
         magma_free_cpu(_h_D);
         magma_cset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
-        magma_free(_d_M12);
+
         magma_malloc( (magma_ptr*) &_d_M12, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );
         //magma_setvector(this->_lddb*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedM12, 1, _d_M12, 1, _queue);
         magma_csetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);

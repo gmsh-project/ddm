@@ -105,11 +105,14 @@ find_path(MAGMA_INCLUDE_DIR magma_v2.h
 
 if(MAGMA_LIB AND MAGMA_INCLUDE_DIR)
   find_package(CUDA QUIET)
+  find_package(CUDAToolkit QUIET)
   if(CUDA_FOUND)
-    message(STATUS "CUDA found: ${CUDA_VERSION}")
+    message(STATUS "CUDA version: ${CUDA_VERSION}")
     set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -arch=sm_80") # Ajustez l'architecture selon vos besoins
     list(APPEND EXTRA_INCS ${CUDA_INCLUDE_DIRS})
+    list(APPEND EXTRA_INCS ${CUDAToolkit_INCLUDE_DIRS})
     list(APPEND EXTRA_LIBS ${CUDA_LIBRARIES})
+    list(APPEND EXTRA_LIBS ${CUDAToolkit_LIBRARIES})
   else()
     message(STATUS "CUDA not found, searching for HIP")
     find_package( HIP QUIET)

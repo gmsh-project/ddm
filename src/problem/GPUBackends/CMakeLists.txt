@@ -7,6 +7,7 @@ set(SRC
   cuDSSBackend.cpp
   MagmaBackend.cpp
   MagmaSchurBackend.cpp
+  cuDSSSchurBackend.cpp
 #  GinkgoBackend.cpp
 #  superLUBackend.cpp
   RocBlasBackend.cpp

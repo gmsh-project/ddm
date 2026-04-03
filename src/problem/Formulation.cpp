@@ -18,6 +18,7 @@
 #include "MagmaSchurBackend.h"
 #include "RocBlasBackend.h"
 #include "RocSchurBackend.h"
+#include "cuDSSSchurBackend.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -103,10 +104,22 @@ namespace gmshddm
       case GPUBackendType::MAGMASCHUR:
       #ifdef HAVE_MAGMA
         _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        _gpuBackend->usesSchur = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
         gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAGMA but MAGMASCHUR GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        break;
+      #endif
+
+      case GPUBackendType::CUDSSSCHUR:
+      #if defined(HAVE_CUDSS) && defined(USE_CUDA) // USE_CUDSS shouldn't be definded if CUDA is not available (I HOPE)
+        _gpuBackend = new cuDSSSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        _gpuBackend->usesSchur = true;
+        break;
+      #else
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with cuDSS but cuDSSSchur GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
         break;
       #endif
 
@@ -123,6 +136,7 @@ namespace gmshddm
       case GPUBackendType::ROCMSCHUR:
       #if defined(HAVE_ROCM) && defined(USE_HIP)
         _gpuBackend = new RocSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        _gpuBackend->usesSchur = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -1365,7 +1379,7 @@ namespace gmshddm
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->getLHS(_mats[idom]);
-          if (_gpuBackendType == gmshddm::problem::GPUBackendType::MAGMASCHUR || _gpuBackendType == gmshddm::problem::GPUBackendType::ROCMSCHUR){
+          if (_gpuBackend->usesSchur){
             std::unordered_set< PetscInt > interfacesIndices;
             for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
               for(unsigned j : _topology[idom]) {
@@ -1670,7 +1684,7 @@ namespace gmshddm
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
-          if(_gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){
+          if(_gpuBackend->usesSchur){
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolume);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
@@ -3069,7 +3083,7 @@ namespace gmshddm
         algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
         gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
 
-        if (_gpuBackendType == GPUBackendType::NONE || _gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){
+        if (_gpuBackendType == GPUBackendType::NONE || _gpuBackend->usesSchur == true) {
           VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
           VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
         }
@@ -3951,7 +3965,7 @@ namespace gmshddm
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
         
-      if (formulation->_gpuBackendType != GPUBackendType::MAGMASCHUR && formulation->_gpuBackendType != GPUBackendType::ROCMSCHUR){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+      if (formulation->_gpuBackend->usesSchur == false){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
         if (formulation->_gpuBackendType != GPUBackendType::NONE){
           VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
           VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
@@ -4057,7 +4071,7 @@ namespace gmshddm
         MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
       }
 
-      if (formulation->_gpuBackendType != GPUBackendType::MAGMASCHUR && formulation->_gpuBackendType != GPUBackendType::ROCMSCHUR ){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+      if (formulation->_gpuBackend->usesSchur == false){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
         if (formulation->_gpuBackendType != GPUBackendType::NONE){
           //VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
           //VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
