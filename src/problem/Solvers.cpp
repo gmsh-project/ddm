@@ -118,9 +118,9 @@ namespace gmshddm
       KSPSetFromOptions(ksp);
       KSPSetOperators(ksp, A, A);
       KSPSetType(ksp, solverBase.c_str());
-      KSPMonitorSet(ksp, PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, NULL);
+      KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))PetscInterface< T_Scalar, PetscScalar, PetscInt >::kspPrint, this, NULL);
       if (monitor) {
-        KSPMonitorSet(ksp, [](KSP ksp, PetscInt it, PetscReal rn, void * ctx)
+        KSPMonitorSet(ksp, [](KSP ksp, PetscInt it, PetscReal rn, void * ctx) -> PetscErrorCode
         {gmshfem::system::AbstractMonitor* monitor= static_cast<gmshfem::system::AbstractMonitor*> (ctx);
         return monitor->Monitor(ksp, it, rn);},  monitor, nullptr);
       }

@@ -1873,7 +1873,7 @@ namespace gmshddm
 
       PetscViewerAndFormat *vf;
       PetscViewerAndFormatCreate(PETSC_VIEWER_STDOUT_(PETSC_COMM_WORLD), PETSC_VIEWER_DEFAULT, &vf);
-      KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void **))PetscViewerAndFormatDestroy);
+      KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void *))PetscViewerAndFormatDestroy);
 
       std::vector< PetscReal > norms(nRHS);
       MatGetColumnNorms(_B, NORM_1, norms.data());
@@ -1918,7 +1918,7 @@ namespace gmshddm
       if (sameMatrixWithArtificialAndPhysicalSources) {
         if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
-          if(_gpuBackendType == GPUBackendType::MAGMASCHUR || _gpuBackendType == GPUBackendType::ROCMSCHUR){
+          if(_gpuBackend->usesSchur){
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolumeMat);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
