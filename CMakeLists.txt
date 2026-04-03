@@ -390,7 +390,7 @@ if(ENABLE_MAGMA)
   
   if(MAGMA_LIB AND MAGMA_INCLUDE_DIR)
     find_package(CUDA QUIET)
-    find_package(CUDAToolkit REQUIRED)
+    find_package(CUDAToolkit QUIET)
     if(CUDA_FOUND)
       set_config_option("CUDA" USE_CUDA)
       message(STATUS "CUDA version: ${CUDA_VERSION}")

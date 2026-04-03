@@ -1,0 +1,181 @@
+// Convert MatrixCrs to dense magma matrix
+
+#ifndef H_CUDSSSCHUR_BACKEND
+#define H_CUDSSSCHUR_BACKEND
+
+#include "gmshddmDefines.h"
+#include "GPUBackend.h" // Include the GPUBackend interface
+
+#ifdef HAVE_MAGMA
+#include <magma_v2.h>
+#endif // HAVE_MAGMA
+
+#ifdef USE_CUDA
+#include <cuda_runtime.h>
+#include <cuComplex.h>
+#include <cuda_profiler_api.h>
+#endif
+
+#include <gmshfem/Formulation.h>
+#include <unordered_map>
+#include <map>
+#include <vector>
+#include <complex>
+#include <petsc.h>
+#include <iostream>
+
+/* 
+MAGMA can't use std::complex thus when T_Scalar is a complex type, we need to use MAGMA's own complex type instead
+This struct allows us to keep using templates quite easily
+*/
+template<class T_Scalar>
+struct cuDSSSchurTypes
+{
+  #ifdef HAVE_MAGMA
+  using Magma_Scalar = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  magmaDoubleComplex , 
+                std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, magmaFloatComplex , T_Scalar>>;
+
+  using Magma_Pointer = std::conditional_t< std::is_same_v<T_Scalar, std::complex<double>>,  magmaDoubleComplex_ptr , 
+                std::conditional_t< std::is_same_v<T_Scalar, std::complex<float>>, magmaFloatComplex_ptr , T_Scalar*>>;
+  #else
+  // Just put anything it shouldn't matter since it won't be used
+  using Magma_Scalar = T_Scalar;
+  using Magma_Pointer = T_Scalar*;
+  #endif
+
+};
+
+
+namespace gmshddm
+{
+  namespace problem
+  {
+    template< class T_Scalar > // Magma Scalar and not Template Scalar because Magna can't handle std::complex
+    class cuDSSSchurBackend: public GPUBackend<T_Scalar>
+    {
+      public:
+        using Magma_Scalar = typename cuDSSSchurTypes<T_Scalar>::Magma_Scalar;
+        using Magma_Pointer = typename cuDSSSchurTypes<T_Scalar>::Magma_Pointer;
+        cuDSSSchurBackend(int MPI_RANK);
+        ~cuDSSSchurBackend();
+
+        // Process unordered map of CRS matrices to be used in batched cuDSS routines
+        bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
+        void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs) override;
+        void factAndSolve() override; // Premier solve qui donne la factorisation LU pour les matrices
+        void solve() override; // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
+        void updateFactRHS(Vec& Gread) override; // Met à jour le RHS (sparse)
+        void uploadMultiplicationRHS(std::unordered_map< unsigned, Vec >& _updatedRHS) override; // Met à jour le RHS de la multiplication
+        void uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS) override; // Met à jour le RHS de la multiplication
+        void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
+        void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt) override; // Récupère la solution
+        void getFinalSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
+        void getFinalSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt) override; // Récupère la solution
+        void getFirstSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
+        void getFirstSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt) override; // Récupère la solution
+        void uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified) override;
+        //void setMultRHS(std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
+        void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned >& _interfaceSizes, std::map<unsigned, IS>& _interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes) override;
+        void allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize) override;
+        void freeMagmaCPUArrays();
+
+      private:
+        PetscInt _paddedMatrixSize;
+        unsigned long long _numMatrices;
+        unsigned long long _sizeA, _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
+        unsigned long long _ASize = 0, _BSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
+        std::vector<unsigned long long> _ASizes;
+        std::vector<unsigned long long> _BSizes;
+        unsigned _numRhs = 0;
+        unsigned* _ids;
+        unsigned* _vectorSize;
+        unsigned* _nrhs;
+        Mat* _Ds;
+        // Temp stuff to test cuDSS Schur
+        Mat C;
+        Mat TwoSi;
+        Mat M;
+        Mat P;
+        PetscInt _rhsMat_m = 0;
+        PetscInt _rhsMat_n = 0;
+        int _MPI_RANK;
+        unsigned _totalNDom;
+        size_t _requiredMemory = 0;
+
+        #ifdef HAVE_MAGMA
+        magma_queue_t _queue;
+        // h_A -> Matrix of the systems
+        // h_B -> RHS of the systems
+        // h_Mult -> Compute RHS
+        Magma_Scalar *_h_A = NULL;
+        Magma_Scalar *_h_A_inv = NULL;
+        Magma_Scalar *_h_B = NULL;
+        Magma_Scalar *_h_X = NULL;
+        Magma_Scalar *_h_M12 = NULL;
+        Magma_Scalar *_h_Mult = NULL;
+        Magma_Scalar *_h_D = NULL;
+        Magma_Scalar *_h_u = NULL;
+        Magma_Scalar *_h_gin = NULL;
+        Magma_Scalar *_h_E = NULL;
+        Magma_Pointer _d_A, _d_X, _d_B, _d_Mult, _d_D, _d_A_inv, _d_gin, _d_u, _d_D_inv, _d_M12, _d_M21, _d_E;
+        magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
+        magma_int_t *_ipiv, *_info;
+        magma_int_t *_d_ipiv, *_d_info_array;
+        Magma_Scalar **_dA_array = NULL;
+        Magma_Scalar **_dA_inv_array = NULL;
+        Magma_Scalar **_dB_array = NULL;
+        Magma_Scalar **_dX_array = NULL;
+        Magma_Scalar **_dD_array = NULL;
+        Magma_Scalar **_dgin_array = NULL;
+        Magma_Scalar **_du_array = NULL;
+        Magma_Scalar **_dD_inv_array = NULL;
+        Magma_Scalar **_dM12_array = NULL;
+        Magma_Scalar **_dM21_array = NULL;
+        Magma_Scalar **_dE_array = NULL;
+        Mat test;
+        Vec vtest;
+        Vec vtest2;
+        int first = 200;
+
+        Mat _sparseFullMatrix;
+        Vec* _outgoingGVolumeVec;
+        Vec _multRHS;
+        VecScatter _fromPaddedToPetsc;
+        VecScatter _fromPetscToPadded;
+        Vec* _Gread;
+
+        Mat A_test;
+        Mat ik_test;
+        Mat M21_test;
+        Mat E_test;
+        Mat identity;
+
+        Mat A_fois_M21;
+        Mat ik_A_fois_M21;
+        Mat temp2;
+        
+        // Used for the scatters
+        Vec _d_X_Petsc;
+        Vec _d_B_Petsc;
+
+        Magma_Scalar **_d_Mult_array = NULL;
+        Magma_Scalar **_hB_array = NULL;
+        Magma_Scalar **_hX_array = NULL;
+        magma_int_t **_d_ipiv_array = NULL;
+
+        IS _paddedToPetscIN;
+        IS _paddedToPetscOUT;
+
+        void* zeroedM12;
+
+        #endif // HAVE_MAGMA
+        // Ordre des opérations : dMult * dB = dX puis gesv(dA, dX) = dX
+    };
+
+
+
+  } // namespace problem
+
+} // namespace gmshddm
+
+#endif // H_MAGMA_BACKEND
