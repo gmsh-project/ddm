@@ -171,7 +171,6 @@ namespace gmshddm
       void _deactivateBilinear (const unsigned long long idom);
 
       void _toggleAlgebraicSourceTerms(bool enable);
-      unsigned int _getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const;
       void _preproAlgebraic();
       using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
       using G_ijIndicesMap = std::vector< std::map<jgPair, std::vector<unsigned long long>> >;

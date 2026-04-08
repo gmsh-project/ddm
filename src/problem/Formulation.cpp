@@ -2701,9 +2701,9 @@ namespace gmshddm
         }
         unsigned long long endIdx = shift;
         for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-          for(unsigned int j : itField->first->neighbors(idom)) {
+          for(unsigned int j : _topology[idom]) {
             if(!(*itField->first).isDefined(idom, j)) {
-              throw gmshfem::common::Exception("Field not defined.");
+              continue;
             }
             auto &field = (*itField->first)(idom, j);
             endIdx += field.numberOfUnknownDofs();
@@ -2991,27 +2991,6 @@ namespace gmshddm
           }
         }
       }
-    }
-
-    template< class T_Scalar >
-    unsigned int Formulation< T_Scalar >::_getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const
-    {
-      unsigned shift = 0;
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (mpi::isItMySubdomain(idom)) {
-          for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-            for (unsigned jj : _topology[idom]) {
-              if (itField->first == field && i == idom && j == jj) {
-                return shift;
-              }
-              else {
-                shift += (*itField->first)(idom, jj).numberOfUnknownDofs();
-              }
-            }
-          }
-        }
-      }
-      return shift;
     }
 
     template< class T_Scalar >
