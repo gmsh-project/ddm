@@ -3086,9 +3086,9 @@ namespace gmshddm
 
 
             std::vector< PetscInt > indices;
-            // Setup Scatter
-            for(auto j : _topology[idom]) {
-              for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            // Setup Scatter (field first, j second — must match g-vector layout)
+            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+              for(auto j : _topology[idom]) {
                 if(!(*itField->first).isDefined(idom, j)) continue;
                 auto &field = (*itField->first)(idom, j);
                 for(auto [dofPtr, val] : field) {
