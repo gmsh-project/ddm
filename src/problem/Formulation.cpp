@@ -1545,10 +1545,19 @@ namespace gmshddm
 
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
+          auto it = _volumeSols.find(idom);
+          if(it == _volumeSols.end()) {
+            throw gmshfem::common::Exception("loadSolution: no volume solution stored for subdomain " + std::to_string(idom) + ". Was the final solution computed in solveAllAlgebraically?");
+          }
+          PetscInt nCols;
+          MatGetSize(it->second, nullptr, &nCols);
+          if(static_cast<size_t>(nCols) <= idx) {
+            throw gmshfem::common::Exception("loadSolution: requested column " + std::to_string(idx) + " but volume solution for subdomain " + std::to_string(idom) + " only has " + std::to_string(nCols) + " columns.");
+          }
           Vec sol;
-          MatDenseGetColumnVec(_volumeSols[idom], idx, &sol);
+          MatDenseGetColumnVec(it->second, idx, &sol);
           _volume[idom]->loadPETScSolution(sol);
-          MatDenseRestoreColumnVec(_volumeSols[idom], idx, &sol);
+          MatDenseRestoreColumnVec(it->second, idx, &sol);
         }
       }
     }

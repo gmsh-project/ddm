@@ -98,7 +98,7 @@ namespace gmshddm
         // For multi RHS
         std::unordered_map< unsigned, Mat > incomingGVolumeMat;
         std::unordered_map< unsigned, Mat > outgoingGVolumeMat;
-        unsigned rhsCapacity = 1;
+        unsigned rhsCapacity = 0;
 
         unsigned localGsize = 0; // Local size of a global G vector (sum over owned subs)
         std::vector<PetscInt> allRStarts; // Shifts for each subdomain
