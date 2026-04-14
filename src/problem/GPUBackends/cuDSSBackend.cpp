@@ -57,6 +57,10 @@ namespace gmshddm
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to create solver data with status: " + std::to_string(status));
       }
+
+      // int _irNsteps = 10; // debug la précision en float avec cuDSS
+      // cudssConfigSet(_solverConfig, CUDSS_CONFIG_IR_N_STEPS, &_irNsteps, sizeof(_irNsteps));
+      
       #endif // HAVE_CUDSS
     }
 
@@ -190,17 +194,6 @@ namespace gmshddm
       delete[] csr_values_h;
       
       timer.tock();
-
-      size_t internalDofs = 0;
-      size_t interfaceDofs = 0;
-      for (size_t i = 0; i < this->_numMatrices; i++){
-        internalDofs += indices[_ids[i]];
-      }
-      for (size_t i = 0; i < this->_numMatrices; i++){
-        auto matrix = _mats[_ids[i]];
-        interfaceDofs += matrix.size(0) - indices[_ids[i]];
-      }
-      gmshfem::msg::info << "Physical DOFs : "<< internalDofs - 0.5 * interfaceDofs << " Internal DOFs : " << internalDofs << " Interface DOFs : " << interfaceDofs << gmshfem::msg::endl;
       
       gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
@@ -462,47 +455,70 @@ namespace gmshddm
 
       cudaMalloc(&_batch_b_values_d, (size_t)_n_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
 
-      size_t curr_m = 0;
-      size_t curr_n = 0;
+      std::cout << "Creating sparse full matrix for multiplication using MatNest..." << std::endl;
 
-      std::cout << "Creating sparse full matrix for multiplication..." << std::endl;
+      // Create MatNest with block diagonal structure
+      // Array of row and column index sets for each block
+      IS* row_is = new IS[this->_numMatrices];
+      IS* col_is = new IS[this->_numMatrices];
+      Mat* nested_mats = new Mat[this->_numMatrices * this->_numMatrices];
+      Mat* gpu_matrices = new Mat[this->_numMatrices]; // Store GPU versions of the matrices
 
-      MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
-      MatSetType(_sparseFullMatrix, MATSEQAIJCUSPARSE);
-      MatSetSizes(_sparseFullMatrix, _m_total, _n_total, PETSC_DECIDE, PETSC_DECIDE);
+      PetscInt curr_m = 0;
+      PetscInt curr_n = 0;
 
-      std::cout << "Preallocating sparse full matrix..." << std::endl;
-
-      size_t sparseCount = 0;
-      for (size_t i = 0; i < this->_numMatrices; ++i) {
-        PetscInt m, n;
-        auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
-        MatGetSize(matrix, &m, &n);
-        //std::cout << "Matrix " << i << " : " << _ids[i] << ", m = " << m << ", n = " << n << std::endl;
-        for (int j = 0; j < m; ++j) {
-          for (int k = 0; k < n; ++k) {
-            PetscScalar value;
-            MatGetValue(matrix, j, k, &value);
-            if (!(value.real() == 0.0 && value.imag() == 0.0)) {
-              sparseCount++;
-              MatSetValue(_sparseFullMatrix, curr_m + j, curr_n + k, value, INSERT_VALUES); // Awful
-            }
-          }
-        }
-        curr_n += n;
-        curr_m += m;
+      // Initialize the nested matrix array to NULL (for off-diagonal blocks)
+      for (size_t i = 0; i < this->_numMatrices * this->_numMatrices; ++i) {
+        nested_mats[i] = NULL;
       }
 
-      std::cout << "Beginning assembly of the sparse full matrix for multiplication..." << std::endl;
-      
-      MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
-      MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+      // Create index sets and populate diagonal blocks with GPU sparse matrices
+      for (size_t i = 0; i < this->_numMatrices; ++i) {
+        PetscInt m, n;
+        auto matrix = rhsMatricesSparsified[_ids[i]];
+        MatGetSize(matrix, &m, &n);
 
-      //MatView(_sparseFullMatrix, PETSC_VIEWER_STDOUT_WORLD);
+        // Convert the matrix to GPU CUSPARSE format
+        MatConvert(matrix, MATSEQAIJCUSPARSE, MAT_INPLACE_MATRIX, &matrix);
+        gpu_matrices[i] = matrix;
 
-      std::cout << "curr_m = " << curr_m << ", curr_n = " << curr_n << std::endl;
+        // Create row index set for this block
+        PetscInt* row_indices = new PetscInt[m];
+        for (PetscInt j = 0; j < m; ++j) {
+          row_indices[j] = curr_m + j;
+        }
+        ISCreateGeneral(PETSC_COMM_SELF, m, row_indices, PETSC_OWN_POINTER, &row_is[i]);
+
+        // Create column index set for this block
+        PetscInt* col_indices = new PetscInt[n];
+        for (PetscInt j = 0; j < n; ++j) {
+          col_indices[j] = curr_n + j;
+        }
+        ISCreateGeneral(PETSC_COMM_SELF, n, col_indices, PETSC_OWN_POINTER, &col_is[i]);
+
+        // Place the GPU sparse matrix on the diagonal (i,i) position in the nest
+        nested_mats[i * this->_numMatrices + i] = gpu_matrices[i];
+
+        curr_m += m;
+        curr_n += n;
+      }
+
+      // Create the nested matrix (now with GPU sparse submatrices)
+      MatCreateNest(PETSC_COMM_SELF, this->_numMatrices, row_is, this->_numMatrices, col_is, nested_mats, &_sparseFullMatrix);
+
+      // Clean up index sets (MatNest makes a copy)
+      for (size_t i = 0; i < this->_numMatrices; ++i) {
+        ISDestroy(&row_is[i]);
+        ISDestroy(&col_is[i]);
+      }
+      delete[] row_is;
+      delete[] col_is;
+      delete[] nested_mats;
+      delete[] gpu_matrices;
+
+      std::cout << "Sparse full matrix created with MatNest" << std::endl;
       std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
-      std::cout << "Required sparse memory : " << sparseCount * (sizeof(Cuda_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
+
       timer.tock();
       gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
@@ -572,15 +588,15 @@ namespace gmshddm
 
       cudssStatus_t status;
       auto start = std::chrono::high_resolution_clock::now();
-#ifdef USE_CUDA
-      if (profile)
-        cudaProfilerStart();
-      profile = false;
-#endif
+// #ifdef USE_CUDA
+//       if (profile)
+//         cudaProfilerStart();
+//       profile = false;
+// #endif
       status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
-#ifdef USE_CUDA
-      cudaProfilerStop();
-#endif
+// #ifdef USE_CUDA
+//       cudaProfilerStop();
+// #endif
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute solve phase with status: " + std::to_string(status));
       }
