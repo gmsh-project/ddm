@@ -84,7 +84,11 @@ namespace gmshddm
         unsigned* _ids;
         unsigned* _vectorSize;
         unsigned* _nrhs;
+
         Mat* _Ds;
+        std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> _systemMatrices;
+        std::unordered_map< unsigned, Mat> _rhsMatrices;
+
         PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
         int _MPI_RANK;
@@ -93,11 +97,10 @@ namespace gmshddm
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
-        // h_A -> Matrix of the systems
-        // h_B -> RHS of the systems
-        // h_Mult -> Compute RHS
         Magma_Scalar *_h_A = NULL;
         Magma_Scalar *_h_A_inv = NULL;
+        Magma_Scalar *_h_Schur = NULL;
+        Magma_Scalar *_h_D_inv = NULL;
         Magma_Scalar *_h_B = NULL;
         Magma_Scalar *_h_X = NULL;
         Magma_Scalar *_h_M12 = NULL;
@@ -125,6 +128,9 @@ namespace gmshddm
         Vec vtest;
         Vec vtest2;
 
+        size_t _numberOfPreproBatches;
+        std::vector<size_t> _preproBatchSizes;
+
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
         Vec _multRHS;
@@ -143,8 +149,11 @@ namespace gmshddm
         Mat temp2;
         
         // Used for the scatters
+        bool first = true;
         Vec _d_X_Petsc;
         Vec _d_B_Petsc;
+
+        bool _batchPreprocessing = true;
 
         Magma_Scalar **_d_Mult_array = NULL;
         Magma_Scalar **_hB_array = NULL;
