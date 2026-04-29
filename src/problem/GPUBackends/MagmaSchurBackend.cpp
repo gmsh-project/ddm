@@ -155,13 +155,6 @@ namespace gmshddm
 
         magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
-
-        void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)_numMatrices);
-        if (zeroedA == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-        }
-        magma_setvector(this->_ldda*_paddedMatrixSize*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-        free(zeroedA);
         _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA);
         _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _ASize * _numMatrices);
         size_t nnz = 0;
@@ -198,8 +191,7 @@ namespace gmshddm
 
           Mat matrix_A; 
           MatCreateSubMatrix(matrixPETSC, is_a, is_a, MAT_INITIAL_MATRIX, &matrix_A);
-          Mat matrix_2ik;
-          MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_a, MAT_INITIAL_MATRIX, &matrix_2ik);
+
           //MatView(matrix_2ik, PETSC_VIEWER_STDOUT_WORLD);
 
           // if (matrix_num == 1) {
@@ -224,8 +216,7 @@ namespace gmshddm
 
           // I NEED TO SET EVERYTHING TO 0 BECAUSE OF THE PADDING !!!
 
-          MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[matrix_num]);
-
+        
           // MatView(matrix_A, PETSC_VIEWER_STDOUT_WORLD);
           // MatView(matrix_2ik, PETSC_VIEWER_STDOUT_WORLD);
           //auto matrix = _mats[id];
@@ -249,6 +240,8 @@ namespace gmshddm
             }
           }
 
+          MatDestroy(&matrix_A);
+
           if (_ASizes[matrix_num] < this->_lda) { // We need to pad the X matrix with zeros
             for (size_t j = _ASizes[matrix_num]; j < this->_lda; j++){
               if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -262,6 +255,9 @@ namespace gmshddm
               }
             }
           }
+
+          Mat matrix_2ik;
+          MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_a, MAT_INITIAL_MATRIX, &matrix_2ik);
 
           MatGetSize(matrix_2ik, &m, &n);
           for (PetscInt k = 0; k < n; ++k) {
@@ -281,6 +277,8 @@ namespace gmshddm
               }
             }
           }
+          MatDestroy(&matrix_2ik);
+          MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[matrix_num]);
         }
 
         std::cout << " Mean matrix fill of the A matrix: " << static_cast<double>(nnz) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_lda) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
@@ -288,6 +286,7 @@ namespace gmshddm
         std::cout << " Mean matrix fill of the M12 matrix: " << static_cast<double>(nnz_M21) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_ldb) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
 
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+          magmablas_zlaset(MagmaFull, this->_ldda, (size_t)_paddedMatrixSize * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue);
           magma_zsetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
           magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
           //magma_zset_pointer( _dX_array, _d_X, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
@@ -299,6 +298,7 @@ namespace gmshddm
           //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
           
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          magmablas_claset(MagmaFull, this->_ldda, (size_t)_paddedMatrixSize * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue);
           magma_csetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
           magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
 
@@ -670,14 +670,6 @@ namespace gmshddm
 
         // std::cout << "[MARK] " << buf << "." << ns << " AutoBusssse " << std::endl;
 
-        void* zeroedDMULT = calloc(sizeof(Magma_Scalar), this->_ldda*_ldb*_numMatrices);
-        if (zeroedDMULT == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedDMULT");
-        }
-        
-        magma_setvector(this->_ldda*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedDMULT, 1, _d_Mult, 1, _queue);
-        free(zeroedDMULT);
-
         _h_Mult = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeMult); // HMult c'est M21
         //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
         
@@ -720,6 +712,7 @@ namespace gmshddm
               }
             }
           }
+          MatDestroy(&matrix_M21);
         }
 
         std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
@@ -744,6 +737,7 @@ namespace gmshddm
         // Je vais utiliser B pour stocker "C"
 
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+          magmablas_zlaset(MagmaFull, this->_ldda, _ldb*_numMatrices, MAGMA_Z_MAKE(0.0,0.0), MAGMA_Z_MAKE(0.0,0.0), _d_Mult, this->_ldda, _queue);
           magma_zsetmatrix( this->_lda, _ldb*_numMatrices, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
           magma_zset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, _numMatrices, _queue );
           //magma_zset_pointer( _dB_array, _d_B, this->_ldda, 0, 0, this->_ldda*_ldb, _numMatrices, _queue );
@@ -754,6 +748,7 @@ namespace gmshddm
           magma_zgetmatrix(this->_lda, (size_t)_ldb*(size_t)_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
 
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          magmablas_claset(MagmaFull, this->_ldda, _ldb*_numMatrices, MAGMA_C_MAKE(0.0,0.0), MAGMA_C_MAKE(0.0,0.0), _d_Mult, this->_ldda, _queue);
           magma_csetmatrix( this->_lda, _ldb*_numMatrices, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
           magma_cset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, _numMatrices, _queue );
           magma_cgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _ASize, _BSize, _dA_array, this->_ldda, _d_Mult_array, this->_ldda, _d_info_array, this->_numMatrices ,_queue);
@@ -777,22 +772,7 @@ namespace gmshddm
         magma_malloc( (magma_ptr*) &_d_A, _lddb * _ldb * _numMatrices * sizeof(Magma_Scalar) );
         magma_malloc( (magma_ptr*) &_d_X, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );
         
-        //magma_malloc( (magma_ptr*) &_d_M21, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );
-
-        void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)this->_ldb*(size_t)_numMatrices);
-        if (zeroedA == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-        }
-        magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-        free(zeroedA);
-
-        zeroedM12 = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)this->_lda*(size_t)_numMatrices);
-        if (zeroedM12 == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedM12");
-        }
-        magma_setvector(this->_lddb*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedM12, 1, _d_X, 1, _queue);
-        free(zeroedM12);
-
+        //magma_malloc( (magma_ptr*) &_d_M21, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );;
 
         // Write to _hMult to save it for final solution !
 
@@ -804,7 +784,8 @@ namespace gmshddm
         // Cursed shit to use less VRAM : 
         // I'll split the gemm into two computation to reduce the peak VRAM consumption at the cost of more RAM used -> need to use less RAM because LUMI is not cool >:(
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-          
+          magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_lddb, _queue);
+          magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_lda * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_X, this->_lddb, _queue);
           magma_zset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, _numMatrices, _queue );
           magma_zsetmatrix(_ldb, (size_t)this->_lda * (size_t)_numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);;
           magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
@@ -825,7 +806,8 @@ namespace gmshddm
           // magma_zprint_gpu( this->_lddb, _ldb*_numMatrices, _d_A, this->_lddb, _queue);
 
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-          
+          magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_lddb, _queue);
+          magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_lda * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_X, this->_lddb, _queue);
           magma_cset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, _numMatrices, _queue );
           magma_csetmatrix(_ldb, (size_t)this->_lda * (size_t)_numMatrices, _h_M12, _ldb, _d_X, _lddb, _queue);
           magma_cset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*(size_t)this->_lda, _numMatrices, _queue );
@@ -851,12 +833,6 @@ namespace gmshddm
         //magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_D_inv, 1, _queue);
         //magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_Mult, 1, _queue);
         magma_malloc( (magma_ptr*) &_d_E, this->_lddb*_ldb*_numMatrices*sizeof(Magma_Scalar) );
-        void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices);
-        if (zeroedD == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-        }
-        magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_E, 1, _queue);
-        free(zeroedD);
 
         _h_E = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _BSize * _numMatrices);
 
@@ -899,13 +875,16 @@ namespace gmshddm
               }
             }
           }
+          MatDestroy(&matrix_E);
         }
 
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+          magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_E, this->_lddb, _queue);
           magma_zsetmatrix( this->_ldb, _ldb*_numMatrices, _h_E, this->_ldb, _d_E, this->_lddb, _queue );
           free(_h_E);
           magma_zset_pointer( _dE_array, _d_E, this->_lddb, 0, 0, this->_lddb*_ldb, _numMatrices, _queue );
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_E, this->_lddb, _queue);
           magma_csetmatrix( this->_ldb, _ldb*_numMatrices, _h_E, this->_ldb, _d_E, this->_lddb, _queue );
           free(_h_E);
           magma_cset_pointer( _dE_array, _d_E, this->_lddb, 0, 0, this->_lddb*_ldb, _numMatrices, _queue );
@@ -1050,12 +1029,6 @@ namespace gmshddm
           magma_malloc( (void**) &_dA_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (void**) &_dX_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
-          void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize);
-          if (zeroedA == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-          }
-          magma_setvector(this->_ldda*_paddedMatrixSize*currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-          free(zeroedA);
           _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)this->_lda*(size_t)this->_lda*(size_t)currBatchSize);
           _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _ASize * currBatchSize);
           size_t nnz = 0;
@@ -1075,10 +1048,6 @@ namespace gmshddm
 
             Mat matrix_A; 
             MatCreateSubMatrix(matrixPETSC, is_a, is_a, MAT_INITIAL_MATRIX, &matrix_A);
-            Mat matrix_2ik;
-            MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_a, MAT_INITIAL_MATRIX, &matrix_2ik);
-
-            MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[global_matrix_num]);
 
             PetscInt m, n; // m = number of rows, n = number of columns
             MatGetSize(matrix_A, &m, &n);
@@ -1104,6 +1073,8 @@ namespace gmshddm
               }
             }
 
+            MatDestroy(&matrix_A);
+
             if (_ASizes[global_matrix_num] < this->_lda) { // We need to pad the X matrix with zeros
               for (size_t j = _ASizes[global_matrix_num]; j < this->_lda; j++){
                 if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -1121,6 +1092,9 @@ namespace gmshddm
                 }
               }
             }
+            
+            Mat matrix_2ik;
+            MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_a, MAT_INITIAL_MATRIX, &matrix_2ik);
 
             MatGetSize(matrix_2ik, &m, &n);
             for (PetscInt k = 0; k < n; ++k) {
@@ -1144,9 +1118,12 @@ namespace gmshddm
                 }
               }
             }
+            MatDestroy(&matrix_2ik);
+            MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[global_matrix_num]);
           }
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+            magmablas_zlaset(MagmaFull, this->_ldda, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue);
             magma_zsetmatrix( this->_lda, this->_lda*currBatchSize, _h_A, this->_lda, _d_A, this->_ldda, _queue );
             magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue );
             //magma_zset_pointer( _dX_array, _d_X, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue );
@@ -1155,6 +1132,7 @@ namespace gmshddm
             //magma_zgetmatrix(this->_lda, this->_lda*currBatchSize, _d_A, this->_ldda, _h_A_inv + batch_start * this->_lda * this->_lda, this->_lda, _queue); // h_A has Alu
             
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+            magmablas_claset(MagmaFull, this->_ldda, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue);
             magma_csetmatrix( this->_lda, this->_lda*currBatchSize, _h_A, this->_lda, _d_A, this->_ldda, _queue );
             magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue );
 
@@ -1187,14 +1165,6 @@ namespace gmshddm
           magma_malloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
           magma_malloc( (void**) &_dE_array,    currBatchSize * sizeof(Magma_Scalar*) );
-
-          void* zeroedDMULT = calloc(sizeof(Magma_Scalar), this->_ldda*_ldb*currBatchSize);
-          if (zeroedDMULT == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedDMULT");
-          }
-          
-          magma_setvector(this->_ldda*_ldb*currBatchSize, sizeof(Magma_Scalar), zeroedDMULT, 1, _d_Mult, 1, _queue);
-          free(zeroedDMULT);
 
           _h_Mult = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeMult); // HMult c'est M21
           //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
@@ -1238,11 +1208,13 @@ namespace gmshddm
                 }
               }
             }
+            MatDestroy(&matrix_M21);
           }
           
           //magma_malloc( (magma_ptr*) &_d_B, this->_ldda*_ldb*currBatchSize*sizeof(Magma_Scalar) );
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+            magmablas_zlaset(MagmaFull, this->_ldda, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue);
             magma_zsetmatrix( this->_lda, _ldb*currBatchSize, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
             free(_h_Mult);
             magma_zset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, currBatchSize, _queue );
@@ -1255,6 +1227,7 @@ namespace gmshddm
             //magma_zgetmatrix(this->_lda, (size_t)_ldb*(size_t)currBatchSize, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
 
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+            magmablas_claset(MagmaFull, this->_ldda, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue);
             magma_csetmatrix( this->_lda, _ldb*currBatchSize, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
             free(_h_Mult);
             magma_cset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, currBatchSize, _queue );
@@ -1280,21 +1253,9 @@ namespace gmshddm
           
           //magma_malloc( (magma_ptr*) &_d_M21, _lddb * this->_lda * currBatchSize * sizeof(Magma_Scalar) );
 
-          zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)this->_ldb*(size_t)currBatchSize);
-          if (zeroedA == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-          }
-          magma_setvector(this->_lddb*_ldb*currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-          free(zeroedA);
-
-          zeroedM12 = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)this->_lda*(size_t)currBatchSize);
-          if (zeroedM12 == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedM12");
-          }
-          magma_setvector(this->_lddb*this->_lda*currBatchSize, sizeof(Magma_Scalar), zeroedM12, 1, _d_X, 1, _queue);
-          free(zeroedM12);
-
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+            magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_lddb, _queue);
+            magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_X, this->_lddb, _queue);
             magma_zset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, currBatchSize, _queue );
             magma_zsetmatrix(_ldb, (size_t)this->_lda * (size_t)currBatchSize, _h_M12, _ldb, _d_X, _lddb, _queue);;
             magma_zset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*this->_lda, currBatchSize, _queue );
@@ -1302,7 +1263,8 @@ namespace gmshddm
             magmablas_zgemm_batched(MagmaNoTrans, MagmaNoTrans, _BSize, _BSize, _ASize, MAGMA_Z_MAKE(1.0,0.0), _dX_array, _lddb, _d_Mult_array, this->_ldda, MAGMA_Z_MAKE(0.0,0.0),  _dA_array, _lddb, currBatchSize, _queue);
 
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-            
+            magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_lddb, _queue);
+            magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_X, this->_lddb, _queue);
             magma_cset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_ldb, currBatchSize, _queue );
             magma_csetmatrix(_ldb, (size_t)this->_lda * (size_t)currBatchSize, _h_M12, _ldb, _d_X, _lddb, _queue);
             magma_cset_pointer( _dX_array, _d_X, _lddb, 0, 0, _lddb*(size_t)this->_lda, currBatchSize, _queue );
@@ -1322,12 +1284,6 @@ namespace gmshddm
           //magma_malloc( (void**) &_dD_inv_array, currBatchSize * sizeof(Magma_Scalar*) );
 
           magma_malloc( (magma_ptr*) &_d_E, this->_lddb*_ldb*currBatchSize*sizeof(Magma_Scalar) );
-          void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_ldb*(size_t)currBatchSize);
-          if (zeroedD == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-          }
-          magma_setvector(this->_lddb*_ldb*currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_E, 1, _queue);
-          free(zeroedD);
 
           _h_E = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _BSize * currBatchSize);
 
@@ -1366,13 +1322,16 @@ namespace gmshddm
                 }
               }
             }
+            MatDestroy(&matrix_E);
           }
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+            magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_E, this->_lddb, _queue);
             magma_zsetmatrix( this->_ldb, _ldb*currBatchSize, _h_E, this->_ldb, _d_E, this->_lddb, _queue );
             free(_h_E);
             magma_zset_pointer( _dE_array, _d_E, this->_lddb, 0, 0, this->_lddb*_ldb, currBatchSize, _queue );
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+            magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_E, this->_lddb, _queue);
             magma_csetmatrix( this->_ldb, _ldb*currBatchSize, _h_E, this->_ldb, _d_E, this->_lddb, _queue );
             free(_h_E);
             magma_cset_pointer( _dE_array, _d_E, this->_lddb, 0, 0, this->_lddb*_ldb, currBatchSize, _queue );
@@ -1505,17 +1464,15 @@ namespace gmshddm
           free(_h_M12);
         }
         magma_malloc( (magma_ptr*) &_d_A, _lddb * _ldb * _numMatrices * sizeof(Magma_Scalar) );
-        void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)this->_ldb*(size_t)_numMatrices);
-        if (zeroedA == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-        }
-        magma_setvector(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
         magma_malloc( (magma_ptr*) &_d_ipiv, (size_t)this->_ldb*(size_t)_numMatrices*(size_t)sizeof(magma_int_t) );
         if constexpr (std::is_same_v<T_Scalar, std::complex<double>>) {
+          magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_lddb, _queue);
           magma_zsetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_Schur, this->_ldb, _d_A, this->_lddb, _queue);
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_lddb, _queue);
           magma_csetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_Schur, this->_ldb, _d_A, this->_lddb, _queue);
         }
+        free(_h_Schur);
         magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
         //magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (magma_ptr*) &_d_info_array, _numMatrices*sizeof(magma_int_t) );
@@ -1592,15 +1549,10 @@ namespace gmshddm
       // TODO BATCH PROCESS THIS !!! Otherwise the saving in memory is basically useless
 
       if(!_batchPreprocessing) {
-        void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)_numMatrices);
-        if (zeroedA == NULL) {
-          throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-        }
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           //magma_free(_d_A_inv); 1076
           magma_malloc( (magma_ptr*) &_d_A_inv, (size_t)this->_ldda*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
-          magma_setvector(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A_inv, 1, _queue);
-          free(zeroedA);
+          magmablas_zlaset(MagmaFull, this->_ldda, (size_t)this->_lda * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A_inv, this->_ldda, _queue);
           magma_zsetmatrix(this->_lda, this->_lda * _numMatrices, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
           //magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
           magma_free_cpu(_h_A);
@@ -1611,19 +1563,13 @@ namespace gmshddm
           magma_free(_d_A_inv);
           
           magma_malloc( (magma_ptr*) &_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
-          void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices);
-          if (zeroedD == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-          }
-          magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_D_inv, 1, _queue);
-          free(zeroedD);
+          magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_D_inv, this->_lddb, _queue);
           magma_zsetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
           //magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
           magma_free_cpu(_h_D);
           magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
           //magma_free(_d_M12); 1113
           magma_malloc( (magma_ptr*) &_d_M12, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );
-          //magma_setvector(this->_lddb*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedM12, 1, _d_M12, 1, _queue);
           magma_zsetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
           free(_h_M12);
           magma_zset_pointer( _dM12_array, _d_M12, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
@@ -1645,8 +1591,7 @@ namespace gmshddm
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
           //magma_free(_d_A_inv);
           magma_malloc( (magma_ptr*) &_d_A_inv, (size_t)this->_ldda*(size_t)this->_lda*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
-          magma_setvector(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A_inv, 1, _queue);
-          free(zeroedA);
+          magmablas_claset(MagmaFull, this->_ldda, (size_t)this->_lda * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A_inv, this->_ldda, _queue);
           magma_csetmatrix(this->_lda, this->_lda * _numMatrices, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
           magma_free_cpu(_h_A);
           magma_cset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
@@ -1656,18 +1601,12 @@ namespace gmshddm
           magma_free(_d_A_inv);
 
           magma_malloc( (magma_ptr*) &_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
-          void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_ldb*(size_t)_numMatrices);
-          if (zeroedD == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-          }
-          magma_setvector(this->_lddb*_ldb*_numMatrices, sizeof(Magma_Scalar), zeroedD, 1, _d_D_inv, 1, _queue);
-          free(zeroedD);
+          magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_D_inv, this->_lddb, _queue);
           magma_csetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
           magma_free_cpu(_h_D);
           magma_cset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
 
           magma_malloc( (magma_ptr*) &_d_M12, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );
-          //magma_setvector(this->_lddb*this->_lda*_numMatrices, sizeof(Magma_Scalar), zeroedM12, 1, _d_M12, 1, _queue);
           magma_csetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
           free(_h_M12);
           magma_cset_pointer( _dM12_array, _d_M12, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
@@ -1719,8 +1658,7 @@ namespace gmshddm
 
             Mat matrix_A; 
             MatCreateSubMatrix(matrixPETSC, is_a, is_a, MAT_INITIAL_MATRIX, &matrix_A);
-            Mat matrix_2ik;
-            MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_a, MAT_INITIAL_MATRIX, &matrix_2ik);
+            
 
             PetscInt m, n; // m = number of rows, n = number of columns
             // TODO CAN BE MORE OPTIMIZED BY ONLY GETTING THE NEEDED MATRICES WHEN THEY ARE NEEDED LATER IN THE LOOP BODY
@@ -1742,6 +1680,7 @@ namespace gmshddm
                 }
               }
             }
+            MatDestroy(&matrix_A);
 
             if (_ASizes[global_matrix_num] < this->_lda) { // We need to pad the X matrix with zeros
               for (size_t j = _ASizes[global_matrix_num]; j < this->_lda; j++){
@@ -1756,6 +1695,10 @@ namespace gmshddm
                 }
               }
             }
+
+            Mat matrix_2ik;
+            MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_a, MAT_INITIAL_MATRIX, &matrix_2ik);
+
             MatGetSize(matrix_2ik, &m, &n);
             for (PetscInt k = 0; k < n; ++k) {
               for (PetscInt j = 0; j < m; ++j) {
@@ -1774,6 +1717,7 @@ namespace gmshddm
                 }
               }
             }
+            MatDestroy(&matrix_2ik);
 
             auto matrixD = _Ds[global_matrix_num]; // Make sure that the order is correct
             MatGetSize(matrixD, &m, &n); // En théorie N c'est déjà BSizes[i]
@@ -1816,18 +1760,12 @@ namespace gmshddm
           magma_malloc( (void**) &_dD_inv_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (void**) &_dX_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (void**) &_dA_inv_array, currBatchSize * sizeof(Magma_Scalar*) );
-
-          void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize);
-          if (zeroedA == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-          }
           
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             //magma_free(_d_A_inv); 1076
             magma_zset_pointer( _dgin_array, _d_gin + batch_start * this->_ldda*_numRhs, this->_ldda, 0, 0, this->_ldda*_numRhs, currBatchSize, _queue );
             magma_malloc( (magma_ptr*) &_d_A_inv, (size_t)this->_ldda*(size_t)this->_lda*(size_t)currBatchSize*(size_t)sizeof(Magma_Scalar) );
-            magma_setvector(this->_ldda*this->_lda*currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A_inv, 1, _queue);
-            free(zeroedA);
+            magmablas_zlaset(MagmaFull, this->_ldda, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A_inv, this->_ldda, _queue);
             magma_zsetmatrix(this->_lda, this->_lda * currBatchSize, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
             magma_free_cpu(_h_A);
             magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue );
@@ -1836,25 +1774,14 @@ namespace gmshddm
             
             magma_free(_d_A_inv);
             magma_malloc( (magma_ptr*) &_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)currBatchSize*(size_t)sizeof(Magma_Scalar) );
-            void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_ldb*(size_t)currBatchSize);
-            if (zeroedD == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-            }
-            magma_setvector(this->_lddb*_ldb*currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_D_inv, 1, _queue);
-            free(zeroedD);
+            magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_D_inv, this->_lddb, _queue);
             magma_zsetmatrix(this->_ldb, this->_ldb * currBatchSize, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
             //magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
             magma_free_cpu(_h_D_inv);
             magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, currBatchSize, _queue );
             //magma_free(_d_M12); 1113
             magma_malloc( (magma_ptr*) &_d_M12, _lddb * this->_lda * currBatchSize * sizeof(Magma_Scalar) );
-            zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)this->_lda*(size_t)currBatchSize);
-            if (zeroedD == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-            }
-            magma_setvector(this->_lddb*this->_lda*currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_M12, 1, _queue);
-            free(zeroedD);
-            //magma_setvector(this->_lddb*this->_lda*currBatchSize, sizeof(Magma_Scalar), zeroedM12, 1, _d_M12, 1, _queue);
+            magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_M12, this->_lddb, _queue);
             magma_zsetmatrix(this->_ldb, this->_lda * currBatchSize, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
             free(_h_M12);
             magma_zset_pointer( _dM12_array, _d_M12, _lddb, 0, 0, _lddb*this->_lda, currBatchSize, _queue );
@@ -1878,8 +1805,7 @@ namespace gmshddm
             //magma_free(_d_A_inv);
             magma_cset_pointer( _dgin_array, _d_gin + batch_start * this->_ldda*_numRhs, this->_ldda, 0, 0, this->_ldda*_numRhs, currBatchSize, _queue );
             magma_malloc( (magma_ptr*) &_d_A_inv, (size_t)this->_ldda*(size_t)this->_lda*(size_t)currBatchSize*(size_t)sizeof(Magma_Scalar) );
-            magma_setvector(this->_ldda*this->_lda*currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A_inv, 1, _queue);
-            free(zeroedA);
+            magmablas_claset(MagmaFull, this->_ldda, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A_inv, this->_ldda, _queue);
             magma_csetmatrix(this->_lda, this->_lda * currBatchSize, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
             magma_free_cpu(_h_A);
             magma_cset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue );
@@ -1889,18 +1815,13 @@ namespace gmshddm
             magma_free(_d_A_inv);
 
             magma_malloc( (magma_ptr*) &_d_D_inv, (size_t)this->_lddb*(size_t)_ldb*(size_t)currBatchSize*(size_t)sizeof(Magma_Scalar) );
-            void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_ldb*(size_t)currBatchSize);
-            if (zeroedD == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-            }
-            magma_setvector(this->_lddb*_ldb*currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_D_inv, 1, _queue);
-            free(zeroedD);
+            magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_D_inv, this->_lddb, _queue);
             magma_csetmatrix(this->_ldb, this->_ldb * currBatchSize, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
             magma_free_cpu(_h_D);
             magma_cset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, currBatchSize, _queue );
 
             magma_malloc( (magma_ptr*) &_d_M12, _lddb * this->_lda * currBatchSize * sizeof(Magma_Scalar) );
-
+            magmablas_claset(MagmaFull, this->_lddb, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_M12, this->_lddb, _queue);
             magma_csetmatrix(this->_ldb, this->_lda * currBatchSize, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
             free(_h_M12);
             magma_cset_pointer( _dM12_array, _d_M12, _lddb, 0, 0, _lddb*this->_lda, currBatchSize, _queue );
@@ -2240,6 +2161,8 @@ namespace gmshddm
               }
             }
 
+            MatDestroy(&matrix_A);
+
             if (_ASizes[global_matrix_num] < this->_lda) { // We need to pad the X matrix with zeros
               for (size_t j = _ASizes[global_matrix_num]; j < this->_lda; j++){
                 if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -2287,6 +2210,7 @@ namespace gmshddm
                 }
               }
             }
+            MatDestroy(&matrix_M21);
 
           }
 
@@ -2299,22 +2223,11 @@ namespace gmshddm
           magma_malloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (magma_ptr*) &_d_A, this->_ldda*this->_lda*currBatchSize*sizeof(Magma_Scalar) );
           magma_malloc( (magma_ptr*) &_d_Mult,  this->_ldda * this->_ldb * currBatchSize * sizeof(Magma_Scalar));
-
-          void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize);
-          if (zeroedA == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-          }
           
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magma_zset_pointer( _dB_array, _d_B + batch_start * this->_lddb * this->_numRhs, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, currBatchSize, _queue );
-            magma_setvector((size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
-            void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_ldb*(size_t)currBatchSize);
-            if (zeroedD == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-            }
-            magma_setvector((size_t)this->_ldda*(size_t)_ldb*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_Mult, 1, _queue);
-            free(zeroedD);
+            magmablas_zlaset( MagmaFull, this->_ldda, this->_lda*currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
+            magmablas_zlaset( MagmaFull, this->_ldda, this->_ldb*currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue );
             magma_zsetmatrix( this->_lda, this->_lda*currBatchSize, _h_A_inv, this->_lda, _d_A, this->_ldda, _queue );
             magma_zsetmatrix( this->_lda, this->_ldb*currBatchSize, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
             magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue ); 
@@ -2323,27 +2236,16 @@ namespace gmshddm
             magma_zgesv_nopiv_batched(_ASize, _BSize, _dA_array, this->_ldda, _d_Mult_array, this->_ldda, _d_info_array, currBatchSize, _queue);
             magma_free(_dA_array);
             magma_free(_d_A);
-            zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_numRhs*(size_t)currBatchSize);
-            if (zeroedA == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-            }
             magma_malloc( (magma_ptr*) &_d_A, this->_ldda*_numRhs*currBatchSize*sizeof(Magma_Scalar) );
-            magma_setvector((size_t)this->_ldda*(size_t)_numRhs*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
+            magmablas_zlaset( MagmaFull, this->_ldda, this->_numRhs*currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
             magma_malloc( (magma_ptr*) &_dA_array, currBatchSize * sizeof(Magma_Scalar*) );
             magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*_numRhs, currBatchSize, _queue );
             magmablas_zgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _BSize, MAGMA_Z_MAKE(-1.0, 0.0), _d_Mult_array, this->_ldda, _dB_array, _lddb, MAGMA_Z_MAKE(0.0, 0.0), _dA_array, this->_ldda, currBatchSize, _queue);
             magma_zgetmatrix( this->_lda, _numRhs*currBatchSize, _d_A, this->_ldda, _h_A + batch_start * this->_lda * this->_numRhs, this->_lda, _queue);
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
             magma_cset_pointer( _dB_array, _d_B + batch_start * this->_lddb * this->_numRhs, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, currBatchSize, _queue );
-            magma_setvector((size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
-            void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_ldb*(size_t)currBatchSize);
-            if (zeroedD == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-            }
-            magma_setvector((size_t)this->_ldda*(size_t)_ldb*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_Mult, 1, _queue);
-            free(zeroedD);
+            magmablas_claset( MagmaFull, this->_ldda, this->_paddedMatrixSize*currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
+            magmablas_claset( MagmaFull, this->_ldda, this->_ldb*currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue );
             magma_csetmatrix( this->_lda, this->_lda*currBatchSize, _h_A_inv, this->_lda, _d_A, this->_ldda, _queue );
             magma_csetmatrix( this->_lda, this->_ldb*currBatchSize, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
             magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue ); 
@@ -2351,13 +2253,8 @@ namespace gmshddm
             magma_cgesv_nopiv_batched(_ASize, _BSize, _dA_array, this->_ldda, _d_Mult_array, this->_ldda, _d_info_array, currBatchSize, _queue);
             magma_free(_dA_array);
             magma_free(_d_A);
-            zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_numRhs*(size_t)currBatchSize);
-            if (zeroedA == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-            }
             magma_malloc( (magma_ptr*) &_d_A, (size_t)this->_ldda*(size_t)_numRhs*(size_t)currBatchSize*sizeof(Magma_Scalar) );
-            magma_setvector((size_t)this->_ldda*(size_t)_numRhs*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
+            magmablas_claset( MagmaFull, this->_ldda, this->_numRhs*currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
             magma_malloc( (magma_ptr*) &_dA_array, (size_t)currBatchSize * sizeof(Magma_Scalar*) );
             magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, (size_t)this->_ldda*(size_t)_numRhs, (size_t)currBatchSize, _queue );
             magmablas_cgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _BSize, MAGMA_C_MAKE(-1.0, 0.0), _d_Mult_array, this->_ldda, _dB_array, _lddb, MAGMA_C_MAKE(0.0, 0.0), _dA_array, this->_ldda, (size_t)currBatchSize, _queue);
@@ -2490,6 +2387,8 @@ namespace gmshddm
               }
             }
 
+            MatDestroy(&matrix_A);
+
             if (_ASizes[global_matrix_num] < this->_lda) { // We need to pad the X matrix with zeros
               for (size_t j = _ASizes[global_matrix_num]; j < this->_lda; j++){
                 if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -2537,6 +2436,7 @@ namespace gmshddm
                 }
               }
             }
+            MatDestroy(&matrix_M21);
 
           }
 
@@ -2549,22 +2449,12 @@ namespace gmshddm
           magma_malloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (magma_ptr*) &_d_A, this->_ldda*this->_lda*currBatchSize*sizeof(Magma_Scalar) );
           magma_malloc( (magma_ptr*) &_d_Mult,  this->_ldda * this->_ldb * currBatchSize * sizeof(Magma_Scalar));
-
-          void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize);
-          if (zeroedA == NULL) {
-            throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-          }
           
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magma_zset_pointer( _dX_array, _d_X + batch_start * this->_lddb * this->_numRhs, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, currBatchSize, _queue );
-            magma_setvector((size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
-            void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_ldb*(size_t)currBatchSize);
-            if (zeroedD == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-            }
-            magma_setvector(this->_ldda*_ldb*currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_Mult, 1, _queue);
-            free(zeroedD);
+            magmablas_zlaset( MagmaFull, this->_ldda, this->_lda*currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
+            magmablas_zlaset( MagmaFull, this->_ldda, this->_ldb*currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue );
+
             magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue ); 
             magma_zset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*this->_ldb, currBatchSize, _queue );
             magma_zsetmatrix( this->_lda, this->_lda*currBatchSize, _h_A_inv, this->_lda, _d_A, this->_ldda, _queue );
@@ -2572,27 +2462,16 @@ namespace gmshddm
             magma_zgesv_nopiv_batched(_ASize, _BSize, _dA_array, this->_ldda, _d_Mult_array, this->_ldda, _d_info_array, currBatchSize, _queue);
             magma_free(_dA_array);
             magma_free(_d_A);
-            zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_numRhs*(size_t)currBatchSize);
-            if (zeroedA == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-            }
             magma_malloc( (magma_ptr*) &_d_A, this->_lddb*_numRhs*currBatchSize*sizeof(Magma_Scalar) );
-            magma_setvector((size_t)this->_lddb*(size_t)_numRhs*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
+            magmablas_zlaset( MagmaFull, this->_ldda, this->_numRhs*currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
             magma_malloc( (magma_ptr*) &_dA_array, currBatchSize * sizeof(Magma_Scalar*) );
             magma_zset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_numRhs, currBatchSize, _queue );
             magmablas_zgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _BSize, MAGMA_Z_MAKE(1.0, 0.0), _d_Mult_array, this->_ldda, _dX_array, _lddx, MAGMA_Z_MAKE(0.0, 0.0), _dA_array, this->_ldda, _numMatrices, _queue);
             magma_zgetmatrix( this->_lda, _numRhs*_numMatrices, _d_Mult, this->_ldda, _h_A + batch_start * this->_lda * this->_numRhs, this->_lda, _queue);
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
             magma_cset_pointer( _dX_array, _d_X + batch_start * this->_lddb * this->_numRhs, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, currBatchSize, _queue );
-            magma_setvector((size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
-            void* zeroedD = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_ldb*(size_t)currBatchSize);
-            if (zeroedD == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedD");
-            }
-            magma_setvector(this->_ldda*_ldb*currBatchSize, sizeof(Magma_Scalar), zeroedD, 1, _d_Mult, 1, _queue);
-            free(zeroedD);
+            magmablas_claset( MagmaFull, this->_ldda, this->_paddedMatrixSize*currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
+            magmablas_claset( MagmaFull, this->_ldda, this->_ldb*currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue );
             magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, currBatchSize, _queue ); 
             magma_cset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*this->_ldb, currBatchSize, _queue );
             magma_csetmatrix( this->_lda, this->_lda*currBatchSize, _h_A_inv, this->_lda, _d_A, this->_ldda, _queue );
@@ -2600,13 +2479,8 @@ namespace gmshddm
             magma_cgesv_nopiv_batched(_ASize, _BSize, _dA_array, this->_ldda, _d_Mult_array, this->_ldda, _d_info_array, currBatchSize, _queue);
             magma_free(_dA_array);
             magma_free(_d_A);
-            zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_lddb*(size_t)_numRhs*(size_t)currBatchSize);
-            if (zeroedA == NULL) {
-              throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-            }
             magma_malloc( (magma_ptr*) &_d_A, this->_lddb*_numRhs*currBatchSize*sizeof(Magma_Scalar) );
-            magma_setvector((size_t)this->_lddb*(size_t)_numRhs*(size_t)currBatchSize, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-            free(zeroedA);
+            magmablas_claset( MagmaFull, this->_ldda, this->_numRhs*currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue );
             magma_malloc( (magma_ptr*) &_dA_array, currBatchSize * sizeof(Magma_Scalar*) );
             magma_cset_pointer( _dA_array, _d_A, _lddb, 0, 0, _lddb*_numRhs, currBatchSize, _queue );
             magmablas_cgemm_batched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _ASize, _numRhs, _BSize, MAGMA_C_MAKE(1.0, 0.0), _d_Mult_array, this->_ldda, _dX_array, _lddx, MAGMA_C_MAKE(0.0, 0.0), _dA_array, this->_ldda, _numMatrices, _queue);
