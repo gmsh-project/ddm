@@ -1379,6 +1379,8 @@ namespace gmshddm
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->getLHS(_mats[idom]);
+          //_volume[idom]->removeSystem();
+          _volume[idom]->removeTerms();
           if (_gpuBackend->usesSchur){
             std::unordered_set< PetscInt > interfacesIndices;
             for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -1566,8 +1568,8 @@ namespace gmshddm
           // Reassemble but on a system basis ?
           if(sameMatrixWithArtificialAndPhysicalSources) {
             _deactivateBilinear(idom); // Hope this doens't break anything when //sed
-            _volume[idom]->setRHSToZero();
-            _volume[idom]->assemble();
+            _volume[idom]->removeSystem();
+            _volume[idom]->removeTerms();
           }
           else {
             _volume[idom]->removeSystem();
