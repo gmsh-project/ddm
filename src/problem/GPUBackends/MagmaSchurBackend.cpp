@@ -89,7 +89,6 @@ namespace gmshddm
       magma_finalize();
       delete _ids;
       delete _vectorSize;
-      delete _Ds;
       #endif // HAVE_MAGMA
     }
 
@@ -107,7 +106,6 @@ namespace gmshddm
       _numMatrices = _mats.size(); // ça c'est bon
       _ids = new unsigned[_numMatrices];
       _vectorSize = new unsigned[_numMatrices];
-      _Ds = new Mat[_numMatrices];
       // Get the max square matrix size
       size_t position = 0;
 
@@ -181,17 +179,13 @@ namespace gmshddm
         size_t nnz_M21 = 0;
 
         // Fill the arrays
+        #pragma omp parallel for
         for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
           auto id = _ids[matrix_num];
           // I need 2 matrices, A and 2ikM12T, I will create 2 submatrix and construct them because otherwise it's complicated
           Mat matrixPETSC  = _mats[id].getPetsc();
           PetscInt aSize   = _ASizes[matrix_num];
           PetscInt bSize   = _BSizes[matrix_num];
-
-          IS is_a;
-          IS is_2ik_row;
-          ISCreateStride(PETSC_COMM_WORLD, _ASizes[matrix_num], 0, 1, &is_a); // 0 -> ASize
-          ISCreateStride(PETSC_COMM_WORLD, _BSizes[matrix_num], _ASizes[matrix_num], 1, &is_2ik_row); // ASize -> Max avec length = BSize
 
           if (aSize < this->_lda) {
             for (PetscInt j = aSize; j < this->_lda; j++){
@@ -225,9 +219,6 @@ namespace gmshddm
 
           MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
           MatSeqAIJRestoreArray(matrixPETSC, &vals);
-
-          // Still need this but it would be better to not call MatCreateSubMatrix at all
-          MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[matrix_num]);
         }
 
         std::cout << " Mean matrix fill of the A matrix: " << static_cast<double>(nnz) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_lda) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
@@ -273,10 +264,10 @@ namespace gmshddm
           magma_fgetrf_batched( this->_lda, this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _d_info_array, _numMatrices, _queue);
           magma_fgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
         }
-      } else {
-        // I'll compute all Schur complements in multiple passes in uploadRHSMatrix, I just need to keep the system matrices for now
-        _systemMatrices = &_mats;
       }
+
+      // I do this no matter the batch bool because I want to remove all MatSubMatrices and I need to remove the _Ds for that
+      _systemMatrices = &_mats;
      
       
       // Inv is in _DA !!!
@@ -791,10 +782,13 @@ namespace gmshddm
 
         _h_D = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ldb * _ldb * _numMatrices);
         size_t nnz_D = 0;
+        #pragma omp parallel for
         for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
-          auto matrix = _Ds[matrix_num]; // Make sure that the order is correct
+          auto id = _ids[matrix_num];
+          auto matrix = (*_systemMatrices)[id].getPetsc();
+          PetscInt aSize             = _ASizes[matrix_num];
+          PetscInt bSize             = _BSizes[matrix_num];
           
-          PetscInt bSize = _BSizes[matrix_num];
           if (bSize < this->_ldb) {
             for (PetscInt j = bSize; j < this->_ldb; j++) {
               setMagmaReal(_h_D[matrix_num * this->_ldb * this->_ldb + j * this->_ldb + j], 1.0);
@@ -803,16 +797,19 @@ namespace gmshddm
 
           PetscScalar *vals;
           const PetscInt    *ia, *ja;
-          PetscInt nrows;
-          PetscBool    done;
+          PetscInt           nrows;
+          PetscBool          done;
 
           MatSeqAIJGetArray(matrix, &vals);
-          MatGetRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+          MatGetRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE,&nrows, &ia, &ja, &done);
 
-          for (PetscInt row = 0; row < nrows; row++) {
-            for (PetscInt kk = ia[row]; kk < ia[row+1]; kk++) {
+          for (PetscInt row = aSize; row < aSize + bSize; row++) {
+            for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
               PetscInt col = ja[kk];
-              setMagma(_h_D[matrix_num * this->_ldb * this->_ldb + col * this->_ldb + row], vals[kk]);
+              if (col < aSize)          continue;
+              if (col >= aSize + bSize) break;
+
+              setMagma(_h_D[matrix_num * this->_ldb * this->_ldb + (col - aSize) * this->_ldb + (row - aSize)], vals[kk]);
             }
           }
 
@@ -961,17 +958,17 @@ namespace gmshddm
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
 
-          for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
-            size_t global_matrix_num = batch_start + matrix_num;
-            size_t id = _ids[global_matrix_num];
-            auto matrix = (*_systemMatrices)[id]; // Make sure that the order is correct
-            Mat matrixPETSC = matrix.getPetsc();
-            IS is_a;
-            IS is_2ik_row;
-            ISCreateStride(PETSC_COMM_WORLD, _ASizes[global_matrix_num], 0, 1, &is_a); // 0 -> ASize
-            ISCreateStride(PETSC_COMM_WORLD, _BSizes[global_matrix_num], _ASizes[global_matrix_num], 1, &is_2ik_row); // ASize -> Max avec length = BSize
-            MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[global_matrix_num]);
-          }
+          // for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
+          //   size_t global_matrix_num = batch_start + matrix_num;
+          //   size_t id = _ids[global_matrix_num];
+          //   auto matrix = (*_systemMatrices)[id]; // Make sure that the order is correct
+          //   Mat matrixPETSC = matrix.getPetsc();
+          //   IS is_a;
+          //   IS is_2ik_row;
+          //   ISCreateStride(PETSC_COMM_WORLD, _ASizes[global_matrix_num], 0, 1, &is_a); // 0 -> ASize
+          //   ISCreateStride(PETSC_COMM_WORLD, _BSizes[global_matrix_num], _ASizes[global_matrix_num], 1, &is_2ik_row); // ASize -> Max avec length = BSize
+          //   MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[global_matrix_num]);
+          // }
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magmablas_zlaset(MagmaFull, this->_ldda, (size_t)this->_lda * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue);
@@ -1165,29 +1162,36 @@ namespace gmshddm
           #pragma omp parallel for
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
-            auto matrix = _Ds[global_matrix_num]; // Make sure that the order is correct
-            
-            PetscScalar *vals;
-            const PetscInt    *ia, *ja;
-            PetscInt nrows;
-            PetscBool    done;
-            MatSeqAIJGetArray(matrix, &vals);
-            MatGetRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            for (PetscInt row = 0; row < nrows; ++row) {
-              for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
-                PetscInt col = ja[kk];
-                if (col >= _BSizes[global_matrix_num]) break; // cols are sorted; nothing further is in-block
-                setMagma(_h_D[matrix_num * this->_ldb * this->_ldb + col * this->_ldb + row], vals[kk]);
-              }
-            }
-            MatRestoreRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            MatSeqAIJRestoreArray(matrix, &vals);
+            size_t id = _ids[global_matrix_num];
+            Mat matrixPETSC = (*_systemMatrices)[id].getPetsc();
+            PetscInt aSize = _ASizes[global_matrix_num];
+            PetscInt bSize = _BSizes[global_matrix_num];
 
-            if (_BSizes[global_matrix_num] < this->_ldb) { // We need to pad the D matrix with 1s on the diagonal
-              for (size_t j = _BSizes[global_matrix_num]; j < this->_ldb; j++){
+            if (bSize < this->_ldb) {
+              for (PetscInt j = bSize; j < this->_ldb; j++)
                 setMagmaReal(_h_D[matrix_num * this->_ldb * this->_ldb + j * this->_ldb + j], 1.0);
+            }
+
+            PetscScalar *vals;
+            const PetscInt *ia, *ja;
+            PetscInt nrows;
+            PetscBool done;
+
+            MatSeqAIJGetArray(matrixPETSC, &vals);
+            MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+
+            for (PetscInt row = aSize; row < aSize + bSize; row++) {
+              PetscInt local_row = row - aSize;
+              for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
+                PetscInt col = ja[kk];
+                if (col < aSize) continue;
+                if (col >= aSize + bSize) break;
+                setMagma(_h_D[matrix_num * this->_ldb * this->_ldb + (col - aSize) * this->_ldb + local_row], vals[kk]);
               }
             }
+
+            MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+            MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
 
           std::cout << "Mean fill-in of D : " << (double)nnz_D / (double)(_ldb * _ldb * currBatchSize) * 100 << " %" << std::endl;
@@ -1449,6 +1453,11 @@ namespace gmshddm
               for (PetscInt j = aSize; j < this->_lda; j++)
                 setMagmaReal(_h_A[matrix_num * this->_lda * this->_lda + j * this->_lda + j], 1.0);
             }
+            
+            if (bSize < this->_ldb) {
+              for (PetscInt j = bSize; j < this->_ldb; j++)
+                setMagmaReal(_h_D[matrix_num * this->_ldb * this->_ldb + j * this->_ldb + j], 1.0);
+            }
 
             PetscScalar *vals;
             const PetscInt    *ia, *ja;
@@ -1460,43 +1469,24 @@ namespace gmshddm
 
             for (PetscInt row = 0; row < nrows; row++) {
               if (row >= aSize + bSize) break;
-
               for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
                 PetscInt col = ja[kk];
-
-                if (row < aSize && col < aSize) {
-                  // Block A
-                  setMagma(_h_A[matrix_num * this->_lda * this->_lda + col * this->_lda + row], vals[kk]);
-
-                } else if (row >= aSize && col < aSize) {
-                  // Block M12
-                  setMagma(_h_M12[matrix_num * this->_ldb * this->_lda + col * this->_ldb + (row - aSize)], vals[kk]);
+                if (row < aSize) {
+                  if (col < aSize)
+                    setMagma(_h_A[matrix_num * this->_lda * this->_lda + col * this->_lda + row], vals[kk]);
+                } else {
+                  PetscInt local_row = row - aSize;
+                  if (row >= aSize + bSize) break;
+                  if (col < aSize)
+                    setMagma(_h_M12[matrix_num * this->_ldb * this->_lda + col * this->_ldb + local_row], vals[kk]);
+                  else if (col < aSize + bSize)
+                    setMagma(_h_D[matrix_num * this->_ldb * this->_ldb + (col - aSize) * this->_ldb + local_row], vals[kk]);
                 }
               }
             }
 
             MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
-
-            auto matrixD = _Ds[global_matrix_num]; // Make sure that the order is correct
-            if (bSize < this->_ldb) {
-              for (PetscInt j = bSize; j < this->_ldb; j++)
-                setMagmaReal(_h_D[matrix_num * this->_ldb * this->_ldb + j * this->_ldb + j], 1.0);
-            }
-
-            MatSeqAIJGetArray(matrixD, &vals);
-            MatGetRowIJ(matrixD, 0, PETSC_FALSE, PETSC_FALSE,
-                        &nrows, &ia, &ja, &done);
-
-            for (PetscInt row = 0; row < nrows; row++) {
-              for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
-                setMagma(_h_D[matrix_num * this->_ldb * this->_ldb + ja[kk] * this->_ldb + row], vals[kk]);
-              }
-            }
-
-            MatRestoreRowIJ(matrixD, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            MatSeqAIJRestoreArray(matrixD, &vals);
-            MatDestroy(&matrixD);
           }
 
           //magma_free(_dD_inv_array);
