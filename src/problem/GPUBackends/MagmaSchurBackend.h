@@ -52,7 +52,9 @@ namespace gmshddm
         using Magma_Pointer = typename MagmaSchurTypes<T_Scalar>::Magma_Pointer;
         MagmaSchurBackend(int MPI_RANK);
         ~MagmaSchurBackend();
-
+        
+        void setMagma(Magma_Scalar& dst, const PetscScalar& v);
+        void setMagmaReal(Magma_Scalar& dst, double v);
         // Process unordered map of CRS matrices to be used in batched magma routines
         bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
         void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs) override;
@@ -86,8 +88,8 @@ namespace gmshddm
         unsigned* _nrhs;
 
         Mat* _Ds;
-        std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> _systemMatrices;
-        std::unordered_map< unsigned, Mat> _rhsMatrices;
+        std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>>* _systemMatrices;
+        std::unordered_map< unsigned, Mat>* _rhsMatrices;
 
         PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
