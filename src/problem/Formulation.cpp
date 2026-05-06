@@ -2788,9 +2788,9 @@ namespace gmshddm
       if (_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = 0;
       // This is where the shared pointer breaks openmp
-// #ifdef HAVE_OPENMP
-// #pragma omp parallel for
-// #endif
+#ifdef HAVE_OPENMP
+#pragma omp parallel for
+#endif
         for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
           auto idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
