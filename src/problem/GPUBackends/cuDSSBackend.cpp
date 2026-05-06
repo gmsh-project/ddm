@@ -457,64 +457,57 @@ namespace gmshddm
 
       std::cout << "Creating sparse full matrix for multiplication using MatNest..." << std::endl;
 
-      // Create MatNest with block diagonal structure
-      // Array of row and column index sets for each block
-      IS* row_is = new IS[this->_numMatrices];
-      IS* col_is = new IS[this->_numMatrices];
-      Mat* nested_mats = new Mat[this->_numMatrices * this->_numMatrices];
-      Mat* gpu_matrices = new Mat[this->_numMatrices]; // Store GPU versions of the matrices
-
-      PetscInt curr_m = 0;
-      PetscInt curr_n = 0;
-
-      // Initialize the nested matrix array to NULL (for off-diagonal blocks)
-      for (size_t i = 0; i < this->_numMatrices * this->_numMatrices; ++i) {
-        nested_mats[i] = NULL;
-      }
-
-      // Create index sets and populate diagonal blocks with GPU sparse matrices
+      std::vector<PetscInt> row_offsets(this->_numMatrices + 1, 0);
+      std::vector<PetscInt> col_offsets(this->_numMatrices + 1, 0);
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         PetscInt m, n;
-        auto matrix = rhsMatricesSparsified[_ids[i]];
-        MatGetSize(matrix, &m, &n);
-
-        // Convert the matrix to GPU CUSPARSE format
-        MatConvert(matrix, MATSEQAIJCUSPARSE, MAT_INPLACE_MATRIX, &matrix);
-        gpu_matrices[i] = matrix;
-
-        // Create row index set for this block
-        PetscInt* row_indices = new PetscInt[m];
-        for (PetscInt j = 0; j < m; ++j) {
-          row_indices[j] = curr_m + j;
-        }
-        ISCreateGeneral(PETSC_COMM_SELF, m, row_indices, PETSC_OWN_POINTER, &row_is[i]);
-
-        // Create column index set for this block
-        PetscInt* col_indices = new PetscInt[n];
-        for (PetscInt j = 0; j < n; ++j) {
-          col_indices[j] = curr_n + j;
-        }
-        ISCreateGeneral(PETSC_COMM_SELF, n, col_indices, PETSC_OWN_POINTER, &col_is[i]);
-
-        // Place the GPU sparse matrix on the diagonal (i,i) position in the nest
-        nested_mats[i * this->_numMatrices + i] = gpu_matrices[i];
-
-        curr_m += m;
-        curr_n += n;
+        MatGetSize(rhsMatricesSparsified[_ids[i]], &m, &n);
+        row_offsets[i + 1] = row_offsets[i] + m;
+        col_offsets[i + 1] = col_offsets[i] + n;
       }
+      PetscInt M = row_offsets[this->_numMatrices];
+      PetscInt N = col_offsets[this->_numMatrices];
 
-      // Create the nested matrix (now with GPU sparse submatrices)
-      MatCreateNest(PETSC_COMM_SELF, this->_numMatrices, row_is, this->_numMatrices, col_is, nested_mats, &_sparseFullMatrix);
-
-      // Clean up index sets (MatNest makes a copy)
+      // Initialize the nested matrix array to NULL (for off-diagonal blocks)
+      std::vector<PetscInt> d_nnz(M, 0);
       for (size_t i = 0; i < this->_numMatrices; ++i) {
-        ISDestroy(&row_is[i]);
-        ISDestroy(&col_is[i]);
+        Mat sub = rhsMatricesSparsified[_ids[i]];
+        PetscInt m;  
+        MatGetLocalSize(sub, &m, nullptr);
+        const PetscInt *ia; // row pointers of sub-matrix CSR
+        PetscBool done;
+        MatGetRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, nullptr, &done);
+        for (PetscInt r = 0; r < m; ++r)
+          d_nnz[row_offsets[i] + r] = ia[r + 1] - ia[r];
+        MatRestoreRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, nullptr, &done);
       }
-      delete[] row_is;
-      delete[] col_is;
-      delete[] nested_mats;
-      delete[] gpu_matrices;
+
+      MatCreateSeqAIJ(PETSC_COMM_SELF, M, N, 0, d_nnz.data(), &_sparseFullMatrix);
+      MatSetUp(_sparseFullMatrix);
+
+      for (size_t i = 0; i < this->_numMatrices; ++i) {
+        Mat sub = rhsMatricesSparsified[_ids[i]];
+        PetscInt m, n;  MatGetSize(sub, &m, &n);
+        PetscInt row0 = row_offsets[i], col0 = col_offsets[i];
+
+        for (PetscInt r = 0; r < m; ++r) {
+          PetscInt          ncols;
+          const PetscInt   *cols;
+          const PetscScalar *vals;
+          MatGetRow(sub, r, &ncols, &cols, &vals);
+
+          // Shift column indices to global position
+          std::vector<PetscInt> gcols(ncols);
+          for (PetscInt k = 0; k < ncols; ++k) gcols[k] = col0 + cols[k];
+          PetscInt grow = row0 + r;
+          MatSetValues(_sparseFullMatrix, 1, &grow, ncols, gcols.data(), vals, INSERT_VALUES);
+          MatRestoreRow(sub, r, &ncols, &cols, &vals);
+        }
+      }
+      MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+      MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+
+      MatConvert(_sparseFullMatrix, MATSEQAIJCUSPARSE, MAT_INPLACE_MATRIX, &_sparseFullMatrix);
 
       std::cout << "Sparse full matrix created with MatNest" << std::endl;
       std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
