@@ -53,7 +53,7 @@ namespace gmshddm
       #ifdef HAVE_MAGMA
       magma_free( _d_A );
       magma_free( _d_B );
-      magma_free( _d_Mult );
+      //magma_free( _d_Mult );
       magma_free_cpu( _ipiv );
       magma_free( _d_ipiv );
       magma_free( _d_info_array );
@@ -625,33 +625,71 @@ namespace gmshddm
       magma_malloc( (magma_ptr*) &_d_B, _lddb*1*this->_numMatrices*sizeof(Magma_Scalar) );
 
       MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
-      
       #ifdef USE_CUDA
-      MatSetType(_sparseFullMatrix, MATSEQAIJCUSPARSE);
+          MatSetType(_sparseFullMatrix, MATSEQAIJCUSPARSE);
       #elif defined(USE_HIP)
-      MatSetType(_sparseFullMatrix, MATSEQAIJHIPSPARSE);
+          MatSetType(_sparseFullMatrix, MATSEQAIJHIPSPARSE);
       #else
-      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+          throw gmshfem::common::Exception("Neither CUDA nor HIP detected");
       #endif
-      std::cout << "Matrix size : " << _lddMult * this->_numMatrices << " x " << _lddb * this->_numMatrices << std::endl; 
-      MatSetSizes(_sparseFullMatrix, (size_t)_lddMult * (size_t)this->_numMatrices, (size_t)_lddb * (size_t)this->_numMatrices, PETSC_DECIDE, PETSC_DECIDE);
-      size_t sparseCount = 0;
+
+      PetscInt M = (PetscInt)_lddMult * (PetscInt)this->_numMatrices;
+      PetscInt N = (PetscInt)_lddb    * (PetscInt)this->_numMatrices;
+      MatSetSizes(_sparseFullMatrix, M, N, PETSC_DECIDE, PETSC_DECIDE);
+
+      std::vector<PetscInt> d_nnz(M, 0);
       for (size_t i = 0; i < this->_numMatrices; ++i) {
-        auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
-        MatGetSize(matrix, &m, &n);
-        for (PetscInt j = 0; j < m; ++j) {
-          for (PetscInt k = 0; k < n; ++k) {
-            PetscScalar value;
-            MatGetValue(matrix, j, k, &value);
-            if (!(value.real() == 0.0 && value.imag() == 0.0)) {
-              sparseCount++;
-              MatSetValue(_sparseFullMatrix, i * _lddMult + j, i * _lddb + k, value, INSERT_VALUES); // Awful
-            }
-          }
-        }
+        Mat sub = rhsMatricesSparsified[_ids[i]];
+        PetscInt m, n;
+        MatGetSize(sub, &m, &n);
+
+        const PetscInt *ia, *ja;
+        PetscBool done;
+        MatGetRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
+        for (PetscInt r = 0; r < m; ++r)
+          d_nnz[i * _lddMult + r] = ia[r + 1] - ia[r]; // padded rows stay 0
+        MatRestoreRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
       }
+
+      MatSeqAIJSetPreallocation(_sparseFullMatrix, 0, d_nnz.data());
+      MatSetUp(_sparseFullMatrix);
+
+      for (size_t i = 0; i < this->_numMatrices; ++i) {
+        Mat sub = rhsMatricesSparsified[_ids[i]];
+        PetscInt m, n;
+        MatGetSize(sub, &m, &n);
+
+        const PetscInt    *ia, *ja;
+        const PetscScalar *va;
+        PetscBool done;
+        MatGetRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
+        // Need values too — use MatSeqAIJGetArray
+        PetscScalar *vals;
+        MatSeqAIJGetArray(sub, &vals);
+
+        PetscInt col_offset = (PetscInt)i * (PetscInt)_lddb;
+        PetscInt row_offset = (PetscInt)i * (PetscInt)_lddMult;
+
+        for (PetscInt r = 0; r < m; ++r) {
+          PetscInt nnz_r = ia[r + 1] - ia[r];
+          if (nnz_r == 0) continue;
+
+          // Shift column indices to global block position
+          std::vector<PetscInt> gcols(nnz_r);
+          for (PetscInt k = 0; k < nnz_r; ++k)
+            gcols[k] = col_offset + ja[ia[r] + k];
+
+          PetscInt grow = row_offset + r;
+          MatSetValues(_sparseFullMatrix, 1, &grow, nnz_r, gcols.data(), &vals[ia[r]], INSERT_VALUES);
+        }
+
+        MatSeqAIJRestoreArray(sub, &vals);
+        MatRestoreRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
+      }
+
       MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
       MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
+
       if (_numRhs > 1) {
         #ifdef USE_CUDA
         MatCreateSeqDenseCUDA(PETSC_COMM_SELF, _lddb * this->_numMatrices, _numRhs, (PetscScalar*)_d_B, &_multRHSMat);
@@ -670,7 +708,6 @@ namespace gmshddm
         #endif
       }
       
-      std::cout << "Required sparse memory : " << sparseCount * (sizeof(Magma_Scalar) + 2 * sizeof(size_t)) / 1e9 << std::endl;
       timer.tock();
       gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
