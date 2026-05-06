@@ -148,7 +148,6 @@ namespace gmshddm
       _paddedMatrixSize = this->_lda;
 
       // Allocate host memory
-      _sizeA = (size_t)this->_lda*(size_t)this->_lda*(size_t)_numMatrices;
       _sizeINFO = _numMatrices;
 
       //Compute the memory requirements for the batched magma routine
@@ -173,7 +172,7 @@ namespace gmshddm
 
         magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
-        _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA);
+        _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)this->_lda*(size_t)this->_lda*(size_t)_numMatrices);
         _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _ASize * _numMatrices);
         size_t nnz = 0;
         size_t nnz_M21 = 0;
