@@ -1616,7 +1616,11 @@ namespace gmshddm
       #endif
       timer.tock();
       std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
-      std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) / 1e6 << " MB" << std::endl;
+      if (!_batchPreprocessing) {
+        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) / 1e6 << " MB" << std::endl;
+      } else {
+        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_maxBatchSize * (size_t)sizeof(T_Scalar) / 1e6 << " MB" << std::endl;
+      }
       std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
