@@ -155,7 +155,8 @@ namespace gmshddm
         Vec _d_X_Petsc;
         Vec _d_B_Petsc;
 
-        bool _batchPreprocessing = false;
+        bool _batchPreprocessing = true;
+        size_t _maxBatchSize = 0;
 
         Magma_Scalar **_d_Mult_array = NULL;
         Magma_Scalar **_hB_array = NULL;

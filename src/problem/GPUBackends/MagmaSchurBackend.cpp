@@ -879,13 +879,13 @@ namespace gmshddm
         //_h_A_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_lda * this->_lda * _numMatrices);
         //_h_D_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_ldb * this->_ldb * _numMatrices);
         // Split the computation of the Schur complement into multiple (how much ?) batches 
-        _numberOfPreproBatches = 3; // Semble legit mais je dois trouver un heuristique pour que le peak de memoire soit inférieur à la mémoire lors des
+        _numberOfPreproBatches = 6; // Semble legit mais je dois trouver un heuristique pour que le peak de memoire soit inférieur à la mémoire lors des
         // Allocate all GPU arrays (That I will reuse for each batch) -> Not sure actally ? Less memory is needed if I realloc it each time but it WILL be slower
         // I'll try first to realloc then optimise if needed
         _preproBatchSizes.resize(_numberOfPreproBatches);
         size_t rest = _numMatrices % _numberOfPreproBatches;
 
-        size_t maxBatchSize = 0;
+        _maxBatchSize = 0;
 
         for (size_t batch_num = 0; batch_num < _numberOfPreproBatches; batch_num++){
           if (batch_num < rest) {
@@ -895,7 +895,7 @@ namespace gmshddm
           }
         }
 
-        maxBatchSize = _preproBatchSizes[0]; // If there is a remainder, the first batches will be bigger by one matrix, so I can just take the first one to get the max batch size
+        _maxBatchSize = _preproBatchSizes[0]; // If there is a remainder, the first batches will be bigger by one matrix, so I can just take the first one to get the max batch size
 
         size_t batch_start = 0;
         size_t batch_end = 0;
@@ -905,7 +905,7 @@ namespace gmshddm
           currBatchSize = _preproBatchSizes[batch_num];
           batch_end = batch_start + _preproBatchSizes[batch_num];
           std::cout << "Processing batch " << batch_num + 1 << " / " << _numberOfPreproBatches << " (matrices " << batch_start << " to " << batch_end - 1 << ")" << std::endl;
-          std::cout << "The current batch size is " << currBatchSize << " and the maximum batch size is " << maxBatchSize << std::endl;
+          std::cout << "The current batch size is " << currBatchSize << " and the maximum batch size is " << _maxBatchSize << std::endl;
           magma_malloc( (magma_ptr*) &_d_A, (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)currBatchSize*(size_t)sizeof(Magma_Scalar) );
           magma_malloc( (magma_ptr*) &_d_info_array, currBatchSize*sizeof(magma_int_t) );
 
