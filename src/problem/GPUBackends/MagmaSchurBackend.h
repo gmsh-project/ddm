@@ -48,6 +48,9 @@ namespace gmshddm
     class MagmaSchurBackend: public GPUBackend<T_Scalar>
     {
       public:
+        MagmaSchurBackend(const MagmaSchurBackend&) = delete;
+        MagmaSchurBackend& operator=(const MagmaSchurBackend&) = delete;
+
         using Magma_Scalar = typename MagmaSchurTypes<T_Scalar>::Magma_Scalar;
         using Magma_Pointer = typename MagmaSchurTypes<T_Scalar>::Magma_Pointer;
         MagmaSchurBackend(int MPI_RANK);
@@ -78,7 +81,7 @@ namespace gmshddm
       private:
         PetscInt _paddedMatrixSize;
         unsigned long long _numMatrices;
-        unsigned long long _sizeA, _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
+        unsigned long long _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
         unsigned long long _ASize = 0, _BSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
         std::vector<unsigned long long> _ASizes;
         std::vector<unsigned long long> _BSizes;
