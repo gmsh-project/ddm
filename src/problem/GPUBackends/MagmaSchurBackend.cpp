@@ -156,7 +156,6 @@ namespace gmshddm
       size_t requiredMemory = this->_ldda * _paddedMatrixSize * _numMatrices * sizeof(Magma_Scalar) + this->_ldda * _numMatrices * sizeof(Magma_Scalar);
       std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
       std::cout << " this->_lda : " << this->_lda << " _numMatrices : " << _numMatrices << std::endl;
-      std::cout << " Size A: " << _sizeA << std::endl;
       std::cout << " Size of Magma_Scalar : " << sizeof(Magma_Scalar) << std::endl;
       _requiredMemory += requiredMemory;
       
@@ -1379,6 +1378,15 @@ namespace gmshddm
             _numMatrices, _queue
           );
 
+          size_t freeMem, totalMem;
+          #ifdef USE_CUDA
+          cudaMemGetInfo(&freeMem, &totalMem);
+          #endif
+          #ifdef USE_HIP
+          hipMemGetInfo(&freeMem, &totalMem);
+          #endif
+          std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+
           magma_free(_d_M12);
 
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
@@ -1575,6 +1583,15 @@ namespace gmshddm
               currBatchSize, _queue
             );
 
+            size_t freeMem, totalMem;
+            #ifdef USE_CUDA
+            cudaMemGetInfo(&freeMem, &totalMem);
+            #endif
+            #ifdef USE_HIP
+            hipMemGetInfo(&freeMem, &totalMem);
+            #endif
+            std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+            
             magma_free(_d_M12);
           } else if constexpr(std::is_same_v<T_Scalar, double>) {
             //
