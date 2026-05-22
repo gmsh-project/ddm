@@ -2693,6 +2693,12 @@ namespace gmshddm
         throw gmshfem::common::Exception("Wrong domain looked for: " + std::to_string(target));
       }
 
+      // Build deterministic field ordering (must match _setupGlobalInterfaceScatter and _preproAlgebraic)
+      std::vector<field::InterfaceFieldInterface<T_Scalar>*> sortedFields;
+      for(auto &[ptr, _] : _interfaceFields) sortedFields.push_back(ptr);
+      std::sort(sortedFields.begin(), sortedFields.end(),
+                [](const auto *a, const auto *b) { return a->name() < b->name(); });
+
       unsigned long long shift = 0;
 
       for(unsigned idom = 0; idom < size(); ++idom) {
@@ -2700,12 +2706,15 @@ namespace gmshddm
           continue;
         }
         unsigned long long endIdx = shift;
-        for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+        for(auto *fieldPtr : sortedFields) {
           for(unsigned int j : _topology[idom]) {
-            if(!(*itField->first).isDefined(idom, j)) {
+            if(!(*fieldPtr).isDefined(idom, j)) {
               continue;
             }
-            auto &field = (*itField->first)(idom, j);
+            if(!(*fieldPtr).isDefined(j, idom)) {
+              continue;
+            }
+            auto &field = (*fieldPtr)(idom, j);
             endIdx += field.numberOfUnknownDofs();
           }
         }
@@ -3015,16 +3024,21 @@ namespace gmshddm
         gmshfem::msg::info << "_setupG_ijIndices done." << gmshfem::msg::endl;
       MPI_Barrier(MPI_COMM_WORLD);
 
+      // Build deterministic field ordering (must match _setupG_ijIndices and _setupGlobalInterfaceScatter)
+      std::vector<field::InterfaceFieldInterface<T_Scalar>*> sortedFields;
+      for(auto &[ptr, _] : _interfaceFields) sortedFields.push_back(ptr);
+      std::sort(sortedFields.begin(), sortedFields.end(),
+                [](const auto *a, const auto *b) { return a->name() < b->name(); });
+
       // DEBUG: look at where the fields start
       unsigned myOffset = 0;
       for(unsigned idom = 0; idom < size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) continue;
-        for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+        for(auto *fieldPtr : sortedFields) {
           for(unsigned j : _topology[idom]) {
-            if(!(*itField->first).isDefined(idom, j)) {
-              continue;
-            }
-            auto &field = (*itField->first)(idom, j);
+            if(!(*fieldPtr).isDefined(idom, j)) continue;
+            if(!(*fieldPtr).isDefined(j, idom)) continue;
+            auto &field = (*fieldPtr)(idom, j);
             myOffset += field.numberOfUnknownDofs();
           }
         }
@@ -3046,34 +3060,29 @@ namespace gmshddm
 
             // Eliminate useless entries from the sparse matrix
             std::set<unsigned long long> interfaceDofSet;
-            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(auto *fieldPtr : sortedFields) {
               for(unsigned j : _topology[idom]) {
-                if(!(*itField->first).isDefined(idom, j)) {
-                  continue;
-                }
-                auto &field = (*itField->first)(idom, j);
+                if(!(*fieldPtr).isDefined(idom, j)) continue;
+                if(!(*fieldPtr).isDefined(j, idom)) continue;
+                auto &field = (*fieldPtr)(idom, j);
                 for(auto [dofPtr, val] : field) {
                   if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
                     interfaceDofSet.insert(dofPtr->numDof() - 1);
-                    //interfaceDofVec.push_back(dofPtr->numDof() - 1);
                   }
                 }
               }
             }
             std::vector<unsigned long long> interfaceDofVec;
-            for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
-              for (unsigned j : _topology[idom]) {
-                if (!(*itField->first).isDefined(idom, j)) {
-                  continue;
-                }
-                const auto& mapping = g_ijIndices[idom][{j, itField->first}];
-                for (auto val: mapping) {
+            for(auto *fieldPtr : sortedFields) {
+              for(unsigned j : _topology[idom]) {
+                if(!(*fieldPtr).isDefined(idom, j)) continue;
+                if(!(*fieldPtr).isDefined(j, idom)) continue;
+                const auto& mapping = g_ijIndices[idom][{j, fieldPtr}];
+                for(auto val : mapping) {
                   interfaceDofVec.push_back(val);
                 }
               }
             }
-
-
 
             gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
             algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
@@ -3087,13 +3096,14 @@ namespace gmshddm
 
             std::vector< PetscInt > indices;
             // Setup Scatter (field first, j second — must match g-vector layout)
-            for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+            for(auto *fieldPtr : sortedFields) {
               for(auto j : _topology[idom]) {
-                if(!(*itField->first).isDefined(idom, j)) continue;
-                auto &field = (*itField->first)(idom, j);
+                if(!(*fieldPtr).isDefined(idom, j)) continue;
+                if(!(*fieldPtr).isDefined(j, idom)) continue;
+                auto &field = (*fieldPtr)(idom, j);
                 for(auto [dofPtr, val] : field) {
                   if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                    indices.push_back(dofPtr->numDof() - 1 /*+ currentOffset*/);
+                    indices.push_back(dofPtr->numDof() - 1);
                   }
                 }
               }
@@ -3187,10 +3197,17 @@ namespace gmshddm
       using Key = std::pair< unsigned long long, unsigned long long >; // gmshfem dof keys are (entity,type)
       std::map< unsigned, std::vector< std::vector< unsigned long long > > > keysToSend, keysToReceive;
 
+      // Build deterministic field ordering (sorted by name, consistent across MPI ranks)
+      std::vector<field::InterfaceFieldInterface<T_Scalar>*> sortedFields;
+      for(auto &[ptr, _] : _interfaceFields) sortedFields.push_back(ptr);
+      std::sort(sortedFields.begin(), sortedFields.end(),
+                [](const auto *a, const auto *b) { return a->name() < b->name(); });
+
       if(mpi::getMPISize() == 1) {
         for(unsigned idom = 0; idom < size(); ++idom) {
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for(unsigned j : _topology[idom]) {
+              if(!(*itField->first).isDefined(idom, j)) continue;
               auto &field = (*itField->first)(idom, j);
               auto &array = g_ijIndices[idom][{j, itField->first}];
               for(auto [dofPtr, val] : field) {
@@ -3207,51 +3224,71 @@ namespace gmshddm
         // Each rank sends keys for field(idom, j) and receives keys for field(j, idom).
         std::map< unsigned, std::vector< MPI_Request > > sendReq, recvReq;
 
-        for(unsigned idom = 0; idom < size(); ++idom) {
-          if(!mpi::isItMySubdomain(idom)) {
-            continue;
+        auto cancelAllRequests = [&]() {
+          for(auto &[rank, reqs] : sendReq) {
+            for(auto &req : reqs) { MPI_Cancel(&req); MPI_Wait(&req, MPI_STATUS_IGNORE); }
           }
-          unsigned fieldIdx = 0;
-          for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField, ++fieldIdx) {
-            for(unsigned j : _topology[idom]) {
-              if(!(*itField->first).isDefined(idom, j)) {
-                continue;
-              }
-              auto jrank = mpi::rankOfSubdomain(j);
-              auto &field = (*itField->first)(idom, j);
-              keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
-              keysToReceive[jrank].push_back(std::vector< unsigned long long >(2 * field.numberOfUnknownDofs()));
-              auto &sendTab = keysToSend[jrank].back();
-              auto &outTab = keysToReceive[jrank].back();
+          for(auto &[rank, reqs] : recvReq) {
+            for(auto &req : reqs) { MPI_Cancel(&req); MPI_Wait(&req, MPI_STATUS_IGNORE); }
+          }
+        };
 
-              unsigned long long k = 0;
-              for(auto [dofPtr, _] : field) {
-                if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                  sendTab[k++] = dofPtr->entity();
-                  sendTab[k++] = dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET;
+        try {
+          for(unsigned idom = 0; idom < size(); ++idom) {
+            if(!mpi::isItMySubdomain(idom)) {
+              continue;
+            }
+            unsigned fieldIdx = 0;
+            for(auto *fieldPtr : sortedFields) {
+              for(unsigned j : _topology[idom]) {
+                if(!(*fieldPtr).isDefined(idom, j)) {
+                  continue;
                 }
-              }
+                if(!(*fieldPtr).isDefined(j, idom)) {
+                  continue;
+                }
+                auto jrank = mpi::rankOfSubdomain(j);
+                auto &fieldij = (*fieldPtr)(idom, j);
+                auto &fieldji = (*fieldPtr)(j, idom);
+                keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * fieldij.numberOfUnknownDofs()));
+                keysToReceive[jrank].push_back(std::vector< unsigned long long >(2 * fieldij.numberOfUnknownDofs()));
+                auto &sendTab = keysToSend[jrank].back();
+                auto &outTab = keysToReceive[jrank].back();
 
-              sendReq[jrank].push_back({});
-              recvReq[jrank].push_back({});
-              // Tags encode (idom, j, fieldIdx) so multiple fields on the same (idom, j) pair don't collide
-              int sendTag = static_cast< int >((idom * this->size() + j) * _interfaceFields.size() + fieldIdx);
-              int recvTag = static_cast< int >((j * this->size() + idom) * _interfaceFields.size() + fieldIdx);
-              MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, sendTag, MPI_COMM_WORLD, &sendReq[jrank].back());
-              MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, recvTag, MPI_COMM_WORLD, &recvReq[jrank].back());
+                unsigned long long k = 0;
+                for(auto [dofPtr, _] : fieldij) {
+                  if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
+                    sendTab[k++] = dofPtr->entity();
+                    sendTab[k++] = dofPtr->numType() % GMSHFEM_DOF_FIELD_OFFSET;
+                  }
+                }
+
+                sendReq[jrank].push_back({});
+                recvReq[jrank].push_back({});
+                // Tags encode (idom, j, fieldIdx) so multiple fields on the same (idom, j) pair don't collide
+                int sendTag = static_cast< int >((idom * this->size() + j) * _interfaceFields.size() + fieldIdx);
+                int recvTag = static_cast< int >((j * this->size() + idom) * _interfaceFields.size() + fieldIdx);
+                MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, sendTag, MPI_COMM_WORLD, &sendReq[jrank].back());
+                MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, recvTag, MPI_COMM_WORLD, &recvReq[jrank].back());
+              }
+              fieldIdx++;
+            }
+          }
+          // Wait for all requests
+          for(auto &[rank, reqs] : sendReq) {
+            for(auto &req : reqs) {
+              MPI_Wait(&req, MPI_STATUS_IGNORE);
+            }
+          }
+          for(auto &[rank, reqs] : recvReq) {
+            for(auto &req : reqs) {
+              MPI_Wait(&req, MPI_STATUS_IGNORE);
             }
           }
         }
-        // Wait for all requests
-        for(auto &[rank, reqs] : sendReq) {
-          for(auto &req : reqs) {
-            MPI_Wait(&req, MPI_STATUS_IGNORE);
-          }
-        }
-        for(auto &[rank, reqs] : recvReq) {
-          for(auto &req : reqs) {
-            MPI_Wait(&req, MPI_STATUS_IGNORE);
-          }
+        catch(...) {
+          cancelAllRequests();
+          throw;
         }
       }
 
@@ -3261,12 +3298,12 @@ namespace gmshddm
 
       for(auto idom = 0ULL; idom < this->size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) continue;
-        for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
+        for(auto *fieldPtr : sortedFields) {
           for(auto j : _topology[idom]) {
-            if(!(*itField->first).isDefined(idom, j)) continue;
-            if(!(*itField->first).isDefined(j, idom)) continue;
-            auto &fieldij = (*itField->first)(idom, j);
-            auto &fieldji = (*itField->first)(j, idom);
+            if(!(*fieldPtr).isDefined(idom, j)) continue;
+            if(!(*fieldPtr).isDefined(j, idom)) continue;
+            auto &fieldij = (*fieldPtr)(idom, j);
+            auto &fieldji = (*fieldPtr)(j, idom);
 
             std::map< Key, unsigned long long > ijKeyToDof;
             for(auto [dofPtr, _] : fieldij) {
@@ -3279,8 +3316,8 @@ namespace gmshddm
 
             // Now loop in order over gji
             size_t k = 0;
-            std::pair< unsigned, field::InterfaceFieldInterface< T_Scalar > * > jgpair = {j, itField->first};
-            auto pair = g_ijIndices[idom].insert({jgpair, std::vector< unsigned long long >(fieldji.numberOfUnknownDofs(), 0)});
+            std::pair< unsigned, field::InterfaceFieldInterface< T_Scalar > * > jgpair = {j, fieldPtr};
+            auto pair = g_ijIndices[idom].insert({jgpair, std::vector< unsigned long long >(fieldij.numberOfUnknownDofs(), 0)});
             auto &array = g_ijIndices[idom][jgpair];
 
             // If i and j are on same rank, no need to transfer keys
@@ -3301,8 +3338,8 @@ namespace gmshddm
               }
             }
             else {
-              const auto &keys = keysToReceive[jrank][currentObject[jrank]++];
-              if(keys.size() != 2 * fieldji.numberOfUnknownDofs()) {
+              const auto &keys = keysToReceive.at(jrank).at(currentObject[jrank]++);
+              if(keys.size() != 2 * fieldij.numberOfUnknownDofs()) {
                 throw gmshfem::common::Exception("Mismatch in key size.");
               }
               for(size_t delta = 0; delta < keys.size(); delta += 2) {
@@ -3371,18 +3408,24 @@ namespace gmshddm
       MPI_Type_commit(&mpiFieldType);
       std::map< Rank, std::vector<FieldKey>> offsets, offsetReceived;
 
+      // Build deterministic field ordering (sorted by name, consistent across MPI ranks)
+      std::vector<field::InterfaceFieldInterface<T_Scalar>*> sortedFields;
+      for(auto &[ptr, _] : _interfaceFields) sortedFields.push_back(ptr);
+      std::sort(sortedFields.begin(), sortedFields.end(),
+                [](const auto *a, const auto *b) { return a->name() < b->name(); });
+
       unsigned long long currentOffset = rstart;
       for (unsigned idom = 0; idom < size(); ++idom) {
         if (!mpi::isItMySubdomain(idom)) {
           continue;
         }
         unsigned long long fieldIdx = 0;
-        for (auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
+        for (auto *fieldPtr : sortedFields) {
           for (unsigned j : _topology[idom]) {
-            if (!(*it->first).isDefined(idom, j)) {
+            if (!(*fieldPtr).isDefined(idom, j)) {
               continue;
             }
-            auto &field = (*it->first)(idom, j);
+            auto &field = (*fieldPtr)(idom, j);
             auto outRank = mpi::rankOfSubdomain(j);
 
             FieldKey key = {idom, j, fieldIdx, currentOffset};
@@ -3431,25 +3474,24 @@ namespace gmshddm
 
       std::vector< PetscInt > dataIS(localSize);
       size_t k = 0;
-      // Loop in proper order: idom, field, j
-      std::map< Rank, unsigned > currentFieldOfRank;
+      // Loop in proper order: idom, field (sorted by name), j
       for(unsigned idom = 0; idom < size(); ++idom) {
         if(!mpi::isItMySubdomain(idom)) continue;
         unsigned fieldIdx = 0;
-        for(auto it = _interfaceFields.begin(); it != _interfaceFields.end(); ++it) {
+        for(auto *fieldPtr : sortedFields) {
           for(unsigned j : _topology[idom]) {
-            if(!(*it->first).isDefined(idom, j)) continue;
+            if(!(*fieldPtr).isDefined(idom, j)) continue;
             auto rank = mpi::rankOfSubdomain(j);
-            auto& field = (*it->first)(idom, j);
-            auto it = std::find_if(offsetReceived[rank].begin(), offsetReceived[rank].end(), [idom, j, fieldIdx](FieldKey key) {
+            auto& field = (*fieldPtr)(idom, j);
+            auto found = std::find_if(offsetReceived[rank].begin(), offsetReceived[rank].end(), [idom, j, fieldIdx](FieldKey key) {
               return key.i == idom && key.j == j && key.fieldIdx == fieldIdx; // Note the flip
             });
-            if (it == offsetReceived[rank].end()) {
+            if (found == offsetReceived[rank].end()) {
               throw gmshfem::common::Exception("[" + std::to_string(mpi::getMPIRank()) +"] Field not found in received data. Looking for " + std::to_string(idom) + " " + std::to_string(j) + " " + std::to_string(fieldIdx) + " in out rank " + std::to_string(rank));
             }
 
 
-            size_t offset = it->start;
+            size_t offset = found->start;
             for(unsigned i = 0; i < field.numberOfUnknownDofs(); ++i) {
               dataIS[k++] = offset + i;
             }
