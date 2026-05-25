@@ -2082,6 +2082,22 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    field::InterfaceFieldInterface< T_Scalar > *
+    Formulation< T_Scalar >::_reverseField(field::InterfaceFieldInterface< T_Scalar > *fwd) const
+    {
+      auto it = _interfaceFields.find(fwd);
+      if(it == _interfaceFields.end()) {
+        throw gmshfem::common::Exception(
+          "DDM: missing reverse field mapping for field '" + fwd->name() + "'");
+      }
+      if(it->second == nullptr) {
+        throw gmshfem::common::Exception(
+          "DDM: null reverse field mapping for field '" + fwd->name() + "'");
+      }
+      return it->second;
+    }
+
+    template< class T_Scalar >
     void Formulation< T_Scalar >::_buildEdgeAndFaceTagsMap()
     {
       auto MPI_Rank = mpi::getMPIRank();

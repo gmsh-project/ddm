@@ -150,6 +150,7 @@ namespace gmshddm
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
       void _buildEdgeAndFaceTagsMap();
+      field::InterfaceFieldInterface< T_Scalar > *_reverseField(field::InterfaceFieldInterface< T_Scalar > *fwd) const;
 
       PetscErrorCode _fromPetscToAlgebraicRHS(Vec g);
       PetscErrorCode _fromPetscToAlgebraicMultiRHS(Mat g);
