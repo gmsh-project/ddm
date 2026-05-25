@@ -311,7 +311,9 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait g starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         status.resize(requests.size());
-        MPI_Waitall(requests.size(), &requests[0], &status[0]);
+        if(!requests.empty()) {
+          MPI_Waitall(requests.size(), requests.data(), status.data());
+        }
         for(auto s : status)
           if(s.MPI_ERROR != MPI_SUCCESS)
             gmshfem::msg::warning << "MPI_WaitAll g status " << s.MPI_ERROR  << gmshfem::msg::endl;
@@ -900,7 +902,9 @@ namespace gmshddm
         // wait until we receive the data
         gmshfem::msg::debug << "MPI_Wait dofs starting on rank=" << MPI_Rank << gmshfem::msg::endl;
         status.resize(requests.size());
-        MPI_Waitall(requests.size(), &requests[0], &status[0]);
+        if(!requests.empty()) {
+          MPI_Waitall(requests.size(), requests.data(), status.data());
+        }
         for(auto s : status)
           if(s.MPI_ERROR != MPI_SUCCESS)
             gmshfem::msg::warning << "MPI_WaitAll dofs status " << s.MPI_ERROR  << gmshfem::msg::endl;
@@ -2216,7 +2220,9 @@ namespace gmshddm
       // wait until we receive the data
       gmshfem::msg::debug << "MPI_Wait edges starting on rank=" << MPI_Rank << gmshfem::msg::endl;
       status.resize(requests.size());
-      MPI_Waitall(requests.size(), &requests[0], &status[0]);
+      if(!requests.empty()) {
+        MPI_Waitall(requests.size(), requests.data(), status.data());
+      }
       for(auto s : status)
         if(s.MPI_ERROR != MPI_SUCCESS)
           gmshfem::msg::warning << "MPI_WaitAll edges status " << s.MPI_ERROR << gmshfem::msg::endl;
@@ -2266,7 +2272,9 @@ namespace gmshddm
       // wait until we receive the data
       gmshfem::msg::debug << "MPI_Wait faces starting on rank=" << MPI_Rank << gmshfem::msg::endl;
       status.resize(requests.size());
-      MPI_Waitall(requests.size(), &requests[0], &status[0]);
+      if(!requests.empty()) {
+        MPI_Waitall(requests.size(), requests.data(), status.data());
+      }
       for(auto s : status)
         if(s.MPI_ERROR != MPI_SUCCESS)
           gmshfem::msg::warning << "MPI_WaitAll faces status " << s.MPI_ERROR << gmshfem::msg::endl;
