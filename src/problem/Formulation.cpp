@@ -3346,9 +3346,42 @@ namespace gmshddm
               }
             }
             else {
-              const auto &keys = keysToReceive.at(jrank).at(currentObject[jrank]++);
+              const auto objectIndex = currentObject[jrank]++;
+              auto recvRankIt = keysToReceive.find(jrank);
+              if(recvRankIt == keysToReceive.end()) {
+                throw gmshfem::common::Exception(
+                  "DDM _setupG_ijIndices: no received key buffers for remote rank " +
+                  std::to_string(jrank) + " on rank " + std::to_string(mpi::getMPIRank()) +
+                  ", idom=" + std::to_string(idom) + ", neighbor=" + std::to_string(j) +
+                  ", field='" + fieldij.name() + "', fieldij_dofs=" +
+                  std::to_string(fieldij.numberOfUnknownDofs()) + ", fieldji_dofs=" +
+                  std::to_string(fieldji.numberOfUnknownDofs()) +
+                  ", requested_object=" + std::to_string(objectIndex));
+              }
+              if(objectIndex >= recvRankIt->second.size()) {
+                throw gmshfem::common::Exception(
+                  "DDM _setupG_ijIndices: received key-buffer index out of range for remote rank " +
+                  std::to_string(jrank) + " on rank " + std::to_string(mpi::getMPIRank()) +
+                  ", idom=" + std::to_string(idom) + ", neighbor=" + std::to_string(j) +
+                  ", field='" + fieldij.name() + "', fieldij_dofs=" +
+                  std::to_string(fieldij.numberOfUnknownDofs()) + ", fieldji_dofs=" +
+                  std::to_string(fieldji.numberOfUnknownDofs()) +
+                  ", requested_object=" + std::to_string(objectIndex) +
+                  ", available_objects=" + std::to_string(recvRankIt->second.size()));
+              }
+              const auto &keys = recvRankIt->second[objectIndex];
               if(keys.size() != 2 * fieldij.numberOfUnknownDofs()) {
-                throw gmshfem::common::Exception("Mismatch in key size.");
+                throw gmshfem::common::Exception(
+                  "DDM _setupG_ijIndices: mismatch in received key size on rank " +
+                  std::to_string(mpi::getMPIRank()) + ", idom=" + std::to_string(idom) +
+                  ", neighbor=" + std::to_string(j) + ", remote_rank=" +
+                  std::to_string(jrank) + ", field='" + fieldij.name() +
+                  "', fieldij_dofs=" + std::to_string(fieldij.numberOfUnknownDofs()) +
+                  ", fieldji_dofs=" + std::to_string(fieldji.numberOfUnknownDofs()) +
+                  ", received_key_entries=" + std::to_string(keys.size()) +
+                  ", expected_key_entries=" +
+                  std::to_string(2 * fieldij.numberOfUnknownDofs()) +
+                  ", object_index=" + std::to_string(objectIndex));
               }
               for(size_t delta = 0; delta < keys.size(); delta += 2) {
                 Key key = {keys[delta], keys[delta + 1]};
