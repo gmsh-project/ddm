@@ -294,7 +294,237 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      timer.tock();
+      // auto now = std::chrono::system_clock::now();
+      // auto secs = std::chrono::time_point_cast<std::chrono::seconds>(now);
+      // auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now - secs).count();
+
+      // std::time_t t = std::chrono::system_clock::to_time_t(now);
+      // std::tm tm = *std::localtime(&t);
+
+      // char buf[64];
+      // std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+
+      // std::cout << "[MARK] " << buf << "." << ns << " AutoBusssse " << std::endl;
+      size_t internalDofs = 0;
+      size_t interfaceDofs = 0;
+      for (size_t i = 0; i < _numMatrices; i++){
+        internalDofs += _ASizes[i];
+        interfaceDofs += _BSizes[i];
+      }
+      gmshfem::msg::info << "Physical DOFs : "<< internalDofs - 0.5 * interfaceDofs << " Internal DOFs : " << internalDofs << " Interface DOFs : " << interfaceDofs << gmshfem::msg::endl;
+      gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
+      return true;
+      #endif
+    }
+
+    template< class T_Scalar >
+    bool MagmaSchurBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
+    {
+      #ifndef HAVE_MAGMA
+      throw gmshfem::common::Exception("MAGMA is not available");
+      #else
+      gmshfem::common::Timer timer;
+      timer.tick();
+      std::cout << "Uploading local system matrices to MAGMA backend" << std::endl;
+      // Since magma need batched methods to have BOTH matrices of the same size AND number of RHS, we need to do some filling (they also need to be square . . .)
+      _paddedMatrixSize = 0;
+      _numMatrices = _mats.size(); // ça c'est bon
+      _ids = new unsigned[_numMatrices];
+      _vectorSize = new unsigned[_numMatrices];
+      // Get the max square matrix size
+      size_t position = 0;
+
+      for (auto i : myDoms){
+        _ids[position] = i;
+        position++;
+      }
+
+      for (size_t i = 0; i < _numMatrices; i++){
+        _ASizes.push_back(indices[_ids[i]]);
+        if (indices[_ids[i]] > _ASize) {
+          _ASize = indices[_ids[i]];
+        }
+      }
+
+      //std::cout << "B Sizes : ";
+      // What is the size of the last matrix actually ?
+      int matSize1 = 0;
+      int matSize2 = 0;
+      for (size_t i = 0; i < _numMatrices; i++){
+        auto matrix = _mats[_ids[i]];
+        MatGetSize(matrix, &matSize1, &matSize2);
+        _BSizes.push_back(matSize1 - indices[_ids[i]]);
+        //std::cout << _BSizes[i] << " ";
+        if (matSize1 - indices[_ids[i]] > _BSize) {
+          _BSize = matSize1 - indices[_ids[i]];
+        }
+      }
+
+      this->gflops = ( FLOPS_ZGEMV( _BSize, _BSize ) ) / 1e9 * _numMatrices; // Je crois ?
+      //std::cout << std::endl;
+
+      std::cout << "A Size : " << _ASize << " B Size : " << _BSize << std::endl;
+
+      // Get the A matrices
+
+      this->_lda = _ASize;
+      this->_ldda = magma_roundup(_ASize, 32);
+
+      _ldb = _BSize;
+      _lddb = magma_roundup(_BSize, 32);
+
+      _paddedMatrixSize = this->_lda;
+
+      // Allocate host memory
+      _sizeINFO = _numMatrices;
+
+      //Compute the memory requirements for the batched magma routine
+  
+      // I consider only 1 rhs per matrix as a initial estimation
+      size_t requiredMemory = this->_ldda * _paddedMatrixSize * _numMatrices * sizeof(Magma_Scalar) + this->_ldda * _numMatrices * sizeof(Magma_Scalar);
+      std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
+      std::cout << " this->_lda : " << this->_lda << " _numMatrices : " << _numMatrices << std::endl;
+      std::cout << " Size of Magma_Scalar : " << sizeof(Magma_Scalar) << std::endl;
+      _requiredMemory += requiredMemory;
+      
+      // Allocate host memory (don't use magma_zmalloc_cpu as it is not template agnostic)
+
+      //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(Magma_Scalar) );
+      magma_malloc( (void**) &_dA_inv_array, _numMatrices * sizeof(Magma_Scalar*) );
+
+      // Allocate device memory
+      if (!_batchPreprocessing){
+        magma_malloc( (magma_ptr*) &_d_A, (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) );
+        magma_malloc( (magma_ptr*) &_d_info_array, _numMatrices*sizeof(magma_int_t) );
+
+        magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
+        magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
+        _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)this->_lda*(size_t)this->_lda*(size_t)_numMatrices);
+        _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _ASize * _numMatrices);
+        size_t nnz = 0;
+        size_t nnz_M21 = 0;
+
+        // Fill the arrays
+        #pragma omp parallel for
+        for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
+          auto id = _ids[matrix_num];
+          // I need 2 matrices, A and 2ikM12T, I will create 2 submatrix and construct them because otherwise it's complicated
+          Mat matrixPETSC  = _mats[id];
+          PetscInt aSize   = _ASizes[matrix_num];
+          PetscInt bSize   = _BSizes[matrix_num];
+
+          if (aSize < this->_lda) {
+            for (PetscInt j = aSize; j < this->_lda; j++){
+              setMagmaReal(_h_A[matrix_num*this->_lda*this->_lda + j*this->_lda + j], 1.0);
+            }
+          }
+
+          PetscScalar *vals;
+          const PetscInt    *ia, *ja;
+          PetscInt nrows;
+          PetscBool    done;
+
+          MatSeqAIJGetArray(matrixPETSC, &vals);
+          MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+
+          for (PetscInt row = 0; row < nrows; row++) {
+            for (PetscInt kk = ia[row]; kk < ia[row+1]; kk++) {
+              PetscInt col = ja[kk];
+              if (row < aSize && col < aSize) {
+                // --- Block A: rows [0, aSize) x cols [0, aSize) ---
+                setMagma(_h_A[matrix_num * this->_lda * this->_lda + col * this->_lda + row], vals[kk]);
+
+              } else if (row >= aSize && row < aSize + bSize && col < aSize) {
+                // --- Block M12: rows [aSize, aSize+bSize) x cols [0, aSize) ---
+                PetscInt local_row = row - aSize;
+                setMagma(_h_M12[matrix_num * this->_ldb * this->_lda + col * this->_ldb + local_row], vals[kk]);
+              }
+              // Other blocks are ignored
+            }
+          }
+
+          MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+          MatSeqAIJRestoreArray(matrixPETSC, &vals);
+        }
+
+        std::cout << " Mean matrix fill of the A matrix: " << static_cast<double>(nnz) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_lda) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
+
+        std::cout << " Mean matrix fill of the M12 matrix: " << static_cast<double>(nnz_M21) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_ldb) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
+
+        if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+          magmablas_zlaset(MagmaFull, this->_ldda, (size_t)_paddedMatrixSize * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue);
+          magma_zsetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
+          magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+          //magma_zset_pointer( _dX_array, _d_X, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+          
+          magma_zgetrf_nopiv_batched( this->_lda, this->_lda, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
+          magma_zgetmatrix(this->_lda, this->_lda*_numMatrices, _d_A, this->_ldda, _h_A, this->_lda, _queue); // h_A has Alu
+          //magma_zgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
+          //magma_zprint_gpu(this->_ldda, this->_lda*_numMatrices, _d_A, this->_ldda, _queue);
+          //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+          
+        } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+          magmablas_claset(MagmaFull, this->_ldda, (size_t)_paddedMatrixSize * (size_t)_numMatrices, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_A, this->_ldda, _queue);
+          magma_csetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
+          magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+
+          magma_cgetrf_nopiv_batched( this->_lda, this->_lda, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
+          magma_cgetmatrix(this->_lda, this->_lda*_numMatrices, _d_A, this->_ldda, _h_A, this->_lda, _queue); // h_A has Alu
+
+        } else if constexpr(std::is_same_v<T_Scalar, double>) {
+          magma_dsetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
+          magma_dset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+          magma_dset_pointer( _dX_array, _d_X, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+
+          magma_iset_pointer( _d_ipiv_array, _d_ipiv, 1, 0, 0, this->_lda, _numMatrices, _queue );
+
+          magma_dgetrf_batched( this->_lda, this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _d_info_array, _numMatrices, _queue);
+          magma_dgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
+        } else {
+          magma_dsetmatrix( this->_lda, this->_lda*_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
+          magma_dset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+          magma_dset_pointer( _dX_array, _d_X, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
+
+          magma_iset_pointer( _d_ipiv_array, _d_ipiv, 1, 0, 0, this->_lda, _numMatrices, _queue );
+
+          magma_fgetrf_batched( this->_lda, this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _d_info_array, _numMatrices, _queue);
+          magma_fgetri_outofplace_batched( this->_lda, _dX_array, this->_ldda, _d_ipiv_array, _dA_array, this->_ldda, _d_info_array, _numMatrices, _queue);
+        }
+      }
+
+      // I do this no matter the batch bool because I want to remove all MatSubMatrices and I need to remove the _Ds for that
+      _systemMatricesPetsc = &_mats;
+     
+      
+      // Inv is in _DA !!!
+
+      //Async because it should be fast and we have time before needing it
+      //magma_copyvector_async(this->_ldda*this->_lda*_numMatrices, sizeof(Magma_Scalar), _d_A, 1, _d_A_inv, 1, _queue);
+
+      //magma_free(_d_X);
+      //magma_free_cpu(_h_X);
+      
+
+      // Need to get M21 but how ? -> It's matrix sparsified ? I'll get it from uploadRHSMatrix
+
+      
+      //magma_malloc( (magma_ptr*) &_d_X, (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar) ); // Used because getri is out of place
+
+      std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
+
+      // h_A will never be used again ! -> we can free it now
+      //std::cout << "Freeing h_A" << std::endl;
+      //magma_free_cpu(_h_A);
+      size_t freeMem, totalMem;
+      #ifdef USE_CUDA
+      cudaMemGetInfo(&freeMem, &totalMem);
+      #endif
+      #ifdef USE_HIP
+      hipMemGetInfo(&freeMem, &totalMem);
+      #endif
+      std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       timer.tock();
       // auto now = std::chrono::system_clock::now();
       // auto secs = std::chrono::time_point_cast<std::chrono::seconds>(now);
@@ -441,7 +671,7 @@ namespace gmshddm
       #endif
       timer.tock();
       gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
-      std::cout << "MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
     }
@@ -523,7 +753,7 @@ namespace gmshddm
       }
       // Deal with the padding
       for (size_t i = 0; i < _numMatrices; ++i) {
-        auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
+        auto matrix = _whereToPutIt.at(_ids[i]); // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
         for (PetscInt j = 0; j < n; ++j) {
@@ -587,7 +817,7 @@ namespace gmshddm
         size_t sparseCount = 0;
         
         for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
-          auto matrix  = rhsMatricesSparsified[_ids[matrix_num]];
+          auto matrix  = rhsMatricesSparsified.at(_ids[matrix_num]);
           PetscInt m   = _ASizes[matrix_num];
           PetscInt n   = _BSizes[matrix_num];
 
@@ -783,7 +1013,7 @@ namespace gmshddm
         #pragma omp parallel for
         for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
           auto id = _ids[matrix_num];
-          auto matrix = (*_systemMatrices)[id].getPetsc();
+          auto matrix = (*_systemMatricesPetsc)[id];
           PetscInt aSize             = _ASizes[matrix_num];
           PetscInt bSize             = _BSizes[matrix_num];
           
@@ -924,7 +1154,7 @@ namespace gmshddm
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             auto id = _ids[global_matrix_num];
-            Mat      matrixPETSC       = (*_systemMatrices)[id].getPetsc();
+            Mat      matrixPETSC       = (*_systemMatricesPetsc)[id];
             PetscInt aSize             = _ASizes[global_matrix_num];
             PetscInt bSize             = _BSizes[global_matrix_num];
 
@@ -1161,7 +1391,7 @@ namespace gmshddm
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             size_t id = _ids[global_matrix_num];
-            Mat matrixPETSC = (*_systemMatrices)[id].getPetsc();
+            Mat matrixPETSC = (*_systemMatricesPetsc)[id];
             PetscInt aSize = _ASizes[global_matrix_num];
             PetscInt bSize = _BSizes[global_matrix_num];
 
@@ -1309,7 +1539,7 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       timer.tock();
       gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
@@ -1385,7 +1615,7 @@ namespace gmshddm
           #ifdef USE_HIP
           hipMemGetInfo(&freeMem, &totalMem);
           #endif
-          std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+          std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
           magma_free(_d_M12);
 
@@ -1450,8 +1680,7 @@ namespace gmshddm
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t   global_matrix_num = batch_start + matrix_num;
             size_t id = _ids[global_matrix_num];
-            auto matrix = (*_systemMatrices)[id]; // Make sure that the order is correct
-            Mat matrixPETSC = matrix.getPetsc();
+            Mat matrixPETSC = (*_systemMatricesPetsc)[id];
             PetscInt aSize             = _ASizes[global_matrix_num];
             PetscInt bSize             = _BSizes[global_matrix_num];
 
@@ -1590,7 +1819,7 @@ namespace gmshddm
             #ifdef USE_HIP
             hipMemGetInfo(&freeMem, &totalMem);
             #endif
-            std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+            std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
             
             magma_free(_d_M12);
           } else if constexpr(std::is_same_v<T_Scalar, double>) {
@@ -1634,11 +1863,11 @@ namespace gmshddm
       timer.tock();
       std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
       if (!_batchPreprocessing) {
-        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) / 1e6 << " MB" << std::endl;
+        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
       } else {
-        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_maxBatchSize * (size_t)sizeof(T_Scalar) / 1e6 << " MB" << std::endl;
+        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_maxBatchSize * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
       }
-      std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
     }
@@ -1661,6 +1890,21 @@ namespace gmshddm
       //   }
       //   first = false;
       // }
+
+      if (this->_first){
+        this->_first = false;
+        std::cout << "Iteration memory consumption : ";
+        size_t freeMem, totalMem;
+        #ifdef USE_CUDA
+        cudaMemGetInfo(&freeMem, &totalMem);
+        #endif
+        #ifdef USE_HIP
+        hipMemGetInfo(&freeMem, &totalMem);
+        #endif
+        std::cout << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      
+      }
+      
       VecScatterBegin(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
       VecScatterEnd(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
       // Vec x;
@@ -1799,7 +2043,7 @@ namespace gmshddm
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "MagmaSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "MagmaSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       std::cout << " - Gread allocated" << std::endl;
       timer.tock();
@@ -1886,8 +2130,7 @@ namespace gmshddm
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             auto id = _ids[global_matrix_num];
-            auto matrix = (*_systemMatrices)[id]; // Make sure that the order is correct
-            Mat matrixPETSC = matrix.getPetsc();
+            Mat matrixPETSC = (*_systemMatricesPetsc)[id]; // Make sure that the order is correct
 
             PetscScalar *vals;
             const PetscInt    *ia, *ja;
@@ -2079,8 +2322,8 @@ namespace gmshddm
             ISCreateStride(PETSC_COMM_WORLD, _ASizes[global_matrix_num], 0, 1, &is_a); // 0 -> ASize
             ISCreateStride(PETSC_COMM_WORLD, _BSizes[global_matrix_num], _ASizes[global_matrix_num], 1, &is_2ik_row); // ASize -> Max avec length = BSize
 
-            auto matrix = (*_systemMatrices)[id]; // Make sure that the order is correct
-            Mat matrixPETSC = matrix.getPetsc();
+            Mat matrixPETSC = (*_systemMatricesPetsc)[id]; // Make sure that the order is correct
+            
 
             PetscScalar *vals;
             const PetscInt    *ia, *ja;

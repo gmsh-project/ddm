@@ -76,9 +76,11 @@ namespace gmshddm
         int _ldda = 0;
         size_t data = 0;
         bool usesSchur = false;
+        bool _first = true;
 
         // Process unordered map of CRS matrices to be used in batched routines
         virtual bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices);
+        virtual bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat > &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices);
         virtual void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs);
         virtual void factAndSolve(); // Premier solve qui donne la factorisation LU pour les matrices
         virtual void solve(); // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)

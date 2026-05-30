@@ -21,6 +21,13 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    bool GPUBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat > &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
+    {
+      throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
+      return false;
+    }
+
+    template< class T_Scalar >
     void GPUBackend<T_Scalar>::uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs)
     {
       throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
