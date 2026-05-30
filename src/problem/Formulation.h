@@ -144,6 +144,7 @@ namespace gmshddm
       std::unordered_map< unsigned, std::pair< unsigned long long, unsigned long long > > _offsets;
 
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
+      std::unordered_map< unsigned long long, Mat > _matsPetsc;
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);

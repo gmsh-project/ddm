@@ -1378,7 +1378,11 @@ namespace gmshddm
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
-          _volume[idom]->getLHS(_mats[idom]);
+          if (_gpuBackendType == GPUBackendType::MAGMASCHUR) {
+            _matsPetsc[idom] = _volume[idom]->getPETScLHS();
+          } else {
+            _volume[idom]->getLHS(_mats[idom]);
+          }
           //_volume[idom]->removeSystem();
           _volume[idom]->removeTerms();
           if (_gpuBackend->usesSchur){
@@ -1401,7 +1405,14 @@ namespace gmshddm
             _indices.insert({idom, _volume[idom]->getNumberOfUnknownDof() - interfacesIndices.size()});
           }
         }
-        bool mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
+
+        bool mem = false;
+
+        if (_gpuBackendType == GPUBackendType::MAGMASCHUR) {
+          mem = _gpuBackend->uploadLocalSystemMatrices(_matsPetsc, algebraicHelpers.myDoms, _indices);
+        } else {
+          mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
+        }
         PetscLogEventEnd(uploadLocalSystemMatrices, 0, 0, 0, 0);
         PetscLogEventBegin(uploadRHSMatrix, 0, 0, 0, 0);
         if (mem) {
@@ -1568,7 +1579,7 @@ namespace gmshddm
           // Reassemble but on a system basis ?
           if(sameMatrixWithArtificialAndPhysicalSources) {
             _deactivateBilinear(idom); // Hope this doens't break anything when //sed
-            _volume[idom]->removeSystem();
+            //_volume[idom]->removeSystem();
             _volume[idom]->removeTerms();
           }
           else {
@@ -2879,7 +2890,7 @@ namespace gmshddm
           PetscLogEventEnd(solve, 0, 0, 0, 0);
           PetscCall(MatScale(x, -1.0));
 
-          this->_volumePhysicalSols[idom] = x; // Techniquement ça ça l'est MAIS on a déjà fait un solve avant faudrait construire ceci avant
+          this->_volumePhysicalSols[idom] = x;
           PetscCall(MatDestroy(&b));
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
@@ -2891,7 +2902,7 @@ namespace gmshddm
         _gpuBackend->factAndSolve(); // Works on HIP !
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
-        _gpuBackend->getFirstSolution(this->_volumePhysicalSols); // C'est lui qui est cassé !!!
+        _gpuBackend->getFirstSolution(this->_volumePhysicalSols);
 
         // Scale the solution
         // ToDo Not do that
@@ -2900,7 +2911,6 @@ namespace gmshddm
           PetscCall(MatAssemblyBegin(this->_volumePhysicalSols[idom], MAT_FINAL_ASSEMBLY));
           PetscCall(MatAssemblyEnd(this->_volumePhysicalSols[idom], MAT_FINAL_ASSEMBLY));
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
-          //MatView(this->_volumePhysicalSols[idom], PETSC_VIEWER_STDOUT_WORLD);
         }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
