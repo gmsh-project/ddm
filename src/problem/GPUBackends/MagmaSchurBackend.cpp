@@ -1112,7 +1112,7 @@ namespace gmshddm
         //_h_A_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_lda * this->_lda * _numMatrices);
         //_h_D_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_ldb * this->_ldb * _numMatrices);
         // Split the computation of the Schur complement into multiple (how much ?) batches 
-        _numberOfPreproBatches = 6; // Semble legit mais je dois trouver un heuristique pour que le peak de memoire soit inférieur à la mémoire lors des
+        _numberOfPreproBatches = 10; // Semble legit mais je dois trouver un heuristique pour que le peak de memoire soit inférieur à la mémoire lors des
         // Allocate all GPU arrays (That I will reuse for each batch) -> Not sure actally ? Less memory is needed if I realloc it each time but it WILL be slower
         // I'll try first to realloc then optimise if needed
         _preproBatchSizes.resize(_numberOfPreproBatches);
