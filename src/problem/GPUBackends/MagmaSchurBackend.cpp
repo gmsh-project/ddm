@@ -155,6 +155,8 @@ namespace gmshddm
       // I consider only 1 rhs per matrix as a initial estimation
       size_t requiredMemory = this->_ldda * _paddedMatrixSize * _numMatrices * sizeof(Magma_Scalar) + this->_ldda * _numMatrices * sizeof(Magma_Scalar);
       std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
+      std::cout << "Schur memory requirements : " << std::endl;
+      std::cout << this->_lddb << " (ldb) * " << this->_lddb << " (ldb) * " << _numMatrices << " (numMatrices) * " << sizeof(Magma_Scalar) << " (size of Magma_Scalar) / 1e9 = " << (size_t)this->_lddb*(size_t)this->_lddb*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar)/1e9 << " GB for the Schur matrices" << std::endl;
       std::cout << " this->_lda : " << this->_lda << " _numMatrices : " << _numMatrices << std::endl;
       std::cout << " Size of Magma_Scalar : " << sizeof(Magma_Scalar) << std::endl;
       _requiredMemory += requiredMemory;
