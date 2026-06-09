@@ -10,6 +10,46 @@
 #include <limits>
 #include <petsc.h>
 
+struct RAMInfo {
+    double usedGB;
+    double totalGB;
+    double percent;
+};
+
+RAMInfo getRAMInfo() {
+    // --- Get process RSS (current usage) ---
+    long rssKB = 0;
+    {
+        std::ifstream file("/proc/self/status");
+        std::string line;
+        while (std::getline(file, line)) {
+            if (line.rfind("VmRSS:", 0) == 0) {
+                sscanf(line.c_str(), "VmRSS: %ld kB", &rssKB);
+                break;
+            }
+        }
+    }
+
+    // --- Get total system RAM ---
+    long totalKB = 0;
+    {
+        std::ifstream file("/proc/meminfo");
+        std::string line;
+        while (std::getline(file, line)) {
+            if (line.rfind("MemTotal:", 0) == 0) {
+                sscanf(line.c_str(), "MemTotal: %ld kB", &totalKB);
+                break;
+            }
+        }
+    }
+
+    RAMInfo info;
+    info.usedGB  = rssKB  / (1024.0 * 1024.0);
+    info.totalGB = totalKB / (1024.0 * 1024.0);
+    info.percent = (totalKB > 0) ? (100.0 * rssKB / totalKB) : 0.0;
+    return info;
+}
+
 namespace gmshddm 
 {
   namespace problem 
@@ -297,6 +337,11 @@ namespace gmshddm
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
       std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)\n";
       timer.tock();
       // auto now = std::chrono::system_clock::now();
       // auto secs = std::chrono::time_point_cast<std::chrono::seconds>(now);
@@ -529,6 +574,11 @@ namespace gmshddm
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
       std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)\n";
       timer.tock();
       // auto now = std::chrono::system_clock::now();
       // auto secs = std::chrono::time_point_cast<std::chrono::seconds>(now);
@@ -676,7 +726,11 @@ namespace gmshddm
       timer.tock();
       gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
       std::cout << "MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)\n";
       #endif
     }
 
@@ -1107,12 +1161,16 @@ namespace gmshddm
       } else {
         // Allocate the schur array on the gpu ?
 
-        _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_ldb*this->_ldb * _numMatrices);
+        // HSchur will be used for all tem storage
+        // As such it need to be big enough for the biggest (and last) batch !
+        // So I need to to allocate the "last" batch to have enough size for the temp allocations
+
+        
         // Will probably remove them since I also need to cut down on RAM usage
         //_h_A_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_lda * this->_lda * _numMatrices);
         //_h_D_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_ldb * this->_ldb * _numMatrices);
         // Split the computation of the Schur complement into multiple (how much ?) batches 
-        _numberOfPreproBatches = 16; // Semble legit mais je dois trouver un heuristique pour que le peak de memoire soit inférieur à la mémoire lors des
+        _numberOfPreproBatches = 6; // Semble legit mais je dois trouver un heuristique pour que le peak de memoire soit inférieur à la mémoire lors des
         // Allocate all GPU arrays (That I will reuse for each batch) -> Not sure actally ? Less memory is needed if I realloc it each time but it WILL be slower
         // I'll try first to realloc then optimise if needed
         _preproBatchSizes.resize(_numberOfPreproBatches);
@@ -1130,6 +1188,24 @@ namespace gmshddm
 
         _maxBatchSize = _preproBatchSizes[0]; // If there is a remainder, the first batches will be bigger by one matrix, so I can just take the first one to get the max batch size
 
+        size_t mem1 = _maxBatchSize * _ldb * _ldb;
+        size_t mem2 = _maxBatchSize * (this->_lda * this->_lda);
+        size_t schurSize = 0;
+        size_t lastBatchMem;
+        if (mem1 > mem2) {
+          _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), this->_ldb * this->_ldb * _numMatrices);
+          lastBatchMem = mem1;
+        } else {
+          for (size_t batch_num = 0; batch_num < _numberOfPreproBatches - 1; batch_num++){
+            schurSize += _preproBatchSizes[batch_num] * _ldb * _ldb;
+            // The last prepro batch mem pool will be use for the temp memory allocations !
+          }
+          _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), schurSize + mem2);
+          lastBatchMem = mem2;
+          std::cout << "Schur array allocated on CPU with size " << (schurSize + mem2) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+        }
+        std::cout << "Or " << (this->_ldb * this->_ldb * _numMatrices * sizeof(Magma_Scalar)) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+        
         size_t batch_start = 0;
         size_t batch_end = 0;
         size_t currBatchSize;
@@ -1145,8 +1221,8 @@ namespace gmshddm
           magma_malloc( (void**) &_dA_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (void**) &_dX_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
-          _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)this->_lda*(size_t)this->_lda*(size_t)currBatchSize);
-          _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _ASize * currBatchSize);
+          _h_A = _h_Schur + batch_start * this->_ldb * this->_ldb;
+
           size_t nnz = 0;
           size_t nnz_M21 = 0;
           _rhsMatrices = &rhsMatricesSparsified; // Make sure that the order is correct
@@ -1181,7 +1257,7 @@ namespace gmshddm
                 if (row < aSize && col < aSize) {
                   setMagma(_h_A[matrix_num * this->_lda * this->_lda + col * this->_lda + row], vals[kk]);
                 } else if (row >= aSize && col < aSize) {
-                  setMagma(_h_M12[matrix_num * this->_ldb * this->_lda+ col * this->_ldb + (row - aSize)], vals[kk]);
+                  //setMagma(_h_M12[matrix_num * this->_ldb * this->_lda+ col * this->_ldb + (row - aSize)], vals[kk]);
                 }
               }
             }
@@ -1246,7 +1322,8 @@ namespace gmshddm
 
           magma_malloc( (void**) &_dE_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
-          _h_Mult = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (unsigned long long)this->_lda * (unsigned long long)_BSize * (unsigned long long)currBatchSize); // HMult c'est M21
+          memset(_h_A, 0, sizeof(Magma_Scalar) * this->_lda * this->_lda * currBatchSize); // I can reuse h_A for the multiplication, so I need to set it to zero since it's not fully overwritten in the next step
+          _h_Mult = _h_Schur + batch_start * this->_ldb * this->_ldb;
           //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
 
           // Fill the arrays
@@ -1283,7 +1360,6 @@ namespace gmshddm
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magmablas_zlaset(MagmaFull, this->_ldda, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue);
             magma_zsetmatrix( this->_lda, _ldb*currBatchSize, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
-            free(_h_Mult);
             magma_zset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, currBatchSize, _queue );
             //magma_zset_pointer( _dB_array, _d_B, this->_ldda, 0, 0, this->_ldda*_ldb, currBatchSize, _queue );
 
@@ -1296,7 +1372,6 @@ namespace gmshddm
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
             magmablas_claset(MagmaFull, this->_ldda, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue);
             magma_csetmatrix( this->_lda, _ldb*currBatchSize, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
-            free(_h_Mult);
             magma_cset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, currBatchSize, _queue );
             magma_cgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _ASize, _BSize, _dA_array, this->_ldda, _d_Mult_array, this->_ldda, _d_info_array, currBatchSize ,_queue);
             //magma_cgetmatrix(this->_lda, (size_t)_ldb*(size_t)currBatchSize, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
@@ -1306,6 +1381,7 @@ namespace gmshddm
           } else {
             //
           }
+          memset(_h_Mult, 0, sizeof(Magma_Scalar) * (unsigned long long)this->_lda * (unsigned long long)_BSize * (unsigned long long)currBatchSize );
           
           //magma_free(_d_Mult);
           magma_free(_d_A);
@@ -1317,6 +1393,39 @@ namespace gmshddm
           magma_malloc( (magma_ptr*) &_d_ipiv, (size_t)this->_ldb*(size_t)currBatchSize*(size_t)sizeof(magma_int_t) );
           magma_malloc( (magma_ptr*) &_d_A, _lddb * _ldb * currBatchSize * sizeof(Magma_Scalar) );
           magma_malloc( (magma_ptr*) &_d_X, _lddb * this->_lda * currBatchSize * sizeof(Magma_Scalar) );
+
+          _h_M12 = _h_Schur + batch_start * this->_ldb * this->_ldb;
+          
+          #pragma omp parallel for
+          for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
+            size_t global_matrix_num = batch_start + matrix_num;
+            auto id = _ids[global_matrix_num];
+            Mat      matrixPETSC       = (*_systemMatricesPetsc)[id];
+            PetscInt aSize             = _ASizes[global_matrix_num];
+            PetscInt bSize             = _BSizes[global_matrix_num];
+
+            PetscScalar *vals;
+            const PetscInt    *ia, *ja;
+            PetscInt nrows;
+            PetscBool    done;
+            MatSeqAIJGetArray(matrixPETSC, &vals);
+            MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+            for (PetscInt row = 0; row < nrows; row++) {
+              if (row >= aSize + bSize) break; // nothing below interests us
+
+              for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
+                PetscInt col = ja[kk];
+                if (row < aSize && col < aSize) {
+                  //setMagma(_h_A[matrix_num * this->_lda * this->_lda + col * this->_lda + row], vals[kk]);
+                } else if (row >= aSize && col < aSize) {
+                  setMagma(_h_M12[matrix_num * this->_ldb * this->_lda+ col * this->_ldb + (row - aSize)], vals[kk]);
+                }
+              }
+            }
+
+            MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+            MatSeqAIJRestoreArray(matrixPETSC, &vals);
+          }
           
           //magma_malloc( (magma_ptr*) &_d_M21, _lddb * this->_lda * currBatchSize * sizeof(Magma_Scalar) );
 
@@ -1343,7 +1452,8 @@ namespace gmshddm
           } else {
             //
           }
-
+          Magma_Scalar* schurBatch = _h_Schur + batch_start * this->_ldb * this->_ldb;
+          memset(schurBatch, 0, sizeof(Magma_Scalar) * this->_lda * this->_ldb * currBatchSize);
           magma_free(_d_Mult);
           magma_free(_d_X);
 
@@ -1485,9 +1595,9 @@ namespace gmshddm
           magma_free(_dD_array);
           //magma_free(_dD_inv_array);
           magma_free(_d_ipiv_array);
-          free(_h_A);
+          //free(_h_A);
           //free(_h_D);
-          free(_h_M12);
+          //free(_h_M12);
         }
         magma_malloc( (magma_ptr*) &_d_A, _lddb * _ldb * _numMatrices * sizeof(Magma_Scalar) );
         magma_malloc( (magma_ptr*) &_d_ipiv, (size_t)this->_ldb*(size_t)_numMatrices*(size_t)sizeof(magma_int_t) );
@@ -1545,6 +1655,11 @@ namespace gmshddm
       #endif
       std::cout << "MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       timer.tock();
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)\n";
       gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
@@ -1620,7 +1735,11 @@ namespace gmshddm
           hipMemGetInfo(&freeMem, &totalMem);
           #endif
           std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-
+          RAMInfo ram = getRAMInfo();
+          std::cout << std::fixed << std::setprecision(2);
+          std::cout << "RAM usage : " << ram.usedGB  << " GB"
+          << " / "          << ram.totalGB << " GB"
+          << " ("           << ram.percent << "%)\n";
           magma_free(_d_M12);
 
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
@@ -1824,7 +1943,11 @@ namespace gmshddm
             hipMemGetInfo(&freeMem, &totalMem);
             #endif
             std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-            
+            RAMInfo ram = getRAMInfo();
+            std::cout << std::fixed << std::setprecision(2);
+            std::cout << "RAM usage : " << ram.usedGB  << " GB"
+            << " / "          << ram.totalGB << " GB"
+            << " ("           << ram.percent << "%)\n";
             magma_free(_d_M12);
           } else if constexpr(std::is_same_v<T_Scalar, double>) {
             //
@@ -1871,6 +1994,11 @@ namespace gmshddm
       } else {
         std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_maxBatchSize * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
       }
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)\n";
       std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
@@ -2048,7 +2176,11 @@ namespace gmshddm
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
       std::cout << "MagmaSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)\n";
       std::cout << " - Gread allocated" << std::endl;
       timer.tock();
       gmshfem::msg::info << "allocateGread executed in " << timer << " s" << gmshfem::msg::endl;
