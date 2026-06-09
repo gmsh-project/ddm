@@ -90,6 +90,14 @@ namespace gmshddm
       std::set< unsigned int > _physicalSourceTerms;
       std::set< unsigned int > _artificialSourceTerms;
       std::set< unsigned int > _algebraicArtificialSourceTerms;
+      using RhsPreSolveCallback = std::function<void(unsigned idom, unsigned numRHS, Mat b)>;
+
+      // Ordered collection of callbacks invoked per subdomain in
+      // _solveAllVolumeAndExtractRhs, right after RHS columns are assembled
+      // into Mat b but before KSPMatSolve. Each receives (idom, numRHS, b)
+      // and may modify b in-place. Callbacks execute in registration order.
+      std::vector<RhsPreSolveCallback> _rhsPreSolveCallbacks;
+
 
       struct {
         std::unordered_map< unsigned, Vec > incomingGVolume;
@@ -244,6 +252,13 @@ namespace gmshddm
         return this->algebraicHelpers.iterationOperator;
       }
       void forceUpdateMatricesInSubdomainSolvers(double* assemblyTime, double* kspSetupTime);
+
+      void addRhsPreSolveCallback(RhsPreSolveCallback cb) {
+        _rhsPreSolveCallbacks.push_back(std::move(cb));
+      }
+      void clearRhsPreSolveCallbacks() {
+        _rhsPreSolveCallbacks.clear();
+      }
 
       unsigned int numberOfIterations() const;
 

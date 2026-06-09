@@ -2957,6 +2957,10 @@ namespace gmshddm
           PetscCall(VecDestroy(&localrhs));
         }
         PetscLogEventEnd(g_logEvents.volRhsLoop, 0, 0, 0, 0);
+        // Allow user callbacks to override/modify RHS columns before solve
+        for(auto &cb : _rhsPreSolveCallbacks) {
+          cb(idom, numRhs, b);
+        }
         PetscLogEventBegin(g_logEvents.volSolve, 0, 0, 0, 0);
         timeFact.tick();
         PetscCall(KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), b, x));
