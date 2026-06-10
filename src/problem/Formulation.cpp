@@ -103,7 +103,18 @@ namespace gmshddm
 
       case GPUBackendType::MAGMASCHUR:
       #ifdef HAVE_MAGMA
-        _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank(), false);
+        _gpuBackend->usesSchur = true;
+        break;
+      #else
+        _gpuBackendType = GPUBackendType::NONE;
+        gmshfem::msg::warning << "GMSHDDM hasn't been compiled with MAGMA but MAGMASCHUR GPU backend was selected. GPU support won't be used." << gmshfem::msg::endl;
+        break;
+      #endif
+
+      case GPUBackendType::MAGMASCHURBATCH:
+      #ifdef HAVE_MAGMA
+        _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank(), true);
         _gpuBackend->usesSchur = true;
         break;
       #else
@@ -1378,7 +1389,7 @@ namespace gmshddm
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
-          if (_gpuBackendType == GPUBackendType::MAGMASCHUR) {
+          if (_gpuBackend->usesSchur) {
             _matsPetsc[idom] = _volume[idom]->getPETScLHS();
           } else {
             _volume[idom]->getLHS(_mats[idom]);
@@ -1408,7 +1419,7 @@ namespace gmshddm
 
         bool mem = false;
 
-        if (_gpuBackendType == GPUBackendType::MAGMASCHUR) {
+        if (_gpuBackend->usesSchur) {
           mem = _gpuBackend->uploadLocalSystemMatrices(_matsPetsc, algebraicHelpers.myDoms, _indices);
         } else {
           mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);

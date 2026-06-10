@@ -53,7 +53,7 @@ namespace gmshddm
 
         using Magma_Scalar = typename MagmaSchurTypes<T_Scalar>::Magma_Scalar;
         using Magma_Pointer = typename MagmaSchurTypes<T_Scalar>::Magma_Pointer;
-        MagmaSchurBackend(int MPI_RANK);
+        MagmaSchurBackend(int MPI_RANK, bool batchPreprocessing);
         ~MagmaSchurBackend();
         
         void setMagma(Magma_Scalar& dst, const PetscScalar& v);
@@ -160,7 +160,7 @@ namespace gmshddm
         Vec _d_X_Petsc;
         Vec _d_B_Petsc;
 
-        bool _batchPreprocessing = true;
+        bool _batchPreprocessing;
         size_t _maxBatchSize = 0;
 
         Magma_Scalar **_d_Mult_array = NULL;
