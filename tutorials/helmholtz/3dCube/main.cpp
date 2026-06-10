@@ -37,6 +37,7 @@ using namespace gmshfem::post;
 
 int main(int argc, char **argv)
 {
+
   GmshDdm gmshDdm(argc, argv);
   double pi = 3.14159265359;
 
@@ -65,6 +66,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(kIn, "kIn");
   gmshDdm.userDefinedParameter(order, "order");
   std::string gauss = "Gauss10";
+  gauss = "Gauss" + std::to_string(2*order + 1);
   gmshDdm.userDefinedParameter(gauss, "gauss");
   gmshDdm.userDefinedParameter(backend, "backend");
   gmshDdm.userDefinedParameter(gpumres, "gpumres");
@@ -137,8 +139,9 @@ int main(int argc, char **argv)
 
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
-  bool loadMesh = (loadmesh != 0);
+  
   gmshDdm.userDefinedParameter(loadmesh, "loadmesh");
+  bool loadMesh = (loadmesh != 0);
 
   auto rank = mpi::getMPIRank();
 
@@ -218,8 +221,14 @@ int main(int argc, char **argv)
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
 
+  auto alphaS = ScalarType(0.7, 0.0);
+  auto alphadS = ScalarType(cos(M_PI / 4), -sin(M_PI / 4));
+
+  auto S = im * k * alphaS;
+  auto dS = im / (2.0 * k) * alphadS;
+
   // Add terms to the formulation
-#pragma omp parallel for
+//#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
     // VOLUME TERMS
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
@@ -228,8 +237,8 @@ int main(int argc, char **argv)
 
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
-      formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
-      formulation(i).integral(formulation.artificialSource(-g(j, i)), tf(u(i)), sigma(i, j), gauss);
+      formulation(i).integral(-S * dof(u(i)), tf(u(i)), sigma(i, j), gauss);
+      formulation(i).integral(dS * grad(dof(u(i))), grad(tf(u(i))), sigma(i, j), gauss);
 
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(-dof(g(i, j)), tf(u(i)), sigma(i, j), gauss));
     }
@@ -237,8 +246,8 @@ int main(int argc, char **argv)
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i).integral(formulation.artificialSource(g(j, i)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i).integral(2. * im * k * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(-2. * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
 
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
@@ -299,9 +308,9 @@ int main(int argc, char **argv)
   gmshfem::msg::info << "Number of physical DOFs: " << physDofs << gmshfem::msg::endl;
 
   if (sources.size() > 1)
-    formulation.solveAllAlgebraically(1e-6, iterMax, true, false);
+    formulation.solveAllAlgebraically(1e-4, iterMax, true, false);
   else
-    formulation.solve("gmres", 1e-6, iterMax, true);
+    formulation.solve("gmres", 1e-4, iterMax, true);
 
   if (saveSolution){
     if (sources.size() > 1)
