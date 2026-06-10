@@ -77,7 +77,7 @@ namespace gmshddm
 
 
     template< class T_Scalar >
-    MagmaSchurBackend<T_Scalar>::MagmaSchurBackend(int MPI_RANK)
+    MagmaSchurBackend<T_Scalar>::MagmaSchurBackend(int MPI_RANK, bool batchPreprocessing)
     {
       #ifdef HAVE_MAGMA
       
@@ -105,6 +105,14 @@ namespace gmshddm
       if (settedDeviceID != myDeviceID) {
         throw gmshfem::common::Exception("MAGMA device ID mismatch");
       }
+
+      if (batchPreprocessing) {
+        std::cout << "Batch preprocessing enabled : will do the preprocessing in batches to reduce memory usage but it will increase the preprocessing time" << std::endl;
+      } else {
+        std::cout << "Batch preprocessing disabled : will do the preprocessing in one batch, this is faster but can lead to out of memory errors for large problems" << std::endl;
+      }
+
+      _batchPreprocessing = batchPreprocessing;
       
       #endif // HAVE_MAGMA
     }
