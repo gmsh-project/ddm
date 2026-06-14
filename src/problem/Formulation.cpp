@@ -20,6 +20,8 @@
 #include <gmshfem/VectorFactory.h>
 
 #include <regex>
+#include <set>
+#include <utility>
 #include <gmshfem/SolverMonitor.h>
 #include "FormulationAPI.h"
 #include "SwapOperator.h"
@@ -845,6 +847,24 @@ namespace gmshddm
         std::vector< MPI_Status > status;
         std::vector< std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > > > dofKeys;
 
+        // The (idom, j, fieldIdx) tag encoding below is O(nDom^2) and overflows the MPI
+        // tag space (MPI_TAG_UB; on OFI/Slingshot it is well under 2^31) at large nDom,
+        // crashing the DOF exchange. Compute the tag in 64-bit and, only when it would
+        // exceed MPI_TAG_UB, reduce it modulo (MPI_TAG_UB+1). The reduction is collision-
+        // free when each rank owns a single subdomain (a rank pair then exchanges exactly
+        // one interface = nFields consecutive tags); seenRecvTags below detects (and throws
+        // on) the only unsafe case -- a collision with multiple subdomains per rank.
+        int *tagUBattr = nullptr, tagUBflag = 0;
+        MPI_Comm_get_attr(MPI_COMM_WORLD, MPI_TAG_UB, &tagUBattr, &tagUBflag);
+        const unsigned long long tagUB =
+          (tagUBflag && tagUBattr) ? static_cast< unsigned long long >(*tagUBattr) : 32767ULL;
+        auto boundedTag = [&](unsigned long long a, unsigned long long b, unsigned long long f) -> int {
+          const unsigned long long raw = (a * static_cast< unsigned long long >(size()) + b)
+                                         * static_cast< unsigned long long >(sortedFields.size()) + f;
+          return static_cast< int >(raw <= tagUB ? raw : raw % (tagUB + 1ULL));
+        };
+        std::set< std::pair< int, int > > seenRecvTags; // (sourceRank, recvTag) uniqueness guard
+
         for(auto recv : {true, false}) {
           unsigned int currentSubdomain = 0;
           unsigned int currentInterface = 0;
@@ -871,12 +891,15 @@ namespace gmshddm
                   std::vector< gmshfem::dofs::RawDof > dofs;
                   // get dofs
                   (*fieldPtr)(idom, j).getUnknownDofVector(dofs);
-                  // MPI tags encode (idom, j, fieldIdx) to avoid collisions when a rank owns multiple subdomains
-                  int sendTag = static_cast< int >((idom * size() + j) * sortedFields.size() + fieldIdx);
-                  int recvTag = static_cast< int >((j * size() + idom) * sortedFields.size() + fieldIdx);
+                  // MPI tags encode (idom, j, fieldIdx); bounded to MPI_TAG_UB (see above).
+                  int sendTag = boundedTag(idom, j, fieldIdx);
+                  int recvTag = boundedTag(j, idom, fieldIdx);
                   if(recv) {
                     dofKeys[currentSubdomain][currentInterface][currentField]->resize(dofs.size());
                     if(dofs.size()) {
+                      if(!seenRecvTags.insert({static_cast< int >(mpi::rankOfSubdomain(j)), recvTag}).second) {
+                        throw gmshfem::common::Exception("DDM DOF-exchange MPI tag collision after MPI_TAG_UB reduction: a rank owns multiple subdomains whose interfaces collide under the bounded tag. Use one subdomain per rank, or extend the tag scheme.");
+                      }
                       gmshfem::msg::debug << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << recvTag << " size=" << dofs.size() << gmshfem::msg::endl;
                       MPI_Request req;
                       MPI_Irecv(&(*dofKeys[currentSubdomain][currentInterface][currentField])[0], dofs.size(), MPI_DOF, mpi::rankOfSubdomain(j), recvTag, MPI_COMM_WORLD, &req);
