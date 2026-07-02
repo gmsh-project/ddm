@@ -421,6 +421,14 @@ namespace gmshddm
       //std::cout << std::endl;
 
       std::cout << "A Size : " << _ASize << " B Size : " << _BSize << std::endl;
+      size_t meanASize = 0;
+      size_t meanBSize = 0;
+      for (size_t i = 0; i < _numMatrices; i++){
+        meanASize += _ASizes[i];
+        meanBSize += _BSizes[i];
+      }
+
+      std::cout << "Mean A Size : " << meanASize / _numMatrices << " Mean B Size : " << meanBSize / _numMatrices << std::endl;
 
       // Get the A matrices
 
