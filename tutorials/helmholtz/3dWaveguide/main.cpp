@@ -126,7 +126,7 @@ int main(int argc, char **argv)
   // }
 
   std::vector< std::tuple< double, double, double > > sources;
-  sources.emplace_back(Lx*0.5, Ly*0.5, Lz*0.5);
+  sources.emplace_back(Lx*0.5, Ly*0.5, 0.1);
 
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
@@ -140,33 +140,14 @@ int main(int argc, char **argv)
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
     std::cout << "Rank " << rank << " will generate mesh with nDom = " << nDom << std::endl;
   }
+
+  gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
+  gmshddm::common::Options::instance()->nDom = nDom;
   
   if(mustGenerate && rank == 0) {
     // Define mesh step, independantly of the partition type
     example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, false); //false -> Coarse before partition idk what it does
     std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
-  }
-
-  gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
-  gmshddm::common::Options::instance()->nDom = nDom;
-
-  // OMEGA CURSED SHIT TO FIX ONE DAY AND I WILL I SWEAR
-
-  if (rank == 0 && !fullMesh){
-    gmsh::clear();
-  
-    for (size_t i = 0; i < mpi::getMPISize(); ++i){
-      for (size_t j = 0; j < nDom; ++j) {
-        if (gmshddm::mpi::rankOfSubdomain(j) == i) {
-          std::string fileName = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order) + "_" + std::to_string(j+1) + ".msh";
-          gmsh::merge(fileName);
-          std::remove(fileName.c_str());
-        }
-      }
-      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-      gmsh::write(meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh");
-      gmsh::clear();
-    }
   }
 
   if (rank == 0) 
@@ -227,7 +208,7 @@ int main(int argc, char **argv)
   std::cout << "InterfaceField constructor done" << std::endl;
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
+  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend);
 
   ScalarType im(0., 1.);
 
@@ -264,6 +245,15 @@ int main(int argc, char **argv)
     formulation(i).setCurrentRHS(0);
     formulation.physicalSourceTerm(formulation(i).integral(exp<ScalarType>(im * k * (cos<ScalarType>(pi/4)*x<ScalarType>() + sin<ScalarType>(pi/4)*y<ScalarType>())), tf(u(i)), gammaSource(i), gauss));
   }
+
+  // int srcIdx = 0;
+  // for(const auto &src : mesh->getAllSources()) {
+  //   for(unsigned int i = 0; i < nDom; ++i) {
+  //     formulation(i).setCurrentRHS(srcIdx);
+  //     formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
+  //   }
+  //   srcIdx++;
+  // }
   
   std::cout << "Terms added to the formulation" << std::endl; // Suprisingly fast
 
@@ -296,7 +286,7 @@ int main(int argc, char **argv)
   }*/
   int iterMax = 1000000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve("gmres", 1e-6, iterMax, true);
+  formulation.solve("gmres", 1e-4, iterMax, true);
 
   if (saveSolution){
     // gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
