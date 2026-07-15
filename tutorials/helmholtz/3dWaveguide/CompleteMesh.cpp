@@ -50,7 +50,7 @@ namespace example
     }
 
     _gammaSource = gmshddm::domain::Subdomain(ndom);
-    gmshfem::domain::Domain gammaSourceFull = gmshfem::domain::Domain("gamma_source");
+    gmshfem::domain::Domain gammaSourceFull = gmshfem::domain::Domain("gammaSrc");
     for(unsigned d = 0; d < ndom; ++d) {
       _gammaSource(d) = gmshfem::domain::Domain();
       for (auto entity: gammaSourceFull)
@@ -64,7 +64,7 @@ namespace example
 
     _interfaces = gmshddm::domain::Interface::buildInterface(_topology);
 
-    // Use all sources
+    // //Use all sources
     // gmsh::vectorpair sources;
     // gmsh::model::getPhysicalGroups(sources, 0);
     // for(auto source : sources) {
@@ -157,7 +157,7 @@ namespace example
     gmsh::model::geo::synchronize();
     gmsh::model::addPhysicalGroup(3, {volume}, 1, "omega");
     gmsh::model::addPhysicalGroup(2, {surfaces[1], surfaces[2], surfaces[3], surfaces[4], surfaces[5]}, 2, "gamma");
-    gmsh::model::addPhysicalGroup(2, {surfaces[0]}, -1, "gamma_source");
+    gmsh::model::addPhysicalGroup(2, {surfaces[0]}, -1, "gammaSrc");
     gmsh::model::geo::synchronize();
 
 
@@ -183,11 +183,11 @@ namespace example
     // save all, as partitioning will create some entities without physical groups
     gmsh::option::setNumber("Mesh.SaveAll", 1);
     //gmsh::option::setNumber("Mesh.SaveFullBrep", 0);
-    if (fullMesh) {
-      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
-    } else {
-      gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
-    }
+    // if (fullMesh) {
+    //   gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 0);
+    // } else {
+    //   gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
+    // }
 
     //gmsh::model::mesh::setOrder(3);
     //gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
@@ -200,15 +200,55 @@ namespace example
       gmsh::model::mesh::createFaces();
     }
 
-    gmsh::model::mesh::partition(nDoms);
+    size_t partX, partY, partZ;
+    if (nDoms % 4 == 0) {
+      partX = 2;
+      partY = 2;
+      partZ = nDoms / 4;
+    } else if (nDoms % 3 == 0) {
+      partX = 3;
+      partY = 1;
+      partZ = nDoms / 3;
+    } else if (nDoms % 2 == 0) {
+      partX = 2;
+      partY = 1;
+      partZ = nDoms / 2;
+    } else {
+      partX = 1;
+      partY = 1;
+      partZ = nDoms;
+    }
+
+    gmsh::plugin::setNumber("SimplePartition", "NumSlicesX", partX);
+    gmsh::plugin::setNumber("SimplePartition", "NumSlicesY", partY);
+    gmsh::plugin::setNumber("SimplePartition", "NumSlicesZ", partZ);
+
+    gmsh::plugin::run("SimplePartition");
+
+    //gmsh::model::mesh::partition(nDoms);
+
     if(partitionCoarse) {
       gmsh::model::mesh::refine();
 
       gmsh::model::mesh::createEdges();
       gmsh::model::mesh::createFaces();
     }
-    //gmsh::model::mesh::generateOverlapForEntity(3, volume);
-    gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + ".msh");
+    if (fullMesh) {
+      gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + ".msh");
+    } else {
+      std::vector< std::vector< int > > partitions;
+      for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
+        partitions.push_back({});
+      }
+      // Horrible 
+      for (size_t i = 0; i < nDoms; i++){
+        partitions[gmshddm::mpi::rankOfSubdomain(i)].push_back(i + 1);
+      }
+      for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
+        gmsh::model::mesh::writePartitions(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh", partitions[i]);
+      }
+    }
+
     gmsh::clear();
   }
 
