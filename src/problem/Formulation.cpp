@@ -805,14 +805,14 @@ namespace gmshddm
             }
 
             if(it->second == nullptr) {
-              throw gmshfem::common::Exception("Unable to match the interface field '" + it->first->name() + "' with another interface field; give it manally");
+              throw gmshfem::common::Exception("Unable to match the interface field '" + it->first->name() + "' with another interface field; provide it manually");
             }
           }
         }
       }
 
       // ******************************************************
-      // Initialize Kyrlov solver (compute b of (I-A) g^n = b)
+      // Initialize Krylov solver (compute b of (I-A) g^n = b)
       // ******************************************************
       _physicalCommutator = true;
       _artificialCommutator = false;
@@ -1021,7 +1021,7 @@ namespace gmshddm
                     }
 
                     auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
-                    #warning "Investigate this error happening with reduced BREP in gmsh ?"
+                    // TODO: Investigate this failure with reduced BREP in Gmsh.
                     if(itFind == dofKeys[currentSubdomain][currentInterface][currentField]->end()) {
                       //gmshfem::msg::error << "Unable to find the corresponding interface" << gmshfem::msg::endl;
                     }
