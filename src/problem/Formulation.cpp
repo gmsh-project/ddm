@@ -19,6 +19,7 @@
 #include <gmshfem/Vector.h>
 #include <gmshfem/VectorFactory.h>
 
+#include <limits>
 #include <regex>
 #include <set>
 #include <utility>
@@ -148,7 +149,7 @@ namespace gmshddm
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< gmshfem::problem::Formulation< T_Scalar > * > &volume, const std::vector< std::map< unsigned int, gmshfem::problem::Formulation< T_Scalar > * > > &surface) :
       _name(name), _volume(volume), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
     {
-      #warning "Still usable ?"
+      // TODO: Confirm whether this ownership-transferring constructor is still needed.
     }
 
     template< class T_Scalar >
@@ -231,7 +232,7 @@ namespace gmshddm
     {
       auto it = _interfaceMapping.find(fieldTag);
       if(it == _interfaceMapping.end()) {
-        gmshfem::msg::debug << "There is any mapping for the field tagged '" << fieldTag << "'" << gmshfem::msg::endl;
+        gmshfem::msg::debug << "There is no mapping for the field tagged '" << fieldTag << "'" << gmshfem::msg::endl;
         return vector;
       }
       gmshfem::algebra::Vector< T_Scalar > newVector(vector.size());
