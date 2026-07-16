@@ -578,10 +578,8 @@ namespace gmshddm
       MatAssemblyEnd(X, MAT_FINAL_ASSEMBLY);
 
 
-      Vec Yref, Ytest;
-      Vec Y2;
+      Vec Yref, Y2;
       VecDuplicate(x, &Yref);
-      VecDuplicate(x, &Ytest);
       VecDuplicate(x2, &Y2);
       VecGetSize(x, &globSize);
       Mat A;
@@ -628,7 +626,6 @@ namespace gmshddm
       MatVectProductImpl<T_Scalar>(A, x2, Y2, true);
       MatMatProductImpl<T_Scalar>(A, X, AX, true);
       VecView(x, PETSC_VIEWER_STDOUT_WORLD);
-      VecView(Ytest, PETSC_VIEWER_STDOUT_WORLD);
       MatView(X, PETSC_VIEWER_STDOUT_WORLD);
       MatView(AX, PETSC_VIEWER_STDOUT_WORLD);
 
@@ -653,7 +650,6 @@ namespace gmshddm
       VecDestroy(&x);
       VecDestroy(&x2);
       VecDestroy(&Yref);
-      VecDestroy(&Ytest);
       VecDestroy(&Y2);
 
       MatDestroy(&X);
