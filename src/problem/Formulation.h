@@ -131,7 +131,7 @@ namespace gmshddm
         // Iteration operator: A = scatter ∘ swap
         Mat iterationOperator = nullptr;
 
-        // Custom KSP instead of gmshFEM, to customiez subdomain solver
+        // Custom KSP instead of gmshFEM, to customize the subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
 
         // Cached volume indices for KSP reuse (avoid recomputing every call)
