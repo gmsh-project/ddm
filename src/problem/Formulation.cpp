@@ -1165,7 +1165,7 @@ namespace gmshddm
     {
       // sameMatrixWithArtificialAndPhysicalSources could be automatically set
       // to true if bilinear terms of volume formulations do not use the
-      // physical/artifical commutator and if there are no non-homogeneous
+      // physical/artificial commutator and if there are no non-homogeneous
       // Dirichlet BCs
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
@@ -1258,7 +1258,6 @@ namespace gmshddm
 
 
       // Call the AbstractIterativeSolver object
-      gmshfem::msg::print << "Has a monitor ? " << (_monitor.get() != nullptr) << gmshfem::msg::endl;
       solver.solve(A, X, Y, RHS, tolerance, iterMax, _monitor.get());
       _numberOfIterations = solver.absoluteResidual().size();
 
@@ -1340,6 +1339,7 @@ namespace gmshddm
             VecAYPX(X, 1.0, localPhysicalSol);
             _volume[idom]->loadPETScSolution(X);
             MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
+            VecDestroy(&X);
             /*_volumeSols[idom] = X;
           Vec rhs0;
           MatDenseGetColumnVecRead(localPhysicalSol, 0, &rhs0);
@@ -1398,7 +1398,7 @@ namespace gmshddm
     {
       // sameMatrixWithArtificialAndPhysicalSources could be automatically set
       // to true if bilinear terms of volume formulations do not use the
-      // physical/artifical commutator and if there are no non-homogeneous
+      // physical/artificial commutator and if there are no non-homogeneous
       // Dirichlet BCs
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
@@ -1651,6 +1651,7 @@ namespace gmshddm
   
       // Compute sub matrices then disable bilinear terms (to assemble only RHS)
       for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) continue;
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -1663,7 +1664,6 @@ namespace gmshddm
       }
 
 
-      gmshfem::algebra::Vector< T_Scalar > vec(globSize);
       std::vector< PetscInt > aiVector(globSize);
       for(size_t i = 0ULL; i < static_cast<size_t>(globSize); ++i) {
         aiVector[i] = i;
@@ -1676,7 +1676,6 @@ namespace gmshddm
       std::vector< T_Scalar > a;
       a.reserve(globSize);
 
-      std::vector<PetscScalar> zeros(globSize, 0);
       // Init RHS vector
       VecSet(X, 0.0);
       VecSetValue(X, 0, 1.0, INSERT_VALUES);
@@ -1723,10 +1722,15 @@ namespace gmshddm
       }
 
       for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) continue;
         _activateBilinear(idom);
       }
 
       VecScatterDestroy(&ctx);
+      MatDestroy(&A);
+      VecDestroy(&X);
+      VecDestroy(&Y);
+      VecDestroy(&Y_seq);
 
 
       gmshfem::algebra::MatrixCCS< T_Scalar > mat(std::move(ai), std::move(aj), std::move(a));
@@ -1800,6 +1804,7 @@ namespace gmshddm
   
       // Compute sub matrices then disable bilinear terms (to assemble only RHS)
       for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) continue;
         _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
         _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -1858,10 +1863,16 @@ namespace gmshddm
       
 
       for(auto idom = 0ULL; idom < size(); ++idom) {
+        if(!mpi::isItMySubdomain(idom)) continue;
         _activateBilinear(idom);
       }
 
       VecScatterDestroy(&ctx);
+      MatDestroy(&Yblock);
+      MatDestroy(&ID);
+      MatDestroy(&A);
+      VecDestroy(&Y);
+      VecDestroy(&Y_seq);
       gmshfem::algebra::MatrixCCS< T_Scalar > mat(std::move(ai), std::move(aj), std::move(a));
 
       time.tock();
@@ -1900,8 +1911,6 @@ namespace gmshddm
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
-
-      PetscLogEvent volrhs, solve;
 
       gmshfem::common::Timer time, timeFact;
       time.tick();
@@ -2456,7 +2465,7 @@ namespace gmshddm
                   }
 
                   auto itFind = std::find_if(dofKeys[currentSubdomain][currentInterface][currentField]->begin(), dofKeys[currentSubdomain][currentInterface][currentField]->end(), [&](const gmshfem::dofs::RawDofKey &other) { return myDofs[i].numType == other.numType && myDofs[i].entity == other.entity; });
-#warning "Investigate this error happening with reduced BREP in gmsh ?"
+                  // TODO: Investigate this failure with reduced BREP in Gmsh.
                   if(itFind == dofKeys[currentSubdomain][currentInterface][currentField]->end()) {
                     //gmshfem::msg::error << "Unable to find the corresponding interface" << gmshfem::msg::endl;
                   }
@@ -2489,11 +2498,8 @@ namespace gmshddm
 
       if (!_isAlgebraic()) {
         throw gmshfem::common::Exception("This method is only available for algebraic formulations.");
-        _fromPetscToInterfaceFields(g);
       }
-      if (_isAlgebraic()) {
-        PetscCallVoid(_fromPetscToAlgebraicRHS(g));
-      }
+      PetscCallVoid(_fromPetscToAlgebraicRHS(g));
       
       for(auto idom = 0ULL; idom < size(); ++idom) {
         if(mpi::isItMySubdomain(idom)) {
@@ -2507,9 +2513,7 @@ namespace gmshddm
           _volume[idom]->setRHSToZero();
           _volume[idom]->assemble();
           Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
-          if(_isAlgebraic()) {
-            VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
-          }
+          VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
           VecDestroy(&rhs);
           _volume[idom]->solve(true);
           if(sameMatrixWithArtificialAndPhysicalSources) {
@@ -3113,20 +3117,6 @@ namespace gmshddm
       std::sort(sortedFields.begin(), sortedFields.end(),
                 [](const auto *a, const auto *b) { return a->name() < b->name(); });
 
-      // DEBUG: look at where the fields start
-      unsigned myOffset = 0;
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) continue;
-        for(auto *fieldPtr : sortedFields) {
-          for(unsigned j : _topology[idom]) {
-            if(!(*fieldPtr).isDefined(idom, j)) continue;
-            if(!(*fieldPtr).isDefined(j, idom)) continue;
-            auto &field = (*fieldPtr)(idom, j);
-            myOffset += field.numberOfUnknownDofs();
-          }
-        }
-      }
-
       // Build the interface field counter (map the pointers into unsigned)
       for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
         unsigned val = algebraicHelpers.fieldInterfaceIndices.size();
@@ -3140,21 +3130,6 @@ namespace gmshddm
             gmshfem::algebra::MatrixCRS< T_Scalar > A;
             _volume[idom]->getLHS(A);
 
-
-            // Eliminate useless entries from the sparse matrix
-            std::set<unsigned long long> interfaceDofSet;
-            for(auto *fieldPtr : sortedFields) {
-              for(unsigned j : _topology[idom]) {
-                if(!(*fieldPtr).isDefined(idom, j)) continue;
-                if(!(*fieldPtr).isDefined(j, idom)) continue;
-                auto &field = (*fieldPtr)(idom, j);
-                for(auto [dofPtr, val] : field) {
-                  if(dofPtr->type() == gmshfem::dofs::Type::Unknown) {
-                    interfaceDofSet.insert(dofPtr->numDof() - 1);
-                  }
-                }
-              }
-            }
             std::vector<unsigned long long> interfaceDofVec;
             for(auto *fieldPtr : sortedFields) {
               for(unsigned j : _topology[idom]) {
@@ -3332,7 +3307,6 @@ namespace gmshddm
                 }
                 auto jrank = mpi::rankOfSubdomain(j);
                 auto &fieldij = (*fieldPtr)(idom, j);
-                auto &fieldji = (*fieldPtr)(j, idom);
                 keysToSend[jrank].push_back(std::vector< unsigned long long >(2 * fieldij.numberOfUnknownDofs()));
                 keysToReceive[jrank].push_back(std::vector< unsigned long long >(2 * fieldij.numberOfUnknownDofs()));
                 auto &sendTab = keysToSend[jrank].back();
@@ -3697,9 +3671,6 @@ namespace gmshddm
     PetscErrorCode Formulation< T_Scalar >::_setupSubdomainKSP()
     {
       PetscFunctionBeginUser;
-
-      PetscLogEvent generate_is;
-      //PetscLogEventRegister("DDMSetupIS", 0, &generate_is);
 
       for (unsigned idom = 0; idom < size(); ++idom) {
         if (mpi::isItMySubdomain(idom)) {
