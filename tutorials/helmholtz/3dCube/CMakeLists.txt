@@ -97,7 +97,13 @@ else()
   endif()
 endif()
 
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
+
+#SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=thread") 
+#SET(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fsanitize=thread")
+
 include_directories(${EXTRA_INCS})
+
 
 
 add_executable(tuto main.cpp CompleteMesh.cpp ${EXTRA_INCS})

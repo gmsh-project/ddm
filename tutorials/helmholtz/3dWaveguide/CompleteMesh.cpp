@@ -5,6 +5,7 @@
 #include <gmshfem/Post.h>
 #include <gmshddm/Subdomain.h>
 #include <gmshddm/Interface.h>
+#include <chrono>
 
 namespace example
 {
@@ -80,7 +81,7 @@ namespace example
       gmshfem::msg::info << "All ranks are done constructing mesh object of type CompleteMesh." << gmshfem::msg::endl;
   }
 
-  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDoms, unsigned order, bool fullMesh, bool partitionCoarse)
+  void CompleteMesh::generate(std::string name, std::variant<double, AbstractMesh::DensityCallback> lcOrCallback, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned nDoms, unsigned order, bool fullMesh, bool simplePart)
   {
 
     double lc;
@@ -88,16 +89,10 @@ namespace example
     bool useCallback = false;
     if(lcOrCallback.index() == 0) {
       lc = std::get< double >(lcOrCallback);
-      if (partitionCoarse)
-        lc = lc * 2;
     }
     else {
       useCallback = true;
       lcCallback = std::get< AbstractMesh::DensityCallback >(lcOrCallback);
-      if (partitionCoarse)
-        lcCallback = [lcCallback](double x, double y, double z, int dim, int tag, int entity) {
-          return lcCallback(x, y, z, dim, tag, entity) * 2;
-        };
       lc = lcCallback(0, 0, 0.0, 0, 0, 0);
       gmshfem::msg::info << "Default lc is set to " << lc << gmshfem::msg::endl;
     }
@@ -195,58 +190,60 @@ namespace example
     gmsh::model::mesh::setOrder(order);
 
     // If partitionCoarse, we create edges after partitioning + refining
-    if(!partitionCoarse) {
-      gmsh::model::mesh::createEdges();
-      gmsh::model::mesh::createFaces();
-    }
+    gmsh::model::mesh::createEdges();
+    gmsh::model::mesh::createFaces();
 
-    size_t partX, partY, partZ;
-    if (nDoms % 4 == 0) {
-      partX = 2;
-      partY = 2;
-      partZ = nDoms / 4;
-    } else if (nDoms % 3 == 0) {
-      partX = 3;
-      partY = 1;
-      partZ = nDoms / 3;
-    } else if (nDoms % 2 == 0) {
-      partX = 2;
-      partY = 1;
-      partZ = nDoms / 2;
+    // Measure partition time
+
+    auto startPartition = std::chrono::high_resolution_clock::now();
+
+    if (simplePart) {
+      size_t partX, partY, partZ;
+      if (nDoms % 4 == 0) {
+        partX = 2;
+        partY = 2;
+        partZ = nDoms / 4;
+      } else if (nDoms % 3 == 0) {
+        partX = 3;
+        partY = 1;
+        partZ = nDoms / 3;
+      } else if (nDoms % 2 == 0) {
+        partX = 2;
+        partY = 1;
+        partZ = nDoms / 2;
+      } else {
+        partX = 1;
+        partY = 1;
+        partZ = nDoms;
+      }
+
+      gmsh::plugin::setNumber("SimplePartition", "NumSlicesX", partX);
+      gmsh::plugin::setNumber("SimplePartition", "NumSlicesY", partY);
+      gmsh::plugin::setNumber("SimplePartition", "NumSlicesZ", partZ);
+
+      gmsh::plugin::run("SimplePartition");
     } else {
-      partX = 1;
-      partY = 1;
-      partZ = nDoms;
+      gmsh::model::mesh::partition(nDoms);
     }
 
-    gmsh::plugin::setNumber("SimplePartition", "NumSlicesX", partX);
-    gmsh::plugin::setNumber("SimplePartition", "NumSlicesY", partY);
-    gmsh::plugin::setNumber("SimplePartition", "NumSlicesZ", partZ);
+    auto endPartition = std::chrono::high_resolution_clock::now();
+    std::chrono::duration<double> partitionTime = endPartition - startPartition;
+    gmshfem::msg::info << "Partitioning took " << partitionTime.count() << " seconds." << gmshfem::msg::endl;
 
-    gmsh::plugin::run("SimplePartition");
-
-    //gmsh::model::mesh::partition(nDoms);
-
-    if(partitionCoarse) {
-      gmsh::model::mesh::refine();
-
-      gmsh::model::mesh::createEdges();
-      gmsh::model::mesh::createFaces();
-    }
     if (fullMesh) {
       gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + ".msh");
     } else {
-      std::vector< std::vector< int > > partitions;
-      for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
-        partitions.push_back({});
-      }
-      // Horrible 
-      for (size_t i = 0; i < nDoms; i++){
-        partitions[gmshddm::mpi::rankOfSubdomain(i)].push_back(i + 1);
-      }
-      for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
-        gmsh::model::mesh::writePartitions(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh", partitions[i]);
-      }
+      // std::vector< std::vector< int > > partitions;
+      // for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
+      //   partitions.push_back({});
+      // }
+      // // Horrible 
+      // for (size_t i = 0; i < nDoms; i++){
+      //   partitions[gmshddm::mpi::rankOfSubdomain(i)].push_back(i + 1);
+      // }
+      // for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
+      //   gmsh::model::mesh::writePartitions(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + "_rank" + std::to_string(i) + ".msh", partitions[i]);
+      // }
     }
 
     gmsh::clear();

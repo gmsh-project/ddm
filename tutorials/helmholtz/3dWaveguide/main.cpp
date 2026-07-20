@@ -53,6 +53,7 @@ int main(int argc, char **argv)
   int fullmesh = 0;
   std::string iopath = ".";
   std::string backend = "none";
+  bool simplePart = false;
   int bSaveFunct = 0;
   gmshDdm.userDefinedParameter(Lx, "Lx");
   gmshDdm.userDefinedParameter(Ly, "Ly");
@@ -61,6 +62,7 @@ int main(int argc, char **argv)
   gmshDdm.userDefinedParameter(k, "k");
   gmshDdm.userDefinedParameter(kIn, "kIn");
   gmshDdm.userDefinedParameter(order, "order");
+  gmshDdm.userDefinedParameter(simplePart, "simplePart");
   std::string gauss = "Gauss10";
   gmshDdm.userDefinedParameter(gauss, "gauss");
   gmshDdm.userDefinedParameter(backend, "backend");
@@ -135,6 +137,8 @@ int main(int argc, char **argv)
 
   auto rank = mpi::getMPIRank();
 
+  gmsh::option::setNumber("Mesh.PartitionCreateTopology", 2.);
+
   if(loadMesh) {
     mustGenerate = false;
     if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
@@ -146,7 +150,7 @@ int main(int argc, char **argv)
   
   if(mustGenerate && rank == 0) {
     // Define mesh step, independantly of the partition type
-    example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, false); //false -> Coarse before partition idk what it does
+    example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, simplePart); //false -> Coarse before partition idk what it does
     std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
   }
 

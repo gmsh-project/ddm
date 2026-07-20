@@ -221,7 +221,7 @@ int main(int argc, char **argv)
   std::cout << "InterfaceField constructor done" << std::endl;
 
   // Create DDM formulation
-  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend, useGPUMRES, useSparseMult);
+  gmshddm::problem::Formulation< ScalarType > formulation("Helmholtz", topology, selectedBackend);
 
   ScalarType im(0., 1.);
 
@@ -294,7 +294,7 @@ int main(int argc, char **argv)
   }*/
   int iterMax = 1000000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
-  formulation.solve("gmres", 1e-6, iterMax, true);
+  formulation.solve("gmres", 1e-4, iterMax, true);
 
   if (saveSolution){
     // gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
