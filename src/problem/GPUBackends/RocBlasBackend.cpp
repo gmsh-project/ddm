@@ -574,7 +574,7 @@ namespace gmshddm
       // }
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-      std::cout << "RocBlasBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+std::cout << "RocBlasBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "% )" << std::endl;
       #endif
     }
 
@@ -653,7 +653,7 @@ namespace gmshddm
         throw gmshfem::common::Exception("Dense multiplication not implemented yet in RocBlasBackend");
       }
 
-      std::cout << "RocBlasBackend::allocateGread : Allocated Gread of size " << localGSize * sizeof(PetscScalar) / 1e6 << " MB" << std::endl;
+      std::cout << "RocBlasBackend::allocateGread : Allocated Gread of size " << localGSize * sizeof(PetscScalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
       
       #endif
       // d_B has the correct value here !!!

@@ -563,8 +563,8 @@ namespace gmshddm
       this->data = (totalMem - freeMem);
       timer.tock();
       std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
-      std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / 1e6 << " MB" << std::endl;
-      std::cout << "cuDSSBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB" << std::endl;
+      std::cout << "cuDSSBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
     }

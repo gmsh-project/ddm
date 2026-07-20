@@ -175,7 +175,7 @@ namespace example
     //   gmsh::option::setNumber("Mesh.PartitionSplitMeshFiles", 1);
     // }
 
-    //gmsh::model::mesh::setOrder(3);
+    
     //gmsh::option::setNumber("Mesh.SecondOrderLinear", 1);
     gmsh::model::mesh::generate(3);
     gmsh::model::mesh::setOrder(order);
@@ -197,7 +197,6 @@ namespace example
     if (fullMesh) {
       gmsh::write(name + "_" + std::to_string(nDoms) + "_" + std::to_string(order) + ".msh");
     } else {
-      std::cout << "test" << std::endl;
       std::vector< std::vector< int > > partitions;
       for (size_t i = 0; i < gmshddm::mpi::getMPISize(); ++i){
         partitions.push_back({});

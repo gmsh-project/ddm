@@ -262,7 +262,7 @@ namespace gmshddm
 
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-      std::cout << "RocSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "RocSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       return true;
       #endif
     }
@@ -351,7 +351,7 @@ namespace gmshddm
 
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-      std::cout << "RocSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "RocSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
     }
@@ -675,7 +675,7 @@ namespace gmshddm
 
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-      std::cout << "RocSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "RocSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       #endif
     }
@@ -790,7 +790,7 @@ namespace gmshddm
 
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-      std::cout << "RocSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "RocSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
     }
@@ -911,7 +911,7 @@ namespace gmshddm
 
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-      std::cout << "RocSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / 1e6 << " MB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      std::cout << "RocSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
 
       std::cout << " - Gread allocated" << std::endl;
 

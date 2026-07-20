@@ -15,3 +15,11 @@ lib_*/
 __pycache__/
 #Stupid stuff 
 .vscode
+tutorials/helmholtz/3dCubeButFEMToGetNumberOfDOFs/AbstractMesh.h
+tutorials/helmholtz/3dCubeButFEMToGetNumberOfDOFs/CMakeLists.txt
+tutorials/helmholtz/3dCubeButFEMToGetNumberOfDOFs/CompleteMesh.cpp
+tutorials/helmholtz/3dCubeButFEMToGetNumberOfDOFs/CompleteMesh.h
+tutorials/helmholtz/3dCubeButFEMToGetNumberOfDOFs/main.cpp
+tutorials/helmholtz/waveguide-copy/CMakeLists.txt
+tutorials/helmholtz/waveguide-copy/main copy.cpp
+tutorials/helmholtz/waveguide-copy/main.cpp

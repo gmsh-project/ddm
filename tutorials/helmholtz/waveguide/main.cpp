@@ -32,8 +32,8 @@ using namespace gmshfem::post;
 void waveguide(const unsigned int nDom, const double l, const double L, const double lc, std::string meshName, int order = 1)
 {
   if(nDom < 2) {
-    gmshfem::msg::error << "nDom should be at least equal to 2." << gmshfem::msg::endl;
-    exit(0);
+    gmshfem::msg::warning << "nDom should be at least equal to 2." << gmshfem::msg::endl;
+    //exit(0);
   }
   gmsh::model::add("waveguide");
 
@@ -119,7 +119,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   gmsh::model::geo::removeAllDuplicates();
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
-  gmsh::model::mesh::setOrder(order);
+  //gmsh::model::mesh::setOrder(order);
   
   gmsh::write(meshName + ".msh");
 }
@@ -400,6 +400,27 @@ int main(int argc, char **argv)
   }*/
   int iterMax = 1000000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
+
+    // Stuff to get number of DOFs
+  size_t physDofs = 0;
+  size_t interfDofs = 0;
+  for (size_t i = 0; i < nDom; ++i) {
+    if (!isItMySubdomain(i))
+      continue;
+    physDofs += u(i).numberOfUnknownDofs();
+    for (size_t j : topology[i]) {
+      interfDofs += g(i, j).numberOfUnknownDofs();
+    }
+  }
+
+  std::cout << "interfDofs before reduction: " << interfDofs << std::endl;
+  std::cout << "physDofs before reduction: " << physDofs << std::endl;
+
+  physDofs -= interfDofs/2;
+
+  MPI_Allreduce(MPI_IN_PLACE, &physDofs, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+  gmshfem::msg::info << "Number of physical DOFs: " << physDofs << gmshfem::msg::endl;
+
   formulation.solve("gmres", 1e-6, iterMax, true);
 
   if (saveSolution){
