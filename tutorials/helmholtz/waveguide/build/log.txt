@@ -1,171 +1,56 @@
 GmshDDM (GmshFEM) (1 thread):[0m
-# May 12, 2026, 14:51:48[0m
-# ./tuto -nDom 5 -L 0.5 -backend none -log_view_gpu_time -use_gpu_aware_mpi 0 -log_view :perfs.txt -order 3 -ksp_gmres_restart 5000 [0m
-Info	: Using backend: none[0m
-Info	: Using backend: none[0m
-Info	: Using backend: none[0m
-Info	: Using backend: none[0m
-Mesh name : ./WaveguideMesh5-1.000000-0.500000-0.020000-3
-Info	: Using backend: none[0m
-Mesh name : ./WaveguideMesh5-1.000000-0.500000-0.020000-3
-Mesh name : ./WaveguideMesh5-1.000000-0.500000-0.020000-3
-Mesh name : ./WaveguideMesh5-1.000000-0.500000-0.020000-3
-Mesh name : ./WaveguideMesh5-1.000000-0.500000-0.020000-3
-Order : 3
-Order : 3
-Order : 3
-Order : 3
-Order : 3
-Info    : Meshing 1D...
+# July 22, 2026, 14:25:58[0m
+# ./tuto -nDom 3 -L 0.1 -backend magmaschur -log_view_gpu_time -use_gpu_aware_mpi 0 -log_view :perfs.txt -order 1 -ksp_gmres_restart 5000 [0m
+Info	: Using backend: magmaschur[0m
+Mesh name : ./WaveguideMesh3-1.000000-0.100000-0.020000-1
+Order : 1
 Info    : Meshing 1D...
 Info    : [  0%] Meshing curve 1 (Line)
-Info    : Meshing 1D...
-Info    : [  0%] Meshing curve 1 (Line)
-Info    : Meshing 1D...
-Info    : [  0%] Meshing curve 1 (Line)
-Info    : Meshing 1D...
-Info    : [  0%] Meshing curve 1 (Line)
-Info    : [  0%] Meshing curve 1 (Line)
-Info    : [ 10%] Meshing curve 2 (Extruded)
-Info    : [ 20%] Meshing curve 3 (Extruded)
-Info    : [ 20%] Meshing curve 4 (Extruded)
-Info    : [ 10%] Meshing curve 2 (Extruded)
-Info    : [ 20%] Meshing curve 3 (Extruded)
-Info    : [ 20%] Meshing curve 4 (Extruded)
-Info    : [ 30%] Meshing curve 6 (Extruded)
-Info    : [ 40%] Meshing curve 7 (Extruded)
-Info    : [ 40%] Meshing curve 8 (Extruded)
-Info    : [ 50%] Meshing curve 10 (Extruded)
-Info    : [ 10%] Meshing curve 2 (Extruded)
-Info    : [ 20%] Meshing curve 3 (Extruded)
-Info    : [ 20%] Meshing curve 4 (Extruded)
-Info    : [ 30%] Meshing curve 6 (Extruded)
-Info    : [ 40%] Meshing curve 7 (Extruded)
-Info    : [ 40%] Meshing curve 8 (Extruded)
-Info    : [ 50%] Meshing curve 10 (Extruded)
-Info    : [ 60%] Meshing curve 11 (Extruded)
-Info    : [ 60%] Meshing curve 12 (Extruded)
-Info    : [ 10%] Meshing curve 2 (Extruded)
-Info    : [ 20%] Meshing curve 3 (Extruded)
-Info    : [ 20%] Meshing curve 4 (Extruded)
-Info    : [ 30%] Meshing curve 6 (Extruded)
-Info    : [ 40%] Meshing curve 7 (Extruded)
-Info    : [ 40%] Meshing curve 8 (Extruded)
-Info    : [ 50%] Meshing curve 10 (Extruded)
-Info    : [ 60%] Meshing curve 11 (Extruded)
-Info    : [ 60%] Meshing curve 12 (Extruded)
-Info    : [ 70%] Meshing curve 14 (Extruded)
-Info    : [ 10%] Meshing curve 2 (Extruded)
-Info    : [ 20%] Meshing curve 3 (Extruded)
-Info    : [ 20%] Meshing curve 4 (Extruded)
-Info    : [ 30%] Meshing curve 6 (Extruded)
-Info    : [ 40%] Meshing curve 7 (Extruded)
-Info    : [ 40%] Meshing curve 8 (Extruded)
-Info    : [ 50%] Meshing curve 10 (Extruded)
-Info    : [ 60%] Meshing curve 11 (Extruded)
-Info    : [ 60%] Meshing curve 12 (Extruded)
-Info    : [ 70%] Meshing curve 14 (Extruded)
-Info    : [ 30%] Meshing curve 6 (Extruded)
-Info    : [ 40%] Meshing curve 7 (Extruded)
-Info    : [ 40%] Meshing curve 8 (Extruded)
-Info    : [ 50%] Meshing curve 10 (Extruded)
-Info    : [ 60%] Meshing curve 11 (Extruded)
-Info    : [ 60%] Meshing curve 12 (Extruded)
-Info    : [ 70%] Meshing curve 14 (Extruded)
-Info    : [ 70%] Meshing curve 15 (Extruded)
-Info    : [ 80%] Meshing curve 16 (Extruded)
-Info    : [ 90%] Meshing curve 18 (Extruded)
-Info    : [ 90%] Meshing curve 19 (Extruded)
-Info    : [100%] Meshing curve 20 (Extruded)
-Info    : [ 60%] Meshing curve 11 (Extruded)
-Info    : [ 60%] Meshing curve 12 (Extruded)
-Info    : [ 70%] Meshing curve 14 (Extruded)
-Info    : [ 70%] Meshing curve 15 (Extruded)
-Info    : [ 80%] Meshing curve 16 (Extruded)
-Info    : [ 90%] Meshing curve 18 (Extruded)
-Info    : [ 90%] Meshing curve 19 (Extruded)
-Info    : [100%] Meshing curve 20 (Extruded)
-Info    : Done meshing 1D (Wall 0.000149281s, CPU 0.000146s)
-Info    : Meshing 2D...
-Info    : [ 70%] Meshing curve 14 (Extruded)
-Info    : [ 70%] Meshing curve 15 (Extruded)
-Info    : [ 80%] Meshing curve 16 (Extruded)
-Info    : [ 90%] Meshing curve 18 (Extruded)
-Info    : [ 90%] Meshing curve 19 (Extruded)
-Info    : [100%] Meshing curve 20 (Extruded)
-Info    : [ 70%] Meshing curve 15 (Extruded)
-Info    : [ 80%] Meshing curve 16 (Extruded)
-Info    : [ 90%] Meshing curve 18 (Extruded)
-Info    : [ 90%] Meshing curve 19 (Extruded)
-Info    : [100%] Meshing curve 20 (Extruded)
-Info    : Done meshing 1D (Wall 0.00017504s, CPU 0.000172s)
-Info    : Meshing 2D...
-Info    : [ 70%] Meshing curve 15 (Extruded)
-Info    : [ 80%] Meshing curve 16 (Extruded)
-Info    : [ 90%] Meshing curve 18 (Extruded)
-Info    : [ 90%] Meshing curve 19 (Extruded)
-Info    : [100%] Meshing curve 20 (Extruded)
-Info    : Done meshing 1D (Wall 0.000183145s, CPU 0.000179s)
+Info    : [ 20%] Meshing curve 2 (Extruded)
+Info    : [ 30%] Meshing curve 3 (Extruded)
+Info    : [ 40%] Meshing curve 4 (Extruded)
+Info    : [ 50%] Meshing curve 6 (Extruded)
+Info    : [ 60%] Meshing curve 7 (Extruded)
+Info    : [ 70%] Meshing curve 8 (Extruded)
+Info    : [ 80%] Meshing curve 10 (Extruded)
+Info    : [ 90%] Meshing curve 11 (Extruded)
+Info    : [100%] Meshing curve 12 (Extruded)
+Info    : Done meshing 1D (Wall 0.000167345s, CPU 4.9e-05s)
 Info    : Meshing 2D...
 Info    : [  0%] Meshing surface 5 (Extruded)
-Info    : Done meshing 1D (Wall 0.00015396s, CPU 0.00015s)
-Info    : Meshing 2D...
-Info    : [  0%] Meshing surface 5 (Extruded)
-Info    : [  0%] Meshing surface 5 (Extruded)
-Info    : Done meshing 1D (Wall 0.000167866s, CPU 0.000164s)
-Info    : Meshing 2D...
-Info    : [  0%] Meshing surface 5 (Extruded)
-Info    : [  0%] Meshing surface 5 (Extruded)
-Info    : [ 30%] Meshing surface 9 (Extruded)
-Info    : [ 30%] Meshing surface 9 (Extruded)
-Info    : [ 30%] Meshing surface 9 (Extruded)
-Info    : [ 30%] Meshing surface 9 (Extruded)
-Info    : [ 30%] Meshing surface 9 (Extruded)
-Info    : [ 50%] Meshing surface 13 (Extruded)
-Info    : [ 50%] Meshing surface 13 (Extruded)
-Info    : [ 50%] Meshing surface 13 (Extruded)
-Info    : [ 50%] Meshing surface 13 (Extruded)
-Info    : [ 50%] Meshing surface 13 (Extruded)
-Info    : [ 70%] Meshing surface 17 (Extruded)
-Info    : [ 70%] Meshing surface 17 (Extruded)
-Info    : [ 70%] Meshing surface 17 (Extruded)
-Info    : [ 70%] Meshing surface 17 (Extruded)
-Info    : [ 70%] Meshing surface 17 (Extruded)
-Info    : [ 90%] Meshing surface 21 (Extruded)
-Info    : [ 90%] Meshing surface 21 (Extruded)
-Info    : [ 90%] Meshing surface 21 (Extruded)
-Info    : [ 90%] Meshing surface 21 (Extruded)
-Info    : [ 90%] Meshing surface 21 (Extruded)
-Info    : Done meshing 2D (Wall 0.00230701s, CPU 0.0023s)
+Info    : [ 40%] Meshing surface 9 (Extruded)
+Info    : [ 70%] Meshing surface 13 (Extruded)
+Info    : Done meshing 2D (Wall 0.000243279s, CPU 0s)
 Info    : Meshing 3D...
-Info    : Done meshing 3D (Wall 7.083e-06s, CPU 7e-06s)
-Info    : 1326 nodes 1612 elements
-Info    : Done meshing 2D (Wall 0.00236747s, CPU 0.00236s)
-Info    : Meshing 3D...
-Info    : Done meshing 3D (Wall 4.92e-06s, CPU 5e-06s)
-Info    : 1326 nodes 1612 elements
-Info    : Done meshing 2D (Wall 0.00237061s, CPU 0.002362s)
-Info    : Meshing 3D...
-Info    : Done meshing 2D (Wall 0.00240689s, CPU 0.002398s)
-Info    : Meshing 3D...
-Info    : Done meshing 3D (Wall 4.809e-06s, CPU 5e-06s)
-Info    : Done meshing 3D (Wall 4.609e-06s, CPU 5e-06s)
-Info    : 1326 nodes 1612 elements
-Info    : 1326 nodes 1612 elements
-Info    : Writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'...
-Info    : Writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'...
-Info    : Writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'...
-Info    : Writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'...
-Info    : Done meshing 2D (Wall 0.00285505s, CPU 0.002837s)
-Info    : Meshing 3D...
-Info    : Done meshing 3D (Wall 5.24e-06s, CPU 5e-06s)
-Info    : 1326 nodes 1612 elements
-Info    : Writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'...
-Info    : Done writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'
+Info    : Done meshing 3D (Wall 8.305e-06s, CPU 0s)
+Info    : 204 nodes 364 elements
+Info    : Writing './WaveguideMesh3-1.000000-0.100000-0.020000-1.msh'...
+Info    : Done writing './WaveguideMesh3-1.000000-0.100000-0.020000-1.msh'
 Subdomains constructed
 Topology constructed
 Using single precision
-Topology size: 5
+PetscDevice Object: 1 MPI process
+  type: cuda
+  id: 0
+  [0] name: NVIDIA RTX 3000 Ada Generation Laptop GPU
+    Compute capability: 8.9
+    Multiprocessor Count: 36
+    Maximum Grid Dimensions: 2147483647 x 65535 x 65535
+    Maximum Block Dimensions: 1024 x 1024 x 64
+    Maximum Threads Per Block: 1024
+    Warp Size: 32
+    Total Global Memory (bytes): 8187084800
+    Total Constant Memory (bytes): 65536
+    Shared Memory Per Block (bytes): 49152
+    Multiprocessor Clock Rate (kHz): 1530000
+    Memory Clock Rate (kHz): 8001000
+    Memory Bus Width (bits): 128
+    Peak Memory Bandwidth (GB/s): 256.032000
+    Can map host memory: PETSC_TRUE
+    Can execute multiple kernels concurrently: PETSC_TRUE
+Rank 0 using device 0
+Batch preprocessing disabled : will do the preprocessing in one batch, this is faster but can lead to out of memory errors for large problems
+Topology size: 3
 End of Forumaltion constructor
 SubdomainField constructor done
 u constraints done
@@ -173,101 +58,112 @@ InterfaceField constructor done
 Corner constraint done
 Interface field constructed
 Terms added to the formulation
-Pre-prepro time: 0 ms
-Info    : Done writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'
-Info    : Done writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'
-Subdomains constructed
-Topology constructed
-Using single precision
-Subdomains constructed
-Topology constructed
-Using single precision
-Topology size: 5
-Topology size: 5
-End of Forumaltion constructor
-End of Forumaltion constructor
-SubdomainField constructor done
-SubdomainField constructor done
-u constraints done
-u constraints done
-InterfaceField constructor done
-InterfaceField constructor done
-Corner constraint done
-Interface field constructed
-Corner constraint done
-Interface field constructed
-Terms added to the formulation
-Pre-prepro time: 0 ms
-Terms added to the formulation
-Pre-prepro time: 0 ms
-Info    : Done writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'
-Subdomains constructed
-Topology constructed
-Using single precision
-Topology size: 5
-End of Forumaltion constructor
-SubdomainField constructor done
-Info    : Done writing './WaveguideMesh5-1.000000-0.500000-0.020000-3.msh'
-u constraints done
-Subdomains constructed
-Topology constructed
-Using single precision
-Topology size: 5
-InterfaceField constructor done
-Corner constraint done
-Interface field constructed
-End of Forumaltion constructor
-Terms added to the formulation
-Pre-prepro time: 0 ms
-SubdomainField constructor done
-u constraints done
-InterfaceField constructor done
-Corner constraint done
-Interface field constructed
-Terms added to the formulation
-Pre-prepro time: 0 ms
-Using 1 threads for DDM pre-processing.
-Using 1 threads for DDM pre-processing.
-Using 1 threads for DDM pre-processing.
-Using 1 threads for DDM pre-processing.
-Using 1 threads for DDM pre-processing.
+Pre-prepro time: 126 ms
 Info	: Pre-processing Helmholtz...[0m
-Info	: MPI_Wait dofs starting on rank=4[0m
-Info	: MPI_Wait dofs starting on rank=2[0m
-Info	: MPI_Wait dofs done on rank=4[0m
-Info	: MPI_Wait dofs starting on rank=3[0m
-Info	: MPI_Wait dofs done on rank=3[0m
-Info	: MPI_Wait dofs done on rank=2[0m
-Info	: MPI_Wait dofs starting on rank=1[0m
-Info	: MPI_Wait dofs done on rank=1[0m
-Info	: MPI_Wait dofs starting on rank=0[0m
-Info	: MPI_Wait dofs done on rank=0[0m
-Info	:  - Subdomain 2:[0m
-Info	:   * Subdomain size: 2384 dofs[0m
-Info	:   * Interface size: 302 dofs:[0m
-Info	:  - Subdomain 4:[0m
-Info	:   * Subdomain size: 2384 dofs[0m
-Info	:   * Interface size: 151 dofs:[0m
-Info	:    · Interface 'g(4, 3)' size: 151 dofs[0m
-Info	:  - Subdomain 3:[0m
-Info	:   * Subdomain size: 2384 dofs[0m
-Info	:   * Interface size: 302 dofs:[0m
-Info	:    · Interface 'g(3, 2)' size: 151 dofs[0m
-Info	:    · Interface 'g(3, 4)' size: 151 dofs[0m
-Info	:  - Subdomain 1:[0m
-Info	:   * Subdomain size: 2384 dofs[0m
-Info	:   * Interface size: 300 dofs:[0m
-Info	:    · Interface 'g(1, 0)' size: 149 dofs[0m
-Info	:    · Interface 'g(1, 2)' size: 151 dofs[0m
-Info	:  - Subdomain 0:[0m
-Info	:   * Subdomain size: 2235 dofs[0m
-Info	:   * Interface size: 149 dofs:[0m
-Info	:    · Interface 'g(0, 1)' size: 149 dofs[0m
-Info	:    · Interface 'g(2, 1)' size: 151 dofs[0m
-Info	:    · Interface 'g(2, 3)' size: 151 dofs[0m
 Info	: Assembling Algebraic matrices[0m
-Info	:  - Assembling volume_0[0m
-Info	:  - Assembling volume_3[0m
-Info	:  - Assembling volume_1[0m
-Info	:  - Assembling volume_4[0m
-Info	:  - Assembling volume_2[0m
+Assembled all volumes.
+Info	: _setupG_ijIndices done.[0m
+Info	: All rstart values gathered:[0m
+Info	: 0 200 [0m
+Info	: Building volume to interface scatterers[0m
+Info	: Preprocessing of algebraic part is done.[0m
+Info	: Setting up global interface scatter.[0m
+Info	: Global interface scatter setup complete.[0m
+ Assembling...
+ Volume cleared...
+Assembled all volumes.
+Info	: Done FEM assembling in 0.0022316s[0m
+Uploading local system matrices to MAGMA backend
+A Size : 98 B Size : 100
+Mean A Size : 81 Mean B Size : 66
+ - Required memory : 0
+Schur memory requirements : 
+0 (ldb) * 0 (ldb) * 3 (numMatrices) * 8 (size of Magma_Scalar) / 1e9 = 0 GB for the Schur matrices
+ this->_lda : 0 _numMatrices : 3
+ Size of Magma_Scalar : 8
+ Mean matrix fill of the A matrix: -nan %
+ Mean matrix fill of the M12 matrix: -nan %
+convertMatrixCrsVectorToBatchedDenseMatrix end
+MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: 192.812 MiB (2%)
+RAM usage : 0.63 GB / 60.59 GB (1.03%)
+Info	: Physical DOFs : 145 Internal DOFs : 245 Interface DOFs : 200[0m
+Info	: uploadLocalSystemMatrices executed in 0.0125985 s[0m
+uploadRHSMatrix
+ - ldb :  100
+ - lddb :  128
+ - ldMult :  0
+ - lddMult :  0
+ - sizeMult :  0
+ - Required memory : 0.00
+Allocaiton ...
+Allocation done
+Required sparse memory : 0.00
+ - padded size :  0
+ - rhsMat_m :  0
+ - rhsMat_n :  100
+_ldda : 0
+_lddb : 128
+_lda : 0
+_ldb : 100
+_ASize : 98
+_BSize : 100
+Allocating : 0.00 GB
+Mean fill-in of D : 0.00 %
+ - ldx :  100
+ - lddx :  128
+- _lddb : 128
+- _ldb : 100
+- _numRhs : 0
+setRHSMatrix end
+MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: 194.81 MiB (2%)
+RAM usage : 0.66 GB / 60.59 GB (1.08%)
+Info	: uploadRHSMatrix executed in 0.0145643 s[0m
+Info	:  - NUMRHS :  1[0m
+Info	:  - Solving volume_0[0m
+Uploading local system RHS to MAGMA backend
+MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: 194.81 MiB (2%)
+RAM usage : 0.66 GB / 60.59 GB (1.08%)
+factAndSolve executed in 0.00 s
+Peak GPU memory usage : 0.68 MiB
+RAM usage : 0.66 GB / 60.59 GB (1.08%)
+MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: 194.81 MiB (2%)
+Getting first transmission solutiondd
+_lddx : 128 _BSize : 100 _numRhs : 1 _numMatrices : 3 _ldx : 100
+Getting first total solution
+_numRhs : 1
+_solveAllVolumeAndExtractRhs: fact done in 0.000564814s on rank 0.[0m
+Info	: Done DDM assembling in 0.0309136s[0m
+ Assembling done.
+Creating outgoing G volumes for Magma Schur backend
+ - Number of rhs : 1
+Info	: createOutgoingGVolumes executed in 2.98023e-05 s[0m
+Info	: Done pre-processing and assembling in 0.0402162s[0m
+interfDofs before reduction: 200
+physDofs before reduction: 245
+Info	: Number of physical DOFs: 145[0m
+Info	: Solving Helmholtz using gmres...[0m
+ - localGSize :  200
+ - Gread local size :  200
+ - inputIndices size :  200
+MagmaSchurBackend::allocateGread : Used GPU memory after factorization: 194.81 MiB (2%)
+RAM usage : 0.66 GB / 60.59 GB (1.08%)
+ - Gread allocated
+Info	: allocateGread executed in 0.000165224 s[0m
+Info	: Pre-solve done in 0.00027895s[0m
+Has a monitor ? 0[0m
+Info	: KSP solver setup done in 0.000104189 s[0m
+Info	:  - Iteration 0: absolute residual = 0, relative residual = -nan[0m
+Info	: KSP solver converged in 0.131633 s[0m
+Info	: KSP solver converged in 0 (but in reality 0 ) iterations with absolute residual = 0, relative residual = -nan[0m
+Info	: Average iteration time : inf s[0m
+Info	: Iterative process done in 0.149333s[0m
+Info	: Computing final solution with isAlgebraic = 1[0m
+Info	: GPU Backend timings over 0 iterations : min = 1.79769e+308 sec, max = 0 sec, avg = 0 sec.[0m
+Info	: GPU Backend performance : AVG : inf GFLOP/s, MIN : inf GFLOP/s, MAX : 1.35507e-312 GFLOP/s, FLOP/Byte : inf GFLOP/Byte.[0m
+Iteration memory consumption : 202.81 MiB (2%)
+Getting final transmission solution Vec
+Fetching solution from MAGMA backend
+Getting final total solution
+Info	: Post-solve done in 0.00454307s[0m
+Info	: Full solving in 0.154206s[0m
+Info    : Writing './mesh.msh'...
