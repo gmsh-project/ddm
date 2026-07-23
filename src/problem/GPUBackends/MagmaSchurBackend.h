@@ -39,6 +39,12 @@ struct MagmaSchurTypes
 
 };
 
+#ifdef HAVE_MAGMA
+magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue);
+magma_int_t magma_cgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaFloatComplex **dA_array, magma_int_t* ldda, magmaFloatComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue);
+void gpumemset(void* ptr, int value, size_t numBytes);
+#endif // HAVE_MAGMA
+
 
 namespace gmshddm
 {
@@ -85,6 +91,7 @@ namespace gmshddm
         unsigned long long _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
         unsigned long long _ASize = 0, _BSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
         std::vector<unsigned long long> _ASizes;
+        magma_int_t* _h_a, *_h_b;
         std::vector<unsigned long long> _BSizes;
         unsigned _numRhs = 0;
         unsigned* _ids;
@@ -120,17 +127,30 @@ namespace gmshddm
         magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         magma_int_t *_ipiv, *_info;
         magma_int_t *_d_ipiv, *_d_info_array;
+        magma_int_t *_d_a, *_d_b;
         Magma_Scalar **_dA_array = NULL;
+        Magma_Scalar **_hA_array = NULL;
         Magma_Scalar **_dA_inv_array = NULL;
+        Magma_Scalar **_hA_inv_array = NULL;
         Magma_Scalar **_dB_array = NULL;
+        Magma_Scalar **_hB_array = NULL;
         Magma_Scalar **_dX_array = NULL;
+        Magma_Scalar **_hX_array = NULL;
         Magma_Scalar **_dD_array = NULL;
+        Magma_Scalar **_hD_array = NULL;
         Magma_Scalar **_dgin_array = NULL;
+        Magma_Scalar **_hgin_array = NULL;
         Magma_Scalar **_du_array = NULL;
+        Magma_Scalar **_hu_array = NULL;
         Magma_Scalar **_dD_inv_array = NULL;
+        Magma_Scalar **_hD_inv_array = NULL;
         Magma_Scalar **_dM12_array = NULL;
+        Magma_Scalar **_hM12_array = NULL;
         Magma_Scalar **_dM21_array = NULL;
+        Magma_Scalar **_hM21_array = NULL;
         Magma_Scalar **_dE_array = NULL;
+        Magma_Scalar **_hE_array = NULL;
+
         Mat test;
         Vec vtest;
         Vec vtest2;
@@ -164,12 +184,19 @@ namespace gmshddm
         size_t _maxBatchSize = 0;
 
         Magma_Scalar **_d_Mult_array = NULL;
-        Magma_Scalar **_hB_array = NULL;
-        Magma_Scalar **_hX_array = NULL;
+        Magma_Scalar **_h_Mult_array = NULL;
         magma_int_t **_d_ipiv_array = NULL;
 
         IS _paddedToPetscIN;
         IS _paddedToPetscOUT;
+
+        size_t _AsqrdElems = 0;
+        size_t _BsqrdElems = 0;
+        size_t _ABElems = 0;
+        
+        std::vector<size_t> _AsqrdElemsStartPos;
+        std::vector<size_t> _BsqrdElemsStartPos;
+        std::vector<size_t> _ABElemsStartPos;
 
         void* zeroedM12;
 
