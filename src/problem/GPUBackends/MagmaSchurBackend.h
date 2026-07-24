@@ -91,7 +91,7 @@ namespace gmshddm
         unsigned long long _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
         unsigned long long _ASize = 0, _BSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
         std::vector<unsigned long long> _ASizes;
-        magma_int_t* _h_a, *_h_b;
+        magma_int_t* _h_a, *_h_b, *_h_nrhs;
         std::vector<unsigned long long> _BSizes;
         unsigned _numRhs = 0;
         unsigned* _ids;
@@ -127,7 +127,7 @@ namespace gmshddm
         magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         magma_int_t *_ipiv, *_info;
         magma_int_t *_d_ipiv, *_d_info_array;
-        magma_int_t *_d_a, *_d_b;
+        magma_int_t *_d_a, *_d_b, *_d_nrhs;
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_hA_array = NULL;
         Magma_Scalar **_dA_inv_array = NULL;
