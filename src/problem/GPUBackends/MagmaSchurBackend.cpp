@@ -375,14 +375,17 @@ namespace gmshddm
       // h_A will never be used again ! -> we can free it now
       //std::cout << "Freeing h_A" << std::endl;
       //magma_free_cpu(_h_A);
-      size_t freeMem, totalMem;
+      size_t freeMem = 0.1, totalMem = 0.1;
       #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
       #endif
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      if (totalMem == 0)
+        std::cout << "Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+      else
+        std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
@@ -491,16 +494,8 @@ namespace gmshddm
       //Compute the memory requirements for the batched magma routine
   
       // I consider only 1 rhs per matrix as a initial estimation
-      size_t requiredMemory = this->_ldda * _paddedMatrixSize * _numMatrices * sizeof(Magma_Scalar) + this->_ldda * _numMatrices * sizeof(Magma_Scalar);
-      std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
-      std::cout << "Schur memory requirements : " << std::endl;
-      std::cout << this->_lddb << " (ldb) * " << this->_lddb << " (ldb) * " << _numMatrices << " (numMatrices) * " << sizeof(Magma_Scalar) << " (size of Magma_Scalar) / 1e9 = " << (size_t)this->_lddb*(size_t)this->_lddb*(size_t)_numMatrices*(size_t)sizeof(Magma_Scalar)/1e9 << " GB for the Schur matrices" << std::endl;
-      std::cout << " this->_lda : " << this->_lda << " _numMatrices : " << _numMatrices << std::endl;
-      std::cout << " Size of Magma_Scalar : " << sizeof(Magma_Scalar) << std::endl;
-      _requiredMemory += requiredMemory;
+      std::cout << "AsqrdElems : " << _AsqrdElems << " BsqrdElems : " << _BsqrdElems << " ABElems : " << _ABElems << std::endl;
 
-      std::cout << "SIX SEVEN" << std::endl;
-      
       // Allocate host memory (don't use magma_zmalloc_cpu as it is not template agnostic)
 
       //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(Magma_Scalar) );
@@ -517,8 +512,8 @@ namespace gmshddm
         _hA_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
         _hX_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
 
-        magma_imalloc(&_d_a, _numMatrices);
-        magma_imalloc(&_d_b, _numMatrices);
+        magma_imalloc(&_d_a, _numMatrices + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+        magma_imalloc(&_d_b, _numMatrices + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
 
         magma_setvector(_numMatrices, sizeof(magma_int_t), _h_a, 1, _d_a, 1, _queue);
         magma_setvector(_numMatrices, sizeof(magma_int_t), _h_b, 1, _d_b, 1, _queue);
@@ -604,7 +599,9 @@ namespace gmshddm
           
           magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_a, _d_info_array, _numMatrices, _queue);
           //magma_cgetmatrix(this->_lda, this->_lda*_numMatrices, _d_A, this->_ldda, _h_A, this->_lda, _queue); // h_A has Alu
-          magma_cprint_gpu(_AsqrdElems, 1, _d_A, _AsqrdElems, _queue);
+          //magma_cprint_gpu(_AsqrdElems, 1, _d_A, _AsqrdElems, _queue);
+
+          // d_A looks correct here -> _dA_array thus correct and working !
 
         } else if constexpr(std::is_same_v<T_Scalar, double>) {
 
@@ -637,14 +634,17 @@ namespace gmshddm
       // h_A will never be used again ! -> we can free it now
       //std::cout << "Freeing h_A" << std::endl;
       //magma_free_cpu(_h_A);
-      size_t freeMem, totalMem;
+      size_t freeMem = 0.1, totalMem = 0.1;
       #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
       #endif
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      if (totalMem == 0)
+        std::cout << "1 ! Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+      else
+        std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
@@ -689,13 +689,14 @@ namespace gmshddm
       std::vector<PetscInt> interfIndices;
       std::vector<PetscInt> shiftedIndices;
       std::cout << " - Number of rhs : " << this->_numRhs << std::endl;
+      size_t currPos = 0;
       
       for (size_t i = 0; i < this->_numMatrices; i++){
         IS currentInterface = _interfaceIndices[_ids[i]];
         const PetscInt* indices;
         ISGetIndices(currentInterface, &indices);
         for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++) {
-          interfIndices.push_back(indices[j] + i*_lddx - _ASizes[i]);
+          interfIndices.push_back(indices[j] + currPos - _ASizes[i]);
         }
         ISRestoreIndices(currentInterface, &indices);
 
@@ -708,6 +709,7 @@ namespace gmshddm
 
         ISDestroy(&currentInterface);
         ISDestroy(&currentShift);
+        currPos += _BSizes[i] * _numRhs;
       }
 
       ISCreateGeneral(MPI_COMM_SELF, interfIndices.size(), interfIndices.data(), PETSC_COPY_VALUES, &_paddedToPetscIN);
@@ -805,7 +807,7 @@ namespace gmshddm
       //   //
       // }
 
-      size_t freeMem, totalMem;
+      size_t freeMem = 0.1, totalMem = 0.1;
       #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
       #endif
@@ -814,7 +816,10 @@ namespace gmshddm
       #endif
       timer.tock();
       gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
-      std::cout << "MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      if (totalMem == 0)
+        std::cout << "Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+      else
+        std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
@@ -931,6 +936,8 @@ namespace gmshddm
       timer.tick();
       std::cout << "uploadRHSMatrix" << std::endl;
       // Get the size of the matrices
+
+      size_t freeMem = 0, totalMem = 0.1;
       
       _ldb = _BSize;
       _lddb = magma_roundup(_BSize, 32);
@@ -1023,6 +1030,7 @@ namespace gmshddm
         std::cout << "_ldb : " << _ldb << std::endl;
         std::cout << "_ASize : " << _ASize << std::endl;
         std::cout << "_BSize : " << _BSize << std::endl;
+        std::cout << "_ABElems : " << _ABElems << std::endl;
 
         currPos = 0;
         for (size_t i = 0; i < _numMatrices; ++i) {
@@ -1088,7 +1096,7 @@ namespace gmshddm
         magma_setvector(_ABElems, sizeof(Magma_Scalar), _h_M12, 1, _d_X, 1, _queue);
         magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hA_array, 1, _dA_array, 1, _queue);
         magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hX_array, 1, _dX_array, 1, _queue);
-        
+
         //magma_malloc( (magma_ptr*) &_d_M21, _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar) );;
 
         // Write to _hMult to save it for final solution !
@@ -1194,7 +1202,7 @@ namespace gmshddm
         free(_h_E);
         currPos = 0;
         for (size_t i = 0; i < _numMatrices; ++i) {
-          _hE_array[i] = &_d_E[currPos];
+          _hE_array[i] = _d_E + currPos;
           currPos += _BSizes[i] * _BSizes[i];
         }
         magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hE_array, 1, _dE_array, 1, _queue);
@@ -1218,6 +1226,7 @@ namespace gmshddm
           positions[matrix_num] = currPos;
           currPos += _BSizes[matrix_num] * _BSizes[matrix_num];
         }
+
         #pragma omp parallel for
         for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
           auto id = _ids[matrix_num];
@@ -1225,11 +1234,11 @@ namespace gmshddm
           PetscInt aSize             = _ASizes[matrix_num];
           PetscInt bSize             = _BSizes[matrix_num];
           
-          if (bSize < this->_ldb) {
-            for (PetscInt j = bSize; j < this->_ldb; j++) {
-              setMagmaReal(_h_D[positions[matrix_num] + j * bSize + j], 1.0);
-            }
-          }
+          // if (bSize < this->_ldb) {
+          //   for (PetscInt j = bSize; j < this->_ldb; j++) {
+          //     setMagmaReal(_h_D[positions[matrix_num] + j * bSize + j], 1.0);
+          //   }
+          // }
 
           PetscScalar *vals;
           const PetscInt    *ia, *ja;
@@ -1253,6 +1262,7 @@ namespace gmshddm
           MatSeqAIJRestoreArray(matrix, &vals);
         }
 
+
         std::cout << "Mean fill-in of D : " << (double)nnz_D / (double)(_ldb * _ldb * _numMatrices) * 100 << " %" << std::endl;
         
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -1267,9 +1277,11 @@ namespace gmshddm
 
           currPos = 0;
           for (size_t i = 0; i < _numMatrices; ++i) {
-            _hD_array[i] = &_d_D[positions[i]];
+            _hD_array[i] = _d_D + positions[i];
             currPos += _BSizes[i] * _BSizes[i];
           }
+
+          magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hD_array, 1, _dD_array, 1, _queue);
 
           // magma_zsetmatrix( this->_ldb, this->_ldb*_numMatrices, _h_D, this->_ldb, _d_D, this->_lddb, _queue );
           // magma_zset_pointer( _dD_array, _d_D, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
@@ -1285,7 +1297,7 @@ namespace gmshddm
           
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
           magmablas_cgeadd_vbatched(_d_b, _d_b, MAGMA_C_MAKE(-1.0,0.0), _dE_array, _d_b, _dA_array, _d_b, _numMatrices, _queue);
-          
+
           magma_free(_dE_array);
           magma_free(_d_E);
           //magma_free(_d_D); // 942
@@ -1295,9 +1307,11 @@ namespace gmshddm
 
           currPos = 0;
           for (size_t i = 0; i < _numMatrices; ++i) {
-            _hD_array[i] = &_d_D[positions[i]];
+            _hD_array[i] = _d_D + positions[i];
             currPos += _BSizes[i] * _BSizes[i];
           }
+
+          magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hD_array, 1, _dD_array, 1, _queue);
 
           // magma_zsetmatrix( this->_ldb, this->_ldb*_numMatrices, _h_D, this->_ldb, _d_D, this->_lddb, _queue );
           // magma_zset_pointer( _dD_array, _d_D, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
@@ -1307,7 +1321,7 @@ namespace gmshddm
           magma_getvector(_BsqrdElems, sizeof(Magma_Scalar), _d_D, 1, _h_D, 1, _queue);
           //magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_D, this->_lddb, _h_D, this->_ldb, _queue); // h_A has Alu
           
-          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_b, _dA_array,_d_b, _d_info_array, this->_numMatrices ,_queue);
+          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_b, _dA_array, _d_b, _d_info_array, this->_numMatrices ,_queue);
           magma_csscal(_BsqrdElems, -1.0, _d_A, 1, _queue);
           magma_free(_d_D);
 
@@ -1316,7 +1330,6 @@ namespace gmshddm
         } else {
 
         }
-        
       } else {
         // Allocate the schur array on the gpu ?
 
@@ -1805,14 +1818,17 @@ namespace gmshddm
       //   magma_cprint_gpu(this->_lddb, _ldb * _numMatrices, _d_A, this->_lddb, _queue);
       // }
       
-      size_t freeMem, totalMem;
+
       #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
       #endif
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "MagmaSchurBackend::uploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      if (totalMem == 0)
+        std::cout << "UploadRHSMatrix : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+      else
+        std::cout << "UploadRHSMatrix : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       timer.tock();
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
@@ -1841,6 +1857,8 @@ namespace gmshddm
       gmshfem::common::Timer timer;
       timer.tick();
 
+      size_t freeMem = 0.1, totalMem = 0.1;
+
       // Actually ... we need to compute the first U thanks to A^-1 (only and not A^-1*M21) 
       //_d_gin -> has g_in
       // We'll put u in _d_u duh
@@ -1851,7 +1869,7 @@ namespace gmshddm
         _h_nrhs[i] = _numRhs;
       }
       
-      magma_imalloc(&_d_nrhs, _numMatrices);
+      magma_imalloc(&_d_nrhs, _numMatrices + 1);
       magma_setvector(_numMatrices, sizeof(magma_int_t), _h_nrhs, 1, _d_nrhs, 1, _queue);
 
       // TODO BATCH PROCESS THIS !!! Otherwise the saving in memory is basically useless
@@ -1859,8 +1877,8 @@ namespace gmshddm
       if(!_batchPreprocessing) {
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           //magma_free(_d_A_inv); 1076
-          magma_malloc( (magma_ptr*) &_d_A_inv, _AsqrdElems*(size_t)sizeof(Magma_Scalar) );
-          gpumemset(_d_A_inv, 0, _AsqrdElems * sizeof(Magma_Scalar));
+          magma_malloc( (magma_ptr*) &_d_A_inv, _AsqrdElems * sizeof(T_Scalar) );
+          gpumemset(_d_A_inv, 0, _AsqrdElems * sizeof(T_Scalar));
           magma_setvector(_AsqrdElems, sizeof(Magma_Scalar), _h_A, 1, _d_A_inv, 1, _queue);
           //magma_zsetmatrix(this->_lda, this->_lda * _numMatrices, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
           //magma_zprint( this->_lda, this->_lda, _h_A, this->_lda);
@@ -1885,6 +1903,9 @@ namespace gmshddm
           //magma_zsetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
           //magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
           magma_free_cpu(_h_D);
+
+          magma_malloc( (magma_ptr*) &_d_M12, _ABElems * sizeof(Magma_Scalar) );
+
           _hD_inv_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
           _hM12_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
           currPos = 0;
@@ -1895,9 +1916,16 @@ namespace gmshddm
             currPos += _BSizes[i] * _BSizes[i];
             currPosM12 += _BSizes[i] * _ASizes[i];
           }
+
+          magma_malloc( (void**) &_dD_inv_array, _numMatrices * sizeof(Magma_Scalar*) );
+          magma_malloc( (void**) &_dM12_array, _numMatrices * sizeof(Magma_Scalar*) );
+
+          magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hD_inv_array, 1, _dD_inv_array, 1, _queue);
+          magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hM12_array, 1, _dM12_array, 1, _queue);
+
           //magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
           //magma_free(_d_M12); 1113
-          magma_malloc( (magma_ptr*) &_d_M12, _ABElems * sizeof(Magma_Scalar) );
+          
           magma_setvector(_ABElems, sizeof(Magma_Scalar), _h_M12, 1, _d_M12, 1, _queue);
           //magma_zsetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
           free(_h_M12);
@@ -1915,14 +1943,16 @@ namespace gmshddm
             _numMatrices, _queue
           );
 
-          size_t freeMem, totalMem;
           #ifdef USE_CUDA
           cudaMemGetInfo(&freeMem, &totalMem);
           #endif
           #ifdef USE_HIP
           hipMemGetInfo(&freeMem, &totalMem);
           #endif
-          std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+          if (totalMem == 0)
+            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+          else
+            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
           RAMInfo ram = getRAMInfo();
           std::cout << std::fixed << std::setprecision(2);
           std::cout << "RAM usage : " << ram.usedGB  << " GB"
@@ -1958,6 +1988,9 @@ namespace gmshddm
           //magma_zsetmatrix(this->_ldb, this->_ldb * _numMatrices, _h_D, this->_ldb, _d_D_inv, this->_lddb, _queue);
           //magma_zprint( this->_ldb, this->_ldb, _h_D, this->_ldb);
           magma_free_cpu(_h_D);
+
+          magma_malloc( (magma_ptr*) &_d_M12, _ABElems * sizeof(Magma_Scalar) );
+          
           _hD_inv_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
           _hM12_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
           currPos = 0;
@@ -1968,9 +2001,15 @@ namespace gmshddm
             currPos += _BSizes[i] * _BSizes[i];
             currPosM12 += _BSizes[i] * _ASizes[i];
           }
+
+          magma_malloc( (void**) &_dD_inv_array, _numMatrices * sizeof(Magma_Scalar*) );
+          magma_malloc( (void**) &_dM12_array, _numMatrices * sizeof(Magma_Scalar*) );
+
+          magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hD_inv_array, 1, _dD_inv_array, 1, _queue);
+          magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hM12_array, 1, _dM12_array, 1, _queue);
           //magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
           //magma_free(_d_M12); 1113
-          magma_malloc( (magma_ptr*) &_d_M12, _ABElems * sizeof(Magma_Scalar) );
+
           magma_setvector(_ABElems, sizeof(Magma_Scalar), _h_M12, 1, _d_M12, 1, _queue);
           //magma_zsetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
           free(_h_M12);
@@ -1988,14 +2027,17 @@ namespace gmshddm
             _numMatrices, _queue
           );
 
-          size_t freeMem, totalMem;
+          
           #ifdef USE_CUDA
           cudaMemGetInfo(&freeMem, &totalMem);
           #endif
           #ifdef USE_HIP
           hipMemGetInfo(&freeMem, &totalMem);
           #endif
-          std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+          if (totalMem == 0)
+            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+          else
+            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
           RAMInfo ram = getRAMInfo();
           std::cout << std::fixed << std::setprecision(2);
           std::cout << "RAM usage : " << ram.usedGB  << " GB"
@@ -2160,14 +2202,17 @@ namespace gmshddm
               currBatchSize, _queue
             );
 
-            size_t freeMem, totalMem;
+            size_t freeMem = 0.1, totalMem = 0.1;
             #ifdef USE_CUDA
             cudaMemGetInfo(&freeMem, &totalMem);
             #endif
             #ifdef USE_HIP
             hipMemGetInfo(&freeMem, &totalMem);
             #endif
-            std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory at gemm: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+            if (totalMem == 0)
+              std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+            else
+              std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
             RAMInfo ram = getRAMInfo();
             std::cout << std::fixed << std::setprecision(2);
             std::cout << "RAM usage : " << ram.usedGB  << " GB"
@@ -2205,7 +2250,6 @@ namespace gmshddm
       //   magma_cprint_gpu( this->_ldda, _numRhs*_numMatrices, _d_gin, this->_ldda, _queue );
       // }
 
-      size_t freeMem, totalMem;
       #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
       #endif
@@ -2224,7 +2268,10 @@ namespace gmshddm
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
       << " / "          << ram.totalGB << " GB"
       << " ("           << ram.percent << "%)\n";
-      std::cout << "MagmaSchurBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      if (totalMem == 0)
+        std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+      else
+        std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       
       #endif
     }
@@ -2251,7 +2298,7 @@ namespace gmshddm
       if (this->_first){
         this->_first = false;
         std::cout << "Iteration memory consumption : ";
-        size_t freeMem, totalMem;
+        size_t freeMem = 0.1, totalMem = 0.1;
         #ifdef USE_CUDA
         cudaMemGetInfo(&freeMem, &totalMem);
         #endif
@@ -2412,14 +2459,17 @@ namespace gmshddm
       ISDestroy(&_paddedToPetscIN);
       ISDestroy(&_paddedToPetscOUT);
 
-      size_t freeMem, totalMem;
+      size_t freeMem = 0.1, totalMem = 0.1;
       #ifdef USE_CUDA
       cudaMemGetInfo(&freeMem, &totalMem);
       #endif
       #ifdef USE_HIP
       hipMemGetInfo(&freeMem, &totalMem);
       #endif
-      std::cout << "MagmaSchurBackend::allocateGread : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      if (totalMem == 0)
+        std::cout << "AllocateGread : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
+      else
+        std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
