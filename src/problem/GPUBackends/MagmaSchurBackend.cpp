@@ -740,10 +740,14 @@ namespace gmshddm
 
       magma_malloc( (magma_ptr*) &_d_gin, _ASize*_numMatrices*sizeof(Magma_Scalar) );
       //magma_malloc( (magma_ptr*) &_d_u, this->_ldda*_numRhs*_numMatrices*sizeof(Magma_Scalar) );
+
+      magma_malloc( (magma_ptr*) &_d_B, _BSize * _numRhs * sizeof(Magma_Scalar) );
+      magma_malloc( (magma_ptr*) &_d_X, _BSize * _numRhs * sizeof(Magma_Scalar) );
       
+      PetscInt currA = 0;
+      PetscInt currB = 0;
+
       for (size_t i = 0; i < this->_numMatrices; ++i) {
-        PetscInt currA = 0;
-        PetscInt currB = 0;
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
         //MatView(matrix, PETSC_VIEWER_STDOUT_WORLD);
         PetscInt m, n; // m = number of rows, n = number of columns
@@ -753,24 +757,23 @@ namespace gmshddm
           for (PetscInt k = 0; k < _ASizes[i]; ++k) {
             PetscScalar value;
             MatGetValue(matrix, k, j, &value);
-            setMagma(_h_gin[currA*numRhs + j*_ASizes[i] + k], value);
+            setMagma(_h_gin[currA + j*_ASizes[i] + k], value);
           }
           for (PetscInt k = _ASizes[i]; k < m; ++k) {
             PetscScalar value;
             MatGetValue(matrix, k, j, &value);
-            setMagma(_h_B[currB*numRhs + j*_BSizes[i] + (k - _ASizes[i])], -value);
+            setMagma(_h_B[currB + j*_BSizes[i] + (k - _ASizes[i])], -value);
           }
         }
-        _hB_array[i] = &_h_B[currB*numRhs];
-        _hX_array[i] = &_h_gin[currA*numRhs];
-        _hgin_array[i] = &_h_gin[currA*numRhs];
-        currA += _ASizes[i];
-        currB += _BSizes[i];
+        _hB_array[i] = _d_B + currB;
+        _hX_array[i] = _d_X + currB;
+        _hgin_array[i] = _d_gin + currA;
+        currA += _ASizes[i] * _numRhs;
+        currB += _BSizes[i] * _numRhs;
       }
 
       //magma_free(_dX_array);
-      magma_malloc( (magma_ptr*) &_d_B, _BSize * _numRhs * sizeof(Magma_Scalar) );
-      magma_malloc( (magma_ptr*) &_d_X, _BSize * _numRhs * sizeof(Magma_Scalar) );
+
 
       magma_malloc( (void**) &_dgin_array,    _numMatrices * sizeof(Magma_Scalar*) );
       magma_malloc( (void**) &_dB_array,    _numMatrices * sizeof(Magma_Scalar*) );
