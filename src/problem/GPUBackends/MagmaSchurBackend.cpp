@@ -1102,7 +1102,7 @@ namespace gmshddm
         for (size_t i = 0; i < _numMatrices; ++i) {
           _hA_array[i] = _d_A + currPos;
           _hX_array[i] = _d_X + currPos2;
-          currPos += _BSizes[i] * _BSizes[i];y
+          currPos += _BSizes[i] * _BSizes[i];
           
           currPos2 += _BSizes[i] * _ASizes[i];
         }
