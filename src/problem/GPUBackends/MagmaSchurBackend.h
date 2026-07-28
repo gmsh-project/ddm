@@ -150,6 +150,8 @@ namespace gmshddm
         Magma_Scalar **_hM21_array = NULL;
         Magma_Scalar **_dE_array = NULL;
         Magma_Scalar **_hE_array = NULL;
+        magma_int_t *h_incx, *d_incx;
+        magma_int_t *h_incy, *d_incy;
 
         Mat test;
         Vec vtest;
