@@ -372,7 +372,6 @@ elseif(APPLE AND EXISTS "/opt/homebrew/opt/libomp")
   set_config_option("OpenMP[Homebrew]" HAVE_OPENMP)
 endif()
 
-#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-omit-frame-pointer")
 
 # MAGMA
 
@@ -594,7 +593,8 @@ endif()
 #
 #----------------------------------
 
-#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=address")
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-omit-frame-pointer")
 
 list(SORT CONFIG_OPTIONS)
 set(GMSHDDM_CONFIG_OPTIONS "")

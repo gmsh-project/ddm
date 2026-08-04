@@ -10,8 +10,9 @@ rm ./u* || true
 make
 rm -f ./log.txt || true
 clear
-
 export OMP_NUM_THREADS=1
-./tuto -nDom 3 -L 0.1  -backend "magmaschur" -log_view_gpu_time -use_gpu_aware_mpi 0 -log_view :perfs.txt -order 1 -ksp_gmres_restart 5000  | tee log.txt
+export OMPI_MCA_memory=^patcher
+export ASAN_OPTIONS=protect_shadow_gap=0
+./tuto -nDom 12 -L 0.5  -backend "magmaschurbatch" -log_view_gpu_time -use_gpu_aware_mpi 0 -log_view :perfs.txt -order 2 -ksp_gmres_restart 5000  | tee log.txt
 # heaptrack
 # gdb -ex run --args

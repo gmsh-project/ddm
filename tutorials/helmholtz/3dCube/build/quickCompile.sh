@@ -20,7 +20,8 @@ lx=1.20
 #./tuto -nDom 600 -lc 0.1 -Lx 1.3 -Ly 1.3 -Lz 1.3 -backend "magma" -iopath "" -order 4
 #nsys profile -t nvtx,cuda,osrt -o MAGMASCHUR --gpu-metrics-devices=all --stats=true --force-overwrite true 
 export OMPI_MCA_memory=^patcher
-gdb -ex run --args ./tuto -nDom 600 -lc 0.1 -Lx $lx -Ly $lx -Lz $lx -backend "magmaschur" -iopath "" -order 3 -use_gpu_aware_mpi 0 -fullmesh 1 -loadmesh 0 -ksp_gmres_restart 80 -ksp_type "gmres"  | tee log.txt
+export ASAN_OPTIONS=protect_shadow_gap=0
+./tuto -nDom 600 -lc 0.1 -Lx $lx -Ly $lx -Lz $lx -backend "magmaschurbatch" -iopath "" -order 2 -use_gpu_aware_mpi 0 -fullmesh 1 -loadmesh 0 -ksp_gmres_restart 80 -ksp_type "gmres"  | tee log.txt
 #ncu -f --set full --section WorkloadDistribution --profile-from-start off -o rapport_roofline_cudss_test 
 #-ksp_hpddm_precision "double"
 #./tuto -nDom 50 -lc 0.1 -Lx 1.3 -Ly 1.3 -Lz 1.3 -backend "cudss" -iopath "" -order 4 -use_gpu_aware_mpi 1 -fullmesh 1 -log_view_gpu_time -log_view :perfs.txt -ksp_gmres_restart 80 | tee log.txt
