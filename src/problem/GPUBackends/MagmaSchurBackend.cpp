@@ -211,14 +211,12 @@ namespace gmshddm
       magma_imalloc_cpu(&_h_b, _numMatrices);
 
       for (size_t i = 0; i < _numMatrices; i++){
-        std::cout << "Matrix " << i << " : " << _ids[i] << " Size : " << indices[_ids[i]] << std::endl;
         _AsqrdElemsStartPos.push_back(_AsqrdElems);
         _ASizes.push_back(indices[_ids[i]]);
         _h_a[i] = _ASizes[i];
         
         _ASize += indices[_ids[i]];
         _AsqrdElems += _ASizes[i] * _ASizes[i];
-        std::cout << "ASize : " << _ASizes[i] << std::endl;
       }
 
       //std::cout << "B Sizes : ";
@@ -226,13 +224,11 @@ namespace gmshddm
       int matSize1 = 0;
       int matSize2 = 0;
       for (size_t i = 0; i < _numMatrices; i++){
-        std::cout << "Matrix " << i << " : " << _ids[i] << " Size : " << indices[_ids[i]] << std::endl;
         _BsqrdElemsStartPos.push_back(_BsqrdElems);
         _ABElemsStartPos.push_back(_ABElems);
         auto matrix = _mats[_ids[i]];
         MatGetSize(matrix, &matSize1, &matSize2);
         _BSizes.push_back(matSize1 - indices[_ids[i]]);
-        std::cout << "BSize : " << _BSizes[i] << std::endl;
         _BsqrdElems += _BSizes[i] * _BSizes[i];
         _ABElems += _ASizes[i] * _BSizes[i];
         _h_b[i] = _BSizes[i];
@@ -505,14 +501,13 @@ namespace gmshddm
       _numRhs = numRhs;
       
       // Allocate host memory
-      _sizeB = (unsigned long long)_ldb *(unsigned long long)numRhs * (unsigned long long)_numMatrices;
       _h_B = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _numRhs);
       _h_gin = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ASize * _numRhs);
       _hB_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
       _hX_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
       _hgin_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
 
-      magma_malloc( (magma_ptr*) &_d_gin, _ASize*_numMatrices*sizeof(Magma_Scalar) );
+      magma_malloc( (magma_ptr*) &_d_gin, _ASize * _numRhs * sizeof(Magma_Scalar) );
       //magma_malloc( (magma_ptr*) &_d_u, this->_ldda*_numRhs*_numMatrices*sizeof(Magma_Scalar) );
 
       magma_malloc( (magma_ptr*) &_d_B, _BSize * _numRhs * sizeof(Magma_Scalar) );
@@ -557,9 +552,16 @@ namespace gmshddm
       magma_setvector(_BSize * _numRhs, sizeof(Magma_Scalar), _h_B, 1, _d_B, 1, _queue);
       magma_setvector(_ASize * _numRhs, sizeof(Magma_Scalar), _h_gin, 1, _d_gin, 1, _queue);
 
+      free(_h_B);
+      free(_h_gin);
+
       magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hB_array, 1, _dB_array, 1, _queue);
       magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hX_array, 1, _dX_array, 1, _queue);
       magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hgin_array, 1, _dgin_array, 1, _queue);
+
+      free(_hB_array);
+      free(_hX_array);
+      free(_hgin_array);
 
       // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
       //   //magma_zset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, _numMatrices, _queue );
@@ -596,7 +598,7 @@ namespace gmshddm
       if (totalMem == 0)
         std::cout << "Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
       else
-        std::cout << "MagmaSchurBackend::uploadLocalSystemMatrices : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+        std::cout << "MagmaSchurBackend::uploadLocalSystemRHS : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
