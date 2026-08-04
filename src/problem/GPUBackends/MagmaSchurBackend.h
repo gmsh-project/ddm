@@ -89,10 +89,17 @@ namespace gmshddm
         PetscInt _paddedMatrixSize;
         unsigned long long _numMatrices;
         unsigned long long _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
-        unsigned long long _ASize = 0, _BSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
+        unsigned long long _ASize = 0, _BSize = 0, _ABSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
         std::vector<unsigned long long> _ASizes;
         magma_int_t* _h_a, *_h_b, *_h_nrhs;
         std::vector<unsigned long long> _BSizes;
+        
+        std::vector<unsigned long long> _ASizesBP;
+        std::vector<unsigned long long> _BSizesBP;
+        std::vector<unsigned long long> _ABElemsBP;
+        std::vector<unsigned long long> _AsqrdElemsBP;
+        std::vector<unsigned long long> _BsqrdElemsBP;
+
         unsigned _numRhs = 0;
         unsigned* _ids;
         unsigned* _vectorSize;
