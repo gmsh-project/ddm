@@ -1259,10 +1259,15 @@ namespace gmshddm
           size_t nnz = 0;
           size_t nnz_M21 = 0;
           _rhsMatrices = &rhsMatricesSparsified; // Make sure that the order is correct
+          std::vector<size_t> positions1(currBatchSize, 0);
+          currPos2 = 0;
+          for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
+            positions1[matrix_num] = currPos2;
+            currPos2 += _ASizes[batch_start + matrix_num] * _ASizes[batch_start + matrix_num];
+          }
           // Fill the arrays
           // This is SLOW AF !
           // How could I fix this ???
-          currPos2 = 0;
           #pragma omp parallel for
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
@@ -1283,14 +1288,13 @@ namespace gmshddm
               for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
                 PetscInt col = ja[kk];
                 if (row < aSize && col < aSize) {
-                  setMagma(_h_A[currPos2 + col * aSize + row], vals[kk]);
+                  setMagma(_h_A[positions1[matrix_num] + col * aSize + row], vals[kk]);
                 }
               }
             }
 
             MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
-            currPos2 += aSize * aSize;
           }
 
           // for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
@@ -1351,6 +1355,10 @@ namespace gmshddm
           // Fill the arrays
           size_t sparseCount = 0;
           currPos2 = 0;
+          for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
+            positions1[matrix_num] = currPos2;
+            currPos2 += _ASizes[batch_start + matrix_num] * _BSizes[batch_start + matrix_num];
+          }
           #pragma omp parallel for
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
@@ -1370,13 +1378,12 @@ namespace gmshddm
               for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
                 PetscInt col = ja[kk];
                 if (col >= bSize) break; // cols sorted, nothing further in block
-                setMagma(_h_Mult[currPos2 + col * aSize + row], vals[kk]);
+                setMagma(_h_Mult[positions1[matrix_num] + col * aSize + row], vals[kk]);
               }
             }
 
             MatRestoreRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrix, &vals);
-            currPos2 += aSize * bSize;
           }
           
           //magma_malloc( (magma_ptr*) &_d_B, this->_ldda*_ldb*currBatchSize*sizeof(Magma_Scalar) );
@@ -1526,7 +1533,13 @@ namespace gmshddm
 
           //_h_E = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _BSize * currBatchSize);
           _h_E = _h_Schur + currPos; // I can directly write the schur complement in the right place in h_Schur to save some memory since I won't need h_E after that
+          
           currPos2 = 0;
+           for (size_t i = 0; i < currBatchSize; i++) {
+            positions[i] = currPos2;
+            currPos2 += _BSizes[batch_start + i] * _BSizes[batch_start + i];
+          }
+          
           #pragma omp parallel for
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
@@ -1542,12 +1555,11 @@ namespace gmshddm
               for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
                 PetscInt col = ja[kk];
                 if (col >= _BSizes[global_matrix_num]) break; // cols are sorted; nothing further is in-block
-                setMagma(_h_E[currPos2 + col * _BSizes[global_matrix_num] + local_row], vals[kk]);
+                setMagma(_h_E[positions[matrix_num] + col * _BSizes[global_matrix_num] + local_row], vals[kk]);
               }
             }
             MatRestoreRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            MatSeqAIJRestoreArray(matrix, &vals);
-            currPos2 += _BSizes[global_matrix_num] * _BSizes[global_matrix_num];
+            MatSeqAIJRestoreArray(matrix, &vals);;
           }
 
           gpumemset(_d_E, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
