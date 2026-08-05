@@ -1209,11 +1209,11 @@ namespace gmshddm
             mem1 = _BsqrdElemsBP[i];
           }
           std::cout << "For batch " << i + 1 << " / " << _numberOfPreproBatches << " : " << std::endl;
-          std::cout << "ASize : " << _ASizesBP[i] << "which is " << _ASizesBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
-          std::cout << "BSize : " << _BSizesBP[i] << "which is " << _BSizesBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
-          std::cout << "ABElems : " << _ABElemsBP[i] << "which is " << _ABElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
-          std::cout << "AsqrdElems : " << _AsqrdElemsBP[i] << "which is " << _AsqrdElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
-          std::cout << "BsqrdElems : " << _BsqrdElemsBP[i] << "which is " << _BsqrdElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "ASize : " << _ASizesBP[i] << " which is " << _ASizesBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "BSize : " << _BSizesBP[i] << " which is " << _BSizesBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "ABElems : " << _ABElemsBP[i] << " which is " << _ABElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "AsqrdElems : " << _AsqrdElemsBP[i] << " which is " << _AsqrdElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "BsqrdElems : " << _BsqrdElemsBP[i] << " which is " << _BsqrdElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         }
 
         std::cout << "Total ASizes : " << _ASize << std::endl;
