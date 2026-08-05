@@ -240,7 +240,7 @@ namespace gmshddm
       }
 
       // TODO : change for nopadding
-      this->gflops = ( FLOPS_ZGEMV( _BSize, _BSize ) ) / 1e9 * _numMatrices; // Je crois ?
+      this->gflops = 0;
       //std::cout << std::endl;
 
       std::cout << "A Size : " << _ASize << " B Size : " << _BSize << std::endl;
@@ -249,6 +249,7 @@ namespace gmshddm
       for (size_t i = 0; i < _numMatrices; i++){
         meanASize += _ASizes[i];
         meanBSize += _BSizes[i];
+        this->gflops += ( FLOPS_ZGEMV( _BSizes[i], _BSizes[i] ) ) / 1e9;
       }
 
       std::cout << "Mean A Size : " << meanASize / _numMatrices << " Mean B Size : " << meanBSize / _numMatrices << std::endl;
@@ -2080,19 +2081,7 @@ namespace gmshddm
             _hgin_array[i] = _d_gin + currPos + currPos2;
             currPos2 += _ASizes[batch_start + i] * _numRhs;
           }
-          magma_setvector(currBatchSize, sizeof(Magma_Scalar*), _hgin_array, 1, _dgin_array, 1, _queue);
-
-          #ifdef USE_CUDA
-          cudaMemGetInfo(&freeMem, &totalMem);
-          #endif
-          #ifdef USE_HIP
-          hipMemGetInfo(&freeMem, &totalMem);
-          #endif
-          if (totalMem == 0)
-            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
-          else
-            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-          
+          magma_setvector(currBatchSize, sizeof(Magma_Scalar*), _hgin_array, 1, _dgin_array, 1, _queue);    
 
           magma_malloc( (magma_ptr*) &_d_A_inv, _AsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
           gpumemset(_d_A_inv, 0, _AsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
@@ -2173,17 +2162,6 @@ namespace gmshddm
             magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_inv_array, _d_a, _d_info_array, currBatchSize, _queue);
             magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_inv_array, _d_a, _dgin_array, _d_a, _d_info_array, currBatchSize ,_queue);
 
-            #ifdef USE_CUDA
-          cudaMemGetInfo(&freeMem, &totalMem);
-          #endif
-          #ifdef USE_HIP
-          hipMemGetInfo(&freeMem, &totalMem);
-          #endif
-          if (totalMem == 0)
-            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
-          else
-            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-          
             _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)_AsqrdElemsBP[batch_num]);
             free(_h_A);
 
@@ -2210,16 +2188,7 @@ namespace gmshddm
               currPos2 += _BSizes[batch_start + i] * _ASizes[batch_start + i];
             }
             magma_setvector(currBatchSize, sizeof(Magma_Scalar*), _hM12_array, 1, _dM12_array, 1, _queue);
-            #ifdef USE_CUDA
-          cudaMemGetInfo(&freeMem, &totalMem);
-          #endif
-          #ifdef USE_HIP
-          hipMemGetInfo(&freeMem, &totalMem);
-          #endif
-          if (totalMem == 0)
-            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
-          else
-            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+            
             magma_cgetrf_nopiv_vbatched( _d_b, _d_b, _dD_inv_array, _d_b, _d_info_array, currBatchSize ,_queue);
             magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_inv_array, _d_b, _dM12_array, _d_b, _d_info_array, currBatchSize ,_queue);
             
@@ -2251,34 +2220,12 @@ namespace gmshddm
           } else {
             //
           }
-          #ifdef USE_CUDA
-          cudaMemGetInfo(&freeMem, &totalMem);
-          #endif
-          #ifdef USE_HIP
-          hipMemGetInfo(&freeMem, &totalMem);
-          #endif
-          if (totalMem == 0)
-            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
-          else
-            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-          
           
           //magma_free(_dM12_array);
           currPos += _ASizesBP[batch_num] * _numRhs;
           currPosPrime += _BSizesBP[batch_num] * _numRhs;
           batch_start += currBatchSize;
 
-          #ifdef USE_CUDA
-          cudaMemGetInfo(&freeMem, &totalMem);
-          #endif
-          #ifdef USE_HIP
-          hipMemGetInfo(&freeMem, &totalMem);
-          #endif
-          if (totalMem == 0)
-            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
-          else
-            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-          
           magma_free(_d_a);
           magma_free(_d_b);
           magma_free(_d_nrhs);
