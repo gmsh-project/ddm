@@ -874,7 +874,7 @@ namespace gmshddm
         magma_malloc( (void**) &_dM12_array, _numMatrices * sizeof(Magma_Scalar*) );
         //magma_malloc( (void**) &_dM21_array, _numMatrices * sizeof(Magma_Scalar*) );
 
-        std::cout << "Allocating : " << ((size_t)this->_ldb*(size_t)_numMatrices*(size_t)sizeof(magma_int_t) + _lddb * _ldb * _numMatrices * sizeof(Magma_Scalar) + 2 * _lddb * this->_lda * _numMatrices * sizeof(Magma_Scalar)) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+        std::cout << "Allocating : " << ((size_t)_BSize*(size_t)sizeof(magma_int_t) + _BsqrdElems * sizeof(Magma_Scalar) + 2 * _BsqrdElems * sizeof(Magma_Scalar)) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
 
         magma_malloc( (magma_ptr*) &_d_A, _BsqrdElems * sizeof(Magma_Scalar) );
         magma_malloc( (magma_ptr*) &_d_X, _ABElems * sizeof(Magma_Scalar) );
@@ -1209,11 +1209,11 @@ namespace gmshddm
             mem1 = _BsqrdElemsBP[i];
           }
           std::cout << "For batch " << i + 1 << " / " << _numberOfPreproBatches << " : " << std::endl;
-          std::cout << "ASize : " << _ASizesBP[i] << std::endl;
-          std::cout << "BSize : " << _BSizesBP[i] << std::endl;
-          std::cout << "ABElems : " << _ABElemsBP[i] << std::endl;
-          std::cout << "AsqrdElems : " << _AsqrdElemsBP[i] << std::endl;
-          std::cout << "BsqrdElems : " << _BsqrdElemsBP[i] << std::endl;
+          std::cout << "ASize : " << _ASizesBP[i] << "which is " << _ASizesBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "BSize : " << _BSizesBP[i] << "which is " << _BSizesBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "ABElems : " << _ABElemsBP[i] << "which is " << _ABElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "AsqrdElems : " << _AsqrdElemsBP[i] << "which is " << _AsqrdElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "BsqrdElems : " << _BsqrdElemsBP[i] << "which is " << _BsqrdElemsBP[i] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         }
 
         std::cout << "Total ASizes : " << _ASize << std::endl;
@@ -2095,17 +2095,6 @@ namespace gmshddm
           }
           magma_setvector(currBatchSize, sizeof(Magma_Scalar*), _hA_inv_array, 1, _dA_inv_array, 1, _queue);
 
-          #ifdef USE_CUDA
-          cudaMemGetInfo(&freeMem, &totalMem);
-          #endif
-          #ifdef USE_HIP
-          hipMemGetInfo(&freeMem, &totalMem);
-          #endif
-          if (totalMem == 0)
-            std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
-          else
-            std::cout << "FactAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-          
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magma_zgetrf_nopiv_vbatched( _d_a, _d_a, _dA_inv_array, _d_a, _d_info_array, currBatchSize ,_queue);
             magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_inv_array, _d_a, _dgin_array, _d_a, _d_info_array, currBatchSize ,_queue);
@@ -2161,11 +2150,10 @@ namespace gmshddm
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
             magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_inv_array, _d_a, _d_info_array, currBatchSize, _queue);
             magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_inv_array, _d_a, _dgin_array, _d_a, _d_info_array, currBatchSize ,_queue);
-
+            magma_free(_d_A_inv);
             _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)_AsqrdElemsBP[batch_num]);
             free(_h_A);
 
-            magma_free(_d_A_inv);
             magma_malloc( (magma_ptr*) &_d_D_inv, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
             gpumemset(_d_D_inv, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
             magma_setvector(_BsqrdElemsBP[batch_num], sizeof(Magma_Scalar), _h_D, 1, _d_D_inv, 1, _queue);
