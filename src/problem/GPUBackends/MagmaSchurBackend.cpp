@@ -1701,43 +1701,12 @@ namespace gmshddm
           free(_hD_array);
           currPos += _BsqrdElemsBP[batch_num];
         }
-
-        magma_malloc( (magma_ptr*) &_d_A, _BsqrdElems * sizeof(Magma_Scalar) );
-        gpumemset(_d_A, 0, _BsqrdElems * sizeof(Magma_Scalar));
-        magma_setvector(_BsqrdElems, sizeof(Magma_Scalar), _h_Schur, 1, _d_A, 1, _queue);
-        
-
-        free(_h_Schur);
-
-        
-        // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        //   magma_zprint( _BSizes[0], _BSizes[0], _h_Schur, _BSizes[0]);
-        // } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        //   magma_cprint( _BSizes[0], _BSizes[0], _h_Schur, _BSizes[0]);
-        //   std::cout << "? ? ? ?" << std::endl;
-        //   std::cout << std::endl;
-        //   std::cout << std::endl;
-        //   std::cout << std::endl;
-        //   std::cout << std::endl;
-        //   magma_cprint_gpu( _BSizes[0], _BSizes[0], _d_A, _BSizes[0], _queue);
-        // }
-
-        currPos = 0;
-        _hA_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
-        for(size_t i = 0; i < _numMatrices; i++) {
-          _hA_array[i] = _d_A + currPos;
-          currPos += _BSizes[i] * _BSizes[i];
-        }
-
-        magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
         //magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (magma_ptr*) &_d_info_array, _numMatrices*sizeof(magma_int_t) );
         magma_malloc( (void**) &_d_Mult_array,    _numMatrices * sizeof(Magma_Scalar*) );
         //magma_malloc( (void**) &_dD_array,    _numMatrices * sizeof(Magma_Scalar*) );
         //magma_malloc( (void**) &_dD_inv_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (void**) &_dM12_array, _numMatrices * sizeof(Magma_Scalar*) );
-        
-        magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hA_array, 1, _dA_array, 1, _queue);
       }
 
       // pretty sure both _d_A are equal ?
@@ -2243,6 +2212,21 @@ namespace gmshddm
         magma_setvector(_numMatrices, sizeof(magma_int_t), _h_a, 1, _d_a, 1, _queue);
         magma_setvector(_numMatrices, sizeof(magma_int_t), _h_b, 1, _d_b, 1, _queue);
         magma_setvector(_numMatrices, sizeof(magma_int_t), _h_nrhs, 1, _d_nrhs, 1, _queue);
+
+        magma_malloc( (magma_ptr*) &_d_A, _BsqrdElems * sizeof(Magma_Scalar) );
+        gpumemset(_d_A, 0, _BsqrdElems * sizeof(Magma_Scalar));
+        magma_setvector(_BsqrdElems, sizeof(Magma_Scalar), _h_Schur, 1, _d_A, 1, _queue);
+        free(_h_Schur);
+
+        currPos = 0;
+        _hA_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
+        for(size_t i = 0; i < _numMatrices; i++) {
+          _hA_array[i] = _d_A + currPos;
+          currPos += _BSizes[i] * _BSizes[i];
+        }
+
+        magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
+        magma_setvector(_numMatrices, sizeof(Magma_Scalar*), _hA_array, 1, _dA_array, 1, _queue);
       }
 
       //magma_free(_d_B);
