@@ -2784,6 +2784,7 @@ namespace gmshddm
           batch_start += currBatchSize;
           free(_h_A_inv);
           free(_h_Mult);
+          magma_free(_d_Mult);
           magma_free(_dB_array);
           magma_free(_dA_array);
           magma_free(_d_Mult_array);
