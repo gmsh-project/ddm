@@ -205,6 +205,7 @@ int main(int argc, char **argv)
   std::cout << "Using single precision" << std::endl;
   #endif
   //SubdomainField< std::complex< double >, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  
   //SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::HierarchicalH1, order);
   SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaOut, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
   std::cout << "SubdomainField constructor done" << std::endl;
