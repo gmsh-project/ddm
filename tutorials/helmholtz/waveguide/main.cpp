@@ -119,7 +119,7 @@ void waveguide(const unsigned int nDom, const double l, const double L, const do
   gmsh::model::geo::removeAllDuplicates();
   gmsh::model::geo::synchronize();
   gmsh::model::mesh::generate();
-  //gmsh::model::mesh::setOrder(order);
+  gmsh::model::mesh::setOrder(order);
   
   gmsh::write(meshName + ".msh");
 }
@@ -313,8 +313,8 @@ int main(int argc, char **argv)
 
   // Create fields
   // TODO : Why is it HierarchicalH1 broken ???
-  SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  //SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
+  //SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  SubdomainField< ScalarType, Form::Form0 > u("u", omega | gammaDir | gammaInf | border | sigma, FunctionSpaceTypeForm0::Lagrange, order); // Takes time
   std::cout << "SubdomainField constructor done" << std::endl;
 //#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) {
@@ -323,8 +323,8 @@ int main(int argc, char **argv)
   u(0).addConstraint(gammaDir(0), sin< ScalarType >(pi * y< ScalarType >() / l));
 
   std::cout << "u constraints done" << std::endl;
-  InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
-  //InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
+  //InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::HierarchicalH1, order);
+  InterfaceField< ScalarType, Form::Form0 > g("g", sigma, FunctionSpaceTypeForm0::Lagrange, order); // Ultra lent
   std::cout << "InterfaceField constructor done" << std::endl;
 //#pragma omp parallel for
   for(unsigned int i = 0; i < nDom; ++i) { // Takes a lot of RAM ... ?

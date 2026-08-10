@@ -119,10 +119,6 @@ namespace gmshddm
         auto matrix_a = matrix.a();
         mean_fill += static_cast<double>(matrix_a.size()) / static_cast<double>(matrix.size(0)*matrix.size(1));
 
-        //std::cout << "Matrix " << matrix_num << " : " << id << ", m = " << matrix.size(0) << ", nnz = " << matrix_a.size() << std::endl;
-          
-        this->_lda += static_cast<int>(matrix.size(0));
-
         _m[matrix_num] = static_cast<int>(matrix.size(0));
         _nnz[matrix_num] = static_cast<int>(matrix_a.size());
         _nrhs[matrix_num] = 1; // cuDSS only supports one RHS at a time (TODO: support multiple RHS)
