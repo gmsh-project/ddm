@@ -218,7 +218,6 @@ namespace gmshddm
         _AsqrdElemsStartPos.push_back(_AsqrdElems);
         _ASizes.push_back(indices[_ids[i]]);
         _h_a[i] = _ASizes[i];
-        
         _ASize += indices[_ids[i]];
         _AsqrdElems += _ASizes[i] * _ASizes[i];
       }
@@ -426,17 +425,7 @@ namespace gmshddm
       << " / "          << ram.totalGB << " GB"
       << " ("           << ram.percent << "%)\n";
       timer.tock();
-      // auto now = std::chrono::system_clock::now();
-      // auto secs = std::chrono::time_point_cast<std::chrono::seconds>(now);
-      // auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(now - secs).count();
 
-      // std::time_t t = std::chrono::system_clock::to_time_t(now);
-      // std::tm tm = *std::localtime(&t);
-
-      // char buf[64];
-      // std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
-
-      // std::cout << "[MARK] " << buf << "." << ns << " AutoBusssse " << std::endl;
       size_t internalDofs = 0;
       size_t interfaceDofs = 0;
       for (size_t i = 0; i < _numMatrices; i++){
@@ -1225,17 +1214,19 @@ namespace gmshddm
         std::cout << "Max BsqrdElems : " << mem1 << std::endl;
 
         size_t schurSize = 0;
+        for (size_t batch_num = 0; batch_num < _numberOfPreproBatches - 1; batch_num++){
+          schurSize += _BsqrdElemsBP[batch_num];
+          // The last prepro batch mem pool will be use for the temp memory allocations !
+        }
         if (mem1 > mem2) {
           _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BsqrdElems);
+          std::cout << "Schur array allocated on CPU with size " << (_BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "Instead of " << (schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         } else {
-          for (size_t batch_num = 0; batch_num < _numberOfPreproBatches - 1; batch_num++){
-            schurSize += _BsqrdElemsBP[batch_num];
-            // The last prepro batch mem pool will be use for the temp memory allocations !
-          }
           _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]);
           std::cout << "Schur array allocated on CPU with size " << (schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          std::cout << "Instead of " << (_BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         }
-        std::cout << "Or " << (this->_ldb * this->_ldb * _numMatrices * sizeof(Magma_Scalar)) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         
         size_t currPos = 0;
         size_t batch_start = 0;
@@ -2291,7 +2282,6 @@ namespace gmshddm
         hipMemGetInfo(&freeMem, &totalMem);
         #endif
         std::cout << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
-      
       }
       
       VecScatterBegin(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);

@@ -574,7 +574,7 @@ namespace gmshddm
       // }
       size_t freeMem, totalMem;
       hipMemGetInfo(&freeMem, &totalMem);
-std::cout << "RocBlasBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "% )" << std::endl;
+std::cout << "RocBlasBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       #endif
     }
 
