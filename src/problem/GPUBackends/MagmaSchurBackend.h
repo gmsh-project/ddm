@@ -110,6 +110,8 @@ namespace gmshddm
         std::unordered_map< unsigned long long, Mat>* _systemMatricesPetsc;
         std::unordered_map< unsigned, Mat>* _rhsMatrices;
 
+        size_t mem1, mem2;
+
         PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
         int _MPI_RANK;
