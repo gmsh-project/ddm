@@ -1646,11 +1646,10 @@ namespace gmshddm
           _h_M12 = _h_Schur + currPos;
 
           std::vector<size_t> positions(currBatchSize);
+          currPos2 = 0;
           for (size_t i = 0; i < currBatchSize; i++) {
-            positions[i] = 0;
-            if (i > 0) {
-              positions[i] = positions[i - 1] + _BSizes[batch_start + i - 1] * _ASizes[batch_start + i - 1];
-            }
+            positions[i] = currPos2;
+            currPos2 += _BSizes[batch_start + i] * _ASizes[batch_start + i];
           }
 
           #pragma omp parallel for
@@ -1847,11 +1846,10 @@ namespace gmshddm
 
           _h_M12 = _h_Schur + currPos;
 
+          currPos2 = 0;
           for (size_t i = 0; i < currBatchSize; i++) {
-            positions[i] = 0;
-            if (i > 0) {
-              positions[i] = positions[i - 1] + _BSizes[batch_start + i - 1] * _ASizes[batch_start + i - 1];
-            }
+            positions[i] = currPos2;
+            currPos2 += _BSizes[batch_start + i] * _ASizes[batch_start + i];
           }
           
           #pragma omp parallel for
@@ -1988,11 +1986,10 @@ namespace gmshddm
           memset(_h_D, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar)); 
           size_t nnz_D = 0;
           
+          currPos2 = 0;
           for (size_t i = 0; i < currBatchSize; i++) {
-            positions[i] = 0;
-            if (i > 0) {
-              positions[i] = positions[i - 1] + _BSizes[batch_start + i - 1] * _BSizes[batch_start + i - 1];
-            }
+            positions[i] = currPos2;
+            currPos2 += _BSizes[batch_start + i] * _BSizes[batch_start + i];
           }
 
           #pragma omp parallel for
