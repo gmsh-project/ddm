@@ -1468,10 +1468,12 @@ namespace gmshddm
         }
         if (mem1 > mem2) {
           _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BsqrdElems);
+          schurSize = _BsqrdElems;
           std::cout << "Schur array allocated on CPU with size " << (_BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
           std::cout << "Instead of " << (schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         } else {
           _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]);
+          schurSize += _AsqrdElemsBP[_numberOfPreproBatches - 1];
           std::cout << "Schur array allocated on CPU with size " << (schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
           std::cout << "Instead of " << (_BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         }
@@ -1590,7 +1592,7 @@ namespace gmshddm
             //
           }
 
-          memset(_h_A, 0, sizeof(Magma_Scalar) * _AsqrdElemsBP[batch_num]); // I can reuse h_A for the multiplication, so I need to set it to zero since it's not fully overwritten in the next step
+          memset(_h_A, 0, sizeof(Magma_Scalar) * (schurSize - currPos)); // I can reuse h_A for the multiplication, so I need to set it to zero since it's not fully overwritten in the next step
 
           _h_D = _h_Schur + currPos;
 
@@ -1641,7 +1643,7 @@ namespace gmshddm
           }
           magma_setvector(currBatchSize, sizeof(Magma_Scalar*), _hD_array, 1, _dD_array, 1, _queue);
           
-          memset(_h_D, 0, sizeof(Magma_Scalar) * _AsqrdElemsBP[batch_num]);
+          memset(_h_D, 0, sizeof(Magma_Scalar) * (schurSize - currPos));
 
           _h_M12 = _h_Schur + currPos;
 
@@ -1758,7 +1760,7 @@ namespace gmshddm
 
           magma_malloc( (void**) &_dE_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
-          memset(_h_M12, 0, sizeof(Magma_Scalar) * _ABElemsBP[batch_num]); // I can reuse h_A for the multiplication, so I need to set it to zero since it's not fully overwritten in the next step
+          memset(_h_M12, 0, sizeof(Magma_Scalar) * (schurSize - currPos)); // I can reuse h_A for the multiplication, so I need to set it to zero since it's not fully overwritten in the next step
           _h_Mult = _h_Schur + currPos;
           //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
 
@@ -1832,7 +1834,7 @@ namespace gmshddm
           } else {
             //
           }
-          memset(_h_Mult, 0, sizeof(Magma_Scalar) * _ABElemsBP[batch_num]); // I can reuse h_Mult for the multiplication, so I need to set it to zero since it's not fully overwritten in the next step);
+          memset(_h_Mult, 0, sizeof(Magma_Scalar) * (schurSize - currPos)); // I can reuse h_Mult for the multiplication, so I need to set it to zero since it's not fully overwritten in the next step);
           
           //magma_free(_d_Mult);
           magma_free(_d_A);
@@ -1930,7 +1932,7 @@ namespace gmshddm
           }
 
           Magma_Scalar* schurBatch = _h_Schur + currPos;
-          memset(schurBatch, 0, sizeof(Magma_Scalar) * _ABElemsBP[batch_num]);
+          memset(schurBatch, 0, sizeof(Magma_Scalar) * (schurSize - currPos));
           magma_free(_d_Mult);
           magma_free(_d_M12);
 
@@ -1983,7 +1985,7 @@ namespace gmshddm
           magma_setvector(currBatchSize, sizeof(Magma_Scalar*), _hE_array, 1, _dE_array, 1, _queue);
 
           _h_D = _h_Schur + currPos;
-          memset(_h_D, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar)); 
+          memset(_h_D, 0, (schurSize - currPos) * sizeof(Magma_Scalar)); 
           size_t nnz_D = 0;
           
           currPos2 = 0;
