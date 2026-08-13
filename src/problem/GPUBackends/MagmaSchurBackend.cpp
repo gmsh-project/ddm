@@ -1485,9 +1485,9 @@ namespace gmshddm
           std::cout << "Schur array allocated on CPU with size " << (_BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
           std::cout << "Instead of " << (schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         } else {
-          _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]);
           schurSize += _AsqrdElemsBP[_numberOfPreproBatches - 1];
-          std::cout << "Schur array allocated on CPU with size " << (schurSize + _AsqrdElemsBP[_numberOfPreproBatches - 1]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
+          _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), schurSize);
+          std::cout << "Schur array allocated on CPU with size " << (schurSize) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
           std::cout << "Instead of " << (_BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
         }
         
