@@ -1123,6 +1123,9 @@ namespace gmshddm
         } else {
 
         }
+
+        peakMem = 2 * (_ABElems) + (_BsqrdElems);
+
       } else {
         // Allocate the schur array on the gpu ?
 
@@ -1170,6 +1173,7 @@ namespace gmshddm
 
         mem1 = 0;
         mem2 = 0;
+        peakMem = 0;
 
         for(size_t i = 0; i < _numberOfPreproBatches; i++){
           _ASizesBP[i] = 0;
@@ -1214,6 +1218,15 @@ namespace gmshddm
         std::cout << "Total BsqrdElems : " << _BsqrdElems << std::endl;
         std::cout << "Max AsqrdElems : " << mem2 << std::endl;
         std::cout << "Max BsqrdElems : " << mem1 << std::endl;
+
+        peakMem = 2 * _ABElemsBP[0] + _BsqrdElemsBP[0];
+        for (size_t i = 1; i < _numberOfPreproBatches; i++){
+          if (2 * _ABElemsBP[i] + _BsqrdElemsBP[i] > peakMem) {
+            peakMem = 2 * _ABElemsBP[i] + _BsqrdElemsBP[i];
+          }
+        }
+
+        std::cout << "Peak memory usage : " << peakMem * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
 
       }
 
@@ -2166,9 +2179,9 @@ namespace gmshddm
       timer.tock();
       std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
       if (!_batchPreprocessing) {
-        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_numMatrices * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
+        std::cout << "Peak GPU memory usage : " << peakMem * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
       } else {
-        std::cout << "Peak GPU memory usage : " << (2 * (size_t)_ASize * (size_t)_BSize + (size_t)_BSize * (size_t)_BSize) * (size_t)_maxBatchSize * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
+        std::cout << "Peak GPU memory usage : " << peakMem * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
       }
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
@@ -2928,7 +2941,7 @@ namespace gmshddm
       std::cout << "Getting first total solution" << std::endl;
 
       std::cout << "_numRhs : " << _numRhs << std::endl;
-      // Put G back in the GPU (it's currently in _h_Mult)
+      // Put G back in the GPU (it's currently in _h_Mult)pea
       // Can desallocate everything but _d_X now
       _h_u = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ASize * _numRhs);
       magma_int_t info;
