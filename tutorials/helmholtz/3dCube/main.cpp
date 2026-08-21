@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <chrono>
 #include <memory>
+#include <mpi.h>
 
 #include <gmshddm/Formulation.h>
 #include <gmshddm/GmshDdm.h>
@@ -174,6 +175,7 @@ int main(int argc, char **argv)
   std::cout << "Using " << omp_get_max_threads() << " threads" << std::endl;
 
   gmshfem::common::Timer prePreProTimer;
+  mpi::barrier();
   prePreProTimer.tick();
 
   Subdomain omega(nDom);
@@ -292,7 +294,10 @@ int main(int argc, char **argv)
   int iterMax = 1000000;
   gmshDdm.userDefinedParameter(iterMax, "iter");
   prePreProTimer.tock();
-  gmshfem::msg::info << "Prepro time: " << prePreProTimer << " s" << gmshfem::msg::endl;
+  double preProTime = prePreProTimer.time();
+  MPI_Allreduce(MPI_IN_PLACE, &preProTime, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+  if (rank == 0)
+    gmshfem::msg::info << "Prepro time: " << preProTime << " s" << gmshfem::msg::endl;
 
   // Stuff to get number of DOFs
   size_t physDofs = 0;
