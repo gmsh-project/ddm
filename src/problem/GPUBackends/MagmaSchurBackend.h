@@ -111,6 +111,7 @@ namespace gmshddm
         std::unordered_map< unsigned, Mat>* _rhsMatrices;
 
         size_t mem1, mem2, peakMem;
+        size_t _peakGPUMemBytes = 0;
 
         PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
