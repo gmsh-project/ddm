@@ -14,18 +14,23 @@ struct RAMInfo {
   double usedGB;
   double totalGB;
   double percent;
+  double peakGB;
 };
 
 RAMInfo getRAMInfo() {
-  // --- Get process RSS (current usage) ---
+  // --- Get process RSS (current usage) and peak RSS (high-water mark) ---
+  // VmHWM is maintained by the kernel itself as the max VmRSS ever reached by this process,
+  // so it's a true measured peak, not a value sampled only at the points where we happen to print.
   long rssKB = 0;
+  long peakKB = 0;
   {
       std::ifstream file("/proc/self/status");
       std::string line;
       while (std::getline(file, line)) {
           if (line.rfind("VmRSS:", 0) == 0) {
               sscanf(line.c_str(), "VmRSS: %ld kB", &rssKB);
-              break;
+          } else if (line.rfind("VmHWM:", 0) == 0) {
+              sscanf(line.c_str(), "VmHWM: %ld kB", &peakKB);
           }
       }
   }
@@ -47,7 +52,21 @@ RAMInfo getRAMInfo() {
   info.usedGB  = rssKB  / (1024.0 * 1024.0);
   info.totalGB = totalKB / (1024.0 * 1024.0);
   info.percent = (totalKB > 0) ? (100.0 * rssKB / totalKB) : 0.0;
+  info.peakGB  = peakKB / (1024.0 * 1024.0);
   return info;
+}
+
+// Live GPU memory usage as reported by the driver (includes every allocation currently
+// resident, not just the ones a hand-written formula happens to account for).
+size_t getUsedGPUMemBytes() {
+  size_t freeMem = 0, totalMem = 0;
+  #ifdef USE_CUDA
+  cudaMemGetInfo(&freeMem, &totalMem);
+  #endif
+  #ifdef USE_HIP
+  hipMemGetInfo(&freeMem, &totalMem);
+  #endif
+  return (totalMem > freeMem) ? (totalMem - freeMem) : 0;
 }
 
 #ifdef HAVE_MAGMA
@@ -423,7 +442,8 @@ namespace gmshddm
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
       << " / "          << ram.totalGB << " GB"
-      << " ("           << ram.percent << "%)\n";
+      << " ("           << ram.percent << "%)"
+      << " [peak: "     << ram.peakGB << " GB]\n";
       timer.tock();
 
       size_t internalDofs = 0;
@@ -597,7 +617,8 @@ namespace gmshddm
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
       << " / "          << ram.totalGB << " GB"
-      << " ("           << ram.percent << "%)\n";
+      << " ("           << ram.percent << "%)"
+      << " [peak: "     << ram.peakGB << " GB]\n";
       #endif
     }
 
@@ -1225,10 +1246,9 @@ namespace gmshddm
             peakMem = 2 * _ABElemsBP[i] + _BsqrdElemsBP[i];
           }
         }
-
-        std::cout << "Peak memory usage : " << peakMem * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
-
       }
+
+      std::cout << "Peak memory usage : " << peakMem * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
 
       // pretty sure both _d_A are equal ?
       
@@ -1258,7 +1278,8 @@ namespace gmshddm
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
       << " / "          << ram.totalGB << " GB"
-      << " ("           << ram.percent << "%)\n";
+      << " ("           << ram.percent << "%)"
+      << " [peak: "     << ram.peakGB << " GB]\n";
       gmshfem::msg::info << "uploadRHSMatrix executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
@@ -1283,7 +1304,11 @@ namespace gmshddm
 
       size_t freeMem = 0.1, totalMem = 0.1;
 
-      // Actually ... we need to compute the first U thanks to A^-1 (only and not A^-1*M21) 
+      // Start the live peak tracker from whatever is already resident on the GPU (e.g. _d_gin, _d_X
+      // allocated earlier in setRHSMatrix) so those persistent buffers are reflected in the peak too.
+      _peakGPUMemBytes = getUsedGPUMemBytes();
+
+      // Actually ... we need to compute the first U thanks to A^-1 (only and not A^-1*M21)
       //_d_gin -> has g_in
       // We'll put u in _d_u duh
 
@@ -1299,6 +1324,7 @@ namespace gmshddm
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
           //magma_free(_d_A_inv); 1076
           magma_malloc( (magma_ptr*) &_d_A_inv, _AsqrdElems * sizeof(T_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           gpumemset(_d_A_inv, 0, _AsqrdElems * sizeof(T_Scalar));
           magma_setvector(_AsqrdElems, sizeof(Magma_Scalar), _h_A, 1, _d_A_inv, 1, _queue);
           //magma_zsetmatrix(this->_lda, this->_lda * _numMatrices, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
@@ -1318,6 +1344,7 @@ namespace gmshddm
           magma_free(_d_A_inv);
           
           magma_malloc( (magma_ptr*) &_d_D_inv, _BsqrdElems*(size_t)sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           gpumemset(_d_D_inv, 0, _BsqrdElems * sizeof(Magma_Scalar));
           magma_setvector(_BsqrdElems, sizeof(Magma_Scalar), _h_D, 1, _d_D_inv, 1, _queue);
           //magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_D_inv, this->_lddb, _queue);
@@ -1326,6 +1353,7 @@ namespace gmshddm
           magma_free_cpu(_h_D);
 
           magma_malloc( (magma_ptr*) &_d_M12, _ABElems * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
 
           _hD_inv_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
           _hM12_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
@@ -1378,12 +1406,14 @@ namespace gmshddm
           std::cout << std::fixed << std::setprecision(2);
           std::cout << "RAM usage : " << ram.usedGB  << " GB"
           << " / "          << ram.totalGB << " GB"
-          << " ("           << ram.percent << "%)\n";
+          << " ("           << ram.percent << "%)"
+          << " [peak: "     << ram.peakGB << " GB]\n";
           magma_free(_d_M12);
 
         } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
           //magma_free(_d_A_inv); 1076
           magma_malloc( (magma_ptr*) &_d_A_inv, _AsqrdElems*(size_t)sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           gpumemset(_d_A_inv, 0, _AsqrdElems * sizeof(Magma_Scalar));
           magma_setvector(_AsqrdElems, sizeof(Magma_Scalar), _h_A, 1, _d_A_inv, 1, _queue);
           //magma_zsetmatrix(this->_lda, this->_lda * _numMatrices, _h_A, this->_lda, _d_A_inv, this->_ldda, _queue);
@@ -1403,6 +1433,7 @@ namespace gmshddm
           magma_free(_d_A_inv);
           
           magma_malloc( (magma_ptr*) &_d_D_inv, _BsqrdElems*(size_t)sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           gpumemset(_d_D_inv, 0, _BsqrdElems * sizeof(Magma_Scalar));
           magma_setvector(_BsqrdElems, sizeof(Magma_Scalar), _h_D, 1, _d_D_inv, 1, _queue);
           //magmablas_zlaset(MagmaFull, this->_lddb, (size_t)this->_ldb * (size_t)_numMatrices, MAGMA_Z_MAKE(0.0, 0.0), MAGMA_Z_MAKE(0.0, 0.0), _d_D_inv, this->_lddb, _queue);
@@ -1411,6 +1442,7 @@ namespace gmshddm
           magma_free_cpu(_h_D);
 
           magma_malloc( (magma_ptr*) &_d_M12, _ABElems * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           
           _hD_inv_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
           _hM12_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
@@ -1464,7 +1496,8 @@ namespace gmshddm
           std::cout << std::fixed << std::setprecision(2);
           std::cout << "RAM usage : " << ram.usedGB  << " GB"
           << " / "          << ram.totalGB << " GB"
-          << " ("           << ram.percent << "%)\n";
+          << " ("           << ram.percent << "%)"
+          << " [peak: "     << ram.peakGB << " GB]\n";
           magma_free(_d_M12);
 
         } else if constexpr(std::is_same_v<T_Scalar, double>) {
@@ -1505,6 +1538,7 @@ namespace gmshddm
           std::cout << "The current batch size is " << currBatchSize << " and the maximum batch size is " << _maxBatchSize << std::endl;
           std::cout << "Curr pos : " << currPos << std::endl;
           magma_malloc( (magma_ptr*) &_d_A, (size_t)_AsqrdElemsBP[batch_num]*(size_t)sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_malloc( (magma_ptr*) &_d_info_array, currBatchSize*sizeof(magma_int_t) );
 
           magma_malloc( (void**) &_dA_array,    currBatchSize * sizeof(Magma_Scalar*) );
@@ -1645,6 +1679,7 @@ namespace gmshddm
           }
 
           magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_malloc( (void**) &_dD_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_setvector( _BsqrdElemsBP[batch_num], sizeof(Magma_Scalar), _h_D, 1, _d_D, 1, _queue );
 
@@ -1699,6 +1734,7 @@ namespace gmshddm
           }
 
           magma_malloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_setvector(_ABElemsBP[batch_num], sizeof(Magma_Scalar), _h_M12, 1, _d_M12, 1, _queue);
           magma_malloc( (void**) &_dM12_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (void**) &_dX_array,    currBatchSize * sizeof(Magma_Scalar*) );
@@ -1769,6 +1805,7 @@ namespace gmshddm
           magma_free(_d_M12);
           magma_free(_dM12_array);
           magma_malloc( (magma_ptr*) &_d_Mult, _ABElemsBP[batch_num] *sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_malloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
           magma_malloc( (void**) &_dE_array,    currBatchSize * sizeof(Magma_Scalar*) );
@@ -1857,7 +1894,9 @@ namespace gmshddm
           std::cout << "Allocating : " << (_BSizesBP[batch_num]*(size_t)sizeof(magma_int_t) + _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) + 2 * _ABElemsBP[batch_num] * sizeof(Magma_Scalar)) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
 
           magma_malloc( (magma_ptr*) &_d_A, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_malloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
 
           _h_M12 = _h_Schur + currPos;
 
@@ -1953,6 +1992,7 @@ namespace gmshddm
           //magma_malloc( (void**) &_dD_inv_array, currBatchSize * sizeof(Magma_Scalar*) );
 
           magma_malloc( (magma_ptr*) &_d_E, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
 
           //_h_E = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _BSize * currBatchSize);
           _h_E = _h_Schur + currPos; // I can directly write the schur complement in the right place in h_Schur to save some memory since I won't need h_E after that
@@ -2044,6 +2084,7 @@ namespace gmshddm
             magma_free(_d_E);
 
             magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
+            _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
             magma_setvector( _BsqrdElemsBP[batch_num], sizeof(Magma_Scalar), _h_D, 1, _d_D, 1, _queue );
 
             _hD_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
@@ -2067,6 +2108,7 @@ namespace gmshddm
             magma_free(_d_E);
 
             magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
+            _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
             magma_setvector( _BsqrdElemsBP[batch_num], sizeof(Magma_Scalar), _h_D, 1, _d_D, 1, _queue );
 
             _hD_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
@@ -2149,6 +2191,7 @@ namespace gmshddm
         magma_setvector(_numMatrices, sizeof(magma_int_t), _h_nrhs, 1, _d_nrhs, 1, _queue);
 
         magma_malloc( (magma_ptr*) &_d_A, _BsqrdElems * sizeof(Magma_Scalar) );
+        _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
         gpumemset(_d_A, 0, _BsqrdElems * sizeof(Magma_Scalar));
         magma_setvector(_BsqrdElems, sizeof(Magma_Scalar), _h_Schur, 1, _d_A, 1, _queue);
         free(_h_Schur);
@@ -2178,16 +2221,14 @@ namespace gmshddm
       #endif
       timer.tock();
       std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
-      if (!_batchPreprocessing) {
-        std::cout << "Peak GPU memory usage : " << peakMem * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
-      } else {
-        std::cout << "Peak GPU memory usage : " << peakMem * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
-      }
+      std::cout << "Peak GPU memory usage (theoretical estimate) : " << peakMem * (size_t)sizeof(T_Scalar) / (1024.0 * 1024.0) << " MiB" << std::endl;
+      std::cout << "Peak GPU memory usage (measured)             : " << _peakGPUMemBytes / (1024.0 * 1024.0) << " MiB" << std::endl;
       RAMInfo ram = getRAMInfo();
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
       << " / "          << ram.totalGB << " GB"
-      << " ("           << ram.percent << "%)\n";
+      << " ("           << ram.percent << "%)"
+      << " [peak: "     << ram.peakGB << " GB]\n";
       if (totalMem == 0)
         std::cout << "FactAndSolve : Reported total mem : 0, this is probably a bug in the GPU driver ? freeMem : " << freeMem << " totalMem : " << totalMem << std::endl;
       else
@@ -2406,7 +2447,8 @@ namespace gmshddm
       std::cout << std::fixed << std::setprecision(2);
       std::cout << "RAM usage : " << ram.usedGB  << " GB"
       << " / "          << ram.totalGB << " GB"
-      << " ("           << ram.percent << "%)\n";
+      << " ("           << ram.percent << "%)"
+      << " [peak: "     << ram.peakGB << " GB]\n";
       std::cout << " - Gread allocated" << std::endl;
       timer.tock();
       gmshfem::msg::info << "allocateGread executed in " << timer << " s" << gmshfem::msg::endl;
