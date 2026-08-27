@@ -689,7 +689,7 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      _h_X = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _numRhs * _numMatrices);
+      _h_X = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _numRhs);
       // Fetch array from device
       magma_getvector(_BSize * _numRhs, sizeof(Magma_Scalar), _d_X, 1, _h_X, 1, _queue);
       std::cout << "_lddx : " << _lddx << " _BSize : " << _BSize << " _numRhs : " << _numRhs << " _numMatrices : " << _numMatrices << " _ldx : " << _ldx << std::endl;
