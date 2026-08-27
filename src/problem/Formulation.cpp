@@ -2895,20 +2895,7 @@ namespace gmshddm
         // Assume lots of subdomains -> cache getEntities calls
         // TODO Find (add API to gmsh ?) a way to make each subdomain get only its entities -> looks annoying to do with the current gmsh API (near impossible ?)
         _entitiesHolder = std::make_shared< gmshfem::problem::EntitiesHolder >();
-        for(auto dim = 0; dim <= 3; dim++) {
-          gmsh::model::getEntities(_entitiesHolder->_entities[dim], dim);
-          gmsh::model::mesh::getElementTypes(_entitiesHolder->_elementTypes[dim], dim);
-          for (auto type: _entitiesHolder->_elementTypes[dim]) {
-            _entitiesHolder->_entitiesOfType[dim][type] = gmsh::vectorpair();
-          }
-          for (auto& entity: _entitiesHolder->_entities[dim]) {
-            std::vector<int> elementTypesOfEntity;
-            gmsh::model::mesh::getElementTypes(elementTypesOfEntity, dim, entity.second);
-            for (auto type: elementTypesOfEntity) {
-              _entitiesHolder->_entitiesOfType[dim][type].push_back(entity);
-            }
-          }
-        }
+        _entitiesHolder->build(); // Use the entities holder function directly it's cleaner imo
         gmsh::model::getEntities(_entitiesHolder->_allEntities);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
 #ifdef HAVE_OPENMP     
