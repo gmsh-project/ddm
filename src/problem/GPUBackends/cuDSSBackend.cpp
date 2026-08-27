@@ -10,6 +10,60 @@
 #include <petsc.h>
 #include <chrono>
 
+// Host RAM usage of this process, mirroring the accounting used in MagmaSchurBackend.
+// Kept in an anonymous namespace : MagmaSchurBackend.cpp defines the same helper and both
+// files end up in the same library.
+namespace {
+
+struct RAMInfo {
+  double usedGB;
+  double totalGB;
+  double percent;
+  double peakGB;
+};
+
+RAMInfo getRAMInfo() {
+  // --- Get process RSS (current usage) and peak RSS (high-water mark) ---
+  // VmHWM is maintained by the kernel itself as the max VmRSS ever reached by this process,
+  // so it's a true measured peak, not a value sampled only at the points where we happen to print.
+  long rssKB = 0;
+  long peakKB = 0;
+  {
+      std::ifstream file("/proc/self/status");
+      std::string line;
+      while (std::getline(file, line)) {
+          if (line.rfind("VmRSS:", 0) == 0) {
+              sscanf(line.c_str(), "VmRSS: %ld kB", &rssKB);
+          } else if (line.rfind("VmHWM:", 0) == 0) {
+              sscanf(line.c_str(), "VmHWM: %ld kB", &peakKB);
+          }
+      }
+  }
+
+  // --- Get total system RAM ---
+  long totalKB = 0;
+  {
+    std::ifstream file("/proc/meminfo");
+    std::string line;
+    while (std::getline(file, line)) {
+      if (line.rfind("MemTotal:", 0) == 0) {
+        sscanf(line.c_str(), "MemTotal: %ld kB", &totalKB);
+        break;
+      }
+    }
+  }
+
+  RAMInfo info;
+  info.usedGB  = rssKB  / (1024.0 * 1024.0);
+  info.totalGB = totalKB / (1024.0 * 1024.0);
+  info.percent = (totalKB > 0) ? (100.0 * rssKB / totalKB) : 0.0;
+  info.peakGB  = peakKB / (1024.0 * 1024.0);
+  return info;
+}
+
+} // anonymous namespace
+
+
 namespace gmshddm 
 {
   namespace problem 
@@ -561,6 +615,12 @@ namespace gmshddm
       std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
       std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB" << std::endl;
       std::cout << "cuDSSBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)"
+      << " [peak: "     << ram.peakGB << " GB]\n";
 
       #endif
     }
