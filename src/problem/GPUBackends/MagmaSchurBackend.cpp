@@ -1263,6 +1263,7 @@ namespace gmshddm
           // allocation uses, so aiming it at the same figure makes the two peaks coincide --
           // except in the tail, where the staging block no longer fits inside the complement
           // (see the residual reported below).
+          std::cout << "WARNING : GMSHDDM_SCHUR_MINIMIZE_MEMORY is set, ignoring the VRAM and host fractions and converging on the smallest footprint" << std::endl;
           budgetElems  = std::max(_BsqrdElems, worstSingle);
           hostCapElems = budgetElems;
 
