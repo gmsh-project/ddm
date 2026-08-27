@@ -2976,6 +2976,7 @@ namespace gmshddm
             _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
             _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
             _volume[idom]->assemble();
+          _volume[idom]->clearWorkspace();
           }
         std::cout << "Assembled all volumes." << std::endl;
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
