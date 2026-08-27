@@ -1670,8 +1670,8 @@ namespace gmshddm
       }
       std::vector< PetscScalar > aVector(globSize);
 
-      std::vector< unsigned long long > aj(globSize + 1, 0);
-      std::vector< unsigned long long > ai;
+      std::vector< GmshfemPetscInt > aj(globSize + 1, 0);
+      std::vector< GmshfemPetscInt > ai;
       ai.reserve(globSize);
       std::vector< T_Scalar > a;
       a.reserve(globSize);
@@ -1824,8 +1824,8 @@ namespace gmshddm
       std::vector< PetscInt > aiVector(globSize);
       std::vector< PetscScalar > aVector(globSize);
 
-      std::vector< unsigned long long > aj(globSize + 1, 0);
-      std::vector< unsigned long long > ai;
+      std::vector< GmshfemPetscInt > aj(globSize + 1, 0);
+      std::vector< GmshfemPetscInt > ai;
       ai.reserve(globSize);
       std::vector< T_Scalar > a;
       a.reserve(globSize);
