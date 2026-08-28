@@ -142,6 +142,21 @@ namespace gmshddm
       solveTime.tick();
       KSPSolve(ksp, RHS, Y);
       solveTime.tock();
+
+      // A "converged in N iterations" report is meaningless if PETSc actually exited on a
+      // divergence (e.g. KSP_DIVERGED_NANORINF from a NaN/Inf in the operator or RHS) rather
+      // than on the requested tolerance -- print the real reason so a suspiciously fast solve
+      // can be told apart from a genuine one.
+      KSPConvergedReason reason;
+      KSPGetConvergedReason(ksp, &reason);
+      if(reason < 0) {
+        gmshfem::msg::warning << "KSP did NOT converge: reason = " << KSPConvergedReasons[reason]
+                              << " -- the reported iteration count/residual below reflects an "
+                              << "aborted solve, not a converged one." << gmshfem::msg::endl;
+      } else {
+        gmshfem::msg::info << "KSP converged: reason = " << KSPConvergedReasons[reason] << gmshfem::msg::endl;
+      }
+
       gmshfem::msg::info << "KSP solver converged in " << solveTime << " s" << gmshfem::msg::endl;
       PetscInt counter;
       PetscInt restart;
