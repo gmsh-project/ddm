@@ -94,6 +94,7 @@ namespace gmshddm
       case GPUBackendType::CUDSS:
       #if defined(HAVE_CUDSS) && defined(USE_CUDA) // USE_CUDSS shouldn't be definded if CUDA is not available (I HOPE)
         _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -105,6 +106,7 @@ namespace gmshddm
       #ifdef HAVE_MAGMA
         _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank(), false);
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -116,6 +118,7 @@ namespace gmshddm
       #ifdef HAVE_MAGMA
         _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank(), true);
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -127,6 +130,7 @@ namespace gmshddm
       #if defined(HAVE_CUDSS) && defined(USE_CUDA) // USE_CUDSS shouldn't be definded if CUDA is not available (I HOPE)
         _gpuBackend = new cuDSSSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -148,6 +152,7 @@ namespace gmshddm
       #if defined(HAVE_ROCM) && defined(USE_HIP)
         _gpuBackend = new RocSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -1389,7 +1394,7 @@ namespace gmshddm
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
-          if (_gpuBackend->usesSchur) {
+          if (_gpuBackend->usesPetscMats) {
             _matsPetsc[idom] = _volume[idom]->getPETScLHS();
           } else {
             _volume[idom]->getLHS(_mats[idom]);
@@ -1419,7 +1424,7 @@ namespace gmshddm
 
         bool mem = false;
 
-        if (_gpuBackend->usesSchur) {
+        if (_gpuBackend->usesPetscMats) {
           mem = _gpuBackend->uploadLocalSystemMatrices(_matsPetsc, algebraicHelpers.myDoms, _indices);
         } else {
           mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
