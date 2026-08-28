@@ -78,6 +78,7 @@ namespace gmshddm
         int _ldda = 0;
         size_t data = 0;
         bool usesSchur = false;
+        bool usesPetscMats = false;
         bool _first = true;
 
         // Process unordered map of CRS matrices to be used in batched routines

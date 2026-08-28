@@ -128,11 +128,17 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool cuDSSBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
+    bool cuDSSBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
     {
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+
+      // This code only works if PetscInt is 32bit -> TODO replace all ints with GmshfemPetscInt
+      static_assert(std::is_same_v<GmshfemPetscInt, int>,
+                    "cuDSSBackend hardcodes sizeof(int) for the CSR offsets/columns and for the "
+                    "_m/_n/_nnz arrays: rebuild with 32-bit PetscInt or widen those to GmshfemPetscInt");
+
       gmshfem::common::Timer timer;
       timer.tick();
       // No need to pad the matrix size since cuDSS allows for non-unifrorm matrix sizes
@@ -150,11 +156,6 @@ namespace gmshddm
         position++;
       }
 
-      // This are the data arrays themselves
-      int** csr_offsets_h = new int*[this->_numMatrices];
-      int** csr_columns_h = new int*[this->_numMatrices];
-      Cuda_Scalar** csr_values_h = new Cuda_Scalar*[this->_numMatrices];
-
       // This is arrays of device pointers on the host
       int** batch_csr_offsets_h = new int*[this->_numMatrices];
       int** batch_csr_columns_h = new int*[this->_numMatrices];
@@ -167,43 +168,37 @@ namespace gmshddm
       
       for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
-        auto matrix = _mats[id];
-        auto matrix_ai = matrix.ai();
-        auto matrix_aj = matrix.aj();
-        auto matrix_a = matrix.a();
-        mean_fill += static_cast<double>(matrix_a.size()) / static_cast<double>(matrix.size(0)*matrix.size(1));
+        Mat matrixPETSC = _mats[id];
 
-        _m[matrix_num] = static_cast<int>(matrix.size(0));
-        _nnz[matrix_num] = static_cast<int>(matrix_a.size());
+        // Read the CSR triple straight off the PETSc Mat, which was built by gmshfem aliasing
+        // the MatrixFactory arrays (see MatrixFactory::getPetsc()) -- no MatrixCRS deep copy
+        // exists on this path.
+        PetscScalar *vals;
+        const PetscInt *ia, *ja;
+        PetscInt nrows, ncols;
+        PetscBool done;
+        MatGetSize(matrixPETSC, &nrows, &ncols);
+        MatSeqAIJGetArray(matrixPETSC, &vals);
+        MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+
+        const PetscInt nnz = ia[nrows];
+        mean_fill += static_cast<double>(nnz) / static_cast<double>(nrows*ncols);
+
+        _m[matrix_num] = static_cast<int>(nrows);
+        _nnz[matrix_num] = static_cast<int>(nnz);
         _nrhs[matrix_num] = 1; // cuDSS only supports one RHS at a time (TODO: support multiple RHS)
         _numRhs = 1; // cuDSS only supports one RHS at a time (TODO: support multiple RHS)
-
-        csr_offsets_h[matrix_num] = new int[matrix_ai.size()];
-        csr_columns_h[matrix_num] = new int[matrix_aj.size()];
-        csr_values_h[matrix_num] = new Cuda_Scalar[matrix_a.size()];
-
-        // I need to do casting :(
-        for (size_t i = 0; i < matrix_ai.size(); i++) {
-          csr_offsets_h[matrix_num][i] = static_cast<int>(matrix_ai[i]);
-          //std::cout << "csr_offsets_h[" << matrix_num << "][" << i << "] = " << csr_offsets_h[matrix_num][i] << std::endl; // Looks good ?
-        }
-
-        for (size_t i = 0; i < matrix_aj.size(); i++) {
-          csr_columns_h[matrix_num][i] = static_cast<int>(matrix_aj[i]);
-          //std::cout << "csr_columns_h[" << matrix_num << "][" << i << "] = " << csr_columns_h[matrix_num][i] << std::endl; // Looks good ?
-        }
-        for (size_t i = 0; i < matrix_a.size(); i++) {
-          csr_values_h[matrix_num][i].x = matrix_a[i].real();
-          csr_values_h[matrix_num][i].y = matrix_a[i].imag();
-        }
 
         cudaMalloc(&batch_csr_offsets_h[matrix_num], (_m[matrix_num] + 1) * sizeof(int));
         cudaMalloc(&batch_csr_columns_h[matrix_num], _nnz[matrix_num] * sizeof(int));
         cudaMalloc(&batch_csr_values_h[matrix_num], _nnz[matrix_num] * sizeof(Cuda_Scalar));
 
-        cudaMemcpy(batch_csr_offsets_h[matrix_num], csr_offsets_h[matrix_num], (_m[matrix_num] + 1) * sizeof(int), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_columns_h[matrix_num], csr_columns_h[matrix_num], _nnz[matrix_num] * sizeof(int), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_values_h[matrix_num], csr_values_h[matrix_num], _nnz[matrix_num] * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_offsets_h[matrix_num], ia, (_m[matrix_num] + 1) * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_columns_h[matrix_num], ja, _nnz[matrix_num] * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_values_h[matrix_num], reinterpret_cast<const Cuda_Scalar*>(vals), _nnz[matrix_num] * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+
+        MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+        MatSeqAIJRestoreArray(matrixPETSC, &vals);
       }
 
       mean_fill /= static_cast<double>(this->_numMatrices);
@@ -222,26 +217,15 @@ namespace gmshddm
       cudaMemcpy(batch_csr_values_d, batch_csr_values_h, this->_numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
 
       cudssStatus_t status;
+      
+      cudaDataType_t indexType = (std::is_same_v<GmshfemPetscInt, int>) ? CUDA_R_32I : CUDA_R_64I;
+      cudaDataType_t valueType = (std::is_same_v<T_Scalar, std::complex<double>>) ? CUDA_C_64F : CUDA_C_32F;
 
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, CUDA_R_32I, CUDA_C_64F, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
-      } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, CUDA_R_32I, CUDA_C_32F, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
-      }
-
+      status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, valueType, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
       
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to create batch matrix A with status: " + std::to_string(status));
       }
-      // Can delete all the host arrays for the csr matrices
-      for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++) {
-        delete[] csr_offsets_h[matrix_num];
-        delete[] csr_columns_h[matrix_num];
-        delete[] csr_values_h[matrix_num];
-      }
-      delete[] csr_offsets_h;
-      delete[] csr_columns_h;
-      delete[] csr_values_h;
       
       timer.tock();
       
