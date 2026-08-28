@@ -147,7 +147,14 @@ namespace gmshddm
       PetscInt restart;
       KSPGMRESGetRestart(ksp, &restart);
       KSPGetTotalIterations(ksp, &counter);
-      gmshfem::msg::info << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart << " ) iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
+      if(this->_absoluteResidual.empty()) {
+        // Don't crash if monitor never called for some reason
+        gmshfem::msg::warning << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart
+                              << " ) iterations, but the monitor never recorded a residual -- treat this solution as suspect."
+                              << gmshfem::msg::endl;
+      } else {
+        gmshfem::msg::info << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart << " ) iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
+      }
       gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast<double>(counter + counter/restart) << " s" << gmshfem::msg::endl;
       KSPDestroy(&ksp);
     }
