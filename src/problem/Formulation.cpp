@@ -2126,10 +2126,10 @@ namespace gmshddm
       }
       std::vector< PetscScalar > aVector(globSize);
 
-      // ai/aj feed MatrixCCS, whose pattern arrays are GmshfemMatrixIndex (PetscInt width)
+      // ai/aj feed MatrixCCS, whose pattern arrays are GmshfemPetscInt (PetscInt width)
       // so that PETSc can alias them instead of copying into a narrower array
-      std::vector< GmshfemMatrixIndex > aj(globSize + 1, 0);
-      std::vector< GmshfemMatrixIndex > ai;
+      std::vector< GmshfemPetscInt > aj(globSize + 1, 0);
+      std::vector< GmshfemPetscInt > ai;
       ai.reserve(globSize);
       std::vector< T_Scalar > a;
       a.reserve(globSize);
@@ -2277,10 +2277,10 @@ namespace gmshddm
       std::vector< PetscInt > aiVector(globSize);
       std::vector< PetscScalar > aVector(globSize);
 
-      // ai/aj feed MatrixCCS, whose pattern arrays are GmshfemMatrixIndex (PetscInt width)
+      // ai/aj feed MatrixCCS, whose pattern arrays are GmshfemPetscInt (PetscInt width)
       // so that PETSc can alias them instead of copying into a narrower array
-      std::vector< GmshfemMatrixIndex > aj(globSize + 1, 0);
-      std::vector< GmshfemMatrixIndex > ai;
+      std::vector< GmshfemPetscInt > aj(globSize + 1, 0);
+      std::vector< GmshfemPetscInt > ai;
       ai.reserve(globSize);
       std::vector< T_Scalar > a;
       a.reserve(globSize);
