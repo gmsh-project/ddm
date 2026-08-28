@@ -50,6 +50,7 @@ namespace gmshddm
   {
 
     using gmshddm::common::s_printResources;
+    using gmshddm::common::s_printPeakRAM;
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
@@ -1209,6 +1210,9 @@ namespace gmshddm
         gmshfem::msg::info << "Done FEM assembling in " << time << "s" << gmshfem::msg::endl;
       }
 
+      // Print RAM usage before any GPU code
+      s_printPeakRAM("end of FEM assembly, before any backend code");
+
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
@@ -1640,6 +1644,7 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM iterative solver end");
+      s_printPeakRAM("end of run");
 
       //PetscFinalize();
       postSolve.tock();
@@ -1874,6 +1879,7 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM iterative solver end");
+      s_printPeakRAM("end of run");
 
       time.tock();
       timeFinal.tock();
