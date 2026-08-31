@@ -1524,55 +1524,33 @@ namespace gmshddm
           return peak;
         };
 
-        // Largest (prefixB2 + A^2_batch) a partition stages into _h_Schur -- the host-side
-        // peak, and exactly what factAndSolve's schurSize formula reserves.
-        auto partitionSchurPeak = [&](const std::vector<size_t> &sizes) {
-          size_t mat = 0, prefixB2 = 0, peak = 0;
-          for (size_t b = 0; b < sizes.size(); b++) {
-            size_t a2 = 0, b2 = 0;
-            for (size_t k = 0; k < sizes[b]; k++, mat++) {
-              a2 += _ASizes[mat] * (size_t)_ASizes[mat];
-              b2 += _BSizes[mat] * (size_t)_BSizes[mat];
-            }
-            peak = std::max(peak, prefixB2 + a2);
-            prefixB2 += b2;
-          }
-          return peak;
-        };
-
         _preproBatchSizes.clear();
         if (minimizeMemory) {
           // Exactly the requested count; free memory never changes it (see the block above).
           _preproBatchSizes = partitionBalanced((size_t)minBatchTarget);
         } else {
-          // Auto mode: pick the smallest batch count whose *balanced* partition fits both the
-          // per-batch VRAM budget and the _h_Schur staging cap, then split evenly across
-          // exactly that many. The old loop filled each batch up to the VRAM threshold and let
-          // the remainder -- plus whatever the growing staging prefix squeezed out of the later
-          // batches -- collect in a ragged tail (a 5-7x span between the largest and smallest
-          // batch in practice). A balanced split holds every batch within a few percent of
-          // totalCost/N, so the measured preprocessing peak lands on the predicted one and no
-          // pass is wasted on an underfilled batch.
-          const size_t totalVramCost = batchCost(_AsqrdElems, _BsqrdElems, _ABElems);
-          size_t nWanted = (budgetElems > 0) ? (totalVramCost + budgetElems - 1) / budgetElems : 1;
-          if (hostCapElems != hostNoCap && hostCapElems > _BsqrdElems) {
-            // need prefixB2 + A^2_batch <= hostCapElems; worst case prefixB2 -> B^2_total and
-            // A^2_batch -> A^2_total / N, so N >= A^2_total / (hostCapElems - B^2_total).
-            const size_t room = hostCapElems - _BsqrdElems;
-            nWanted = std::max(nWanted, (_AsqrdElems + room - 1) / room);
-          }
-          nWanted = std::max((size_t)1, nWanted);
-          _preproBatchSizes = partitionBalanced(nWanted);
+          size_t curCount = 0, curA2 = 0, curB2 = 0, curAB = 0;
+          size_t prefixB2 = 0; // B^2 already committed to _h_Schur by the emitted batches
+          for (size_t i = 0; i < _numMatrices; i++) {
+            const size_t a2 = _ASizes[i] * (size_t)_ASizes[i];
+            const size_t b2 = _BSizes[i] * (size_t)_BSizes[i];
+            const size_t ab = _ASizes[i] * (size_t)_BSizes[i];
 
-          // batchCost couples A^2/B^2/AB and the partition balances the combined cost, not A^2
-          // alone, so the closed-form count can land a hair short -- nudge it up until the real
-          // partitioned peaks fit (bounded by one subdomain per batch).
-          while (nWanted < (size_t)_numMatrices &&
-                 (partitionVramPeak(_preproBatchSizes) > budgetElems ||
-                  (hostCapElems != hostNoCap && partitionSchurPeak(_preproBatchSizes) > hostCapElems))) {
-            nWanted++;
-            _preproBatchSizes = partitionBalanced(nWanted);
+            const bool overVram = batchCost(curA2 + a2, curB2 + b2, curAB + ab) > budgetElems;
+            // _h_Schur stages this batch's A block at offset prefixB2, so the array has to reach
+            // prefixB2 + A^2_batch. Testing against the running prefix instead of assuming the
+            // worst case (prefix == B^2_total, which is what a constant staging allowance
+            // amounts to) is what lets the early batches stay large and only the tail batches
+            // shrink -- and the tail is exactly where the staging has to give way.
+            const bool overHost = (prefixB2 + curA2 + a2) > hostCapElems;
+            if (curCount > 0 && (overVram || overHost)) {
+              _preproBatchSizes.push_back(curCount);
+              prefixB2 += curB2;
+              curCount = 0; curA2 = 0; curB2 = 0; curAB = 0;
+            }
+            curCount++; curA2 += a2; curB2 += b2; curAB += ab;
           }
+          if (curCount > 0) _preproBatchSizes.push_back(curCount);
         }
 
         // Independently of what the VRAM / host budgets picked, no per-batch A^2 / B^2 / AB
@@ -1644,8 +1622,7 @@ namespace gmshddm
                   << " GB | _h_Schur " << predSchur * toGB << " GB";
         if (predSchur > predVram) {
           std::cout << " (host over VRAM by " << (predSchur - predVram) * toGB
-                    << " GB : _h_Schur holds the whole complement plus a staged A block, so host"
-                    << " RAM -- not VRAM -- is the binding preprocessing peak)";
+                    << " GB : the tail batches cannot stage an A block inside the complement)";
         }
         std::cout << std::endl;
 
