@@ -1281,6 +1281,7 @@ namespace gmshddm
         const double hostSafetyFactor = envFraction("GMSHDDM_SCHUR_HOST_FRACTION", 0.50);
         size_t budgetElems  = 0; // per-batch VRAM cap
         size_t hostCapElems = 0; // cap on _h_Schur, i.e. on prefix + this batch's staging block
+        long minBatchTarget = 0; // > 0 in minimize-memory mode: split into exactly this many batches
 
         // Peak VRAM cannot go below max(B^2_total, worstSingle). The finished complement is
         // uploaded whole into _d_A at the end of factAndSolve and stays resident for every
@@ -1290,30 +1291,48 @@ namespace gmshddm
         const size_t theoreticalFloor = std::max(_BsqrdElems, worstSingle);
 
         if (minimizeMemory) {
-          // set a number of MAX batches.
+          // The requested batch count is what gets used, exactly, full stop -- free VRAM/host
+          // memory is never allowed to change it, and the split below is a dedicated balanced
+          // partition rather than the threshold-based loop the fraction mode uses (that one can
+          // settle on more or fewer batches than requested depending on how subdomain sizes
+          // happen to fall). Only the irreducible floor can push the reported budget above what
+          // the target implies (a batch physically cannot be smaller than the worst single
+          // subdomain or the resident complement) -- it never changes the batch *count*, only
+          // what gets printed/warned about relative to it.
           const long targetBatches = envInt("GMSHDDM_SCHUR_MIN_BATCH_TARGET", 8);
-          std::cout << "GMSHDDM_SCHUR_MINIMIZE_MEMORY is set: targeting ~" << targetBatches
-                    << " batches (tune with GMSHDDM_SCHUR_MIN_BATCH_TARGET), never below the "
-                    << "irreducible floor and never above what is actually free" << std::endl;
+          minBatchTarget = targetBatches;
+          std::cout << "GMSHDDM_SCHUR_MINIMIZE_MEMORY is set: splitting into exactly " << targetBatches
+                    << " batches (tune with GMSHDDM_SCHUR_MIN_BATCH_TARGET) regardless of free "
+                    << "memory -- only the irreducible floor can force more" << std::endl;
 
           const size_t totalVramCost = batchCost(_AsqrdElems, _BsqrdElems, _ABElems);
           budgetElems = std::max(theoreticalFloor, totalVramCost / (size_t)targetBatches);
-          if (freeMemNow > 0) {
-            const size_t vramCeiling = std::max(theoreticalFloor,
-              (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar));
-            budgetElems = std::min(budgetElems, vramCeiling);
-          }
 
           // _h_Schur's room beyond the resident complement stages one batch's A^2 block (see the
           // schurSize formula below); spreading the total A^2 over the same target batch count
           // gives the matching per-batch staging allowance.
           hostCapElems = std::max(theoreticalFloor, _BsqrdElems + _AsqrdElems / (size_t)targetBatches);
-          if (hostAvailKB > 0) {
-            const size_t hostCeiling = std::max(theoreticalFloor, (size_t)((double)hostAvailKB * 1024.0
-                                                * hostSafetyFactor / (double)ranksOnThisNode) / sizeof(Magma_Scalar));
-            hostCapElems = std::min(hostCapElems, hostCeiling);
-          }
 
+          if (freeMemNow > 0 && budgetElems > freeMemNow / sizeof(Magma_Scalar)) {
+            std::cout << "WARNING : GMSHDDM_SCHUR_MIN_BATCH_TARGET=" << targetBatches
+                      << " implies a per-batch VRAM footprint of "
+                      << budgetElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                      << " GB, more than the free VRAM ("
+                      << freeMemNow / (1024.0 * 1024.0 * 1024.0)
+                      << " GB) : raise the target or it may not fit" << std::endl;
+          }
+          if (hostAvailKB > 0) {
+            const size_t rankHostElems = (size_t)((double)hostAvailKB * 1024.0
+                                                  / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
+            if (hostCapElems > rankHostElems) {
+              std::cout << "WARNING : GMSHDDM_SCHUR_MIN_BATCH_TARGET=" << targetBatches
+                        << " implies a host footprint of "
+                        << hostCapElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                        << " GB, more than this rank's share of MemAvailable ("
+                        << rankHostElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                        << " GB over " << ranksOnThisNode << " rank(s)) : raise the target or it may not fit" << std::endl;
+            }
+          }
           if (freeMemNow > 0 && theoreticalFloor > freeMemNow / sizeof(Magma_Scalar)) {
             std::cout << "WARNING : the irreducible VRAM footprint ("
                       << theoreticalFloor * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
@@ -1366,7 +1385,42 @@ namespace gmshddm
         }
 
         _preproBatchSizes.clear();
-        {
+        if (minimizeMemory) {
+          // Partition into exactly minBatchTarget contiguous, balanced groups. Track cost
+          // cumulatively from the very start (never reset after a cut) and cut whenever it
+          // crosses the next k/N share of the total: comparing against the true
+          // fraction-of-total mark self-corrects for any earlier group that came out a bit
+          // small or large, instead of a fixed per-batch budget that resets after every cut and
+          // lets that drift compound. The "must cut now" guard is the exact-count guarantee: it
+          // forces a cut, cost target or not, the moment fewer subdomains remain than there are
+          // batches still to fill, so a skewed tail (one huge subdomain at the end, say) still
+          // yields exactly N non-empty batches instead of silently collapsing to N-1.
+          const size_t numBatchesWanted = std::max((size_t)1, std::min((size_t)minBatchTarget, (size_t)_numMatrices));
+          const size_t totalVramCost = batchCost(_AsqrdElems, _BsqrdElems, _ABElems);
+          size_t cumA2 = 0, cumB2 = 0, cumAB = 0;
+          size_t curCount = 0;
+          size_t batchesEmitted = 0;
+          for (size_t i = 0; i < _numMatrices; i++) {
+            cumA2 += _ASizes[i] * (size_t)_ASizes[i];
+            cumB2 += _BSizes[i] * (size_t)_BSizes[i];
+            cumAB += _ASizes[i] * (size_t)_BSizes[i];
+            curCount++;
+
+            const size_t remainingAfterThis = _numMatrices - 1 - i;
+            const size_t batchesStillNeededAfterThis = numBatchesWanted - batchesEmitted - 1;
+            const bool moreBatchesLeft = batchesEmitted + 1 < numBatchesWanted;
+            const bool mustCutNow = moreBatchesLeft && remainingAfterThis <= batchesStillNeededAfterThis;
+            const bool reachedShare = batchCost(cumA2, cumB2, cumAB)
+                                     >= totalVramCost * (batchesEmitted + 1) / numBatchesWanted;
+
+            if (curCount > 0 && moreBatchesLeft && (reachedShare || mustCutNow)) {
+              _preproBatchSizes.push_back(curCount);
+              batchesEmitted++;
+              curCount = 0;
+            }
+          }
+          if (curCount > 0) _preproBatchSizes.push_back(curCount);
+        } else {
           size_t curCount = 0, curA2 = 0, curB2 = 0, curAB = 0;
           size_t prefixB2 = 0; // B^2 already committed to _h_Schur by the emitted batches
           for (size_t i = 0; i < _numMatrices; i++) {
