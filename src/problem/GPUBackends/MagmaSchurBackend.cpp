@@ -1156,21 +1156,7 @@ namespace gmshddm
 
       } else {
         // Split the computation of the Schur complement into batches sized by a VRAM budget.
-        //
-        // Live-set high-water marks inside one batch of the loop below:
-        //     _d_A(A^2) + _d_Mult(A*B)                     while A^-1*M21 is formed
-        //     _d_Mult(A*B) + _d_D(B^2) + _d_M12(A*B)       the D phase, and again the Schur gemm
-        // so the cost per batch is max( A^2 + A*B , B^2 + 2*A*B ). (A third mark, 2*B^2 at the
-        // geadd, is always dominated: 2*B^2 < B^2 + 2*A*B whenever B < 2*A.)
-        //
-        // This assumes A^-1*M21 is computed while LU(A) is still resident and _d_A is released
-        // before the D phase allocates -- keep this in step with the ordering in factAndSolve,
-        // otherwise A^2, B^2 and A*B are all live at once and the real peak is higher.
-        //
-        // Splitting by matrix *count* only balances the batches when every subdomain has the same
-        // size, which is not guaranteed: _ids comes straight from myDoms in arbitrary order and
-        // _ASizes/_BSizes vary. Accumulate by element count against the budget instead, so a batch
-        // holding a few large subdomains is cut short rather than blowing past the budget.
+        
         auto batchCost = [](size_t a2, size_t b2, size_t ab) {
           return std::max(a2 + ab, b2 + 2 * ab);
         };
@@ -1217,32 +1203,47 @@ namespace gmshddm
                                                        _ASizes[i] * (size_t)_BSizes[i]));
         }
 
-        // VRAM is not the only thing the batch size drives. _h_Schur (allocated in factAndSolve)
-        // holds the finished complement *and* the staging area for the batch in flight, so host
-        // RAM falls as the batches get smaller too. Batching only ever costs time -- both
-        // memories improve with more batches -- so filling the whole GPU with one huge batch is
-        // the wrong default: it would make the staging area as large as _AsqrdElems.
-        size_t hostAvailKB = 0;
-        {
-          std::ifstream file("/proc/meminfo");
-          std::string line;
-          while (std::getline(file, line)) {
-            if (line.rfind("MemAvailable:", 0) == 0) {
-              sscanf(line.c_str(), "MemAvailable: %lu kB", &hostAvailKB);
-              break;
-            }
-          }
-        }
-        // MemAvailable is node-wide; on a packed node every rank would otherwise claim all of it.
+        // Try to get the number of process on this node from the env variables.
         int ranksOnThisNode = 1;
         {
-          MPI_Comm nodeComm;
-          if (MPI_Comm_split_type(MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, &nodeComm) == MPI_SUCCESS) {
-            MPI_Comm_size(nodeComm, &ranksOnThisNode);
-            MPI_Comm_free(&nodeComm);
+          const char* ompiLocal = std::getenv("OMPI_COMM_WORLD_LOCAL_SIZE");
+          const char* slurmPerNode = std::getenv("SLURM_NTASKS_PER_NODE");
+          if (ompiLocal != NULL && std::atoi(ompiLocal) > 0) {
+            ranksOnThisNode = std::atoi(ompiLocal);
+          } else if (slurmPerNode != NULL && std::atoi(slurmPerNode) > 0) {
+            ranksOnThisNode = std::atoi(slurmPerNode);
+          } else {
+            unsigned int worldSize = gmshddm::mpi::getMPISize();
+            if (worldSize >= 1) ranksOnThisNode = (int)worldSize;
           }
         }
         if (ranksOnThisNode < 1) ranksOnThisNode = 1;
+
+        // Use SLURM env memory set to get real available host RAM. Fallback to proc/mem if no SLURM
+        size_t hostAvailKB = 0;
+        {
+          const char* memPerGpu  = std::getenv("SLURM_MEM_PER_GPU");
+          const char* memPerNode = std::getenv("SLURM_MEM_PER_NODE");
+          const char* memPerCpu  = std::getenv("SLURM_MEM_PER_CPU");
+          const char* cpusPerTask = std::getenv("SLURM_CPUS_PER_TASK");
+          if (memPerGpu != NULL && std::atol(memPerGpu) > 0) {
+            hostAvailKB = (size_t)std::atol(memPerGpu) * 1024ULL * (size_t)ranksOnThisNode;
+          } else if (memPerNode != NULL && std::atol(memPerNode) > 0) {
+            hostAvailKB = (size_t)std::atol(memPerNode) * 1024ULL;
+          } else if (memPerCpu != NULL && std::atol(memPerCpu) > 0) {
+            long cpusPerTaskVal = (cpusPerTask != NULL && std::atol(cpusPerTask) > 0) ? std::atol(cpusPerTask) : 1;
+            hostAvailKB = (size_t)std::atol(memPerCpu) * 1024ULL * (size_t)cpusPerTaskVal * (size_t)ranksOnThisNode;
+          } else {
+            std::ifstream file("/proc/meminfo");
+            std::string line;
+            while (std::getline(file, line)) {
+              if (line.rfind("MemAvailable:", 0) == 0) {
+                sscanf(line.c_str(), "MemAvailable: %lu kB", &hostAvailKB);
+                break;
+              }
+            }
+          }
+        }
 
         // Sentinel meaning "the host side imposes no constraint": bigger than any prefix + block.
         const size_t hostNoCap = _BsqrdElems + _AsqrdElems + 1;
