@@ -1193,6 +1193,17 @@ namespace gmshddm
           return s == "1" || s == "true" || s == "TRUE" || s == "yes" || s == "YES"
               || s == "on" || s == "ON";
         };
+        auto envInt = [](const char* name, long fallback) {
+          const char* v = std::getenv(name);
+          if (v == NULL) return fallback;
+          const long parsed = std::atol(v);
+          if (parsed <= 0) {
+            std::cout << "WARNING : " << name << "=" << v
+                      << " is not a positive integer, keeping the default " << fallback << std::endl;
+            return fallback;
+          }
+          return parsed;
+        };
 
         // A batch always holds at least one subdomain, so no split can push the per-batch VRAM
         // below the largest single subdomain's working set. Needed by both budget modes.
@@ -1221,6 +1232,10 @@ namespace gmshddm
 
         // Use SLURM env memory set to get real available host RAM. Fallback to proc/mem if no SLURM
         size_t hostAvailKB = 0;
+        // SLURM's figures are the job's total allocation, not a live "what's still free" reading
+        // the way /proc/meminfo's MemAvailable is -- they need this rank's already-resident
+        // memory subtracted back out below, MemAvailable does not.
+        bool hostAvailIsStaticBudget = false;
         {
           const char* memPerGpu  = std::getenv("SLURM_MEM_PER_GPU");
           const char* memPerNode = std::getenv("SLURM_MEM_PER_NODE");
@@ -1228,11 +1243,14 @@ namespace gmshddm
           const char* cpusPerTask = std::getenv("SLURM_CPUS_PER_TASK");
           if (memPerGpu != NULL && std::atol(memPerGpu) > 0) {
             hostAvailKB = (size_t)std::atol(memPerGpu) * 1024ULL * (size_t)ranksOnThisNode;
+            hostAvailIsStaticBudget = true;
           } else if (memPerNode != NULL && std::atol(memPerNode) > 0) {
             hostAvailKB = (size_t)std::atol(memPerNode) * 1024ULL;
+            hostAvailIsStaticBudget = true;
           } else if (memPerCpu != NULL && std::atol(memPerCpu) > 0) {
             long cpusPerTaskVal = (cpusPerTask != NULL && std::atol(cpusPerTask) > 0) ? std::atol(cpusPerTask) : 1;
             hostAvailKB = (size_t)std::atol(memPerCpu) * 1024ULL * (size_t)cpusPerTaskVal * (size_t)ranksOnThisNode;
+            hostAvailIsStaticBudget = true;
           } else {
             std::ifstream file("/proc/meminfo");
             std::string line;
@@ -1243,34 +1261,62 @@ namespace gmshddm
               }
             }
           }
+
+          // Consider currently used ram
+          if (hostAvailIsStaticBudget) {
+            RAMInfo ram = getRAMInfo();
+            const size_t alreadyUsedKB = (size_t)(ram.usedGB * 1024.0 * 1024.0) * (size_t)ranksOnThisNode;
+            hostAvailKB = (hostAvailKB > alreadyUsedKB) ? (hostAvailKB - alreadyUsedKB) : 0;
+          }
         }
 
         // Sentinel meaning "the host side imposes no constraint": bigger than any prefix + block.
         const size_t hostNoCap = _BsqrdElems + _AsqrdElems + 1;
 
         const bool minimizeMemory = envFlag("GMSHDDM_SCHUR_MINIMIZE_MEMORY");
-        double vramSafetyFactor = 0.0, hostSafetyFactor = 0.0;
+        // freeMemNow already excludes the driver context and everything allocated so far
+        // (_d_gin, _d_B, _d_X, ...). Keep a margin for MAGMA's internal vbatched workspace, the
+        // pointer arrays, and allocator fragmentation -- both modes below apply it.
+        const double vramSafetyFactor = envFraction("GMSHDDM_SCHUR_VRAM_FRACTION", 0.70);
+        const double hostSafetyFactor = envFraction("GMSHDDM_SCHUR_HOST_FRACTION", 0.50);
         size_t budgetElems  = 0; // per-batch VRAM cap
         size_t hostCapElems = 0; // cap on _h_Schur, i.e. on prefix + this batch's staging block
 
-        if (minimizeMemory) {
-          // Benchmark mode: nothing to tune, converge on the smallest footprint the method
-          // admits and let both memories land on the same number.
-          //
-          // Peak VRAM cannot go below max(B^2_total, worstSingle). The finished complement is
-          // uploaded whole into _d_A at the end of factAndSolve and stays resident for every
-          // solve() iteration, so shrinking the preprocessing batches past B^2_total costs time
-          // and saves nothing at all. Peak host RAM is bounded by the same _h_Schur formula the
-          // allocation uses, so aiming it at the same figure makes the two peaks coincide --
-          // except in the tail, where the staging block no longer fits inside the complement
-          // (see the residual reported below).
-          std::cout << "WARNING : GMSHDDM_SCHUR_MINIMIZE_MEMORY is set, ignoring the VRAM and host fractions and converging on the smallest footprint" << std::endl;
-          budgetElems  = std::max(_BsqrdElems, worstSingle);
-          hostCapElems = budgetElems;
+        // Peak VRAM cannot go below max(B^2_total, worstSingle). The finished complement is
+        // uploaded whole into _d_A at the end of factAndSolve and stays resident for every
+        // solve() iteration, so shrinking the preprocessing batches past B^2_total costs time
+        // and saves nothing at all. Peak host RAM is bounded by the same _h_Schur formula the
+        // allocation uses, so this floor applies to both.
+        const size_t theoreticalFloor = std::max(_BsqrdElems, worstSingle);
 
-          if (freeMemNow > 0 && budgetElems > freeMemNow / sizeof(Magma_Scalar)) {
+        if (minimizeMemory) {
+          // set a number of MAX batches.
+          const long targetBatches = envInt("GMSHDDM_SCHUR_MIN_BATCH_TARGET", 8);
+          std::cout << "GMSHDDM_SCHUR_MINIMIZE_MEMORY is set: targeting ~" << targetBatches
+                    << " batches (tune with GMSHDDM_SCHUR_MIN_BATCH_TARGET), never below the "
+                    << "irreducible floor and never above what is actually free" << std::endl;
+
+          const size_t totalVramCost = batchCost(_AsqrdElems, _BsqrdElems, _ABElems);
+          budgetElems = std::max(theoreticalFloor, totalVramCost / (size_t)targetBatches);
+          if (freeMemNow > 0) {
+            const size_t vramCeiling = std::max(theoreticalFloor,
+              (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar));
+            budgetElems = std::min(budgetElems, vramCeiling);
+          }
+
+          // _h_Schur's room beyond the resident complement stages one batch's A^2 block (see the
+          // schurSize formula below); spreading the total A^2 over the same target batch count
+          // gives the matching per-batch staging allowance.
+          hostCapElems = std::max(theoreticalFloor, _BsqrdElems + _AsqrdElems / (size_t)targetBatches);
+          if (hostAvailKB > 0) {
+            const size_t hostCeiling = std::max(theoreticalFloor, (size_t)((double)hostAvailKB * 1024.0
+                                                * hostSafetyFactor / (double)ranksOnThisNode) / sizeof(Magma_Scalar));
+            hostCapElems = std::min(hostCapElems, hostCeiling);
+          }
+
+          if (freeMemNow > 0 && theoreticalFloor > freeMemNow / sizeof(Magma_Scalar)) {
             std::cout << "WARNING : the irreducible VRAM footprint ("
-                      << budgetElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                      << theoreticalFloor * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                       << " GB) already exceeds the free VRAM ("
                       << freeMemNow / (1024.0 * 1024.0 * 1024.0)
                       << " GB) : no batching can make this problem fit on this GPU" << std::endl;
@@ -1278,19 +1324,15 @@ namespace gmshddm
           if (hostAvailKB > 0) {
             const size_t rankHostElems = (size_t)((double)hostAvailKB * 1024.0
                                                   / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
-            if (budgetElems > rankHostElems) {
+            if (theoreticalFloor > rankHostElems) {
               std::cout << "WARNING : the irreducible host footprint ("
-                        << budgetElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                        << theoreticalFloor * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                         << " GB) exceeds this rank's share of MemAvailable ("
                         << rankHostElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                         << " GB over " << ranksOnThisNode << " rank(s))" << std::endl;
             }
           }
         } else {
-          // freeMemNow already excludes the driver context and everything allocated so far
-          // (_d_gin, _d_B, _d_X, ...). Keep a margin for MAGMA's internal vbatched workspace,
-          // the pointer arrays, and allocator fragmentation.
-          vramSafetyFactor = envFraction("GMSHDDM_SCHUR_VRAM_FRACTION", 0.70);
           budgetElems = (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar);
 
           if (budgetElems == 0) { // driver reported nothing usable, fall back to the old fixed split
@@ -1308,7 +1350,6 @@ namespace gmshddm
             budgetElems = worstSingle;
           }
 
-          hostSafetyFactor = envFraction("GMSHDDM_SCHUR_HOST_FRACTION", 0.50);
           hostCapElems = (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
                                   / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
 
@@ -1377,9 +1418,11 @@ namespace gmshddm
 
         const double toGB = sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0);
         if (minimizeMemory) {
-          std::cout << "Batch split [minimize-memory] : floor " << budgetElems * toGB << " GB"
+          std::cout << "Batch split [minimize-memory] : floor " << theoreticalFloor * toGB << " GB"
                     << " (resident complement " << _BsqrdElems * toGB
-                    << " GB, largest single subdomain " << worstSingle * toGB << " GB)" << std::endl;
+                    << " GB, largest single subdomain " << worstSingle * toGB << " GB)"
+                    << " -> VRAM budget " << budgetElems * toGB << " GB"
+                    << " | host budget " << hostCapElems * toGB << " GB" << std::endl;
         } else {
           std::cout << "Batch split : VRAM free " << freeMemNow / (1024.0 * 1024.0 * 1024.0)
                     << " GB -> budget " << budgetElems * toGB << " GB (" << vramSafetyFactor << ")"
