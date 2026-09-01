@@ -2114,6 +2114,11 @@ namespace gmshddm
           }
 
           _h_A = stagePtr();
+          // The A-block fill below only scatters nonzeros, so the buffer must already be zero.
+          // Accumulate mode gets that for free (currPos moves past every batch's leftovers into
+          // clean _h_Schur territory); streaming reuses one fixed buffer, and the previous
+          // batch's last act was a D-block fill with no trailing memset -- so clear it here.
+          if (_streamComplement) memset(_h_A, 0, sizeof(Magma_Scalar) * stageExtent);
 
           size_t nnz = 0;
           size_t nnz_M21 = 0;
