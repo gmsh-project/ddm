@@ -118,6 +118,9 @@ namespace gmshddm
         int _MPI_RANK;
         unsigned _totalNDom;
         size_t _requiredMemory = 0;
+        // Host RAM (in Magma_Scalar elements) this rank may spend on transient dense staging,
+        // set from GMSHDDM_SCHUR_HOST_FRACTION in uploadRHSMatrix and reused by getFinalSolution.
+        size_t _hostStageBudgetElems = 0;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
