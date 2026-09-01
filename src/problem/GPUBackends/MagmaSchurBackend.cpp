@@ -1301,10 +1301,14 @@ namespace gmshddm
 
         // The split is tunable without recompiling, which matters on machines where the
         // scheduler's idea of available memory differs from /proc's (LUMI, packed nodes):
-        //   GMSHDDM_SCHUR_VRAM_FRACTION    share of free VRAM one batch may occupy   (default 0.70)
-        //   GMSHDDM_SCHUR_HOST_FRACTION    share of host MemAvailable for _h_Schur   (default 0.50)
+        //   GMSHDDM_SCHUR_VRAM_FRACTION    share of free VRAM one batch may occupy       (default 0.70)
+        //   GMSHDDM_SCHUR_HOST_FRACTION    share of host MemAvailable for dense staging  (default 0.50)
+        //                                  (_h_Schur, streaming _h_stage, getFinalSolution)
         //   GMSHDDM_SCHUR_MINIMIZE_MEMORY  ignore both fractions and drive VRAM and host RAM down
         //                                  to their common floor instead (see below)
+        //   GMSHDDM_SCHUR_MIN_BATCH_TARGET batch count for minimize-memory mode          (default 8)
+        //   GMSHDDM_SCHUR_STREAM_COMPLEMENT  keep the complement resident on the GPU instead of
+        //                                    accumulating it in host RAM (default off)
         auto envFraction = [](const char* name, double fallback) {
           const char* v = std::getenv(name);
           if (v == NULL) return fallback;
@@ -1409,6 +1413,17 @@ namespace gmshddm
         // pointer arrays, and allocator fragmentation -- both modes below apply it.
         const double vramSafetyFactor = envFraction("GMSHDDM_SCHUR_VRAM_FRACTION", 0.70);
         const double hostSafetyFactor = envFraction("GMSHDDM_SCHUR_HOST_FRACTION", 0.50);
+
+        // One host-RAM budget for every transient dense staging buffer, driven by the same
+        // GMSHDDM_SCHUR_HOST_FRACTION as _h_Schur -- no per-phase knob. getFinalSolution reads
+        // this back. Fall back to ~2 GB when host RAM can't be queried; never below the worst
+        // single subdomain so one always fits.
+        _hostStageBudgetElems = (hostAvailKB > 0)
+          ? (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
+                     / (double)ranksOnThisNode) / sizeof(Magma_Scalar)
+          : (size_t)(2.0 * 1024.0 * 1024.0 * 1024.0 / sizeof(Magma_Scalar));
+        _hostStageBudgetElems = std::max(_hostStageBudgetElems, worstSingle);
+
         size_t budgetElems  = 0; // per-batch VRAM cap
         size_t hostCapElems = 0; // cap on _h_Schur, i.e. on prefix + this batch's staging block
         long minBatchTarget = 0; // > 0 in minimize-memory mode: split into exactly this many batches
@@ -1526,11 +1541,15 @@ namespace gmshddm
           } else {
             budgetElems = worstSingle; // best effort; the complement itself may not fit
           }
+          // _h_Schur is gone, but each batch still stages one A^2/B^2/AB block on the host
+          // (_h_stage). Keep that within the shared host budget too, so the same
+          // GMSHDDM_SCHUR_HOST_FRACTION bounds host RAM in streaming mode.
+          budgetElems = std::max(std::min(budgetElems, _hostStageBudgetElems), worstSingle);
           hostCapElems = hostNoCap;
           const double toGiB = sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0);
           std::cout << "Streaming complement : _d_Schur (" << _BsqrdElems * toGiB
-                    << " GB) resident on GPU through preprocessing; per-batch VRAM budget "
-                    << budgetElems * toGiB << " GB, host _h_Schur eliminated" << std::endl;
+                    << " GB) resident on GPU through preprocessing; per-batch working-set budget "
+                    << budgetElems * toGiB << " GB (VRAM & host), host _h_Schur eliminated" << std::endl;
         }
 
         // --- Contiguous balanced partition, shared by both modes ------------------------
@@ -3140,64 +3159,53 @@ namespace gmshddm
           std::cout << "Processing finalSolution batch " << batch_num + 1 << " / " << _numberOfPreproBatches << " (matrices " << batch_start << " to " << batch_end - 1 << ")" << std::endl;
           std::cout << "The current finalSolution batch size is " << currBatchSize << std::endl;
           
-          _h_A_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _AsqrdElemsBP[batch_num]);
-          _h_Mult = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ABElemsBP[batch_num]);
-          
+          // The dense A / M12 blocks are staged on the host one sub-group of subdomains at a
+          // time so the host buffers stay bounded -- the full-batch _h_A_inv / _h_Mult were
+          // _AsqrdElemsBP / _ABElemsBP, tens of GB on large cases and the run's peak-RAM point.
+          // The device buffers stay full-batch (the batched getrf/getrs need every block
+          // resident); only the host->device staging is chunked. The budget is the shared
+          // _hostStageBudgetElems (GMSHDDM_SCHUR_HOST_FRACTION), same as preprocessing.
+          const size_t finalHostBudgetElems = _hostStageBudgetElems;
+          std::vector<size_t> finalSubGroupEnd; // exclusive batch-relative end of each sub-group
+          {
+            size_t cur = 0, count = 0;
+            for (size_t m = 0; m < currBatchSize; m++) {
+              const size_t as = _ASizes[batch_start + m];
+              const size_t both = as * as + as * (size_t)_BSizes[batch_start + m]; // a^2 + a*b
+              if (count > 0 && cur + both > finalHostBudgetElems) {
+                finalSubGroupEnd.push_back(m);
+                cur = 0; count = 0;
+              }
+              cur += both; count++;
+            }
+            finalSubGroupEnd.push_back(currBatchSize);
+          }
+          size_t maxGroupA2 = 1, maxGroupAB = 1;
+          {
+            size_t gStart = 0;
+            for (size_t g = 0; g < finalSubGroupEnd.size(); g++) {
+              size_t a2 = 0, ab = 0;
+              for (size_t m = gStart; m < finalSubGroupEnd[g]; m++) {
+                const size_t as = _ASizes[batch_start + m];
+                a2 += as * as;
+                ab += as * (size_t)_BSizes[batch_start + m];
+              }
+              maxGroupA2 = std::max(maxGroupA2, a2);
+              maxGroupAB = std::max(maxGroupAB, ab);
+              gStart = finalSubGroupEnd[g];
+            }
+          }
+          std::cout << "  getFinalSolution batch " << batch_num + 1 << " : dense host staging in "
+                    << finalSubGroupEnd.size() << " sub-group(s), "
+                    << (maxGroupA2 + maxGroupAB) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << " GB (full-batch would be "
+                    << (_AsqrdElemsBP[batch_num] + _ABElemsBP[batch_num]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << " GB)" << std::endl;
+
+          _h_A_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxGroupA2);
+          _h_Mult  = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxGroupAB);
           size_t currPosA = 0;
           size_t currPosMult = 0;
-          std::vector<size_t> positionsA(currBatchSize, 0);
-          std::vector<size_t> positionsMult(currBatchSize, 0);
-          for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
-            positionsA[matrix_num] = currPosA;
-            currPosA += _ASizes[batch_start + matrix_num] * _ASizes[batch_start + matrix_num];
-            positionsMult[matrix_num] = currPosMult;
-            currPosMult += _ASizes[batch_start + matrix_num] * _BSizes[batch_start + matrix_num]; 
-          }
-
-          #pragma omp parallel for
-          for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
-            size_t global_matrix_num = batch_start + matrix_num;
-            auto id = _ids[global_matrix_num];
-            Mat matrixPETSC = (*_systemMatricesPetsc)[id]; // Make sure that the order is correct
-
-            size_t aSize = _ASizes[global_matrix_num];
-            size_t bSize = _BSizes[global_matrix_num];
-            PetscScalar *vals;
-            const PetscInt    *ia, *ja;
-            PetscInt nrows;
-            PetscBool    done;
-            MatSeqAIJGetArray(matrixPETSC, &vals);
-            MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            for (PetscInt row = 0; row < nrows; ++row) {
-              if (row >= _ASizes[global_matrix_num]) break;
-              for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
-                PetscInt col = ja[kk];
-                if (col < _ASizes[global_matrix_num]) {
-                  setMagma(_h_A_inv[positionsA[matrix_num] + col * aSize + row], vals[kk]);
-                }
-              }
-            }
-
-            MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            MatSeqAIJRestoreArray(matrixPETSC, &vals);
-
-            auto matrix_sparse = (*_rhsMatrices)[_ids[global_matrix_num]]; // Make sure that the order is correct
-
-            MatSeqAIJGetArray(matrix_sparse, &vals);
-            MatGetRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            for (PetscInt row = 0; row < _ASizes[global_matrix_num]; ++row) {
-              if (row >= _ASizes[global_matrix_num]) break;
-              for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
-                PetscInt col = ja[kk];
-                if (col < _BSizes[global_matrix_num]) {
-                  setMagma(_h_Mult[positionsMult[matrix_num] + col * aSize + row], vals[kk]);
-                }
-              }
-            }
-            MatRestoreRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-            MatSeqAIJRestoreArray(matrix_sparse, &vals);
-
-          }
 
           //magma_free(_dD_inv_array);
           magma_malloc( (void**) &_dB_array,    currBatchSize * sizeof(Magma_Scalar*) );
@@ -3225,8 +3233,66 @@ namespace gmshddm
           magmaSetvectorSafe(currBatchSize, _hB_array, _dB_array, _queue);
           gpumemset(_d_A, 0, _AsqrdElemsBP[batch_num]*sizeof(Magma_Scalar));
           gpumemset(_d_Mult, 0, _ABElemsBP[batch_num] * sizeof(Magma_Scalar));
-          magmaSetvectorSafe(_AsqrdElemsBP[batch_num], _h_A_inv, _d_A, _queue);
-          magmaSetvectorSafe(_ABElemsBP[batch_num], _h_Mult, _d_Mult, _queue);
+
+          // Fill + upload the dense A / M12 blocks one sub-group of subdomains at a time. A
+          // sub-group's block occupies [devOffA, devOffA + a2) of _d_A, which is exactly the
+          // A^2-packed slot of its first subdomain (matches _hA_array below).
+          {
+            size_t gStart = 0, devOffA = 0, devOffMult = 0;
+            for (size_t g = 0; g < finalSubGroupEnd.size(); g++) {
+              const size_t gEnd = finalSubGroupEnd[g];
+              const size_t gCount = gEnd - gStart;
+              std::vector<size_t> posA(gCount), posMult(gCount);
+              size_t a2 = 0, ab = 0;
+              for (size_t k = 0; k < gCount; k++) {
+                posA[k] = a2; posMult[k] = ab;
+                const size_t as = _ASizes[batch_start + gStart + k];
+                a2 += as * as;
+                ab += as * (size_t)_BSizes[batch_start + gStart + k];
+              }
+              memset(_h_A_inv, 0, a2 * sizeof(Magma_Scalar));
+              memset(_h_Mult,  0, ab * sizeof(Magma_Scalar));
+
+              #pragma omp parallel for
+              for (size_t k = 0; k < gCount; k++) {
+                const size_t global_matrix_num = batch_start + gStart + k;
+                const auto id = _ids[global_matrix_num];
+                const PetscInt aSize = _ASizes[global_matrix_num];
+                const PetscInt bSize = _BSizes[global_matrix_num];
+                PetscScalar *vals; const PetscInt *ia, *ja; PetscInt nrows; PetscBool done;
+
+                Mat matrixPETSC = (*_systemMatricesPetsc)[id];
+                MatSeqAIJGetArray(matrixPETSC, &vals);
+                MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+                for (PetscInt row = 0; row < aSize; ++row) {
+                  for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
+                    const PetscInt col = ja[kk];
+                    if (col < aSize) setMagma(_h_A_inv[posA[k] + (size_t)col * aSize + row], vals[kk]);
+                  }
+                }
+                MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+                MatSeqAIJRestoreArray(matrixPETSC, &vals);
+
+                Mat matrix_sparse = (*_rhsMatrices)[id];
+                MatSeqAIJGetArray(matrix_sparse, &vals);
+                MatGetRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+                for (PetscInt row = 0; row < aSize; ++row) {
+                  for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
+                    const PetscInt col = ja[kk];
+                    if (col < bSize) setMagma(_h_Mult[posMult[k] + (size_t)col * aSize + row], vals[kk]);
+                  }
+                }
+                MatRestoreRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+                MatSeqAIJRestoreArray(matrix_sparse, &vals);
+              }
+
+              magmaSetvectorSafe(a2, _h_A_inv, _d_A + devOffA, _queue);
+              magmaSetvectorSafe(ab, _h_Mult, _d_Mult + devOffMult, _queue);
+              devOffA += a2;
+              devOffMult += ab;
+              gStart = gEnd;
+            }
+          }
           
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_a, _d_info_array, currBatchSize, _queue);
