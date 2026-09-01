@@ -176,13 +176,16 @@ static void magmaGetvectorSafe(size_t n, const T* dx_src, T* hy_dst, magma_queue
   magmaCheckGpuError("magma_getvector");
 }
 
-// Device-to-device: magma_copyvector truncates its length to int the same way (it hands
-// int(n)*elemSize to cudaMemcpyAsync). Used to stream each finished Schur block straight into
-// the resident _d_Schur buffer instead of the host accumulator.
+// Device-to-device: magma_copyvector's contiguous path hands int(n*elemSize) -- the BYTE
+// count, not the element count -- to cudaMemcpyAsync, so it overflows int well before n itself
+// reaches 2^31 (for an 8-byte element, at n ~ 2^28). Chunk by a byte budget here rather than
+// the element budget the set/get wrappers use. Used to stream each finished Schur block
+// straight into the resident _d_Schur buffer instead of the host accumulator.
 template < typename T >
 static void magmaCopyvectorSafe(size_t n, const T* dx_src, T* dy_dst, magma_queue_t queue)
 {
-  const size_t maxChunk = magmaMaxXferElems();
+  // Largest element count whose byte size stays a little under INT_MAX.
+  const size_t maxChunk = (size_t)((double)std::numeric_limits< int >::max() * 0.95) / sizeof(T);
   magmaClearGpuError();
   size_t off = 0;
   do {
