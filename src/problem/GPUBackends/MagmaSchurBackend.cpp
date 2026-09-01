@@ -1509,21 +1509,6 @@ namespace gmshddm
           return sizes;
         };
 
-        // Largest per-batch VRAM working set a given partition would need.
-        auto partitionVramPeak = [&](const std::vector<size_t> &sizes) {
-          size_t mat = 0, peak = 0;
-          for (size_t b = 0; b < sizes.size(); b++) {
-            size_t a2 = 0, b2 = 0, ab = 0;
-            for (size_t k = 0; k < sizes[b]; k++, mat++) {
-              a2 += _ASizes[mat] * (size_t)_ASizes[mat];
-              b2 += _BSizes[mat] * (size_t)_BSizes[mat];
-              ab += _ASizes[mat] * (size_t)_BSizes[mat];
-            }
-            peak = std::max(peak, batchCost(a2, b2, ab));
-          }
-          return peak;
-        };
-
         _preproBatchSizes.clear();
         if (minimizeMemory) {
           // Exactly the requested count; free memory never changes it (see the block above).
@@ -1553,26 +1538,11 @@ namespace gmshddm
           if (curCount > 0) _preproBatchSizes.push_back(curCount);
         }
 
-        // Independently of what the VRAM / host budgets picked, no per-batch A^2 / B^2 / AB
-        // block may exceed the 32-bit magma_int_t element count that magma_set/getvector move it
-        // through (see magmaSetvectorSafe): above that the H2D/D2H copy silently truncates and
-        // the following vbatched kernel runs off the end of the buffer. batchCost() bounds all
-        // three blocks (a2+ab and b2+2ab are both <= batchCost), so forcing partitionVramPeak
-        // under the cap keeps every block whole. The transfers are chunked as a second line of
-        // defence, but keeping the blocks whole here avoids splitting every copy on big runs and
-        // this is exactly the "works when I force many batches, corrupts on auto" failure.
-        {
-          const size_t xferCap = magmaMaxXferElems();
-          while (_preproBatchSizes.size() < (size_t)_numMatrices &&
-                 partitionVramPeak(_preproBatchSizes) > xferCap) {
-            _preproBatchSizes = partitionBalanced(_preproBatchSizes.size() + 1);
-          }
-          if (partitionVramPeak(_preproBatchSizes) > xferCap) {
-            std::cout << "WARNING : a single subdomain's working set exceeds the 32-bit magma "
-                      << "transfer limit (" << xferCap << " elements) : host<->device copies "
-                      << "will be chunked to stay correct" << std::endl;
-          }
-        }
+        // A per-batch A^2 / B^2 / AB block may still exceed the 32-bit magma_int_t element count
+        // that magma_set/getvector take: magmaSetvectorSafe / magmaGetvectorSafe split any such
+        // copy into <2^31-element passes, so the batch split is left to the VRAM / host budgets
+        // alone and oversized blocks are moved in multiple transfer passes rather than forcing
+        // extra batches here.
 
         _numberOfPreproBatches = _preproBatchSizes.size();
 
