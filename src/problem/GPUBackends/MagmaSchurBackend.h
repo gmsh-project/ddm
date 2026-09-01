@@ -124,6 +124,7 @@ namespace gmshddm
         Magma_Scalar *_h_A = NULL;
         Magma_Scalar *_h_A_inv = NULL;
         Magma_Scalar *_h_Schur = NULL;
+        Magma_Scalar *_h_stage = NULL; // streaming mode: single reused host staging buffer
         Magma_Scalar *_h_D_inv = NULL;
         Magma_Scalar *_h_B = NULL;
         Magma_Scalar *_h_X = NULL;
@@ -134,6 +135,7 @@ namespace gmshddm
         Magma_Scalar *_h_gin = NULL;
         Magma_Scalar *_h_E = NULL;
         Magma_Pointer _d_A, _d_X, _d_B, _d_Mult, _d_D, _d_A_inv, _d_gin, _d_u, _d_D_inv, _d_M12, _d_M21, _d_E;
+        Magma_Pointer _d_Schur = NULL; // streaming mode: complement stays resident here, becomes _d_A
         magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         magma_int_t *_ipiv, *_info;
         magma_int_t *_d_ipiv, *_d_info_array;
@@ -193,6 +195,7 @@ namespace gmshddm
         Vec _d_B_Petsc;
 
         bool _batchPreprocessing;
+        bool _streamComplement = false;
         size_t _maxBatchSize = 0;
 
         Magma_Scalar **_d_Mult_array = NULL;

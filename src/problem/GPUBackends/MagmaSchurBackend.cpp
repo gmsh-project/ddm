@@ -176,6 +176,23 @@ static void magmaGetvectorSafe(size_t n, const T* dx_src, T* hy_dst, magma_queue
   magmaCheckGpuError("magma_getvector");
 }
 
+// Device-to-device: magma_copyvector truncates its length to int the same way (it hands
+// int(n)*elemSize to cudaMemcpyAsync). Used to stream each finished Schur block straight into
+// the resident _d_Schur buffer instead of the host accumulator.
+template < typename T >
+static void magmaCopyvectorSafe(size_t n, const T* dx_src, T* dy_dst, magma_queue_t queue)
+{
+  const size_t maxChunk = magmaMaxXferElems();
+  magmaClearGpuError();
+  size_t off = 0;
+  do {
+    const size_t chunk = (n - off < maxChunk) ? (n - off) : maxChunk;
+    magma_copyvector((magma_int_t)chunk, sizeof(T), dx_src + off, 1, dy_dst + off, 1, queue);
+    off += chunk;
+  } while(off < n);
+  magmaCheckGpuError("magma_copyvector");
+}
+
 // magma_*scal also takes a 32-bit magma_int_t length, so a > ~2^31-element in-place scaling
 // truncates the same way. Same chunked treatment.
 static inline void magmaRealScalChunk(magma_int_t n, double da, magmaDoubleComplex* dx, magma_queue_t q) { magma_zdscal(n, da, dx, 1, q); }
@@ -259,6 +276,25 @@ namespace gmshddm
       }
 
       _batchPreprocessing = batchPreprocessing;
+
+      // Opt-in: during batched preprocessing, keep the Schur complement resident on the GPU
+      // (_d_Schur, B^2_total) and stream each finished block into it, instead of accumulating
+      // the whole complement in host RAM (_h_Schur) and uploading it at the end. Cuts the host
+      // preprocessing peak from ~B^2_total to one small staging buffer, at the cost of holding
+      // B^2_total in VRAM for the whole batch loop (the solve() phase needs it resident anyway).
+      // Default off: on a VRAM-tight run where subdomains are too big to batch small, the old
+      // path can still fit when B^2_total + one batch's working set would not.
+      _streamComplement = false;
+      if (batchPreprocessing) {
+        const char* v = std::getenv("GMSHDDM_SCHUR_STREAM_COMPLEMENT");
+        if (v != NULL) {
+          const std::string s(v);
+          _streamComplement = (s == "1" || s == "true" || s == "TRUE" || s == "yes"
+                            || s == "YES" || s == "on" || s == "ON");
+        }
+        std::cout << "Schur complement streaming " << (_streamComplement ? "ENABLED" : "disabled")
+                  << " (GMSHDDM_SCHUR_STREAM_COMPLEMENT)" << std::endl;
+      }
       
       #endif // HAVE_MAGMA
     }
@@ -281,6 +317,10 @@ namespace gmshddm
       //magma_free_cpu( _hB_array );
       magma_free( _dX_array );
       //magma_free( _d_Mult_array );
+      // Streaming buffers: normally handed off (_d_Schur -> _d_A, _h_stage freed) before we get
+      // here, but free them if preprocessing threw partway through.
+      if ( _d_Schur != NULL ) magma_free( _d_Schur );
+      if ( _h_stage != NULL ) free( _h_stage );
       magma_queue_destroy( _queue );
       magma_finalize();
       delete _ids;
@@ -1471,6 +1511,25 @@ namespace gmshddm
           }
         }
 
+        if (_streamComplement) {
+          // _d_Schur (B^2_total) stays resident on the GPU for the whole batch loop instead of
+          // being staged on the host, so the per-batch working set has to fit in the VRAM left
+          // after it. There is no _h_Schur, so host staging is one small reused buffer that the
+          // VRAM budget already bounds -- drop the host cap entirely.
+          const size_t freeElems = (freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0;
+          if (freeElems > _BsqrdElems) {
+            const size_t streamBudget = (size_t)((double)(freeElems - _BsqrdElems) * vramSafetyFactor);
+            budgetElems = std::min(budgetElems, std::max(streamBudget, worstSingle));
+          } else {
+            budgetElems = worstSingle; // best effort; the complement itself may not fit
+          }
+          hostCapElems = hostNoCap;
+          const double toGiB = sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0);
+          std::cout << "Streaming complement : _d_Schur (" << _BsqrdElems * toGiB
+                    << " GB) resident on GPU through preprocessing; per-batch VRAM budget "
+                    << budgetElems * toGiB << " GB, host _h_Schur eliminated" << std::endl;
+        }
+
         // --- Contiguous balanced partition, shared by both modes ------------------------
         // Split the subdomains into exactly `numBatchesWanted` contiguous groups matched on
         // cumulative batchCost share. Tracking cost cumulatively from the start (never reset
@@ -1553,8 +1612,11 @@ namespace gmshddm
 
         // Predict what the split actually costs, with the same formulas the allocations use, so
         // the log can be held against the measured peaks directly.
+        // predHost is the host-side peak: _h_Schur's size when accumulating, or the single
+        // reused staging buffer when streaming. predVram adds the resident complement to the
+        // per-batch working set in streaming mode, since both are live at once there.
         size_t predVram = _BsqrdElems; // the resident complement is a floor on its own
-        size_t predSchur = _BsqrdElems;
+        size_t predHost = _streamComplement ? 0 : _BsqrdElems;
         {
           size_t mat = 0, prefixB2 = 0;
           for (size_t b = 0; b < _numberOfPreproBatches; b++) {
@@ -1564,8 +1626,14 @@ namespace gmshddm
               b2 += _BSizes[mat] * (size_t)_BSizes[mat];
               ab += _ASizes[mat] * (size_t)_BSizes[mat];
             }
-            predVram  = std::max(predVram, batchCost(a2, b2, ab));
-            predSchur = std::max(predSchur, prefixB2 + a2);
+            const size_t batchWork = batchCost(a2, b2, ab);
+            if (_streamComplement) {
+              predVram = std::max(predVram, _BsqrdElems + batchWork);
+              predHost = std::max(predHost, std::max(a2, std::max(b2, ab)));
+            } else {
+              predVram  = std::max(predVram, batchWork);
+              predHost  = std::max(predHost, prefixB2 + a2);
+            }
             prefixB2 += b2;
           }
         }
@@ -1576,7 +1644,10 @@ namespace gmshddm
                     << " (resident complement " << _BsqrdElems * toGB
                     << " GB, largest single subdomain " << worstSingle * toGB << " GB)"
                     << " -> VRAM budget " << budgetElems * toGB << " GB"
-                    << " | host budget " << hostCapElems * toGB << " GB" << std::endl;
+                    << " | host budget ";
+          if (hostCapElems == hostNoCap) std::cout << "uncapped";
+          else std::cout << hostCapElems * toGB << " GB";
+          std::cout << std::endl;
         } else {
           std::cout << "Batch split : VRAM free " << freeMemNow / (1024.0 * 1024.0 * 1024.0)
                     << " GB -> budget " << budgetElems * toGB << " GB (" << vramSafetyFactor << ")"
@@ -1589,9 +1660,10 @@ namespace gmshddm
         std::cout << "            -> " << _numberOfPreproBatches << " preprocessing batches"
                   << " (largest holds " << _maxBatchSize << " subdomains)" << std::endl;
         std::cout << "            -> predicted peaks : VRAM " << predVram * toGB
-                  << " GB | _h_Schur " << predSchur * toGB << " GB";
-        if (predSchur > predVram) {
-          std::cout << " (host over VRAM by " << (predSchur - predVram) * toGB
+                  << (_streamComplement ? " GB | host staging " : " GB | _h_Schur ")
+                  << predHost * toGB << " GB";
+        if (!_streamComplement && predHost > predVram) {
+          std::cout << " (host over VRAM by " << (predHost - predVram) * toGB
                     << " GB : the tail batches cannot stage an A block inside the complement)";
         }
         std::cout << std::endl;
@@ -1940,23 +2012,47 @@ namespace gmshddm
         // batch the largest and overrun the buffer. Take the exact maximum instead: it costs
         // nothing when the batches are balanced and removes the failure mode when they are not.
         size_t schurSize = _BsqrdElems;
+        size_t maxStageExtent = 0;
         {
           size_t acc = 0;
           for (size_t batch_num = 0; batch_num < _numberOfPreproBatches; batch_num++){
             schurSize = std::max(schurSize, acc + (size_t)_AsqrdElemsBP[batch_num]);
             acc += (size_t)_BsqrdElemsBP[batch_num];
+            maxStageExtent = std::max(maxStageExtent,
+              std::max((size_t)_AsqrdElemsBP[batch_num],
+                std::max((size_t)_BsqrdElemsBP[batch_num], (size_t)_ABElemsBP[batch_num])));
           }
         }
-        _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), schurSize);
-        if (_h_Schur == NULL) {
-          throw gmshfem::common::Exception("Could not allocate the host Schur array ("
-            + std::to_string(schurSize * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)) + " GB)");
+
+        if (_streamComplement) {
+          // The complement lives on the GPU (_d_Schur, B^2_total) and each finished block is
+          // streamed straight into it. The host only needs one reused staging buffer big enough
+          // for any single batch's largest block.
+          magma_malloc( (magma_ptr*) &_d_Schur, _BsqrdElems * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
+          gpumemset(_d_Schur, 0, _BsqrdElems * sizeof(Magma_Scalar));
+          _h_stage = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxStageExtent);
+          if (_h_stage == NULL) {
+            throw gmshfem::common::Exception("Could not allocate the host staging buffer ("
+              + std::to_string(maxStageExtent * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)) + " GB)");
+          }
+          std::cout << "Streaming complement : _d_Schur "
+                    << _BsqrdElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << " GB on GPU + host staging buffer "
+                    << maxStageExtent * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << " GB (no _h_Schur)" << std::endl;
+        } else {
+          _h_Schur = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), schurSize);
+          if (_h_Schur == NULL) {
+            throw gmshfem::common::Exception("Could not allocate the host Schur array ("
+              + std::to_string(schurSize * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)) + " GB)");
+          }
+          std::cout << "Schur array allocated on CPU with size "
+                    << schurSize * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB"
+                    << " (complement itself : " << _BsqrdElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << " GB, staging headroom : " << (schurSize - _BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << " GB)" << std::endl;
         }
-        std::cout << "Schur array allocated on CPU with size "
-                  << schurSize * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0) << " GB"
-                  << " (complement itself : " << _BsqrdElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
-                  << " GB, staging headroom : " << (schurSize - _BsqrdElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
-                  << " GB)" << std::endl;
 
         size_t currPos = 0;
         size_t batch_start = 0;
@@ -1964,6 +2060,13 @@ namespace gmshddm
         size_t currBatchSize;
         size_t currPosPrime = 0;
         size_t currPosPPrime = 0;
+
+        // Where this batch's blocks (A, Mult, M12, E, D) are scattered before their H2D copy:
+        // the running frontier of _h_Schur when accumulating, or the single reused buffer when
+        // streaming (the finished complement lives on the GPU, so there is nothing before it).
+        auto stagePtr = [&]() -> Magma_Scalar* {
+          return _streamComplement ? _h_stage : _h_Schur + currPos;
+        };
 
         for (size_t batch_num = 0; batch_num < _numberOfPreproBatches; batch_num++){
           currBatchSize = _preproBatchSizes[batch_num];
@@ -1979,8 +2082,14 @@ namespace gmshddm
           // entire array six times per batch for no reason.
           const size_t stageExtent = std::max(_AsqrdElemsBP[batch_num],
                                      std::max(_BsqrdElemsBP[batch_num], _ABElemsBP[batch_num]));
-          // Guard the aliasing invariant: staging must not run past the end of _h_Schur.
-          if (currPos + stageExtent > schurSize) {
+          // Guard the aliasing invariant: staging must not run past the end of its buffer.
+          if (_streamComplement) {
+            if (stageExtent > maxStageExtent) {
+              throw gmshfem::common::Exception("MagmaSchurBackend : staging buffer overflow at batch "
+                + std::to_string(batch_num) + " (need " + std::to_string(stageExtent)
+                + ", have " + std::to_string(maxStageExtent) + ")");
+            }
+          } else if (currPos + stageExtent > schurSize) {
             throw gmshfem::common::Exception("MagmaSchurBackend : _h_Schur staging overflow at batch "
               + std::to_string(batch_num) + " (need " + std::to_string(currPos + stageExtent)
               + ", have " + std::to_string(schurSize) + ")");
@@ -2001,7 +2110,7 @@ namespace gmshddm
             currPos2 += _ASizes[batch_start + i] * _ASizes[batch_start + i];
           }
 
-          _h_A = _h_Schur + currPos;
+          _h_A = stagePtr();
 
           size_t nnz = 0;
           size_t nnz_M21 = 0;
@@ -2099,7 +2208,7 @@ namespace gmshddm
           magma_malloc( (magma_ptr*) &_d_Mult, _ABElemsBP[batch_num] *sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_malloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
-          _h_Mult = _h_Schur + currPos;
+          _h_Mult = stagePtr();
           //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
 
           // Fill the arrays
@@ -2176,7 +2285,7 @@ namespace gmshddm
           magma_free(_d_A);
 
 
-          _h_D = _h_Schur + currPos;
+          _h_D = stagePtr();
 
           currPos2 = 0;
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
@@ -2228,7 +2337,7 @@ namespace gmshddm
           
           memset(_h_D, 0, sizeof(Magma_Scalar) * stageExtent);
 
-          _h_M12 = _h_Schur + currPos;
+          _h_M12 = stagePtr();
 
           std::vector<size_t> positions(currBatchSize);
           currPos2 = 0;
@@ -2353,7 +2462,7 @@ namespace gmshddm
           magma_malloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
 
-          _h_M12 = _h_Schur + currPos;
+          _h_M12 = stagePtr();
 
           currPos2 = 0;
           for (size_t i = 0; i < currBatchSize; i++) {
@@ -2438,7 +2547,7 @@ namespace gmshddm
             //
           }
 
-          Magma_Scalar* schurBatch = _h_Schur + currPos;
+          Magma_Scalar* schurBatch = stagePtr();
           memset(schurBatch, 0, sizeof(Magma_Scalar) * stageExtent);
           magma_free(_d_Mult);
           magma_free(_d_M12);
@@ -2451,7 +2560,7 @@ namespace gmshddm
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
 
           //_h_E = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _BSize * currBatchSize);
-          _h_E = _h_Schur + currPos; // I can directly write the schur complement in the right place in h_Schur to save some memory since I won't need h_E after that
+          _h_E = stagePtr(); // reuse the staging area; h_E is not needed after its H2D copy
           
           currPos2 = 0;
            for (size_t i = 0; i < currBatchSize; i++) {
@@ -2493,7 +2602,7 @@ namespace gmshddm
 
           magmaSetvectorSafe(currBatchSize, _hE_array, _dE_array, _queue);
 
-          _h_D = _h_Schur + currPos;
+          _h_D = stagePtr();
           memset(_h_D, 0, stageExtent * sizeof(Magma_Scalar)); 
           size_t nnz_D = 0;
           
@@ -2587,8 +2696,13 @@ namespace gmshddm
             //
           }
 
-          // Copy _d_A to the CPU to save the curr batch of Schur complements
-          magmaGetvectorSafe(_BsqrdElemsBP[batch_num], _d_A, _h_Schur + currPos, _queue);
+          // Save this batch's finished Schur blocks: D2D straight into the resident _d_Schur
+          // when streaming (the complement never touches host RAM), otherwise D2H into the
+          // host accumulator at the running frontier.
+          if (_streamComplement)
+            magmaCopyvectorSafe(_BsqrdElemsBP[batch_num], (const Magma_Scalar*)_d_A, _d_Schur + currPos, _queue);
+          else
+            magmaGetvectorSafe(_BsqrdElemsBP[batch_num], _d_A, _h_Schur + currPos, _queue);
 
           magma_queue_sync( _queue );
           batch_start = batch_end;
@@ -2647,11 +2761,20 @@ namespace gmshddm
         magmaSetvectorSafe(_numMatrices, _h_b, _d_b, _queue);
         magmaSetvectorSafe(_numMatrices, _h_nrhs, _d_nrhs, _queue);
 
-        magma_malloc( (magma_ptr*) &_d_A, _BsqrdElems * sizeof(Magma_Scalar) );
-        _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-        gpumemset(_d_A, 0, _BsqrdElems * sizeof(Magma_Scalar));
-        magmaSetvectorSafe(_BsqrdElems, _h_Schur, _d_A, _queue);
-        free(_h_Schur);
+        if (_streamComplement) {
+          // _d_Schur was filled block-by-block through the loop -- it is the complement now.
+          _d_A = _d_Schur;
+          _d_Schur = NULL;
+          free(_h_stage);
+          _h_stage = NULL;
+        } else {
+          magma_malloc( (magma_ptr*) &_d_A, _BsqrdElems * sizeof(Magma_Scalar) );
+          _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
+          gpumemset(_d_A, 0, _BsqrdElems * sizeof(Magma_Scalar));
+          magmaSetvectorSafe(_BsqrdElems, _h_Schur, _d_A, _queue);
+          free(_h_Schur);
+          _h_Schur = NULL;
+        }
 
         currPos = 0;
         _hA_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
