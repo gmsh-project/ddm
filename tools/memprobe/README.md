@@ -86,9 +86,15 @@ device they see each other's allocations through `hipMemGetInfo` and every
 delta is meaningless — the giveaway is baselines that step down by exactly the
 test size from rank to rank.
 
+Under MPI each rank writes to `memprobe.rank<N>.dev<D>.txt` instead of stdout —
+four ranks on one stream interleave mid-line and the log becomes unreadable. Set
+`MEMPROBE_STDOUT=1` to keep everything on stdout anyway.
+
 Even with one rank per device, concurrent ranks perturb `/proc/meminfo`, which is
-machine-wide. For clean allocation deltas run one rank; run the full job's rank
-count to see what the planner would actually read under contention.
+machine-wide: with four ranks each allocating 8 GiB you will see `MemAvailable`
+drop by ~32 GiB, not 8. That is not noise — it is the point. The per-NUMA row for
+the GPU's own node stays accurate to a few percent, which is exactly why the
+planner should read that instead.
 
 ## Run it more than once
 

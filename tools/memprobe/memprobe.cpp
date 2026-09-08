@@ -554,6 +554,30 @@ static void printEnv() {
 // version, which put every rank of an MPI job on the same device: the ranks then
 // saw each other's allocations in hipMemGetInfo and every delta was garbage.
 // Pick by local rank, the way a real job does. Override with argv[2].
+// Four ranks writing to one stdout interleave mid-line and the log becomes
+// unreadable. Under MPI, give each rank its own file. MEMPROBE_STDOUT=1 opts out.
+static void redirectPerRank(int dev) {
+  const char *keep = std::getenv("MEMPROBE_STDOUT");
+  if (keep && *keep && std::strcmp(keep, "0") != 0) return;
+
+  static const char *rankVars[] = {
+    "SLURM_PROCID", "OMPI_COMM_WORLD_RANK", "PMIX_RANK", "PMI_RANK",
+  };
+  const char *rank = nullptr;
+  for (const char *v : rankVars) {
+    const char *val = std::getenv(v);
+    if (val && *val) { rank = val; break; }
+  }
+  if (!rank) return;   // not under MPI: plain stdout is fine
+
+  char path[256];
+  std::snprintf(path, sizeof(path), "memprobe.rank%s.dev%d.txt", rank, dev);
+  std::printf("rank %s -> %s\n", rank, path);
+  std::fflush(stdout);
+  if (!std::freopen(path, "w", stdout))
+    std::printf("(could not open %s; staying on stdout)\n", path);
+}
+
 static int pickDevice(int nDev, int argc, char **argv) {
   if (argc > 2) {
     const int d = std::atoi(argv[2]);
@@ -729,6 +753,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   const int dev = pickDevice(nDev, argc, argv);
+  redirectPerRank(dev);
   gpuSetDevice(dev);
   gpuFree(nullptr);   // force context creation before the baseline
 

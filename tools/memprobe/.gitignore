@@ -1,0 +1,3 @@
+memprobe
+memprobe.rank*.txt
+*_gpu_job.out
