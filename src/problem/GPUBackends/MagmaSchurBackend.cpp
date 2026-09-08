@@ -9,6 +9,8 @@
 #include <iomanip>
 #include <limits>
 #include <cstdlib>
+#include <cstring>
+#include <cctype>
 #include <petsc.h>
 
 struct RAMInfo {
@@ -19,9 +21,7 @@ struct RAMInfo {
 };
 
 RAMInfo getRAMInfo() {
-  // --- Get process RSS (current usage) and peak RSS (high-water mark) ---
-  // VmHWM is maintained by the kernel itself as the max VmRSS ever reached by this process,
-  // so it's a true measured peak, not a value sampled only at the points where we happen to print.
+  // Get curr and peak RAM usage
   long rssKB = 0;
   long peakKB = 0;
   {
@@ -57,9 +57,184 @@ RAMInfo getRAMInfo() {
   return info;
 }
 
-// Live GPU memory usage as reported by the driver (includes every allocation currently
-// resident, not just the ones a hand-written formula happens to account for).
+// ---------------------------------------------------------------------------
+// Unified-memory (APU) support -- (MI300A)
+//
+// We get the NUMA node's memory information from /sys/devices/system/node/<n>/meminfo and
+// charge the device working set and the host staging against ONE number.
+// ---------------------------------------------------------------------------
+
+static long readNumaNodeKB(int node, const char *key)
+{
+  if(node < 0) return 0;
+  char path[128];
+  std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", node);
+  std::ifstream file(path);
+  std::string line;
+  // Lines read "Node 0 MemFree:  10859096 kB"
+  while(std::getline(file, line)) {
+    const size_t at = line.find(key);
+    if(at != std::string::npos) {
+      long v = 0;
+      if(std::sscanf(line.c_str() + at + std::strlen(key), " %ld kB", &v) == 1) return v;
+    }
+  }
+  return 0;
+}
+
+static int countNumaNodes()
+{
+  int n = 0;
+  for(int i = 0; i < 64; i++) {
+    char path[128];
+    std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", i);
+    std::ifstream f(path);
+    if(f.good()) n = i + 1;
+  }
+  return n;
+}
+
+// Which NUMA domain backs this device? Its PCI address in sysfs knows.
+static int gpuNumaNodeOf(int dev)
+{
+  char busId[80] = {0};
+#if defined(USE_CUDA)
+  if(cudaDeviceGetPCIBusId(busId, (int)sizeof(busId), dev) != cudaSuccess) return -1;
+#elif defined(USE_HIP)
+  if(hipDeviceGetPCIBusId(busId, (int)sizeof(busId), dev) != hipSuccess) return -1;
+#else
+  (void)dev; return -1;
+#endif
+  for(char *c = busId; *c; ++c) *c = (char)std::tolower((unsigned char)*c);
+  std::ifstream file(std::string("/sys/bus/pci/devices/") + busId + "/numa_node");
+  int n = -1;
+  if(file >> n) return n;
+  return -1;
+}
+
+//check the cgroup mem limit -> take SLURM limits into account
+static size_t cgroupMemLimitBytes()
+{
+  auto parseLimit = [](const std::string &path) -> size_t {
+    std::ifstream f(path);
+    std::string v;
+    if(!(f >> v)) return 0;
+    if(v == "max" || v == "-1") return 0;               // unlimited
+    const unsigned long long n = std::strtoull(v.c_str(), NULL, 10);
+    // cgroup v1 spells "unlimited" as a huge number rather than a word.
+    if(n == 0 || n >= (1ULL << 60)) return 0;
+    return (size_t)n;
+  };
+
+  // cgroup v2: /proc/self/cgroup holds "0::/some/path"; the limit may be set on
+  // any ancestor, so walk up until one carries a real number.
+  {
+    std::ifstream f("/proc/self/cgroup");
+    std::string line;
+    while(std::getline(f, line)) {
+      if(line.rfind("0::", 0) != 0) continue;
+      std::string rel = line.substr(3);
+      while(!rel.empty()) {
+        const size_t v = parseLimit("/sys/fs/cgroup" + rel + "/memory.max");
+        if(v > 0) return v;
+        const size_t slash = rel.find_last_of('/');
+        if(slash == std::string::npos) break;
+        rel = rel.substr(0, slash);
+      }
+      break;
+    }
+  }
+
+  // cgroup v1
+  return parseLimit("/sys/fs/cgroup/memory/memory.limit_in_bytes");
+}
+
+struct UnifiedMemory {
+  bool   active     = false;  // device shares its memory with the host
+  int    device     = 0;
+  int    numaNode   = -1;
+  size_t totalBytes = 0;      // the NUMA node's MemTotal -- this device's physical ceiling
+  size_t availBytes = 0;      // reclaimable-aware free memory on that node
+};
+
+// Free mem on NUMA node
+static size_t numaAvailBytes(int node)
+{
+  const long freeKB   = readNumaNodeKB(node, "MemFree:");
+  const long inactive = readNumaNodeKB(node, "Inactive(file):");
+  const long reclaim  = readNumaNodeKB(node, "SReclaimable:");
+  return (size_t)(freeKB + inactive + reclaim) * 1024ULL;
+}
+
+// Cached: the device does not change identity mid-run.
+static const UnifiedMemory &unifiedMemory()
+{
+  static UnifiedMemory info;
+  static bool probed = false;
+  if(probed) return info;
+  probed = true;
+
+  int dev = 0;
+  int integrated = 0;
+#if defined(USE_CUDA)
+  cudaGetDevice(&dev);
+  cudaDeviceGetAttribute(&integrated, cudaDevAttrIntegrated, dev);
+#elif defined(USE_HIP)
+  hipGetDevice(&dev);
+  hipDeviceGetAttribute(&integrated, hipDeviceAttributeIntegrated, dev);
+#endif
+
+  // GMSHDDM_SCHUR_UNIFIED_MEMORY=0 forces the discrete-GPU budgeting back on,
+  // =1 forces the unified path on a device that does not advertise itself.
+  const char *override_ = std::getenv("GMSHDDM_SCHUR_UNIFIED_MEMORY");
+  bool active = (integrated == 1);
+  if(override_ != NULL && *override_ != '\0') {
+    const std::string v(override_);
+    active = (v == "1" || v == "true" || v == "TRUE" || v == "yes" || v == "YES"
+           || v == "on" || v == "ON");
+  }
+
+  info.device   = dev;
+  info.numaNode = gpuNumaNodeOf(dev);
+  // sysfs reports numa_node = -1 on machines with a single NUMA domain (and on
+  // some single-socket systems generally). With only one node there is no
+  // ambiguity about which memory backs the device, so use it -- otherwise the
+  // unified path would switch itself off on exactly the single-socket APUs that
+  // need it. GMSHDDM_SCHUR_NUMA_NODE overrides when sysfs is unhelpful.
+  if(const char *forced = std::getenv("GMSHDDM_SCHUR_NUMA_NODE")) {
+    if(*forced != '\0') info.numaNode = std::atoi(forced);
+  }
+  else if(info.numaNode < 0 && countNumaNodes() == 1) {
+    info.numaNode = 0;
+  }
+  if(active && info.numaNode >= 0) {
+    info.totalBytes = (size_t)readNumaNodeKB(info.numaNode, "MemTotal:") * 1024ULL;
+    info.availBytes = numaAvailBytes(info.numaNode);
+  }
+  // Without a usable NUMA node there is no better probe than the old ones, so
+  // fall back rather than budget from zero.
+  info.active = active && info.numaNode >= 0 && info.totalBytes > 0;
+
+  if(active && !info.active) {
+    std::cout << "WARNING : device reports unified memory but its NUMA node could not be "
+                 "determined (node " << info.numaNode << ") : falling back to the discrete-GPU "
+                 "budgeting, which overcommits on an APU" << std::endl;
+  }
+  return info;
+}
+
+// Live memory usage attributable to this device.
+//
+// On a discrete GPU that is the driver's own figure. On an APU hipMemGetInfo sees
+// only HIP's allocations and is blind to every host-side staging array sharing the
+// same HBM, so the NUMA node is the honest number -- without it _peakGPUMemBytes
+// under-reports the true peak by however much staging is live.
 size_t getUsedGPUMemBytes() {
+  const UnifiedMemory &um = unifiedMemory();
+  if(um.active) {
+    const size_t avail = numaAvailBytes(um.numaNode);
+    return (um.totalBytes > avail) ? (um.totalBytes - avail) : 0;
+  }
   size_t freeMem = 0, totalMem = 0;
   #ifdef USE_CUDA
   cudaMemGetInfo(&freeMem, &totalMem);
@@ -108,17 +283,7 @@ void gpumemset(void* ptr, int value, size_t numBytes) {
   #endif
 }
 
-// -------------------------------------------------------------------------------------------
-// Safe host<->device bulk transfers.
-//
-// magma_setvector / magma_getvector take the element count as a 32-bit magma_int_t, and even
-// an ILP64 MAGMA build truncates it to `int` before handing it to cuBLAS (cublasSet/GetVector
-// are int-only -- see interface_cuda/copy_v2.cpp: `cublasSetVectorAsync( int(n), ... )`). A
-// single call therefore cannot move more than ~2^31 elements: past that the count wraps to a
-// small or negative value, the copy is silently short, and the next batched kernel reads/writes
-// off the end of the buffer -- a memory-corruption-style crash even though every byte count
-// fits comfortably in RAM/VRAM. These wrappers split the transfer into <2^31-element chunks and
-// check for a GPU error afterwards.
+// Clear any previous GPU error state. This is useful before a sequence of GPU calls to ensure that any error reported afterward is from the intended operation.
 static inline void magmaClearGpuError()
 {
   #ifdef USE_CUDA
@@ -176,11 +341,7 @@ static void magmaGetvectorSafe(size_t n, const T* dx_src, T* hy_dst, magma_queue
   magmaCheckGpuError("magma_getvector");
 }
 
-// Device-to-device: magma_copyvector's contiguous path hands int(n*elemSize) -- the BYTE
-// count, not the element count -- to cudaMemcpyAsync, so it overflows int well before n itself
-// reaches 2^31 (for an 8-byte element, at n ~ 2^28). Chunk by a byte budget here rather than
-// the element budget the set/get wrappers use. Used to stream each finished Schur block
-// straight into the resident _d_Schur buffer instead of the host accumulator.
+// The safe methods make sure that we don't overflow any 323-bit integet limit when moving data around
 template < typename T >
 static void magmaCopyvectorSafe(size_t n, const T* dx_src, T* dy_dst, magma_queue_t queue)
 {
@@ -196,8 +357,6 @@ static void magmaCopyvectorSafe(size_t n, const T* dx_src, T* dy_dst, magma_queu
   magmaCheckGpuError("magma_copyvector");
 }
 
-// magma_*scal also takes a 32-bit magma_int_t length, so a > ~2^31-element in-place scaling
-// truncates the same way. Same chunked treatment.
 static inline void magmaRealScalChunk(magma_int_t n, double da, magmaDoubleComplex* dx, magma_queue_t q) { magma_zdscal(n, da, dx, 1, q); }
 static inline void magmaRealScalChunk(magma_int_t n, double da, magmaFloatComplex*  dx, magma_queue_t q) { magma_csscal(n, (float)da, dx, 1, q); }
 
@@ -280,13 +439,7 @@ namespace gmshddm
 
       _batchPreprocessing = batchPreprocessing;
 
-      // Opt-in: during batched preprocessing, keep the Schur complement resident on the GPU
-      // (_d_Schur, B^2_total) and stream each finished block into it, instead of accumulating
-      // the whole complement in host RAM (_h_Schur) and uploading it at the end. Cuts the host
-      // preprocessing peak from ~B^2_total to one small staging buffer, at the cost of holding
-      // B^2_total in VRAM for the whole batch loop (the solve() phase needs it resident anyway).
-      // Default off: on a VRAM-tight run where subdomains are too big to batch small, the old
-      // path can still fit when B^2_total + one batch's working set would not.
+      // Instead of storing the Schur complement in CPU memory, we preallocate GPU memory for it in fill it during the batches
       _streamComplement = false;
       if (batchPreprocessing) {
         const char* v = std::getenv("GMSHDDM_SCHUR_STREAM_COMPLEMENT");
@@ -1366,9 +1519,7 @@ namespace gmshddm
 
         // Use SLURM env memory set to get real available host RAM. Fallback to proc/mem if no SLURM
         size_t hostAvailKB = 0;
-        // SLURM's figures are the job's total allocation, not a live "what's still free" reading
-        // the way /proc/meminfo's MemAvailable is -- they need this rank's already-resident
-        // memory subtracted back out below, MemAvailable does not.
+        // For SLURM jobs, take Slurm targets into account instead of proc/meminfo since it is unreliable on non-full node runs
         bool hostAvailIsStaticBudget = false;
         {
           const char* memPerGpu  = std::getenv("SLURM_MEM_PER_GPU");
@@ -1408,43 +1559,101 @@ namespace gmshddm
         const size_t hostNoCap = _BsqrdElems + _AsqrdElems + 1;
 
         const bool minimizeMemory = envFlag("GMSHDDM_SCHUR_MINIMIZE_MEMORY");
-        // freeMemNow already excludes the driver context and everything allocated so far
-        // (_d_gin, _d_B, _d_X, ...). Keep a margin for MAGMA's internal vbatched workspace, the
-        // pointer arrays, and allocator fragmentation -- both modes below apply it.
         const double vramSafetyFactor = envFraction("GMSHDDM_SCHUR_VRAM_FRACTION", 0.70);
         const double hostSafetyFactor = envFraction("GMSHDDM_SCHUR_HOST_FRACTION", 0.50);
+
+        // --- Unified memory (APU) -------------------------------------------------
+        // One pool instead of two
+        const UnifiedMemory &um = unifiedMemory();
+        size_t unifiedPoolElems  = 0;  // > 0 selects the unified path (safety factor applied)
+        size_t unifiedAvailElems = 0;  // the same pool before the safety factor
+        size_t unifiedHostCapElems = 0;// cgroup/SLURM limit on host-charged allocations
+        int ranksPerDevice = 1;
+        if(um.active) {
+          int deviceCount = 1;
+#if defined(USE_CUDA)
+          cudaGetDeviceCount(&deviceCount);
+#elif defined(USE_HIP)
+          hipGetDeviceCount(&deviceCount);
+#endif
+          if(deviceCount < 1) deviceCount = 1;
+          // Ranks sharing one device share its pool. With one rank per device this
+          // is 1 and the budget is the whole node.
+          ranksPerDevice = ranksOnThisNode / deviceCount;
+          if(ranksPerDevice < 1) ranksPerDevice = 1;
+
+          const size_t avail = numaAvailBytes(um.numaNode);
+          unifiedAvailElems = (size_t)((double)avail / (double)ranksPerDevice) / sizeof(Magma_Scalar);
+          unifiedPoolElems  = (size_t)((double)unifiedAvailElems * vramSafetyFactor);
+
+          // Second, independent limit: host-side staging is charged to this job's
+          // memory cgroup, which a partial-node allocation makes much smaller than
+          // the NUMA node suggests. Device allocations largely escape it, so this
+          // caps the staging frontier only -- it does not shrink the pool.
+          const size_t cgroupBytes = cgroupMemLimitBytes();
+          size_t hostLimitBytes = cgroupBytes;
+          if(hostAvailKB > 0) {
+            const size_t slurmPerRank = (size_t)((double)hostAvailKB * 1024.0
+                                                 / (double)ranksOnThisNode);
+            if(hostLimitBytes == 0 || slurmPerRank < hostLimitBytes) hostLimitBytes = slurmPerRank;
+          }
+          if(hostLimitBytes > 0)
+            unifiedHostCapElems = (size_t)((double)hostLimitBytes * hostSafetyFactor)
+                                / sizeof(Magma_Scalar);
+
+          const double toGiB = 1.0 / (1024.0 * 1024.0 * 1024.0);
+          std::cout << "Unified memory : device " << um.device << " on NUMA node " << um.numaNode
+                    << " (" << um.totalBytes * toGiB << " GB total, " << avail * toGiB
+                    << " GB available)" << std::endl;
+          std::cout << "               : pool budget "
+                    << unifiedPoolElems * sizeof(Magma_Scalar) * toGiB << " GB ("
+                    << vramSafetyFactor << " of available";
+          if(ranksPerDevice > 1) std::cout << ", shared by " << ranksPerDevice << " ranks/device";
+          std::cout << ") covering working set + host staging together" << std::endl;
+          std::cout << "               : host staging cap ";
+          if(unifiedHostCapElems == 0) {
+            std::cout << "none (no cgroup or SLURM limit found)";
+          }
+          else {
+            std::cout << unifiedHostCapElems * sizeof(Magma_Scalar) * toGiB << " GB ("
+                      << hostSafetyFactor << " of "
+                      << (cgroupBytes > 0 && cgroupBytes <= hostLimitBytes ? "cgroup " : "SLURM ")
+                      << hostLimitBytes * toGiB << " GB) -- the physical node does not know "
+                         "about this limit";
+          }
+          std::cout << std::endl;
+        }
 
         // One host-RAM budget for every transient dense staging buffer, driven by the same
         // GMSHDDM_SCHUR_HOST_FRACTION as _h_Schur -- no per-phase knob. getFinalSolution reads
         // this back. Fall back to ~2 GB when host RAM can't be queried; never below the worst
         // single subdomain so one always fits.
-        _hostStageBudgetElems = (hostAvailKB > 0)
-          ? (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
-                     / (double)ranksOnThisNode) / sizeof(Magma_Scalar)
-          : (size_t)(2.0 * 1024.0 * 1024.0 * 1024.0 / sizeof(Magma_Scalar));
+        if(unifiedPoolElems > 0) {
+          // getFinalSolution reads this back to size its host staging: bounded by
+          // the pool, and by the cgroup when there is one.
+          _hostStageBudgetElems = (unifiedHostCapElems > 0)
+            ? std::min(unifiedPoolElems, unifiedHostCapElems)
+            : unifiedPoolElems;
+        }
+        else {
+          _hostStageBudgetElems = (hostAvailKB > 0)
+            ? (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
+                       / (double)ranksOnThisNode) / sizeof(Magma_Scalar)
+            : (size_t)(2.0 * 1024.0 * 1024.0 * 1024.0 / sizeof(Magma_Scalar));
+        }
         _hostStageBudgetElems = std::max(_hostStageBudgetElems, worstSingle);
 
         size_t budgetElems  = 0; // per-batch VRAM cap
         size_t hostCapElems = 0; // cap on _h_Schur, i.e. on prefix + this batch's staging block
         long minBatchTarget = 0; // > 0 in minimize-memory mode: split into exactly this many batches
 
-        // Peak VRAM cannot go below max(B^2_total, worstSingle). The finished complement is
-        // uploaded whole into _d_A at the end of factAndSolve and stays resident for every
-        // solve() iteration, so shrinking the preprocessing batches past B^2_total costs time
-        // and saves nothing at all. Peak host RAM is bounded by the same _h_Schur formula the
-        // allocation uses, so this floor applies to both.
+        // Can't be smaller than all Schur complements or the single largest subdomain
         const size_t theoreticalFloor = std::max(_BsqrdElems, worstSingle);
 
         if (minimizeMemory) {
-          // The requested batch count is what gets used, exactly, full stop -- free VRAM/host
-          // memory is never allowed to change it, and the split below is a dedicated balanced
-          // partition rather than the threshold-based loop the fraction mode uses (that one can
-          // settle on more or fewer batches than requested depending on how subdomain sizes
-          // happen to fall). Only the irreducible floor can push the reported budget above what
-          // the target implies (a batch physically cannot be smaller than the worst single
-          // subdomain or the resident complement) -- it never changes the batch *count*, only
-          // what gets printed/warned about relative to it.
-          const long targetBatches = envInt("GMSHDDM_SCHUR_MIN_BATCH_TARGET", 8);
+          // Use as little memory as possible but never more batches than target
+          // (This will always be Schur Min batch since the least batches we have, the less memory is used)
+          const long targetBatches = envInt("GMSHDDM_SCHUR_MIN_BATCH_TARGET", 16);
           minBatchTarget = targetBatches;
           std::cout << "GMSHDDM_SCHUR_MINIMIZE_MEMORY is set: splitting into exactly " << targetBatches
                     << " batches (tune with GMSHDDM_SCHUR_MIN_BATCH_TARGET) regardless of free "
@@ -1458,15 +1667,29 @@ namespace gmshddm
           // gives the matching per-batch staging allowance.
           hostCapElems = std::max(theoreticalFloor, _BsqrdElems + _AsqrdElems / (size_t)targetBatches);
 
-          if (freeMemNow > 0 && budgetElems > freeMemNow / sizeof(Magma_Scalar)) {
+          // On a unified device the meaningful ceiling is the NUMA node's available
+          // memory, not hipMemGetInfo's ledger, and the staging rides the same pool.
+          const size_t ceilingElems = (unifiedAvailElems > 0)
+            ? unifiedAvailElems
+            : ((freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0);
+          if (unifiedPoolElems > 0 && ceilingElems > 0
+              && budgetElems + hostCapElems > ceilingElems) {
+            std::cout << "WARNING : GMSHDDM_SCHUR_MIN_BATCH_TARGET=" << targetBatches
+                      << " implies a combined working-set + staging footprint of "
+                      << (budgetElems + hostCapElems) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                      << " GB against a unified pool of "
+                      << ceilingElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                      << " GB : raise the target or it will not fit" << std::endl;
+          }
+          if (ceilingElems > 0 && budgetElems > ceilingElems) {
             std::cout << "WARNING : GMSHDDM_SCHUR_MIN_BATCH_TARGET=" << targetBatches
                       << " implies a per-batch VRAM footprint of "
                       << budgetElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
-                      << " GB, more than the free VRAM ("
-                      << freeMemNow / (1024.0 * 1024.0 * 1024.0)
+                      << " GB, more than the available pool ("
+                      << ceilingElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                       << " GB) : raise the target or it may not fit" << std::endl;
           }
-          if (hostAvailKB > 0) {
+          if (unifiedPoolElems == 0 && hostAvailKB > 0) {
             const size_t rankHostElems = (size_t)((double)hostAvailKB * 1024.0
                                                   / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
             if (hostCapElems > rankHostElems) {
@@ -1478,14 +1701,14 @@ namespace gmshddm
                         << " GB over " << ranksOnThisNode << " rank(s)) : raise the target or it may not fit" << std::endl;
             }
           }
-          if (freeMemNow > 0 && theoreticalFloor > freeMemNow / sizeof(Magma_Scalar)) {
-            std::cout << "WARNING : the irreducible VRAM footprint ("
+          if (ceilingElems > 0 && theoreticalFloor > ceilingElems) {
+            std::cout << "WARNING : the irreducible footprint ("
                       << theoreticalFloor * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
-                      << " GB) already exceeds the free VRAM ("
-                      << freeMemNow / (1024.0 * 1024.0 * 1024.0)
+                      << " GB) already exceeds the available pool ("
+                      << ceilingElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                       << " GB) : no batching can make this problem fit on this GPU" << std::endl;
           }
-          if (hostAvailKB > 0) {
+          if (unifiedPoolElems == 0 && hostAvailKB > 0) {
             const size_t rankHostElems = (size_t)((double)hostAvailKB * 1024.0
                                                   / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
             if (theoreticalFloor > rankHostElems) {
@@ -1497,7 +1720,9 @@ namespace gmshddm
             }
           }
         } else {
-          budgetElems = (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar);
+          budgetElems = (unifiedPoolElems > 0)
+            ? unifiedPoolElems
+            : (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar);
 
           if (budgetElems == 0) { // driver reported nothing usable, fall back to the old fixed split
             budgetElems = batchCost(_AsqrdElems, _BsqrdElems, _ABElems) / 6 + 1;
@@ -1514,12 +1739,17 @@ namespace gmshddm
             budgetElems = worstSingle;
           }
 
-          hostCapElems = (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
-                                  / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
+          // Unified: there is no separate host pool to cap. The split loop below charges
+          // the staging frontier against budgetElems together with the working set, so a
+          // second independent limit here would only double-count.
+          hostCapElems = (unifiedPoolElems > 0)
+            ? (unifiedHostCapElems > 0 ? unifiedHostCapElems : hostNoCap)
+            : (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
+                       / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
 
           // The complement itself is unavoidable; if it alone busts the budget there is no
           // staging allowance left to hand out and batching cannot bound the host side.
-          if (hostCapElems <= _BsqrdElems) {
+          if (unifiedPoolElems == 0 && hostCapElems <= _BsqrdElems) {
             std::cout << "WARNING : the Schur complement alone ("
                       << _BsqrdElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                       << " GB) already exceeds this rank's host budget ("
@@ -1534,7 +1764,9 @@ namespace gmshddm
           // being staged on the host, so the per-batch working set has to fit in the VRAM left
           // after it. There is no _h_Schur, so host staging is one small reused buffer that the
           // VRAM budget already bounds -- drop the host cap entirely.
-          const size_t freeElems = (freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0;
+          const size_t freeElems = (unifiedAvailElems > 0)
+            ? unifiedAvailElems
+            : ((freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0);
           if (freeElems > _BsqrdElems) {
             const size_t streamBudget = (size_t)((double)(freeElems - _BsqrdElems) * vramSafetyFactor);
             budgetElems = std::min(budgetElems, std::max(streamBudget, worstSingle));
@@ -1552,15 +1784,7 @@ namespace gmshddm
                     << budgetElems * toGiB << " GB (VRAM & host), host _h_Schur eliminated" << std::endl;
         }
 
-        // --- Contiguous balanced partition, shared by both modes ------------------------
-        // Split the subdomains into exactly `numBatchesWanted` contiguous groups matched on
-        // cumulative batchCost share. Tracking cost cumulatively from the start (never reset
-        // after a cut) and cutting when it crosses the next k/N fraction-of-total mark
-        // self-corrects for any earlier group that came out a little small or large -- a fixed
-        // per-batch budget that resets after each cut lets that drift compound instead.
-        // `mustCutNow` is the exact-count guarantee: it forces a cut the moment fewer
-        // subdomains remain than there are batches still to fill, so a skewed tail still yields
-        // exactly N non-empty batches instead of collapsing to N-1.
+        // Balance the batches so that each gets roughly the same share of the total mem cost
         auto partitionBalanced = [&](size_t numBatchesWanted) {
           numBatchesWanted = std::max((size_t)1, std::min(numBatchesWanted, (size_t)_numMatrices));
           const size_t totalVramCost = batchCost(_AsqrdElems, _BsqrdElems, _ABElems);
@@ -1602,12 +1826,23 @@ namespace gmshddm
             const size_t b2 = _BSizes[i] * (size_t)_BSizes[i];
             const size_t ab = _ASizes[i] * (size_t)_BSizes[i];
 
-            const bool overVram = batchCost(curA2 + a2, curB2 + b2, curAB + ab) > budgetElems;
             // _h_Schur stages this batch's A block at offset prefixB2, so the array has to reach
             // prefixB2 + A^2_batch. Testing against the running prefix instead of assuming the
             // worst case (prefix == B^2_total, which is what a constant staging allowance
             // amounts to) is what lets the early batches stay large and only the tail batches
             // shrink -- and the tail is exactly where the staging has to give way.
+            const size_t hostFrontier = _streamComplement ? 0 : (prefixB2 + curA2 + a2);
+            const size_t work = batchCost(curA2 + a2, curB2 + b2, curAB + ab);
+
+            // Unified memory: the working set and the staging array are live at the same
+            // time in the SAME pool, so the constraint is their sum against one budget --
+            // not two independent limits. On a discrete GPU they really are separate pools
+            // and the two tests stay independent.
+            const bool overVram = (unifiedPoolElems > 0)
+              ? (work + hostFrontier > budgetElems)
+              : (work > budgetElems);
+            // Still checked under unified memory: the pool bounds the physical HBM,
+            // this bounds what the cgroup lets the host side allocate out of it.
             const bool overHost = (prefixB2 + curA2 + a2) > hostCapElems;
             if (curCount > 0 && (overVram || overHost)) {
               _preproBatchSizes.push_back(curCount);
@@ -1670,6 +1905,15 @@ namespace gmshddm
           if (hostCapElems == hostNoCap) std::cout << "uncapped";
           else std::cout << hostCapElems * toGB << " GB";
           std::cout << std::endl;
+        } else if (unifiedPoolElems > 0) {
+          std::cout << "Batch split [unified] : NUMA node " << um.numaNode << " available "
+                    << unifiedAvailElems * toGB << " GB";
+          if (ranksPerDevice > 1) std::cout << " (per rank, " << ranksPerDevice << "/device)";
+          std::cout << " -> pool " << budgetElems * toGB << " GB (" << vramSafetyFactor
+                    << ", working set + staging together) | host staging cap ";
+          if (hostCapElems == hostNoCap) std::cout << "uncapped";
+          else std::cout << hostCapElems * toGB << " GB (cgroup/SLURM)";
+          std::cout << std::endl;
         } else {
           std::cout << "Batch split : VRAM free " << freeMemNow / (1024.0 * 1024.0 * 1024.0)
                     << " GB -> budget " << budgetElems * toGB << " GB (" << vramSafetyFactor << ")"
@@ -1684,7 +1928,12 @@ namespace gmshddm
         std::cout << "            -> predicted peaks : VRAM " << predVram * toGB
                   << (_streamComplement ? " GB | host staging " : " GB | _h_Schur ")
                   << predHost * toGB << " GB";
-        if (!_streamComplement && predHost > predVram) {
+        if (unifiedPoolElems > 0) {
+          std::cout << " -> combined " << (predVram + predHost) * toGB << " GB of the "
+                    << unifiedAvailElems * toGB << " GB pool"
+                    << ((predVram + predHost > unifiedAvailElems) ? "  ** OVER **" : "");
+        }
+        if (unifiedPoolElems == 0 && !_streamComplement && predHost > predVram) {
           std::cout << " (host over VRAM by " << (predHost - predVram) * toGB
                     << " GB : the tail batches cannot stage an A block inside the complement)";
         }
