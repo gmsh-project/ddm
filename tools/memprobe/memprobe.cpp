@@ -550,6 +550,29 @@ static void printEnv() {
   std::printf("\n");
 }
 
+// Which GPU should this rank use? memprobe hardcoded device 0 in its first
+// version, which put every rank of an MPI job on the same device: the ranks then
+// saw each other's allocations in hipMemGetInfo and every delta was garbage.
+// Pick by local rank, the way a real job does. Override with argv[2].
+static int pickDevice(int nDev, int argc, char **argv) {
+  if (argc > 2) {
+    const int d = std::atoi(argv[2]);
+    if (d >= 0 && d < nDev) return d;
+  }
+  static const char *rankVars[] = {
+    "SLURM_LOCALID", "OMPI_COMM_WORLD_LOCAL_RANK", "MV2_COMM_WORLD_LOCAL_RANK",
+    "MPI_LOCALRANKID", "PMI_LOCAL_RANK",
+  };
+  for (const char *v : rankVars) {
+    const char *val = std::getenv(v);
+    if (val && *val) {
+      const int r = std::atoi(val);
+      if (r >= 0) return r % nDev;
+    }
+  }
+  return 0;
+}
+
 static void printNuma() {
   std::printf("=== NUMA topology ===\n");
   std::printf("  nodes found                         : %d\n", g_numNumaNodes);
@@ -705,15 +728,23 @@ int main(int argc, char **argv) {
     std::printf("No GPU visible. Nothing to probe.\n");
     return 1;
   }
-  gpuSetDevice(0);
+  const int dev = pickDevice(nDev, argc, argv);
+  gpuSetDevice(dev);
   gpuFree(nullptr);   // force context creation before the baseline
 
   g_numNumaNodes = countNumaNodes();
-  g_gpuNumaNode  = findGpuNumaNode(0);
+  g_gpuNumaNode  = findGpuNumaNode(dev);
   g_cpuNumaNode  = findCpuNumaNode();
 
-  std::printf("\n############ memprobe : %.2f GiB test allocation ############\n\n", gib);
-  printDevice(0);
+  std::printf("\n######## memprobe : %.2f GiB test allocation, device %d of %d ########\n\n",
+              gib, dev, nDev);
+  if (nDev > 1) {
+    std::printf("  Device chosen by local rank (override with a second argument).\n");
+    std::printf("  If several ranks land on ONE device they see each other's allocations\n");
+    std::printf("  through hipMemGetInfo and every delta below is meaningless -- check\n");
+    std::printf("  that each rank reports a different device number.\n\n");
+  }
+  printDevice(dev);
   printNuma();
   printEnv();
 
