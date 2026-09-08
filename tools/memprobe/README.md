@@ -20,24 +20,38 @@ Run this before changing any of that logic. It measures rather than assumes.
 ## Build & run
 
 ```sh
-./build.sh              # picks hipcc if HIP headers resolve, else nvcc
-./memprobe 8            # 8 GiB test allocation (default)
+MAGMA_DIR=/path/to/magma ./build.sh   # picks hipcc if HIP headers resolve, else nvcc
+./memprobe 8                          # 8 GiB test allocation (default)
 ```
+
+`MAGMA_DIR` (or `MAGMA_HOME`, or MAGMA under `/usr/local`) enables Test 7. Without
+it everything else still runs and Test 7 reports itself skipped.
 
 Pick a size comfortably larger than driver noise but well within free memory.
 
 ## What it does
 
 1. Prints the device attributes that identify an APU (`integrated`,
-   `pageableMemoryAccess`) and every env var the planner reads.
+   `pageableMemoryAccess`, `directManagedMemAccessFromHost`), the NUMA topology
+   (how many domains, which one the GPU sits in, which one this rank runs on),
+   and every env var the planner reads.
 2. Snapshots `hipMemGetInfo` free/total, `MemTotal`/`MemFree`/`MemAvailable`,
-   and `VmRSS`/`VmHWM`.
-3. Allocates N GiB four ways — `hipMalloc`, `malloc`, `hipHostMalloc`,
-   `hipMallocManaged` — faulting the pages in each time, and reports which
-   counters moved. **A counter that moves is a counter watching that pool.**
-4. Launches a kernel dereferencing a plain `malloc`'d pointer. This decides
-   whether the host↔device staging can be deleted outright.
-5. Prints a summary naming the consequence for the budgeting code.
+   `VmRSS`/`VmHWM`, and **per-NUMA-node `MemFree`**.
+3. **Tests 1–4** allocate N GiB four ways — `hipMalloc`, `malloc`,
+   `hipHostMalloc`, `hipMallocManaged` — faulting the pages in each time, and
+   report which counters moved. **A counter that moves is a counter watching
+   that pool.** Per-NUMA rows are printed for the GPU's own domain and for any
+   other domain that reacted.
+4. **Tests 5, 6, 8** launch a kernel that increments a buffer the CPU wrote,
+   over managed, pinned and pageable memory, then read the result back on the
+   CPU. Whichever allocators pass can carry a buffer both sides touch — that is
+   what makes the staging copies removable.
+5. **Test 7** runs a real `magma_zgetrf_nopiv_vbatched` with the matrices, the
+   pointer array and the size arrays all in managed memory, and checks the
+   factorisation exactly (builds `A = L·U` from known factors and requires MAGMA
+   to hand `L` and `U` back). This is the test that unblocks the refactor, and it
+   needs MAGMA — set `MAGMA_DIR` before `./build.sh`.
+6. Prints a summary naming the consequence for the budgeting code.
 
 Pages are touched through a `volatile` pointer with an observable side effect.
 A plain `memset` on a buffer that is then freed unread is dead-store-eliminated
@@ -46,12 +60,22 @@ at `-O2`, which silently reports a false "blind".
 ## Reading the output
 
 - **Test 1, `MemAvailable` TRACKS** → shared pool. The two fractions double-count.
-- **Test 2, `GPU free` TRACKS** → shared pool, seen from the other side.
-- **Test 5 succeeds** → `_h_Schur` duplicates `_d_A` in the same HBM for nothing;
-  the copies at `MagmaSchurBackend.cpp:2685` and `:2754` can go.
-- **Test 5 kills the process** with a memory access fault → that *is* the result:
-  pageable host memory is not GPU-addressable in this configuration. It runs last
-  for exactly this reason, so everything else is already printed.
+- **Test 2, `GPU free` blind while host counters TRACK** → the asymmetry that
+  matters. `hipMemGetInfo` is an *allocator ledger* ("total minus what HIP handed
+  out"), not a reading of free memory: it never notices host consumption of the
+  same HBM. The VRAM budget then overcommits silently, and
+  `getUsedGPUMemBytes()` (`MagmaSchurBackend.cpp:60`) under-reports the peak.
+- **Test 7 succeeds** → MAGMA works on memory both sides touch, so `_h_Schur`
+  duplicates `_d_A` in the same HBM for nothing; the copies at
+  `MagmaSchurBackend.cpp:2685` and `:2754` can go.
+- **Test 5 succeeds but Test 8 does not** → use `hipMallocManaged`, *not* XNACK.
+  Same outcome without a MAGMA rebuild for `xnack+` or page-fault overhead.
+- **Test 8 kills the process** with a memory access fault → that *is* the result:
+  pageable host memory is not GPU-addressable here. It runs last for exactly this
+  reason, so everything above it is already printed.
+- **More NUMA nodes than one** → `/proc/meminfo` spans the whole machine while
+  `hipMemGetInfo` covers one device. `/sys/devices/system/node/nodeN/meminfo` is
+  the probe that matches a single GPU's memory.
 
 ## Run it more than once
 
@@ -63,7 +87,12 @@ HSA_XNACK=0 ./memprobe 8
 ```
 
 and repeat under each memory partitioning (NPS1/NPS4) and compute partitioning
-(SPX/CPX) mode. Also run it under `srun` with your real job's flags — the planner
-prefers `SLURM_MEM_PER_*` over `/proc/meminfo` (`MagmaSchurBackend.cpp:1341-1360`),
-and those static budgets are node-wide numbers divided by rank count, which is a
-separate thing worth confirming on a multi-APU node.
+(SPX/CPX) mode.
+
+Also run it under `srun` with your real job's flags, at your real rank count. The
+planner prefers `SLURM_MEM_PER_*` over `/proc/meminfo`
+(`MagmaSchurBackend.cpp:1341-1360`), and those are node-wide numbers divided by
+rank count — on a multi-APU node the per-NUMA rows are what tell you whether that
+division lands anywhere near one device's share. If the summary warns that the
+rank and the GPU are on different NUMA domains, bind the rank and rerun; first
+touch would otherwise place the staging arrays in the wrong memory.
