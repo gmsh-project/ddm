@@ -77,6 +77,19 @@ at `-O2`, which silently reports a false "blind".
   `hipMemGetInfo` covers one device. `/sys/devices/system/node/nodeN/meminfo` is
   the probe that matches a single GPU's memory.
 
+## Running under MPI
+
+Each rank picks its device from `SLURM_LOCALID` / `OMPI_COMM_WORLD_LOCAL_RANK`
+(override with a second argument: `./memprobe 8 2`). **Check the banner: every
+rank must report a different device number.** If several ranks land on one
+device they see each other's allocations through `hipMemGetInfo` and every
+delta is meaningless — the giveaway is baselines that step down by exactly the
+test size from rank to rank.
+
+Even with one rank per device, concurrent ranks perturb `/proc/meminfo`, which is
+machine-wide. For clean allocation deltas run one rank; run the full job's rank
+count to see what the planner would actually read under contention.
+
 ## Run it more than once
 
 The answers depend on configuration, so sweep what you intend to use:
