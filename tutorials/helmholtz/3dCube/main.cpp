@@ -227,8 +227,11 @@ int main(int argc, char **argv)
   auto alphaS = ScalarType(0.7, 0.0);
   auto alphadS = ScalarType(cos(M_PI / 4), -sin(M_PI / 4));
 
-  auto S = im * k * alphaS;
-  auto dS = im / (2.0 * k) * alphadS;
+  // k is a double; mixed complex<float> * double arithmetic is ill-formed,
+  // so promote it to ScalarType before combining with the complex factors.
+  const ScalarType kS(k, 0.);
+  auto S = im * kS * alphaS;
+  auto dS = im / (kS * ScalarType(2., 0.)) * alphadS;
 
   // Add terms to the formulation
 //#pragma omp parallel for
@@ -236,7 +239,7 @@ int main(int argc, char **argv)
     // VOLUME TERMS
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
-    formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaOut(i), gauss);
+    formulation(i).integral(-im * kS * dof(u(i)), tf(u(i)), gammaOut(i), gauss);
 
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
@@ -249,8 +252,8 @@ int main(int argc, char **argv)
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i).integral(-2. * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
+      formulation(i).integral(ScalarType(2., 0.) * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(ScalarType(-2., 0.) * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
 
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
