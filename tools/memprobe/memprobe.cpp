@@ -28,6 +28,10 @@
 #include <cstdint>
 #include <string>
 #include <fstream>
+#include <cctype>
+#include <cmath>
+#include <dirent.h>
+#include <sched.h>
 
 // ---------------------------------------------------------------------------
 // Thin shim so this also builds with nvcc for a local smoke test on a dev box.
@@ -58,6 +62,7 @@
   #define gpuAttrPageableHostTables   hipDeviceAttributePageableMemoryAccessUsesHostPageTables
   #define gpuAttrDirectManagedFromHost hipDeviceAttributeDirectManagedMemAccessFromHost
   #define gpuAttrCanMapHost           hipDeviceAttributeCanMapHostMemory
+  #define gpuDeviceGetPCIBusId        hipDeviceGetPCIBusId
 #elif defined(PROBE_CUDA)
   #include <cuda_runtime.h>
   #define gpuError_t                  cudaError_t
@@ -83,6 +88,7 @@
   #define gpuAttrPageableHostTables   cudaDevAttrPageableMemoryAccessUsesHostPageTables
   #define gpuAttrDirectManagedFromHost cudaDevAttrDirectManagedMemAccessFromHost
   #define gpuAttrCanMapHost           cudaDevAttrCanMapHostMemory
+  #define gpuDeviceGetPCIBusId        cudaDeviceGetPCIBusId
   static inline cudaError_t gpuHostMalloc(void** p, size_t n) { return cudaHostAlloc(p, n, cudaHostAllocDefault); }
 #else
   #error "Define PROBE_HIP or PROBE_CUDA (build.sh does this)."
@@ -98,6 +104,77 @@ static const double GiB = 1024.0 * 1024.0 * 1024.0;
       return false;                                                            \
     }                                                                          \
   } while (0)
+
+// ---------------------------------------------------------------------------
+// Per-NUMA-node memory.
+//
+// On a 4-APU MI300A node, /proc/meminfo is NODE-WIDE (~501 GiB over four NUMA
+// domains) while hipMemGetInfo is PER-APU (128 GiB). The planner mixes the two
+// and divides the host figure by rank count. Per-NUMA counters are the probe
+// that actually matches one APU's HBM, so measure whether they move.
+// ---------------------------------------------------------------------------
+static const int MAX_NUMA = 16;
+
+static int g_numNumaNodes = 0;
+static int g_gpuNumaNode  = -1;   // NUMA domain the GPU is attached to
+static int g_cpuNumaNode  = -1;   // NUMA domain this process is running on
+
+static long readNodeKeyKB(int node, const char *key) {
+  char path[128];
+  std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", node);
+  std::ifstream f(path);
+  std::string line;
+  // Lines look like: "Node 0 MemFree:  10859096 kB"
+  while (std::getline(f, line)) {
+    const size_t at = line.find(key);
+    if (at != std::string::npos) {
+      long v = 0;
+      if (std::sscanf(line.c_str() + at + std::strlen(key), " %ld kB", &v) == 1) return v;
+    }
+  }
+  return 0;
+}
+
+static int countNumaNodes() {
+  int n = 0;
+  for (int i = 0; i < MAX_NUMA; i++) {
+    char path[128];
+    std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", i);
+    std::ifstream f(path);
+    if (f.good()) n = i + 1;
+  }
+  return n;
+}
+
+// Which NUMA domain is the GPU attached to? Via its PCI address in sysfs.
+static int findGpuNumaNode(int dev) {
+  char busId[80] = {0};
+  if (gpuDeviceGetPCIBusId(busId, (int)sizeof(busId), dev) != gpuSuccess) return -1;
+  for (char *c = busId; *c; ++c) *c = (char)std::tolower((unsigned char)*c);
+  std::string path = std::string("/sys/bus/pci/devices/") + busId + "/numa_node";
+  std::ifstream f(path);
+  int n = -1;
+  if (f >> n) return n;
+  return -1;
+}
+
+// Which NUMA domain is this process running on? /sys/devices/system/cpu/cpuN/
+// carries a nodeX symlink.
+static int findCpuNumaNode() {
+  int cpu = sched_getcpu();
+  if (cpu < 0) return -1;
+  char dirpath[128];
+  std::snprintf(dirpath, sizeof(dirpath), "/sys/devices/system/cpu/cpu%d", cpu);
+  DIR *d = opendir(dirpath);
+  if (!d) return -1;
+  int node = -1;
+  while (struct dirent *e = readdir(d)) {
+    int n = -1;
+    if (std::sscanf(e->d_name, "node%d", &n) == 1) { node = n; break; }
+  }
+  closedir(d);
+  return node;
+}
 
 // ---------------------------------------------------------------------------
 // Fault every page in, in a way the optimiser cannot elide. A plain memset on a
@@ -125,6 +202,7 @@ struct Snapshot {
   long   memAvailKB = 0;              // /proc/meminfo MemAvailable  <- what the planner reads
   long   vmRssKB = 0;                 // /proc/self/status VmRSS     <- what getRAMInfo() reads
   long   vmHwmKB = 0;                 // /proc/self/status VmHWM
+  long   numaFreeKB[MAX_NUMA] = {0};  // per-NUMA MemFree -- the per-APU view
 };
 
 static long readKeyKB(const char *path, const char *key) {
@@ -148,6 +226,8 @@ static Snapshot snap() {
   s.memAvailKB = readKeyKB("/proc/meminfo", "MemAvailable:");
   s.vmRssKB    = readKeyKB("/proc/self/status", "VmRSS:");
   s.vmHwmKB    = readKeyKB("/proc/self/status", "VmHWM:");
+  for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++)
+    s.numaFreeKB[i] = readNodeKeyKB(i, "MemFree:");
   return s;
 }
 
@@ -169,7 +249,11 @@ struct Findings {
   bool ran = false;
   bool memAvailTracksDeviceAlloc = false;  // Test 1: host counter sees a hipMalloc
   bool gpuFreeTracksHostAlloc    = false;  // Test 2: GPU counter sees a malloc
-  bool kernelReadsHostPointer    = false;  // Test 5
+  bool kernelReadsHostPointer    = false;  // pageable host memory (needs XNACK)
+  bool kernelReadsManaged        = false;  // hipMallocManaged
+  bool kernelReadsPinned         = false;  // hipHostMalloc
+  bool magmaOnManaged            = false;  // MAGMA vbatched on managed pointers
+  bool magmaTestBuilt            = false;
   int  integrated = -1;
   int  pageableAccess = -1;
 };
@@ -189,6 +273,19 @@ static void report(const char *what, double expectGiB, const Snapshot &a, const 
               "MemFree",      a.memFreeKB / 1048576.0,  b.memFreeKB / 1048576.0,  dFree,  verdictFree(dFree,  expectGiB));
   std::printf("  %-22s %10.2f -> %10.2f GiB   delta %+8.2f   %s\n",
               "VmRSS (grows)", a.vmRssKB / 1048576.0,   b.vmRssKB / 1048576.0,    dRss,   verdictUsed(dRss,   expectGiB));
+
+  // Per-NUMA MemFree. The GPU's own domain is the one that matches its HBM;
+  // the others are the neighbouring APUs and should stay flat.
+  for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++) {
+    const double dN = (b.numaFreeKB[i] - a.numaFreeKB[i]) / 1048576.0;
+    const bool isGpu = (i == g_gpuNumaNode);
+    if (!isGpu && dN > -0.25 * expectGiB && dN < 0.25 * expectGiB) continue;  // quiet nodes
+    char label[48];
+    std::snprintf(label, sizeof(label), "node%d MemFree%s", i, isGpu ? " [GPU]" : "");
+    std::printf("  %-22s %10.2f -> %10.2f GiB   delta %+8.2f   %s\n",
+                label, a.numaFreeKB[i] / 1048576.0, b.numaFreeKB[i] / 1048576.0,
+                dN, verdictFree(dN, expectGiB));
+  }
   std::printf("  --> %s\n\n", what);
 }
 
@@ -259,47 +356,179 @@ static bool testManagedAlloc(size_t bytes, double gib) {
   return true;
 }
 
-// Run LAST: without XNACK this faults the process rather than returning an error.
-static bool testKernelOnHostPointer() {
+// Can a GPU kernel read AND write a buffer the CPU also touches directly?
+// This is what decides whether MagmaSchurBackend's staging copies can be deleted:
+// if yes, the host array and the device array can be ONE allocation.
+enum AllocKind { ALLOC_PAGEABLE, ALLOC_PINNED, ALLOC_MANAGED };
+
+static bool testKernelAccess(const char *title, AllocKind kind, const char *note) {
   const size_t n = 1024 * 1024;
   const size_t bytes = n * sizeof(double);
 
-  std::printf("=== Test 5: GPU kernel dereferencing a plain malloc'd pointer ===\n");
-  std::printf("  This is the test that decides whether the host<->device staging in\n");
-  std::printf("  MagmaSchurBackend can be deleted outright (pass MAGMA host pointers\n");
-  std::printf("  directly) or whether the copies have to stay.\n");
-  std::printf("  If the process dies here with a memory access fault, THAT IS THE ANSWER:\n");
-  std::printf("  pageable host memory is not GPU-addressable in this configuration.\n");
-  std::fflush(stdout);
+  std::printf("=== %s ===\n", title);
+  if (note) std::printf("%s", note);
+  std::fflush(stdout);   // flush: ALLOC_PAGEABLE can fault the process outright
 
-  double *p = (double *)std::malloc(bytes);
-  if (!p) { std::printf("  !! malloc failed\n"); return false; }
-  for (size_t i = 0; i < n; i++) p[i] = 1.0;
-
-  touchKernel<<<(n + 255) / 256, 256>>>(p, n);
-  gpuError_t launchErr = gpuGetLastError();
-  if (launchErr != gpuSuccess) {
-    std::printf("  launch failed: %s\n", gpuGetErrorString(launchErr));
-    std::free(p);
-    return false;
+  double *p = nullptr;
+  switch (kind) {
+    case ALLOC_PAGEABLE: p = (double *)std::malloc(bytes); break;
+    case ALLOC_PINNED:   if (gpuHostMalloc((void **)&p, bytes)   != gpuSuccess) p = nullptr; break;
+    case ALLOC_MANAGED:  if (gpuMallocManaged((void **)&p, bytes) != gpuSuccess) p = nullptr; break;
   }
-  gpuError_t syncErr = gpuDeviceSynchronize();
-  if (syncErr != gpuSuccess) {
-    std::printf("  sync failed: %s\n", gpuGetErrorString(syncErr));
-    std::free(p);
-    return false;
+  if (!p) { std::printf("  !! allocation failed\n\n"); return false; }
+
+  for (size_t i = 0; i < n; i++) p[i] = 1.0;          // written by the CPU
+
+  touchKernel<<<(n + 255) / 256, 256>>>(p, n);         // incremented by the GPU
+  gpuError_t err = gpuGetLastError();
+  if (err == gpuSuccess) err = gpuDeviceSynchronize();
+  if (err != gpuSuccess) {
+    std::printf("  --> FAILED: %s\n\n", gpuGetErrorString(err));
+    return false;                                      // leak on purpose; we may be dying
   }
 
-  bool ok = true;
+  bool ok = true;                                      // read back by the CPU, no copy
   for (size_t i = 0; i < n; i++) if (p[i] != 2.0) { ok = false; break; }
-  std::printf("  --> %s\n", ok
-      ? "SUCCESS: the GPU read and wrote pageable host memory. The staging copies\n"
-        "      (_h_Schur, magmaSet/GetvectorSafe) are pure overhead here and can go."
+  std::printf("  --> %s\n\n", ok
+      ? "SUCCESS: CPU wrote it, GPU incremented it, CPU read the result back with no copy."
       : "LAUNCHED BUT VALUES ARE WRONG -- do not rely on this path.");
-  g_found.kernelReadsHostPointer = ok;
-  std::free(p);
+
+  switch (kind) {
+    case ALLOC_PAGEABLE: std::free(p);   break;
+    case ALLOC_PINNED:   gpuHostFree(p); break;
+    case ALLOC_MANAGED:  gpuFree(p);     break;
+  }
   return ok;
 }
+
+// ---------------------------------------------------------------------------
+// The decisive test for the staging refactor: does MAGMA's *vbatched* API work
+// when the matrices, the pointer array and the size arrays all live in managed
+// memory that the CPU also writes and reads directly?
+//
+// This mirrors what MagmaSchurBackend actually does:
+//   _h_A  filled on the CPU  ->  magmaSetvectorSafe  ->  _d_A  ->  getrf_nopiv_vbatched
+//                                                              ->  magmaGetvectorSafe -> _h_A
+// If one managed allocation can play both roles, both copies disappear along
+// with a duplicate of the array (MagmaSchurBackend.cpp:2685 and :2754).
+//
+// Verification is exact rather than eyeballed: build A = L*U from a known unit
+// lower L and upper U, factor it, and require getrf to hand back exactly L and U.
+// ---------------------------------------------------------------------------
+#ifdef PROBE_MAGMA
+#include <magma_v2.h>
+
+static bool testMagmaOnManaged() {
+  std::printf("=== Test 7: MAGMA vbatched on managed memory ===\n");
+  std::printf("  Matrices, pointer array and size arrays all in hipMallocManaged memory,\n");
+  std::printf("  filled by the CPU, factored by MAGMA, read back by the CPU with no copy.\n");
+  std::fflush(stdout);
+
+  const magma_int_t batch = 4;
+  const magma_int_t sizes[4] = {16, 24, 32, 20};   // genuinely variable: this is vbatched
+
+  magma_init();
+  magma_queue_t queue = NULL;
+  int dev = 0;
+  magma_getdevice(&dev);
+  magma_queue_create(dev, &queue);
+
+  size_t totalElems = 0;
+  for (magma_int_t i = 0; i < batch; i++) totalElems += (size_t)sizes[i] * sizes[i];
+
+  magmaDoubleComplex  *A = nullptr;      // all matrices, packed, column-major
+  magmaDoubleComplex **Aarray = nullptr; // pointer array MAGMA indexes on device
+  magma_int_t *dN = nullptr, *dInfo = nullptr;
+  magmaDoubleComplex  *ref = (magmaDoubleComplex *)std::malloc(totalElems * sizeof(magmaDoubleComplex));
+
+  bool allocOk =
+      gpuMallocManaged((void **)&A,      totalElems * sizeof(magmaDoubleComplex)) == gpuSuccess &&
+      gpuMallocManaged((void **)&Aarray, batch * sizeof(magmaDoubleComplex *))    == gpuSuccess &&
+      // +1: MAGMA's vbatched routines read one past the size array
+      gpuMallocManaged((void **)&dN,     (batch + 1) * sizeof(magma_int_t))       == gpuSuccess &&
+      gpuMallocManaged((void **)&dInfo,  batch * sizeof(magma_int_t))             == gpuSuccess;
+  if (!allocOk || !ref) {
+    std::printf("  --> FAILED: managed allocation failed\n\n");
+    magma_queue_destroy(queue); magma_finalize();
+    return false;
+  }
+
+  // CPU fills managed memory directly: A = L*U with L unit-lower, U upper.
+  size_t off = 0;
+  for (magma_int_t m = 0; m < batch; m++) {
+    const magma_int_t n = sizes[m];
+    for (magma_int_t j = 0; j < n; j++) {
+      for (magma_int_t i = 0; i < n; i++) {
+        magmaDoubleComplex acc = MAGMA_Z_MAKE(0.0, 0.0);
+        for (magma_int_t k = 0; k <= (i < j ? i : j); k++) {
+          const double l = (k == i) ? 1.0 : (i > k ? 0.5 / (double)(i - k + 1) : 0.0);
+          const double u = (k <= j) ? (1.0 + 0.25 * (double)((k + j) % 5)) : 0.0;
+          acc = MAGMA_Z_ADD(acc, MAGMA_Z_MAKE(l * u, 0.0));
+        }
+        A[off + (size_t)j * n + i] = acc;
+        ref[off + (size_t)j * n + i] = acc;
+      }
+    }
+    Aarray[m] = A + off;
+    dN[m] = n;
+    dInfo[m] = 0;
+    off += (size_t)n * n;
+  }
+  dN[batch] = 0;
+
+  magma_zgetrf_nopiv_vbatched(dN, dN, Aarray, dN, dInfo, batch, queue);
+  magma_queue_sync(queue);
+
+  gpuError_t err = gpuGetLastError();
+  if (err != gpuSuccess) {
+    std::printf("  --> FAILED: %s\n\n", gpuGetErrorString(err));
+    magma_queue_destroy(queue); magma_finalize();
+    return false;
+  }
+
+  // CPU reads the factors straight out of the same allocation -- no getvector.
+  bool ok = true;
+  int badInfo = 0;
+  for (magma_int_t m = 0; m < batch; m++) if (dInfo[m] != 0) { badInfo = (int)dInfo[m]; ok = false; }
+
+  double worst = 0.0;
+  off = 0;
+  for (magma_int_t m = 0; m < batch && ok; m++) {
+    const magma_int_t n = sizes[m];
+    for (magma_int_t j = 0; j < n; j++) {
+      for (magma_int_t i = 0; i < n; i++) {
+        // Reconstruct A from the packed L (unit diag, strictly lower) and U.
+        magmaDoubleComplex acc = MAGMA_Z_MAKE(0.0, 0.0);
+        for (magma_int_t k = 0; k <= (i < j ? i : j); k++) {
+          const magmaDoubleComplex l = (k == i) ? MAGMA_Z_MAKE(1.0, 0.0)
+                                                : A[off + (size_t)k * n + i];
+          const magmaDoubleComplex u = A[off + (size_t)j * n + k];
+          acc = MAGMA_Z_ADD(acc, MAGMA_Z_MUL(l, u));
+        }
+        const magmaDoubleComplex want = ref[off + (size_t)j * n + i];
+        const double d = std::abs(MAGMA_Z_REAL(acc) - MAGMA_Z_REAL(want))
+                       + std::abs(MAGMA_Z_IMAG(acc) - MAGMA_Z_IMAG(want));
+        if (d > worst) worst = d;
+      }
+    }
+    off += (size_t)n * n;
+  }
+  if (worst > 1e-9) ok = false;
+
+  if (badInfo != 0)
+    std::printf("  --> FAILED: info array reported %d\n\n", badInfo);
+  else if (!ok)
+    std::printf("  --> FAILED: L*U does not reproduce A (max residual %.3e)\n\n", worst);
+  else
+    std::printf("  --> SUCCESS: MAGMA factored managed memory in place; CPU read L and U\n"
+                "      back directly (max residual %.3e). The staging copies can go.\n\n", worst);
+
+  gpuFree(A); gpuFree(Aarray); gpuFree(dN); gpuFree(dInfo); std::free(ref);
+  magma_queue_destroy(queue);
+  magma_finalize();
+  return ok;
+}
+#endif // PROBE_MAGMA
 
 // ---------------------------------------------------------------------------
 static void printEnv() {
@@ -317,6 +546,25 @@ static void printEnv() {
   for (const char *k : keys) {
     const char *v = std::getenv(k);
     std::printf("  %-32s %s\n", k, v ? v : "(unset)");
+  }
+  std::printf("\n");
+}
+
+static void printNuma() {
+  std::printf("=== NUMA topology ===\n");
+  std::printf("  nodes found                         : %d\n", g_numNumaNodes);
+  std::printf("  GPU is attached to NUMA node        : %d\n", g_gpuNumaNode);
+  std::printf("  this process is running on node     : %d\n", g_cpuNumaNode);
+  if (g_gpuNumaNode >= 0 && g_cpuNumaNode >= 0 && g_gpuNumaNode != g_cpuNumaNode) {
+    std::printf("  !! process and GPU are on DIFFERENT domains -- bind this rank\n");
+    std::printf("     (numactl/srun) before trusting any per-NUMA number below\n");
+  }
+  for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++) {
+    const double tot  = readNodeKeyKB(i, "MemTotal:") / 1048576.0;
+    const double free_ = readNodeKeyKB(i, "MemFree:") / 1048576.0;
+    const double used = readNodeKeyKB(i, "MemUsed:") / 1048576.0;
+    std::printf("  node%-2d  MemTotal %8.2f  MemFree %8.2f  MemUsed %8.2f GiB %s\n",
+                i, tot, free_, used, (i == g_gpuNumaNode) ? " <== the GPU's HBM" : "");
   }
   std::printf("\n");
 }
@@ -365,7 +613,11 @@ static void printSummary() {
   std::printf("  device reports pageableMemoryAccess : %d\n", g_found.pageableAccess);
   std::printf("  MemAvailable saw a device alloc     : %s\n", g_found.memAvailTracksDeviceAlloc ? "yes" : "no");
   std::printf("  GPU free saw a host alloc           : %s\n", g_found.gpuFreeTracksHostAlloc ? "yes" : "no");
-  std::printf("  GPU kernel read pageable host mem   : %s\n", g_found.kernelReadsHostPointer ? "yes" : "no");
+  std::printf("  GPU kernel on managed memory        : %s\n", g_found.kernelReadsManaged ? "yes" : "no");
+  std::printf("  GPU kernel on pinned memory         : %s\n", g_found.kernelReadsPinned ? "yes" : "no");
+  std::printf("  GPU kernel on pageable memory       : %s\n", g_found.kernelReadsHostPointer ? "yes" : "no");
+  std::printf("  MAGMA vbatched on managed memory    : %s\n",
+              !g_found.magmaTestBuilt ? "not built" : (g_found.magmaOnManaged ? "yes" : "no"));
   std::printf("\n");
 
   if (shared) {
@@ -373,23 +625,72 @@ static void printSummary() {
     std::printf("  MagmaSchurBackend's two budgets draw from the same physical memory:\n");
     std::printf("    GMSHDDM_SCHUR_VRAM_FRACTION (default 0.70, MagmaSchurBackend.cpp:1461)\n");
     std::printf("  + GMSHDDM_SCHUR_HOST_FRACTION (default 0.50, MagmaSchurBackend.cpp:1478)\n");
-    std::printf("  = 1.20x oversubscription. Collapse them into a single budget, and charge\n");
-    std::printf("  host staging (_h_Schur) against the same number as the working set.\n");
+    std::printf("  Collapse them into a single budget, and charge host staging (_h_Schur)\n");
+    std::printf("  against the same number as the working set.\n");
+
+    if (!g_found.gpuFreeTracksHostAlloc) {
+      std::printf("\n  AND THE GPU PROBE IS BLIND ONE WAY: a host allocation did NOT move\n");
+      std::printf("  hipMemGetInfo's free figure, even though it consumed the same physical\n");
+      std::printf("  memory. hipMemGetInfo is an ALLOCATOR LEDGER (total minus what HIP handed\n");
+      std::printf("  out), not a reading of free HBM -- it can report the pool nearly empty\n");
+      std::printf("  while host staging has already eaten it. Two consequences:\n");
+      std::printf("    - the VRAM budget silently overcommits; it cannot see _h_* at all\n");
+      std::printf("    - getUsedGPUMemBytes() (MagmaSchurBackend.cpp:60) under-reports the\n");
+      std::printf("      peak by however much host staging is live, so _peakGPUMemBytes is low\n");
+    }
+
+    if (g_gpuNumaNode >= 0 && g_numNumaNodes > 1) {
+      const double nodeTot = readNodeKeyKB(g_gpuNumaNode, "MemTotal:") / 1048576.0;
+      std::printf("\n  USE PER-NUMA COUNTERS, NOT /proc/meminfo: this host has %d NUMA nodes and\n",
+                  g_numNumaNodes);
+      std::printf("  the GPU's own domain (node%d) holds %.2f GiB, while /proc/meminfo reports\n",
+                  g_gpuNumaNode, nodeTot);
+      std::printf("  the whole machine. The planner divides that node-wide figure by rank count\n");
+      std::printf("  (MagmaSchurBackend.cpp:1326), which only approximates one device's share.\n");
+      std::printf("  /sys/devices/system/node/node%d/meminfo is the probe that matches this GPU.\n",
+                  g_gpuNumaNode);
+    }
   } else {
     std::printf("  TWO SEPARATE POOLS (discrete GPU).\n");
     std::printf("  The existing split budgeting is sound on this machine; no change needed.\n");
   }
   std::printf("\n");
 
-  if (g_found.kernelReadsHostPointer && shared) {
-    std::printf("  STAGING IS REMOVABLE. The GPU addresses pageable host memory directly and\n");
-    std::printf("  the pools are one, so _h_Schur (B^2) duplicates _d_A (B^2) in the same HBM.\n");
-    std::printf("  Passing MAGMA the host pointer removes both the copies (MagmaSchurBackend\n");
-    std::printf("  .cpp:2685, :2754) and a B^2-sized resident buffer. Verify MAGMA's vbatched\n");
-    std::printf("  kernels accept such a pointer before committing to the refactor.\n");
-  } else if (shared) {
-    std::printf("  STAGING MUST STAY. The pools are shared but the GPU cannot address pageable\n");
-    std::printf("  host memory here -- try HSA_XNACK=1, or use hipHostMalloc for _h_Schur.\n");
+  if (!shared) { std::printf("\n"); return; }
+
+  // Which allocator can carry a buffer both sides touch?
+  const char *carrier = g_found.kernelReadsManaged ? "hipMallocManaged"
+                      : g_found.kernelReadsPinned  ? "hipHostMalloc"
+                      : g_found.kernelReadsHostPointer ? "plain malloc (XNACK)"
+                      : nullptr;
+
+  if (carrier && g_found.magmaTestBuilt && g_found.magmaOnManaged) {
+    std::printf("  STAGING IS REMOVABLE -- CONFIRMED THROUGH MAGMA.\n");
+    std::printf("  MAGMA's vbatched API factored managed memory in place and the CPU read the\n");
+    std::printf("  result back with no copy. Move the _h_* staging arrays to %s,\n", carrier);
+    std::printf("  hand MAGMA the pointer, and delete the round-trips at MagmaSchurBackend\n");
+    std::printf("  .cpp:2685 and :2754. That reclaims a B^2-sized duplicate of the complement.\n");
+  } else if (carrier && g_found.magmaTestBuilt) {
+    std::printf("  STAGING MUST STAY (for now). %s is GPU-addressable, but MAGMA's\n", carrier);
+    std::printf("  vbatched call on it did not verify -- see Test 7 above for how it failed.\n");
+  } else if (carrier) {
+    std::printf("  STAGING LOOKS REMOVABLE via %s, but the MAGMA test was not\n", carrier);
+    std::printf("  built. Rerun with MAGMA_DIR set before relying on this.\n");
+  } else {
+    std::printf("  STAGING MUST STAY. No allocator tested here produced a buffer that both\n");
+    std::printf("  the CPU and the GPU can touch, so the copies cannot be removed.\n");
+  }
+
+  if (g_found.kernelReadsManaged && !g_found.kernelReadsHostPointer) {
+    std::printf("\n  NOTE: managed memory works while pageable memory does not, so the\n");
+    std::printf("  refactor does NOT need HSA_XNACK=1 -- no MAGMA rebuild for xnack+,\n");
+    std::printf("  and no page-fault overhead. Prefer it over enabling XNACK.\n");
+  }
+
+  if (g_gpuNumaNode >= 0 && g_cpuNumaNode >= 0 && g_gpuNumaNode != g_cpuNumaNode) {
+    std::printf("\n  WARNING: this rank ran on NUMA node %d but the GPU is on node %d.\n",
+                g_cpuNumaNode, g_gpuNumaNode);
+    std::printf("  First-touch would put the staging arrays in the wrong HBM. Bind the rank.\n");
   }
   std::printf("\n");
 }
@@ -407,8 +708,13 @@ int main(int argc, char **argv) {
   gpuSetDevice(0);
   gpuFree(nullptr);   // force context creation before the baseline
 
+  g_numNumaNodes = countNumaNodes();
+  g_gpuNumaNode  = findGpuNumaNode(0);
+  g_cpuNumaNode  = findCpuNumaNode();
+
   std::printf("\n############ memprobe : %.2f GiB test allocation ############\n\n", gib);
   printDevice(0);
+  printNuma();
   printEnv();
 
   Snapshot base = snap();
@@ -430,7 +736,31 @@ int main(int argc, char **argv) {
   testHostAlloc(bytes, gib);
   testPinnedAlloc(bytes, gib);
   testManagedAlloc(bytes, gib);
-  testKernelOnHostPointer();   // last: may abort the process, which is itself a result
+  // Order matters: everything that can abort the process goes last, so the
+  // results above it are already on screen.
+  g_found.kernelReadsManaged = testKernelAccess(
+      "Test 5: GPU kernel on hipMallocManaged memory", ALLOC_MANAGED,
+      "  The candidate replacement for the _h_* staging arrays. Works without XNACK\n"
+      "  if the device reports directManagedMemAccessFromHost.\n");
+
+  g_found.kernelReadsPinned = testKernelAccess(
+      "Test 6: GPU kernel on hipHostMalloc memory", ALLOC_PINNED,
+      "  The fallback if managed memory misbehaves.\n");
+
+#ifdef PROBE_MAGMA
+  g_found.magmaTestBuilt = true;
+  g_found.magmaOnManaged = testMagmaOnManaged();
+#else
+  std::printf("=== Test 7: MAGMA vbatched on managed memory ===\n");
+  std::printf("  SKIPPED -- not built with MAGMA. Set MAGMA_DIR (or MAGMA_HOME) and\n");
+  std::printf("  rerun ./build.sh to enable it. This is the test that unblocks the\n");
+  std::printf("  staging refactor, so it is worth building.\n\n");
+#endif
+
+  g_found.kernelReadsHostPointer = testKernelAccess(
+      "Test 8: GPU kernel on a plain malloc'd pointer", ALLOC_PAGEABLE,
+      "  Requires XNACK. Runs LAST because without it this faults the process\n"
+      "  rather than returning an error -- if the run dies here, THAT IS THE ANSWER.\n");
 
   std::printf("\n");
   printSummary();

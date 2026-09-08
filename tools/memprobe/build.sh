@@ -19,13 +19,30 @@ if [ "$BACKEND" = "auto" ]; then
   fi
 fi
 
+# Locate MAGMA the same way the project's CMakeLists does: $MAGMA_DIR / $MAGMA_HOME,
+# else /usr/local. Test 7 (MAGMA vbatched on managed memory) is the one that
+# unblocks the staging refactor, so it is worth having.
+MAGMA_FLAGS=""
+for root in "$MAGMA_DIR" "$MAGMA_HOME" /usr/local /opt/magma; do
+  [ -n "$root" ] || continue
+  if [ -f "$root/include/magma_v2.h" ]; then
+    MAGMA_FLAGS="-DPROBE_MAGMA -I$root/include -L$root/lib -lmagma"
+    MAGMA_LIBDIR="$root/lib"
+    echo "MAGMA found in $root -- Test 7 enabled"
+    break
+  fi
+done
+[ -n "$MAGMA_FLAGS" ] || echo "MAGMA not found (set MAGMA_DIR) -- Test 7 will be skipped"
+
 case "$BACKEND" in
   hip)
     # --offload-arch=gfx942 is MI300A/MI300X. Add others if you target more.
-    hipcc -O2 -std=c++17 -DPROBE_HIP --offload-arch=gfx942 -o memprobe memprobe.cpp
+    [ -n "$MAGMA_LIBDIR" ] && MAGMA_FLAGS="$MAGMA_FLAGS -Wl,-rpath,$MAGMA_LIBDIR"
+    hipcc -O2 -std=c++17 -DPROBE_HIP --offload-arch=gfx942 -o memprobe memprobe.cpp $MAGMA_FLAGS
     ;;
   cuda)
-    nvcc -O2 -std=c++17 -x cu -DPROBE_CUDA -o memprobe memprobe.cpp -lstdc++
+    [ -n "$MAGMA_LIBDIR" ] && MAGMA_FLAGS="$MAGMA_FLAGS -Xlinker -rpath -Xlinker $MAGMA_LIBDIR"
+    nvcc -O2 -std=c++17 -x cu -DPROBE_CUDA -o memprobe memprobe.cpp -lstdc++ $MAGMA_FLAGS
     ;;
   *)
     echo "Unknown BACKEND=$BACKEND (use hip or cuda)" >&2; exit 1
