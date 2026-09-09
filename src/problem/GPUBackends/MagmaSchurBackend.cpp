@@ -2986,6 +2986,7 @@ namespace gmshddm
           magma_free(_d_A);
           magma_free(_dA_array);
           magma_free(_dX_array);
+          _dX_array = NULL;   // freed again after the loop otherwise -- double free
           magma_free(_d_info_array);
           magma_free(_d_Mult_array);
           magma_free(_dD_array);
@@ -3012,8 +3013,8 @@ namespace gmshddm
         //magma_malloc( (void**) &_dD_array,    _numMatrices * sizeof(Magma_Scalar*) );
         //magma_malloc( (void**) &_dD_inv_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (void**) &_dM12_array, _numMatrices * sizeof(Magma_Scalar*) );
-        magma_free(_dgin_array);
-        magma_free(_dX_array);
+        //magma_free(_dgin_array);
+        if(_dX_array != NULL) magma_free(_dX_array);
         magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (void**) &_dgin_array,    _numMatrices * sizeof(Magma_Scalar*) );
         _hgin_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
