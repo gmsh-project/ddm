@@ -273,6 +273,28 @@ static void dumpNodeMeminfo(int node) {
     std::printf("      none reserved at any size -- hugepages are NOT the explanation\n");
 }
 
+// Machine-wide /proc/meminfo. It carries fields the per-node file does not --
+// VmallocUsed, Percpu, CmaTotal/CmaFree, HardwareCorrupted, Committed_AS,
+// DirectMap* -- and memory held there is invisible to every per-node category.
+// When a node reports ~119 GiB used while its own file accounts for ~1 GiB, this
+// is the only remaining place the pages can be named.
+static void dumpProcMeminfo() {
+  std::printf("=== Raw /proc/meminfo (machine-wide, nothing inferred) ===\n");
+  std::ifstream f("/proc/meminfo");
+  std::string line;
+  while (std::getline(f, line)) {
+    long v = -1;
+    const size_t colon = line.find(':');
+    if (colon != std::string::npos) std::sscanf(line.c_str() + colon + 1, " %ld", &v);
+    if (v == 0) continue;                       // hide the zero rows
+    std::printf("    %s\n", line.c_str());
+  }
+  std::printf("    (zero-valued fields omitted)\n");
+  std::printf("  Fields worth checking: VmallocUsed, Percpu, CmaTotal/CmaFree,\n");
+  std::printf("  HardwareCorrupted, and whether MemTotal-MemFree here matches the\n");
+  std::printf("  sum of the per-node figures above.\n\n");
+}
+
 static void printAllNodeOccupancy() {
   std::printf("\n  Unaccounted memory per node (used, minus every category that names an owner):\n");
   std::printf("    %-6s %9s %9s %9s %9s %9s %11s\n",
@@ -1186,6 +1208,7 @@ int main(int argc, char **argv) {
   }
 
   printNuma();
+  dumpProcMeminfo();
   printAmdGpuMemInfo(dev);
   printEnv();
 
