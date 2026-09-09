@@ -894,6 +894,54 @@ static int pickDevice(int nDev, int argc, char **argv) {
   return 0;
 }
 
+// Which NUMA nodes is this rank ALLOWED to allocate from?
+//
+// This is the mechanism that actually matters on a shared cluster node --
+// vm.zone_reclaim_mode has been 0 upstream since ~Linux 3.16, so the kernel will
+// always prefer a remote node over local reclaim. The only thing that keeps a
+// job's memory on its own APU is a cpuset confining it. If a single-APU
+// allocation reports every node here, its memory can land anywhere on the
+// machine -- and so can every other job's, including on this APU.
+static void printMemsAllowed() {
+  std::printf("=== NUMA confinement of this rank ===\n");
+  std::ifstream f("/proc/self/status");
+  std::string line, mems, cpus;
+  while (std::getline(f, line)) {
+    if (line.rfind("Mems_allowed_list:", 0) == 0) mems = line.substr(18);
+    else if (line.rfind("Cpus_allowed_list:", 0) == 0) cpus = line.substr(18);
+  }
+  auto trim = [](std::string &v) {
+    const size_t a = v.find_first_not_of(" \t");
+    if (a == std::string::npos) { v.clear(); return; }
+    v = v.substr(a);
+  };
+  trim(mems); trim(cpus);
+  std::printf("  Cpus_allowed_list : %s\n", cpus.empty() ? "?" : cpus.c_str());
+  std::printf("  Mems_allowed_list : %s\n", mems.empty() ? "?" : mems.c_str());
+
+  std::ifstream z("/proc/sys/vm/zone_reclaim_mode");
+  int zrm = -1;
+  if (z >> zrm)
+    std::printf("  zone_reclaim_mode : %d  %s\n", zrm,
+                zrm == 0 ? "(upstream default: allocate remotely rather than reclaim locally)"
+                         : "(reclaim locally before going remote)");
+
+  // A single-node allowance means confinement; anything wider does not.
+  const bool confined = (mems.find(',') == std::string::npos &&
+                         mems.find('-') == std::string::npos && !mems.empty());
+  if (!confined && g_gpuNumaNode >= 0) {
+    std::printf("  --> This rank may allocate from nodes [%s] while its GPU is on node %d.\n",
+                mems.c_str(), g_gpuNumaNode);
+    std::printf("      Its memory can land on another APU's node, at remote bandwidth --\n");
+    std::printf("      and other jobs' memory can land on THIS one. If a single device was\n");
+    std::printf("      allocated, ask the site whether cpuset.mems should confine it.\n");
+  }
+  else if (confined) {
+    std::printf("  --> Confined to one node: allocations cannot spill to another APU.\n");
+  }
+  std::printf("\n");
+}
+
 static void printNuma() {
   std::printf("=== NUMA topology ===\n");
   std::printf("  nodes found                         : %d\n", g_numNumaNodes);
@@ -1208,6 +1256,7 @@ int main(int argc, char **argv) {
   }
 
   printNuma();
+  printMemsAllowed();
   dumpProcMeminfo();
   printAmdGpuMemInfo(dev);
   printEnv();
