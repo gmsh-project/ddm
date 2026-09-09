@@ -190,12 +190,89 @@ static long hugepageSizeKB() {
   return 2048;   // the usual default
 }
 
+
+// Hugepages reserved on a node, across ALL page sizes.
+//
+// node meminfo's HugePages_Total counts only the DEFAULT size, so a machine that
+// reserved 1 GB pages (hugepages-1048576kB) shows nothing there. Reserved
+// hugepages are counted as USED, belong to no process until something maps them,
+// and appear in no LRU or slab category -- i.e. they look exactly like
+// unexplained "used" memory. Enumerate every size instead.
+static long nodeHugepagesKB(int node, std::string *detail) {
+  long total = 0;
+  char dirpath[160];
+  std::snprintf(dirpath, sizeof(dirpath), "/sys/devices/system/node/node%d/hugepages", node);
+  DIR *d = opendir(dirpath);
+  if (!d) return 0;
+  while (struct dirent *e = readdir(d)) {
+    long sizeKB = 0;
+    if (std::sscanf(e->d_name, "hugepages-%ldkB", &sizeKB) != 1) continue;
+    char f[352];
+    std::snprintf(f, sizeof(f), "%s/%s/nr_hugepages", dirpath, e->d_name);
+    std::ifstream in(f);
+    long n = 0;
+    if (!(in >> n) || n <= 0) continue;
+    total += n * sizeKB;
+    if (detail) {
+      char buf[96];
+      std::snprintf(buf, sizeof(buf), "%s%ld x %ldkB", detail->empty() ? "" : ", ", n, sizeKB);
+      *detail += buf;
+    }
+  }
+  closedir(d);
+  return total;
+}
+
 // Where a node's memory has actually gone. SLURM's allocation is a cgroup LIMIT,
 // not a reservation -- it consumes nothing and never shows up here. So anything
 // reported as used is real resident memory, and this says whose kind it is.
 // Every node side by side. One node with a large unaccounted figure points at
 // something specific to that device; all four pointing the same way means it is
 // systemic -- firmware or driver, present before any job started.
+// Print the GPU node's meminfo verbatim, plus its hugepage reservations at every
+// page size. Category-by-category accounting can only find memory in the fields it
+// knows to add up; if a node reports 118 GiB used while every named category is
+// near zero, the honest move is to show the whole file and let it speak.
+static void dumpNodeMeminfo(int node) {
+  std::printf("\n  Raw /sys/devices/system/node/node%d/meminfo (every field, nothing inferred):\n", node);
+  char path[128];
+  std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", node);
+  std::ifstream f(path);
+  std::string line;
+  while (std::getline(f, line)) {
+    // Skip the zero rows so the interesting ones stand out.
+    long v = -1;
+    const size_t colon = line.find(':');
+    if (colon != std::string::npos) std::sscanf(line.c_str() + colon + 1, " %ld", &v);
+    if (v == 0) continue;
+    std::printf("      %s\n", line.c_str());
+  }
+  std::printf("      (zero-valued fields omitted)\n");
+
+  std::printf("\n  Hugepages reserved on node%d, every size:\n", node);
+  char dirpath[160];
+  std::snprintf(dirpath, sizeof(dirpath), "/sys/devices/system/node/node%d/hugepages", node);
+  DIR *d = opendir(dirpath);
+  bool any = false;
+  if (d) {
+    while (struct dirent *e = readdir(d)) {
+      long sizeKB = 0;
+      if (std::sscanf(e->d_name, "hugepages-%ldkB", &sizeKB) != 1) continue;
+      char f2[352];
+      std::snprintf(f2, sizeof(f2), "%s/%s/nr_hugepages", dirpath, e->d_name);
+      std::ifstream in(f2);
+      long n = 0;
+      in >> n;
+      std::printf("      %-24s nr_hugepages = %-8ld (%.2f GiB)\n",
+                  e->d_name, n, n * sizeKB / 1048576.0);
+      if (n > 0) any = true;
+    }
+    closedir(d);
+  }
+  if (!any)
+    std::printf("      none reserved at any size -- hugepages are NOT the explanation\n");
+}
+
 static void printAllNodeOccupancy() {
   std::printf("\n  Unaccounted memory per node (used, minus every category that names an owner):\n");
   std::printf("    %-6s %9s %9s %9s %9s %9s %11s\n",
@@ -209,7 +286,7 @@ static void printAllNodeOccupancy() {
     const long slab  = readNodeKeyKB(i, "Slab:");
     const long misc  = readNodeKeyKB(i, "Unevictable:") + readNodeKeyKB(i, "KernelStack:")
                      + readNodeKeyKB(i, "PageTables:")
-                     + readNodeCount(i, "HugePages_Total:") * hugepageSizeKB();
+                     + nodeHugepagesKB(i, NULL);
     const long unacc = (total - free_) - (anon + file + slab + misc);
     totalUnacc += unacc;
     std::printf("    node%-2d %9.2f %9.2f %9.2f %9.2f %9.2f %11.2f %s\n", i,
@@ -237,8 +314,8 @@ static void printNodeOccupancy(int node) {
   const long srecl   = readNodeKeyKB(node, "SReclaimable:");
   const long kstack  = readNodeKeyKB(node, "KernelStack:");
   const long ptables = readNodeKeyKB(node, "PageTables:");
-  const long hugeN   = readNodeCount(node, "HugePages_Total:");
-  const long huge    = hugeN * hugepageSizeKB();
+  std::string hugeDetail;
+  const long huge = nodeHugepagesKB(node, &hugeDetail);
 
   const long used = total - free_;
   // Shmem is a subset of FilePages, so count FilePages once and note the overlap.
@@ -254,7 +331,9 @@ static void printNodeOccupancy(int node) {
   row("FilePages",    file,    "page cache (Shmem included) -- reclaimable");
   row("Unevictable",  unevict, "pinned, never reclaimable");
   row("Mlocked",      mlocked, "mlock()ed subset of the above");
-  row("HugePages",    huge,    "reserved at boot -- unusable by normal allocation");
+  if (huge > 0)
+    std::printf("    %-18s %8.2f GiB   reserved (%s) -- no process owns these\n",
+                "HugePages", huge / 1048576.0, hugeDetail.c_str());
   row("SUnreclaim",   sunrecl, "kernel structures, not returnable");
   row("SReclaimable", srecl,   "kernel caches, returnable under pressure");
   row("KernelStack",  kstack,  "per-thread kernel stacks");
@@ -833,6 +912,7 @@ static void printNuma() {
     }
     printNodeOccupancy(g_gpuNumaNode);
     printAllNodeOccupancy();
+    dumpNodeMeminfo(g_gpuNumaNode);
   }
   std::printf("\n");
 }
@@ -845,7 +925,19 @@ static void printAmdGpuMemInfo(int dev) {
   char busId[80] = {0};
   if (gpuDeviceGetPCIBusId(busId, (int)sizeof(busId), dev) != gpuSuccess) return;
   for (char *c = busId; *c; ++c) *c = (char)std::tolower((unsigned char)*c);
-  const std::string base = std::string("/sys/bus/pci/devices/") + busId + "/";
+  std::string base = std::string("/sys/bus/pci/devices/") + busId + "/";
+  {
+    std::ifstream probe(base + "mem_info_vram_total");
+    if (!probe.good()) {
+      // Some setups only expose these under the DRM card node.
+      for (int c = 0; c < 16; c++) {
+        char alt[160];
+        std::snprintf(alt, sizeof(alt), "/sys/class/drm/card%d/device/", c);
+        std::ifstream t(std::string(alt) + "mem_info_vram_total");
+        if (t.good()) { base = alt; break; }
+      }
+    }
+  }
 
   auto readBytes = [&](const char *name, bool *ok) -> double {
     std::ifstream f(base + name);
