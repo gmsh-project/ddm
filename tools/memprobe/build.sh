@@ -23,7 +23,7 @@ fi
 # else /usr/local. Test 7 (MAGMA vbatched on managed memory) is the one that
 # unblocks the staging refactor, so it is worth having.
 MAGMA_FLAGS=""
-for root in "$MAGMA_DIR" "$MAGMA_HOME" /usr/local /opt/magma; do
+for root in "$MAGMA_DIR" "$MAGMA_HOME" ~/local /usr/local /opt/magma; do
   [ -n "$root" ] || continue
   if [ -f "$root/include/magma_v2.h" ]; then
     MAGMA_FLAGS="-DPROBE_MAGMA -I$root/include -L$root/lib -lmagma"
