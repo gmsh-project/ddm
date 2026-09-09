@@ -950,6 +950,14 @@ int main(int argc, char **argv) {
   if (gib <= 0.0) gib = 8.0;
   const size_t bytes = (size_t)(gib * GiB);
 
+  // Before ANY GPU call: the runtime and the amdgpu driver can claim memory the
+  // moment a context exists, and on an APU that comes out of a NUMA node. Reading
+  // the nodes first is the only way to attribute it.
+  g_numNumaNodes = countNumaNodes();
+  long preGpuFreeKB[MAX_NUMA] = {0};
+  for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++)
+    preGpuFreeKB[i] = readNodeKeyKB(i, "MemFree:");
+
   int nDev = 0;
   if (gpuGetDeviceCount(&nDev) != gpuSuccess || nDev == 0) {
     std::printf("No GPU visible. Nothing to probe.\n");
@@ -960,7 +968,6 @@ int main(int argc, char **argv) {
   gpuSetDevice(dev);
   gpuFree(nullptr);   // force context creation before the baseline
 
-  g_numNumaNodes = countNumaNodes();
   g_gpuNumaNode  = findGpuNumaNode(dev);
   g_cpuNumaNode  = findCpuNumaNode();
   // Mirror MagmaSchurBackend::unifiedMemory(): sysfs reports numa_node = -1 on
@@ -978,6 +985,27 @@ int main(int argc, char **argv) {
     std::printf("  that each rank reports a different device number.\n\n");
   }
   printDevice(dev);
+
+  // What did merely creating the GPU context cost, and on which node?
+  {
+    std::printf("=== Cost of creating the GPU context ===\n");
+    std::printf("  Node MemFree before any GPU call vs. after the context exists.\n");
+    bool anyMoved = false;
+    for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++) {
+      const long now = readNodeKeyKB(i, "MemFree:");
+      const double d = (now - preGpuFreeKB[i]) / 1048576.0;
+      if (d > -0.05 && d < 0.05) continue;
+      anyMoved = true;
+      std::printf("  node%-2d %8.2f -> %8.2f GiB   delta %+8.2f %s\n", i,
+                  preGpuFreeKB[i] / 1048576.0, now / 1048576.0, d,
+                  (i == g_gpuNumaNode) ? " <== the GPU's node" : "");
+    }
+    if (!anyMoved)
+      std::printf("  (no node moved by more than 50 MiB -- the context is cheap)\n");
+    std::printf("  A large drop here means the driver reserves node memory up front,\n");
+    std::printf("  which would explain \"used\" memory with no process behind it.\n\n");
+  }
+
   printNuma();
   printEnv();
 
