@@ -193,6 +193,38 @@ static long hugepageSizeKB() {
 // Where a node's memory has actually gone. SLURM's allocation is a cgroup LIMIT,
 // not a reservation -- it consumes nothing and never shows up here. So anything
 // reported as used is real resident memory, and this says whose kind it is.
+// Every node side by side. One node with a large unaccounted figure points at
+// something specific to that device; all four pointing the same way means it is
+// systemic -- firmware or driver, present before any job started.
+static void printAllNodeOccupancy() {
+  std::printf("\n  Unaccounted memory per node (used, minus every category that names an owner):\n");
+  std::printf("    %-6s %9s %9s %9s %9s %9s %11s\n",
+              "node", "MemTotal", "MemFree", "Anon", "File", "Slab", "unaccounted");
+  long totalUnacc = 0;
+  for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++) {
+    const long total = readNodeKeyKB(i, "MemTotal:");
+    const long free_ = readNodeKeyKB(i, "MemFree:");
+    const long anon  = readNodeKeyKB(i, "AnonPages:");
+    const long file  = readNodeKeyKB(i, "FilePages:");
+    const long slab  = readNodeKeyKB(i, "Slab:");
+    const long misc  = readNodeKeyKB(i, "Unevictable:") + readNodeKeyKB(i, "KernelStack:")
+                     + readNodeKeyKB(i, "PageTables:")
+                     + readNodeCount(i, "HugePages_Total:") * hugepageSizeKB();
+    const long unacc = (total - free_) - (anon + file + slab + misc);
+    totalUnacc += unacc;
+    std::printf("    node%-2d %9.2f %9.2f %9.2f %9.2f %9.2f %11.2f %s\n", i,
+                total / 1048576.0, free_ / 1048576.0, anon / 1048576.0,
+                file / 1048576.0, slab / 1048576.0, unacc / 1048576.0,
+                (i == g_gpuNumaNode) ? " <== GPU" : "");
+  }
+  std::printf("    %-6s %9s %9s %9s %9s %9s %11.2f  GiB total\n", "", "", "", "", "", "",
+              totalUnacc / 1048576.0);
+  std::printf("    All nodes unaccounted in similar proportion => systemic (firmware/driver),\n");
+  std::printf("    present before your job started. One node only => specific to that device.\n");
+}
+
+static long g_unaccountedKB = 0;
+
 static void printNodeOccupancy(int node) {
   const long total   = readNodeKeyKB(node, "MemTotal:");
   const long free_   = readNodeKeyKB(node, "MemFree:");
@@ -229,6 +261,7 @@ static void printNodeOccupancy(int node) {
   row("PageTables",   ptables, "this node's page tables");
 
   const long residual = used - accounted;
+  g_unaccountedKB = residual;
   std::printf("    %-18s %8.2f GiB   %s\n", "unaccounted", residual / 1048576.0,
               (residual > (long)(4L * 1048576))
                 ? "<== large: likely a driver/firmware carve-out, not a process"
@@ -799,6 +832,60 @@ static void printNuma() {
       std::printf("    GPUActive/GPUReclaim   not exported by this kernel\n");
     }
     printNodeOccupancy(g_gpuNumaNode);
+    printAllNodeOccupancy();
+  }
+  std::printf("\n");
+}
+
+// amdgpu publishes its own memory accounting in sysfs, next to the PCI device.
+// On an APU "VRAM" is carved out of system memory, so a large vram_total explains
+// node memory that is used but belongs to no process -- which is exactly the
+// shape of the 101.9 GiB that every per-process category missed on Lucia.
+static void printAmdGpuMemInfo(int dev) {
+  char busId[80] = {0};
+  if (gpuDeviceGetPCIBusId(busId, (int)sizeof(busId), dev) != gpuSuccess) return;
+  for (char *c = busId; *c; ++c) *c = (char)std::tolower((unsigned char)*c);
+  const std::string base = std::string("/sys/bus/pci/devices/") + busId + "/";
+
+  auto readBytes = [&](const char *name, bool *ok) -> double {
+    std::ifstream f(base + name);
+    unsigned long long v = 0;
+    *ok = bool(f >> v);
+    return (double)v / GiB;
+  };
+
+  bool ok = false;
+  const double vramTotal = readBytes("mem_info_vram_total", &ok);
+  if (!ok) {
+    std::printf("=== amdgpu driver memory ===\n");
+    std::printf("  not present for %s (not an AMD GPU, or an older driver)\n\n", busId);
+    return;
+  }
+  bool o2 = false;
+  const double vramUsed = readBytes("mem_info_vram_used", &o2);
+  const double gttTotal = readBytes("mem_info_gtt_total", &o2);
+  const double gttUsed  = readBytes("mem_info_gtt_used", &o2);
+
+  std::printf("=== amdgpu driver memory (sysfs, %s) ===\n", busId);
+  std::printf("  %-22s %8.2f GiB total, %8.2f GiB used\n", "VRAM (carve-out)", vramTotal, vramUsed);
+  std::printf("  %-22s %8.2f GiB total, %8.2f GiB used\n", "GTT (system memory)", gttTotal, gttUsed);
+
+  // Does the carve-out explain the node memory nothing else claimed?
+  const double unacc = g_unaccountedKB / 1048576.0;
+  if (unacc > 4.0) {
+    const double ratio = (unacc > 0.0) ? vramTotal / unacc : 0.0;
+    if (ratio > 0.85 && ratio < 1.15) {
+      std::printf("  --> VRAM total (%.2f GiB) MATCHES the %.2f GiB unaccounted on node%d.\n",
+                  vramTotal, unacc, g_gpuNumaNode);
+      std::printf("      That memory is carved out of the node for the GPU at driver load.\n");
+      std::printf("      It is not another job and not reclaimable: the node genuinely has\n");
+      std::printf("      only what MemFree says. Budgeting from MemFree is correct.\n");
+    }
+    else {
+      std::printf("  --> VRAM total (%.2f GiB) does NOT match the %.2f GiB unaccounted on\n",
+                  vramTotal, unacc);
+      std::printf("      node%d, so the carve-out is not the whole story.\n", g_gpuNumaNode);
+    }
   }
   std::printf("\n");
 }
@@ -1007,6 +1094,7 @@ int main(int argc, char **argv) {
   }
 
   printNuma();
+  printAmdGpuMemInfo(dev);
   printEnv();
 
   Snapshot base = snap();
