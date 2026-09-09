@@ -641,7 +641,9 @@ static bool testPinnedAlloc(size_t bytes, double gib) {
     const double localTaken = (a.node[g_gpuNumaNode].memFree
                              - b.node[g_gpuNumaNode].memFree) / 1048576.0;
     const double localFree = a.node[g_gpuNumaNode].memFree / 1048576.0;
-    if (localTaken < 0.5 * gib && localFree > 1.2 * gib) {
+    // Room means "more free than the allocation", not 20% more -- the earlier
+    // 1.2x margin silently missed a 40 GiB test on a node holding 41 GiB.
+    if (localTaken < 0.5 * gib && localFree > gib) {
       g_found.pinnedLandedRemote = true;
       g_found.pinnedLocalFreeGiB = localFree;
     }
@@ -1222,10 +1224,11 @@ static void printSummary() {
   if (g_found.pinnedLandedRemote) {
     std::printf("\n  hipHostMalloc PLACED ITS MEMORY OFF-NODE while %.2f GiB was free on the\n",
                 g_found.pinnedLocalFreeGiB);
-    std::printf("  GPU's own node%d. That is placement policy, not memory pressure, and no\n",
+    std::printf("  GPU's own node%d. That is placement policy, not memory pressure: measured\n",
                 g_gpuNumaNode);
-    std::printf("  --mem-bind or numactl setting steers it -- pinned memory is allocated by\n");
-    std::printf("  the driver outside the task mempolicy. Do NOT use hipHostMalloc for buffers\n");
+    std::printf("  on MI300A it escapes even MPOL_BIND, which is supposed to be absolute --\n");
+    std::printf("  the driver allocates in kernel context, outside the task mempolicy, so no\n");
+    std::printf("  --mem-bind or numactl setting steers it. Do NOT use hipHostMalloc for buffers\n");
     std::printf("  the GPU reads hot: hipMallocManaged took its allocation locally in the same\n");
     std::printf("  run and honours binding.\n");
   }
