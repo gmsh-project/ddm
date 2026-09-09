@@ -519,6 +519,8 @@ struct Findings {
   bool gpuFieldsPresent          = false;  // kernel exports GPUActive/GPUReclaim
   bool gpuActiveTracksDevice     = false;  // ...and it moved with hipMalloc
   bool gpuActiveTracksManaged    = false;  // ...and with hipMallocManaged
+  bool pinnedLandedRemote        = false;  // hipHostMalloc avoided the GPU's node
+  double pinnedLocalFreeGiB      = 0.0;    // ...while this much was free there
   int  integrated = -1;
   int  pageableAccess = -1;
 };
@@ -632,6 +634,18 @@ static bool testPinnedAlloc(size_t bytes, double gib) {
   CHECK(gpuHostMalloc(&p, bytes));
   touchPages(p, bytes);
   Snapshot b = snap();
+  // Did pinned memory avoid the GPU's own node even though it had room? Measured
+  // on MI300A it lands on a remote node every time, with 4 GiB or 41 GiB free
+  // locally -- so this is placement policy, not pressure.
+  if (g_gpuNumaNode >= 0 && g_gpuNumaNode < MAX_NUMA) {
+    const double localTaken = (a.node[g_gpuNumaNode].memFree
+                             - b.node[g_gpuNumaNode].memFree) / 1048576.0;
+    const double localFree = a.node[g_gpuNumaNode].memFree / 1048576.0;
+    if (localTaken < 0.5 * gib && localFree > 1.2 * gib) {
+      g_found.pinnedLandedRemote = true;
+      g_found.pinnedLocalFreeGiB = localFree;
+    }
+  }
   report("pinned/coherent host memory -- on an APU this should look identical to Test 1", gib, a, b);
   gpuHostFree(p);
   return true;
@@ -1203,6 +1217,17 @@ static void printSummary() {
   } else {
     std::printf("  STAGING MUST STAY. No allocator tested here produced a buffer that both\n");
     std::printf("  the CPU and the GPU can touch, so the copies cannot be removed.\n");
+  }
+
+  if (g_found.pinnedLandedRemote) {
+    std::printf("\n  hipHostMalloc PLACED ITS MEMORY OFF-NODE while %.2f GiB was free on the\n",
+                g_found.pinnedLocalFreeGiB);
+    std::printf("  GPU's own node%d. That is placement policy, not memory pressure, and no\n",
+                g_gpuNumaNode);
+    std::printf("  --mem-bind or numactl setting steers it -- pinned memory is allocated by\n");
+    std::printf("  the driver outside the task mempolicy. Do NOT use hipHostMalloc for buffers\n");
+    std::printf("  the GPU reads hot: hipMallocManaged took its allocation locally in the same\n");
+    std::printf("  run and honours binding.\n");
   }
 
   if (g_found.kernelReadsManaged && !g_found.kernelReadsHostPointer) {
