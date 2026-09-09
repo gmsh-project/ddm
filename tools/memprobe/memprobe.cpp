@@ -32,6 +32,8 @@
 #include <cmath>
 #include <dirent.h>
 #include <sched.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 // ---------------------------------------------------------------------------
 // Thin shim so this also builds with nvcc for a local smoke test on a dev box.
@@ -919,6 +921,30 @@ static void printMemsAllowed() {
   std::printf("  Cpus_allowed_list : %s\n", cpus.empty() ? "?" : cpus.c_str());
   std::printf("  Mems_allowed_list : %s\n", mems.empty() ? "?" : mems.c_str());
 
+  // Mems_allowed_list above is the CPUSET. srun --mem-bind / numactl --membind set
+  // the task MEMPOLICY instead, which that field never reflects -- so ask the
+  // kernel for the policy directly. This is what actually steered three of the
+  // four allocators onto the local node.
+  {
+    int mode = -1;
+    unsigned long mask = 0;
+    const long r = syscall(SYS_get_mempolicy, &mode, &mask, sizeof(mask) * 8, (void *)0, 0UL);
+    static const char *modeName[] = {"MPOL_DEFAULT", "MPOL_PREFERRED", "MPOL_BIND",
+                                     "MPOL_INTERLEAVE", "MPOL_LOCAL"};
+    if (r == 0) {
+      std::printf("  mempolicy         : %s",
+                  (mode >= 0 && mode <= 4) ? modeName[mode] : "?");
+      if (mode == 2 || mode == 1 || mode == 3) {   // BIND / PREFERRED / INTERLEAVE
+        std::printf("  nodes:");
+        for (int i = 0; i < 64; i++) if (mask & (1UL << i)) std::printf(" %d", i);
+      }
+      std::printf("\n");
+      if (mode == 0)
+        std::printf("                      (no binding -- allocations may land on any node;\n"
+                    "                       try srun --mem-bind=local)\n");
+    }
+  }
+
   std::ifstream z("/proc/sys/vm/zone_reclaim_mode");
   int zrm = -1;
   if (z >> zrm)
@@ -929,15 +955,25 @@ static void printMemsAllowed() {
   // A single-node allowance means confinement; anything wider does not.
   const bool confined = (mems.find(',') == std::string::npos &&
                          mems.find('-') == std::string::npos && !mems.empty());
-  if (!confined && g_gpuNumaNode >= 0) {
+  int polMode = -1;
+  { unsigned long m = 0;
+    syscall(SYS_get_mempolicy, &polMode, &m, sizeof(m) * 8, (void *)0, 0UL); }
+  const bool bound = (polMode == 1 || polMode == 2 || polMode == 4);  // PREFERRED/BIND/LOCAL
+  if (!confined && !bound && g_gpuNumaNode >= 0) {
     std::printf("  --> This rank may allocate from nodes [%s] while its GPU is on node %d.\n",
                 mems.c_str(), g_gpuNumaNode);
     std::printf("      Its memory can land on another APU's node, at remote bandwidth --\n");
     std::printf("      and other jobs' memory can land on THIS one. If a single device was\n");
     std::printf("      allocated, ask the site whether cpuset.mems should confine it.\n");
   }
+  else if (bound) {
+    std::printf("  --> A memory policy is in force, so most allocations follow it.\n");
+    std::printf("      NOTE: hipHostMalloc does NOT -- pinned memory is allocated by the\n");
+    std::printf("      driver outside the task mempolicy and still lands wherever it likes.\n");
+    std::printf("      Watch Test 3 below to confirm on this machine.\n");
+  }
   else if (confined) {
-    std::printf("  --> Confined to one node: allocations cannot spill to another APU.\n");
+    std::printf("  --> Confined to one node by cpuset: allocations cannot leave it.\n");
   }
   std::printf("\n");
 }
