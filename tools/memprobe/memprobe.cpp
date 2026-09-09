@@ -119,6 +119,14 @@ static int g_numNumaNodes = 0;
 static int g_gpuNumaNode  = -1;   // NUMA domain the GPU is attached to
 static int g_cpuNumaNode  = -1;   // NUMA domain this process is running on
 
+// One NUMA node's memory, in the terms MagmaSchurBackend's numaAvailBytes() uses.
+// gpuActive / gpuReclaim are -1 when the kernel does not export them.
+struct NodeMem {
+  long memTotal = 0, memFree = 0;
+  long activeFile = 0, inactiveFile = 0, sReclaim = 0;
+  long gpuActive = -1, gpuReclaim = -1;
+};
+
 static long readNodeKeyKB(int node, const char *key) {
   char path[128];
   std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", node);
@@ -133,6 +141,49 @@ static long readNodeKeyKB(int node, const char *key) {
     }
   }
   return 0;
+}
+
+static long readNodeKeyKBOpt(int node, const char *key, bool *found) {
+  char path[128];
+  std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", node);
+  std::ifstream f(path);
+  std::string line;
+  *found = false;
+  while (std::getline(f, line)) {
+    const size_t at = line.find(key);
+    if (at != std::string::npos) {
+      long v = 0;
+      if (std::sscanf(line.c_str() + at + std::strlen(key), " %ld kB", &v) == 1) {
+        *found = true;
+        return v;
+      }
+    }
+  }
+  return 0;
+}
+
+static NodeMem readNodeMem(int node) {
+  NodeMem m;
+  if (node < 0) return m;
+  m.memTotal     = readNodeKeyKB(node, "MemTotal:");
+  m.memFree      = readNodeKeyKB(node, "MemFree:");
+  m.activeFile   = readNodeKeyKB(node, "Active(file):");
+  m.inactiveFile = readNodeKeyKB(node, "Inactive(file):");
+  m.sReclaim     = readNodeKeyKB(node, "SReclaimable:");
+  bool ok = false;
+  const long ga = readNodeKeyKBOpt(node, "GPUActive:", &ok);   m.gpuActive  = ok ? ga : -1;
+  const long gr = readNodeKeyKBOpt(node, "GPUReclaim:", &ok);  m.gpuReclaim = ok ? gr : -1;
+  return m;
+}
+
+// The two candidate availability formulas, so the node can arbitrate between them.
+// "kernel" is what MagmaSchurBackend uses now; "inactive-only" is what it used
+// first, and what collapsed to 14.9 GB on a 124.7 GB Lucia node.
+static double availKernelGiB(const NodeMem &m) {
+  return (m.memFree + (m.activeFile + m.inactiveFile) / 2 + m.sReclaim / 2) / 1048576.0;
+}
+static double availInactiveOnlyGiB(const NodeMem &m) {
+  return (m.memFree + m.inactiveFile + m.sReclaim) / 1048576.0;
 }
 
 static int countNumaNodes() {
@@ -202,7 +253,7 @@ struct Snapshot {
   long   memAvailKB = 0;              // /proc/meminfo MemAvailable  <- what the planner reads
   long   vmRssKB = 0;                 // /proc/self/status VmRSS     <- what getRAMInfo() reads
   long   vmHwmKB = 0;                 // /proc/self/status VmHWM
-  long   numaFreeKB[MAX_NUMA] = {0};  // per-NUMA MemFree -- the per-APU view
+  NodeMem node[MAX_NUMA];             // per-NUMA detail -- the per-APU view
 };
 
 static long readKeyKB(const char *path, const char *key) {
@@ -227,7 +278,7 @@ static Snapshot snap() {
   s.vmRssKB    = readKeyKB("/proc/self/status", "VmRSS:");
   s.vmHwmKB    = readKeyKB("/proc/self/status", "VmHWM:");
   for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++)
-    s.numaFreeKB[i] = readNodeKeyKB(i, "MemFree:");
+    s.node[i] = readNodeMem(i);
   return s;
 }
 
@@ -254,6 +305,9 @@ struct Findings {
   bool kernelReadsPinned         = false;  // hipHostMalloc
   bool magmaOnManaged            = false;  // MAGMA vbatched on managed pointers
   bool magmaTestBuilt            = false;
+  bool gpuFieldsPresent          = false;  // kernel exports GPUActive/GPUReclaim
+  bool gpuActiveTracksDevice     = false;  // ...and it moved with hipMalloc
+  bool gpuActiveTracksManaged    = false;  // ...and with hipMallocManaged
   int  integrated = -1;
   int  pageableAccess = -1;
 };
@@ -277,14 +331,38 @@ static void report(const char *what, double expectGiB, const Snapshot &a, const 
   // Per-NUMA MemFree. The GPU's own domain is the one that matches its HBM;
   // the others are the neighbouring APUs and should stay flat.
   for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++) {
-    const double dN = (b.numaFreeKB[i] - a.numaFreeKB[i]) / 1048576.0;
+    const double dN = (b.node[i].memFree - a.node[i].memFree) / 1048576.0;
     const bool isGpu = (i == g_gpuNumaNode);
     if (!isGpu && dN > -0.25 * expectGiB && dN < 0.25 * expectGiB) continue;  // quiet nodes
     char label[48];
     std::snprintf(label, sizeof(label), "node%d MemFree%s", i, isGpu ? " [GPU]" : "");
     std::printf("  %-22s %10.2f -> %10.2f GiB   delta %+8.2f   %s\n",
-                label, a.numaFreeKB[i] / 1048576.0, b.numaFreeKB[i] / 1048576.0,
+                label, a.node[i].memFree / 1048576.0, b.node[i].memFree / 1048576.0,
                 dN, verdictFree(dN, expectGiB));
+  }
+  // The GPU's own node in full: these are exactly the fields
+  // MagmaSchurBackend::numaAvailBytes() reads, plus the kernel's GPU counters.
+  if (g_gpuNumaNode >= 0 && g_gpuNumaNode < MAX_NUMA) {
+    const NodeMem &na = a.node[g_gpuNumaNode];
+    const NodeMem &nb = b.node[g_gpuNumaNode];
+    auto row = [&](const char *label, long av, long bv, bool present) {
+      if (!present) { std::printf("    %-20s (not exported by this kernel)\n", label); return; }
+      const double d = (bv - av) / 1048576.0;
+      std::printf("    %-20s %8.2f -> %8.2f GiB   delta %+8.2f   %s\n",
+                  label, av / 1048576.0, bv / 1048576.0, d, verdictFree(d, expectGiB));
+    };
+    std::printf("    -- node%d detail (what numaAvailBytes reads) --\n", g_gpuNumaNode);
+    row("Active(file)",  na.activeFile,   nb.activeFile,   true);
+    row("Inactive(file)",na.inactiveFile, nb.inactiveFile, true);
+    row("SReclaimable",  na.sReclaim,     nb.sReclaim,     true);
+    row("GPUActive",     na.gpuActive,    nb.gpuActive,    na.gpuActive >= 0);
+    row("GPUReclaim",    na.gpuReclaim,   nb.gpuReclaim,   na.gpuReclaim >= 0);
+    std::printf("    %-20s %8.2f -> %8.2f GiB   delta %+8.2f   (kernel heuristic)\n",
+                "avail(kernel)", availKernelGiB(na), availKernelGiB(nb),
+                availKernelGiB(nb) - availKernelGiB(na));
+    std::printf("    %-20s %8.2f -> %8.2f GiB   delta %+8.2f   (old formula)\n",
+                "avail(inactive-only)", availInactiveOnlyGiB(na), availInactiveOnlyGiB(nb),
+                availInactiveOnlyGiB(nb) - availInactiveOnlyGiB(na));
   }
   std::printf("  --> %s\n\n", what);
 }
@@ -310,6 +388,11 @@ static bool testDeviceAlloc(size_t bytes, double gib) {
   Snapshot b = snap();
   g_found.memAvailTracksDeviceAlloc =
       ((a.memAvailKB - b.memAvailKB) / 1048576.0) >= 0.5 * gib;
+  if (g_gpuNumaNode >= 0 && a.node[g_gpuNumaNode].gpuActive >= 0) {
+    const double d = (b.node[g_gpuNumaNode].gpuActive
+                    - a.node[g_gpuNumaNode].gpuActive) / 1048576.0;
+    g_found.gpuActiveTracksDevice = d >= 0.5 * gib;
+  }
   report("if MemAvailable TRACKS a device allocation, the pools are SHARED "
          "-- the planner's two budgets double-count", gib, a, b);
   gpuFree(p);
@@ -351,6 +434,11 @@ static bool testManagedAlloc(size_t bytes, double gib) {
   CHECK(gpuMemset(p, 0, bytes));
   CHECK(gpuDeviceSynchronize());
   Snapshot b = snap();
+  if (g_gpuNumaNode >= 0 && a.node[g_gpuNumaNode].gpuActive >= 0) {
+    const double d = (b.node[g_gpuNumaNode].gpuActive
+                    - a.node[g_gpuNumaNode].gpuActive) / 1048576.0;
+    g_found.gpuActiveTracksManaged = d >= 0.5 * gib;
+  }
   report("managed memory -- on an APU this should also be indistinguishable from Test 1", gib, a, b);
   gpuFree(p);
   return true;
@@ -607,11 +695,34 @@ static void printNuma() {
     std::printf("     (numactl/srun) before trusting any per-NUMA number below\n");
   }
   for (int i = 0; i < g_numNumaNodes && i < MAX_NUMA; i++) {
-    const double tot  = readNodeKeyKB(i, "MemTotal:") / 1048576.0;
-    const double free_ = readNodeKeyKB(i, "MemFree:") / 1048576.0;
-    const double used = readNodeKeyKB(i, "MemUsed:") / 1048576.0;
+    const NodeMem m = readNodeMem(i);
     std::printf("  node%-2d  MemTotal %8.2f  MemFree %8.2f  MemUsed %8.2f GiB %s\n",
-                i, tot, free_, used, (i == g_gpuNumaNode) ? " <== the GPU's HBM" : "");
+                i, m.memTotal / 1048576.0, m.memFree / 1048576.0,
+                (m.memTotal - m.memFree) / 1048576.0,
+                (i == g_gpuNumaNode) ? " <== the GPU's HBM" : "");
+  }
+
+  if (g_gpuNumaNode >= 0) {
+    const NodeMem m = readNodeMem(g_gpuNumaNode);
+    std::printf("\n  How MagmaSchurBackend sizes its budget from node%d:\n", g_gpuNumaNode);
+    std::printf("    MemFree                %8.2f GiB   (counted in full)\n", m.memFree / 1048576.0);
+    std::printf("    Active(file)           %8.2f GiB   (half counted)\n", m.activeFile / 1048576.0);
+    std::printf("    Inactive(file)         %8.2f GiB   (half counted)\n", m.inactiveFile / 1048576.0);
+    std::printf("    SReclaimable           %8.2f GiB   (half counted)\n", m.sReclaim / 1048576.0);
+    std::printf("    = avail(kernel)        %8.2f GiB   <== numaAvailBytes() uses this\n",
+                availKernelGiB(m));
+    std::printf("      avail(inactive-only) %8.2f GiB   (the first version; collapses when\n",
+                availInactiveOnlyGiB(m));
+    std::printf("                                        the cache is mostly Active(file))\n");
+    if (m.gpuActive >= 0) {
+      std::printf("    GPUActive              %8.2f GiB   <== kernel GPU accounting\n",
+                  m.gpuActive / 1048576.0);
+      std::printf("    GPUReclaim             %8.2f GiB\n", m.gpuReclaim / 1048576.0);
+      g_found.gpuFieldsPresent = true;
+    }
+    else {
+      std::printf("    GPUActive/GPUReclaim   not exported by this kernel\n");
+    }
   }
   std::printf("\n");
 }
@@ -665,6 +776,11 @@ static void printSummary() {
   std::printf("  GPU kernel on pageable memory       : %s\n", g_found.kernelReadsHostPointer ? "yes" : "no");
   std::printf("  MAGMA vbatched on managed memory    : %s\n",
               !g_found.magmaTestBuilt ? "not built" : (g_found.magmaOnManaged ? "yes" : "no"));
+  std::printf("  kernel exports GPUActive/GPUReclaim : %s\n", g_found.gpuFieldsPresent ? "yes" : "no");
+  if (g_found.gpuFieldsPresent) {
+    std::printf("  GPUActive tracked hipMalloc         : %s\n", g_found.gpuActiveTracksDevice ? "yes" : "no");
+    std::printf("  GPUActive tracked hipMallocManaged  : %s\n", g_found.gpuActiveTracksManaged ? "yes" : "no");
+  }
   std::printf("\n");
 
   if (shared) {
@@ -734,6 +850,17 @@ static void printSummary() {
     std::printf("  and no page-fault overhead. Prefer it over enabling XNACK.\n");
   }
 
+  if (g_found.gpuFieldsPresent && g_found.gpuActiveTracksDevice) {
+    std::printf("\n  GPUActive IS A DIRECT PROBE on this kernel: it moved with the device\n");
+    std::printf("  allocation. MagmaSchurBackend currently infers device usage from the\n");
+    std::printf("  NUMA node's free memory; reading node%d's GPUActive would measure it\n", g_gpuNumaNode);
+    std::printf("  outright, and would also catch the hipMalloc that never reaches VmRSS.\n");
+  }
+  else if (g_found.gpuFieldsPresent) {
+    std::printf("\n  NOTE: GPUActive is exported but did not move with the allocation, so it\n");
+    std::printf("  does not account this device's memory. Keep inferring from MemFree.\n");
+  }
+
   if (g_gpuNumaNode >= 0 && g_cpuNumaNode >= 0 && g_gpuNumaNode != g_cpuNumaNode) {
     std::printf("\n  WARNING: this rank ran on NUMA node %d but the GPU is on node %d.\n",
                 g_cpuNumaNode, g_gpuNumaNode);
@@ -760,6 +887,11 @@ int main(int argc, char **argv) {
   g_numNumaNodes = countNumaNodes();
   g_gpuNumaNode  = findGpuNumaNode(dev);
   g_cpuNumaNode  = findCpuNumaNode();
+  // Mirror MagmaSchurBackend::unifiedMemory(): sysfs reports numa_node = -1 on
+  // single-domain machines, and with only one node there is no ambiguity about
+  // which memory backs the device. Applying the same fallback here keeps the
+  // probe faithful to what the backend will actually read.
+  if (g_gpuNumaNode < 0 && g_numNumaNodes == 1) g_gpuNumaNode = 0;
 
   std::printf("\n######## memprobe : %.2f GiB test allocation, device %d of %d ########\n\n",
               gib, dev, nDev);

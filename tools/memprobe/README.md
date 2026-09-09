@@ -53,6 +53,40 @@ Pick a size comfortably larger than driver noise but well within free memory.
    needs MAGMA — set `MAGMA_DIR` before `./build.sh`.
 6. Prints a summary naming the consequence for the budgeting code.
 
+## The per-NUMA detail
+
+The topology section shows exactly how `MagmaSchurBackend::numaAvailBytes()`
+turns one NUMA node into a budget, with both candidate formulas side by side:
+
+```
+  How MagmaSchurBackend sizes its budget from node0:
+    MemFree                   22.49 GiB   (counted in full)
+    Active(file)               7.54 GiB   (half counted)
+    Inactive(file)            12.33 GiB   (half counted)
+    SReclaimable               0.84 GiB   (half counted)
+    = avail(kernel)           32.85 GiB   <== numaAvailBytes() uses this
+      avail(inactive-only)    35.67 GiB   (the first version)
+    GPUActive                  1.63 GiB   <== kernel GPU accounting
+    GPUReclaim                 0.36 GiB
+```
+
+`avail(inactive-only)` is the formula the backend used first. It counts
+`Inactive(file)` in full and ignores `Active(file)` entirely, so it collapses on a
+node whose page cache is hot — it read 14.9 GiB of a 124.7 GiB Lucia node. The two
+figures are printed together so the node itself settles which is right: if they
+diverge sharply, the cache is lopsided and the kernel heuristic is the safer one.
+
+Every allocation test then repeats those fields as deltas for the GPU's own node,
+which is what shows whether a given allocator lands in that node's memory at all.
+
+**`GPUActive` / `GPUReclaim`** are per-node GPU accounting exported by newer
+kernels (absent ones are reported as such). They matter because if `GPUActive`
+moves with a `hipMalloc`, it is a *direct* measurement of device memory on that
+node — better than inferring from `MemFree`, and it would also capture the
+`hipMalloc` that never reaches `VmRSS`. The summary says whether it tracked
+`hipMalloc` and `hipMallocManaged`; on a discrete GPU it correctly reports "no",
+since VRAM there is not system memory.
+
 Pages are touched through a `volatile` pointer with an observable side effect.
 A plain `memset` on a buffer that is then freed unread is dead-store-eliminated
 at `-O2`, which silently reports a false "blind".
