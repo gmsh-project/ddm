@@ -158,12 +158,40 @@ struct UnifiedMemory {
 };
 
 // Free mem on NUMA node
+static size_t numaUnaccountedBytes(int node)
+{
+  const long total = readNumaNodeKB(node, "MemTotal:");
+  const long free_ = readNumaNodeKB(node, "MemFree:"); // CAN'T BE TRUSTED ON MI300a !!!
+  const long named = readNumaNodeKB(node, "AnonPages:") + readNumaNodeKB(node, "FilePages:")
+                   + readNumaNodeKB(node, "Slab:") + readNumaNodeKB(node, "KernelStack:")
+                   + readNumaNodeKB(node, "PageTables:") + readNumaNodeKB(node, "Unevictable:");
+  const long unacc = (total - free_) - named;
+  return (size_t)(unacc > 0 ? unacc : 0) * 1024ULL;
+}
+
 static size_t numaAvailBytes(int node)
 {
-  const long freeKB   = readNumaNodeKB(node, "MemFree:");
-  const long inactive = readNumaNodeKB(node, "Inactive(file):");
-  const long reclaim  = readNumaNodeKB(node, "SReclaimable:");
-  return (size_t)(freeKB + inactive + reclaim) * 1024ULL;
+  const long freeKB     = readNumaNodeKB(node, "MemFree:");
+  const long activeFile = readNumaNodeKB(node, "Active(file):");
+  const long inactFile  = readNumaNodeKB(node, "Inactive(file):");
+  const long reclaim    = readNumaNodeKB(node, "SReclaimable:");
+
+  const long avail = freeKB + (activeFile + inactFile) / 2 + reclaim / 2;
+  return (size_t)(avail > 0 ? avail : 0) * 1024ULL;
+}
+
+// This process's resident host memory.
+static size_t processRssBytes()
+{
+  std::ifstream file("/proc/self/status");
+  std::string line;
+  while(std::getline(file, line)) {
+    if(line.rfind("VmRSS:", 0) == 0) {
+      long v = 0;
+      if(std::sscanf(line.c_str() + 6, " %ld kB", &v) == 1) return (size_t)v * 1024ULL;
+    }
+  }
+  return 0;
 }
 
 // Cached: the device does not change identity mid-run.
@@ -230,12 +258,22 @@ static const UnifiedMemory &unifiedMemory()
 // same HBM, so the NUMA node is the honest number -- without it _peakGPUMemBytes
 // under-reports the true peak by however much staging is live.
 size_t getUsedGPUMemBytes() {
+  size_t freeMem = 0, totalMem = 0;
   const UnifiedMemory &um = unifiedMemory();
   if(um.active) {
-    const size_t avail = numaAvailBytes(um.numaNode);
-    return (um.totalBytes > avail) ? (um.totalBytes - avail) : 0;
+    // NOT nodeTotal - nodeAvail: that is the whole NUMA node, other jobs and
+    // page cache included, and reported a 115 GB "peak" for a run using under
+    // 4 GB. This run's own footprint is what HIP handed it (device allocations,
+    // which barely touch RSS) plus its resident host memory (staging, charged
+    // to RSS in full).
+    #ifdef USE_CUDA
+    cudaMemGetInfo(&freeMem, &totalMem);
+    #endif
+    #ifdef USE_HIP
+    hipMemGetInfo(&freeMem, &totalMem);
+    #endif
+    return ((totalMem > freeMem) ? (totalMem - freeMem) : 0) + processRssBytes();
   }
-  size_t freeMem = 0, totalMem = 0;
   #ifdef USE_CUDA
   cudaMemGetInfo(&freeMem, &totalMem);
   #endif
@@ -1582,29 +1620,98 @@ namespace gmshddm
           ranksPerDevice = ranksOnThisNode / deviceCount;
           if(ranksPerDevice < 1) ranksPerDevice = 1;
 
-          const size_t avail = numaAvailBytes(um.numaNode);
-          unifiedAvailElems = (size_t)((double)avail / (double)ranksPerDevice) / sizeof(Magma_Scalar);
+          // The GPU's own NUMA node is where allocations SHOULD land, but it is not
+          // a hard ceiling: measured on Lucia with node0 at 4.7 GB free, an 8 GB
+          // hipMalloc took 3.8 GB from node0 and spilled the rest to node1, and
+          // hipHostMalloc / hipMallocManaged went to node1 almost entirely. So a
+          // busy local node means slow (remote) memory, not failure -- budgeting
+          // from it alone would collapse to a few GB and force absurd batching
+          // for no correctness gain.
+          //
+          // The ceiling that actually decides OOM is what this job may allocate
+          // anywhere: the memory cgroup, and this rank's share of machine-wide
+          // MemAvailable (which already reflects other tenants).
+          const size_t localAvail = numaAvailBytes(um.numaNode);
+
+          const size_t cgroupBytes = cgroupMemLimitBytes();
+          size_t ceilingBytes = cgroupBytes;
+          if(hostAvailKB > 0) {
+            const size_t perRank = (size_t)((double)hostAvailKB * 1024.0
+                                            / (double)ranksOnThisNode);
+            if(ceilingBytes == 0 || perRank < ceilingBytes) ceilingBytes = perRank;
+          }
+          // hipMemGetInfo is exact for what it measures -- device allocations track it
+          // to the byte -- it is simply blind to the host side (malloc, hipHostMalloc
+          // and hipMallocManaged all moved it by 0.00 GB on MI300A). So it is not a
+          // sufficient budget on an APU, but it IS still a real ceiling: the driver
+          // will not hand out more than its ledger holds, however much RAM exists.
+          if(freeMemNow > 0 && freeMemNow < ceilingBytes) ceilingBytes = freeMemNow;
+
+          // Nothing to go on: fall back to the local node rather than guessing high.
+          if(ceilingBytes == 0) ceilingBytes = localAvail;
+
+          // GMSHDDM_SCHUR_PREFER_LOCAL_NUMA=1 budgets from the device's own node
+          // instead. Measured on Lucia: with 20 GB free on node0 every allocator
+          // stayed local, with 4.7 GB free they spilled to node1. Staying inside
+          // the local node keeps full HBM bandwidth at the cost of more batches --
+          // worth it when the batch overhead is small relative to the bandwidth
+          // lost, which is a judgement only the problem at hand can make.
+          if(envFlag("GMSHDDM_SCHUR_PREFER_LOCAL_NUMA") && localAvail > 0) {
+            if(localAvail < ceilingBytes) ceilingBytes = localAvail;
+            std::cout << "GMSHDDM_SCHUR_PREFER_LOCAL_NUMA is set : budgeting from node "
+                      << um.numaNode << " alone to avoid remote-NUMA spill" << std::endl;
+          }
+
+          unifiedAvailElems = (size_t)((double)ceilingBytes / (double)ranksPerDevice)
+                            / sizeof(Magma_Scalar);
           unifiedPoolElems  = (size_t)((double)unifiedAvailElems * vramSafetyFactor);
 
-          // Second, independent limit: host-side staging is charged to this job's
-          // memory cgroup, which a partial-node allocation makes much smaller than
-          // the NUMA node suggests. Device allocations largely escape it, so this
-          // caps the staging frontier only -- it does not shrink the pool.
-          const size_t cgroupBytes = cgroupMemLimitBytes();
-          size_t hostLimitBytes = cgroupBytes;
-          if(hostAvailKB > 0) {
-            const size_t slurmPerRank = (size_t)((double)hostAvailKB * 1024.0
-                                                 / (double)ranksOnThisNode);
-            if(hostLimitBytes == 0 || slurmPerRank < hostLimitBytes) hostLimitBytes = slurmPerRank;
-          }
-          if(hostLimitBytes > 0)
-            unifiedHostCapElems = (size_t)((double)hostLimitBytes * hostSafetyFactor)
-                                / sizeof(Magma_Scalar);
+          // Host staging is charged to the cgroup in full (hipMalloc largely is not),
+          // so it keeps its own tighter limit on top of the shared pool.
+          const size_t hostLimitBytes = ceilingBytes;
+          unifiedHostCapElems = (size_t)((double)hostLimitBytes * hostSafetyFactor)
+                              / sizeof(Magma_Scalar);
 
           const double toGiB = 1.0 / (1024.0 * 1024.0 * 1024.0);
           std::cout << "Unified memory : device " << um.device << " on NUMA node " << um.numaNode
-                    << " (" << um.totalBytes * toGiB << " GB total, " << avail * toGiB
-                    << " GB available)" << std::endl;
+                    << " (" << um.totalBytes * toGiB << " GB total, " << localAvail * toGiB
+                    << " GB available locally)" << std::endl;
+          const char *ceilingFrom =
+              (freeMemNow > 0 && ceilingBytes == freeMemNow) ? "the HIP ledger (device side)"
+            : (cgroupBytes > 0 && ceilingBytes == cgroupBytes) ? "the memory cgroup"
+            : (ceilingBytes == localAvail) ? "the local NUMA node"
+            : "MemAvailable/rank";
+          std::cout << "               : ceiling " << ceilingBytes * toGiB << " GB from "
+                    << ceilingFrom << " (min of HIP ledger, cgroup, MemAvailable/rank)"
+                    << std::endl;
+          if(localAvail * 2 < ceilingBytes) {
+            const size_t unacc = numaUnaccountedBytes(um.numaNode);
+            std::cout << "NOTE : only " << localAvail * toGiB << " GB reads as free on node "
+                      << um.numaNode << ", the device's own memory";
+            if(unacc > localAvail) {
+              // The common case on an APU: a driver page cache holds the rest and
+              // hands it back on demand, so MemFree understates what is available.
+              std::cout << ", but " << unacc * toGiB << " GB there is used by no accounted "
+                           "category -- typically a driver page cache that releases under "
+                           "pressure. MemFree is very likely understating this node; do NOT "
+                           "set GMSHDDM_SCHUR_PREFER_LOCAL_NUMA on this machine.";
+            }
+            else {
+              std::cout << ". Allocations beyond that spill to a remote NUMA node and run at "
+                           "reduced bandwidth -- correct, but slower. Bind with "
+                           "srun --mem-bind=local, or set GMSHDDM_SCHUR_PREFER_LOCAL_NUMA=1 "
+                           "to batch smaller and stay local.";
+            }
+            std::cout << std::endl;
+          }
+          std::cout << "               : node breakdown -- MemFree "
+                    << readNumaNodeKB(um.numaNode, "MemFree:") * 1024.0 * toGiB
+                    << " GB, page cache "
+                    << (readNumaNodeKB(um.numaNode, "Active(file):")
+                      + readNumaNodeKB(um.numaNode, "Inactive(file):")) * 1024.0 * toGiB
+                    << " GB (half counted), reclaimable slab "
+                    << readNumaNodeKB(um.numaNode, "SReclaimable:") * 1024.0 * toGiB
+                    << " GB" << std::endl;
           std::cout << "               : pool budget "
                     << unifiedPoolElems * sizeof(Magma_Scalar) * toGiB << " GB ("
                     << vramSafetyFactor << " of available";
