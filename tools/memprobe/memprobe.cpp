@@ -162,6 +162,81 @@ static long readNodeKeyKBOpt(int node, const char *key, bool *found) {
   return 0;
 }
 
+// HugePages_Total is a COUNT, not a "... kB" line, so it needs its own parse.
+static long readNodeCount(int node, const char *key) {
+  char path[128];
+  std::snprintf(path, sizeof(path), "/sys/devices/system/node/node%d/meminfo", node);
+  std::ifstream f(path);
+  std::string line;
+  while (std::getline(f, line)) {
+    const size_t at = line.find(key);
+    if (at != std::string::npos) {
+      long v = 0;
+      if (std::sscanf(line.c_str() + at + std::strlen(key), " %ld", &v) == 1) return v;
+    }
+  }
+  return 0;
+}
+
+static long hugepageSizeKB() {
+  std::ifstream f("/proc/meminfo");
+  std::string line;
+  while (std::getline(f, line)) {
+    if (line.rfind("Hugepagesize:", 0) == 0) {
+      long v = 0;
+      if (std::sscanf(line.c_str() + 13, " %ld kB", &v) == 1) return v;
+    }
+  }
+  return 2048;   // the usual default
+}
+
+// Where a node's memory has actually gone. SLURM's allocation is a cgroup LIMIT,
+// not a reservation -- it consumes nothing and never shows up here. So anything
+// reported as used is real resident memory, and this says whose kind it is.
+static void printNodeOccupancy(int node) {
+  const long total   = readNodeKeyKB(node, "MemTotal:");
+  const long free_   = readNodeKeyKB(node, "MemFree:");
+  const long anon    = readNodeKeyKB(node, "AnonPages:");
+  const long shmem   = readNodeKeyKB(node, "Shmem:");
+  const long file    = readNodeKeyKB(node, "FilePages:");
+  const long unevict = readNodeKeyKB(node, "Unevictable:");
+  const long mlocked = readNodeKeyKB(node, "Mlocked:");
+  const long sunrecl = readNodeKeyKB(node, "SUnreclaim:");
+  const long srecl   = readNodeKeyKB(node, "SReclaimable:");
+  const long kstack  = readNodeKeyKB(node, "KernelStack:");
+  const long ptables = readNodeKeyKB(node, "PageTables:");
+  const long hugeN   = readNodeCount(node, "HugePages_Total:");
+  const long huge    = hugeN * hugepageSizeKB();
+
+  const long used = total - free_;
+  // Shmem is a subset of FilePages, so count FilePages once and note the overlap.
+  const long accounted = anon + file + unevict + sunrecl + srecl + kstack + ptables + huge;
+
+  std::printf("\n  Where node%d's %.2f GiB of USED memory has gone:\n", node, used / 1048576.0);
+  auto row = [&](const char *label, long kb, const char *note) {
+    if (kb <= 0) return;
+    std::printf("    %-18s %8.2f GiB   %s\n", label, kb / 1048576.0, note);
+  };
+  row("AnonPages",    anon,    "process heap/stack -- another job, most likely");
+  row("  of which Shmem", shmem, "tmpfs / /dev/shm -- SURVIVES job exit");
+  row("FilePages",    file,    "page cache (Shmem included) -- reclaimable");
+  row("Unevictable",  unevict, "pinned, never reclaimable");
+  row("Mlocked",      mlocked, "mlock()ed subset of the above");
+  row("HugePages",    huge,    "reserved at boot -- unusable by normal allocation");
+  row("SUnreclaim",   sunrecl, "kernel structures, not returnable");
+  row("SReclaimable", srecl,   "kernel caches, returnable under pressure");
+  row("KernelStack",  kstack,  "per-thread kernel stacks");
+  row("PageTables",   ptables, "this node's page tables");
+
+  const long residual = used - accounted;
+  std::printf("    %-18s %8.2f GiB   %s\n", "unaccounted", residual / 1048576.0,
+              (residual > (long)(4L * 1048576))
+                ? "<== large: likely a driver/firmware carve-out, not a process"
+                : "(rounding and double-counted overlaps)");
+  std::printf("    NOTE: SLURM's memory allocation is a cgroup LIMIT, not a reservation.\n");
+  std::printf("          It consumes nothing and never appears above.\n");
+}
+
 static NodeMem readNodeMem(int node) {
   NodeMem m;
   if (node < 0) return m;
@@ -723,6 +798,7 @@ static void printNuma() {
     else {
       std::printf("    GPUActive/GPUReclaim   not exported by this kernel\n");
     }
+    printNodeOccupancy(g_gpuNumaNode);
   }
   std::printf("\n");
 }
