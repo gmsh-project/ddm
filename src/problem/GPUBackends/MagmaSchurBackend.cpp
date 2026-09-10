@@ -104,6 +104,53 @@ bool schurDeviceIsUnified() {
   return unified;
 }
 
+// This checks the cgroup memory.current file which is ONLY host allocated memory !)
+size_t schurReadHostMemCurrent()
+{
+  // cgroup v2: /proc/self/cgroup carries a single "0::<path>" line.
+  {
+    std::ifstream cg("/proc/self/cgroup");
+    std::string line;
+    while(std::getline(cg, line)) {
+      if(line.rfind("0::", 0) != 0) continue;
+      std::ifstream f("/sys/fs/cgroup" + line.substr(3) + "/memory.current");
+      size_t v = 0;
+      if(f >> v) return v;
+    }
+  }
+  // cgroup v1: the line whose controller list contains "memory".
+  {
+    std::ifstream cg("/proc/self/cgroup");
+    std::string line;
+    while(std::getline(cg, line)) {
+      const size_t c1 = line.find(':');
+      const size_t c2 = (c1 == std::string::npos) ? std::string::npos
+                                                  : line.find(':', c1 + 1);
+      if(c2 == std::string::npos) continue;
+      if(line.substr(c1 + 1, c2 - c1 - 1).find("memory") == std::string::npos) continue;
+      std::ifstream f("/sys/fs/cgroup/memory" + line.substr(c2 + 1) + "/memory.usage_in_bytes");
+      size_t v = 0;
+      if(f >> v) return v;
+    }
+  }
+  return 0;
+}
+
+// With (AMD) Unified Memory there is no counter to get used mem
+// Need to work with a special formula (which I found stupid)
+// This gets the total host mem used then adds the device used mem to it
+size_t schurUnifiedUsedBytes()
+{
+  size_t freeMem = 0, totalMem = 0;
+#if defined(USE_HIP)
+  hipMemGetInfo(&freeMem, &totalMem);
+#elif defined(USE_CUDA)
+  cudaMemGetInfo(&freeMem, &totalMem);
+#endif
+  const size_t deviceUsed = (totalMem > freeMem) ? (totalMem - freeMem) : 0;
+  return deviceUsed + schurReadHostMemCurrent();
+}
+
 #ifdef HAVE_MAGMA
 magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue){
 
