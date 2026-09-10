@@ -68,6 +68,42 @@ size_t getUsedGPUMemBytes() {
   return (totalMem > freeMem) ? (totalMem - freeMem) : 0;
 }
 
+// Unifed memory detection (in this case MI300a)
+bool schurDeviceIsUnified() {
+  static int cached = -1;
+  if(cached >= 0) return cached != 0;
+
+  bool unified = false;
+#if defined(USE_HIP)
+  int dev = 0;
+  hipGetDevice(&dev);
+
+  int integrated = 0, pageable = 0;
+  hipDeviceGetAttribute(&integrated, hipDeviceAttributeIntegrated, dev);
+  hipDeviceGetAttribute(&pageable,   hipDeviceAttributePageableMemoryAccess, dev);
+
+  hipDeviceProp_t prop;
+  hipGetDeviceProperties(&prop, dev);
+  const std::string arch = prop.gcnArchName;   // e.g. "gfx942:sramecc+:xnack+"
+
+  // xnack+ in the target id => on. No suffix => "any" mode, in which case a
+  // working pageable-memory access is the runtime confirmation that XNACK is live.
+  const bool xnackOn = arch.find("xnack+") != std::string::npos
+                    || (arch.find("xnack-") == std::string::npos && pageable == 1);
+
+  unified = (integrated == 1) && xnackOn;
+#endif
+
+  if(const char *e = std::getenv("GMSHDDM_SCHUR_UNIFIED")) {
+    const std::string v(e);
+    unified = (v == "1" || v == "true" || v == "TRUE" || v == "yes" || v == "YES"
+            || v == "on" || v == "ON");
+  }
+
+  cached = unified ? 1 : 0;
+  return unified;
+}
+
 #ifdef HAVE_MAGMA
 magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue){
 
