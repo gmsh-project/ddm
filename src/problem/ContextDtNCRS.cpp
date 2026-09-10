@@ -32,21 +32,21 @@ namespace {
     const auto &a = full.a();
 
     unsigned long long n = keepIndices.size();
-    std::vector< unsigned long long > newAi(n + 1);
-    std::vector< unsigned long long > newAj;
+    std::vector< GmshfemPetscInt > newAi(n + 1);
+    std::vector< GmshfemPetscInt > newAj;
     std::vector< T_Scalar > newA;
 
     newAi[0] = 0;
     for(unsigned long long i = 0; i < n; ++i) {
       unsigned long long oldRow = keepIndices[i];
-      for(unsigned long long k = ai[oldRow]; k < ai[oldRow + 1]; ++k) {
+      for(unsigned long long k = ai[oldRow]; k < static_cast< unsigned long long >(ai[oldRow + 1]); ++k) {
         long long newCol = oldToNew[aj[k]];
         if(newCol >= 0) {
-          newAj.push_back(static_cast< unsigned long long >(newCol));
+          newAj.push_back(static_cast< GmshfemPetscInt >(newCol));
           newA.push_back(a[k]);
         }
       }
-      newAi[i + 1] = newAj.size();
+      newAi[i + 1] = static_cast< GmshfemPetscInt >(newAj.size());
     }
 
     return gmshfem::algebra::MatrixCRS< T_Scalar >(
