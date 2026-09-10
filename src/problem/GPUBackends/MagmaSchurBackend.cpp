@@ -136,6 +136,57 @@ size_t schurReadHostMemCurrent()
   return 0;
 }
 
+// Looks at cgroup limit to respect slurm's memory limits.
+size_t schurReadHostMemMax()
+{
+  auto parse = [](const std::string &p) -> size_t {
+    std::ifstream f(p);
+    std::string v;
+    if(!(f >> v)) return 0;
+    if(v == "max") return 0;
+    const unsigned long long n = std::strtoull(v.c_str(), NULL, 10);
+    if(n == 0 || n >= (1ULL << 60)) return 0;   // cgroup v1 spells "unlimited" as a huge number
+    return (size_t)n;
+  };
+  // cgroup v2: "0::<path>", limit in memory.max on this cgroup or an ancestor.
+  {
+    std::ifstream cg("/proc/self/cgroup");
+    std::string line;
+    while(std::getline(cg, line)) {
+      if(line.rfind("0::", 0) != 0) continue;
+      std::string rel = line.substr(3);
+      while(!rel.empty()) {
+        if(const size_t v = parse("/sys/fs/cgroup" + rel + "/memory.max")) return v;
+        const size_t slash = rel.find_last_of('/');
+        if(slash == std::string::npos) break;
+        rel = rel.substr(0, slash);
+      }
+      break;
+    }
+  }
+  // cgroup v1
+  {
+    std::ifstream cg("/proc/self/cgroup");
+    std::string line;
+    while(std::getline(cg, line)) {
+      const size_t c1 = line.find(':');
+      const size_t c2 = (c1 == std::string::npos) ? std::string::npos
+                                                  : line.find(':', c1 + 1);
+      if(c2 == std::string::npos) continue;
+      if(line.substr(c1 + 1, c2 - c1 - 1).find("memory") == std::string::npos) continue;
+      std::string rel = line.substr(c2 + 1);
+      while(!rel.empty()) {
+        if(const size_t v = parse("/sys/fs/cgroup/memory" + rel + "/memory.limit_in_bytes")) return v;
+        const size_t slash = rel.find_last_of('/');
+        if(slash == std::string::npos) break;
+        rel = rel.substr(0, slash);
+      }
+      break;
+    }
+  }
+  return 0;
+}
+
 // With (AMD) Unified Memory there is no counter to get used mem
 // Need to work with a special formula (which I found stupid)
 // This gets the total host mem used then adds the device used mem to it
@@ -1468,6 +1519,49 @@ namespace gmshddm
         const double vramSafetyFactor = envFraction("GMSHDDM_SCHUR_VRAM_FRACTION", 0.70);
         const double hostSafetyFactor = envFraction("GMSHDDM_SCHUR_HOST_FRACTION", 0.50);
 
+        // With unified memory, only one pool is used (instead of host/device pools)
+        const bool unifiedMem = schurDeviceIsUnified();
+        size_t unifiedAvailElems = 0;  // pool ceiling per rank, before the safety factor
+        size_t unifiedPoolElems  = 0;  // = unifiedAvailElems * vramSafetyFactor : the budget
+        int ranksPerDevice = 1;
+        if (unifiedMem) {
+          int deviceCount = 1;
+#if defined(USE_HIP)
+          hipGetDeviceCount(&deviceCount);
+#elif defined(USE_CUDA)
+          cudaGetDeviceCount(&deviceCount);
+#endif
+          if (deviceCount < 1) deviceCount = 1;
+          // Should (? i hope) always be one
+          ranksPerDevice = std::max(1, ranksOnThisNode / deviceCount);
+
+          const size_t deviceLive = (totalMemNow > freeMemNow) ? (totalMemNow - freeMemNow) : 0;
+          const size_t hostLive   = schurReadHostMemCurrent();
+          const size_t used       = deviceLive + hostLive;
+
+          // Ceiling: the physical HBM partition, clamped by a cgroup / SLURM memory
+          // limit when one is set below it (the job OOM-kills there first). The limit
+          // only really caps the host-charged part, but treating it as a whole-pool
+          // ceiling is safe -- a few more batches rather than a kill.
+          size_t poolBytes = totalMemNow;
+          const size_t cgroupMax = schurReadHostMemMax();
+          if (cgroupMax > 0 && cgroupMax < poolBytes) poolBytes = cgroupMax;
+          const size_t avail = (poolBytes > used) ? (poolBytes - used) : 0;
+
+          unifiedAvailElems = (size_t)((double)avail / (double)ranksPerDevice) / sizeof(Magma_Scalar);
+          unifiedPoolElems  = (size_t)((double)unifiedAvailElems * vramSafetyFactor);
+
+          const double toGiB = 1.0 / (1024.0 * 1024.0 * 1024.0);
+          std::cout << "Unified memory : HBM partition " << totalMemNow * toGiB << " GB";
+          if (cgroupMax > 0 && cgroupMax < totalMemNow)
+            std::cout << " (cgroup/SLURM limit " << cgroupMax * toGiB << " GB)";
+          std::cout << ", live " << used * toGiB << " GB (" << deviceLive * toGiB << " device + "
+                    << hostLive * toGiB << " cgroup), free " << avail * toGiB << " GB";
+          if (ranksPerDevice > 1) std::cout << " / " << ranksPerDevice << " ranks/device";
+          std::cout << " -> pool budget " << unifiedPoolElems * sizeof(Magma_Scalar) * toGiB
+                    << " GB (" << vramSafetyFactor << ", working set + staging together)" << std::endl;
+        }
+
         // One host-RAM budget for every transient dense staging buffer, driven by the same
         // GMSHDDM_SCHUR_HOST_FRACTION as _h_Schur -- no per-phase knob. getFinalSolution reads
         // this back. Fall back to ~2 GB when host RAM can't be queried; never below the worst
@@ -1476,6 +1570,9 @@ namespace gmshddm
           ? (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
                      / (double)ranksOnThisNode) / sizeof(Magma_Scalar)
           : (size_t)(2.0 * 1024.0 * 1024.0 * 1024.0 / sizeof(Magma_Scalar));
+        // Unified: the staging rides the same pool as the working set (getFinalSolution
+        // reads this back to size its own host staging).
+        if (unifiedMem) _hostStageBudgetElems = unifiedPoolElems;
         _hostStageBudgetElems = std::max(_hostStageBudgetElems, worstSingle);
 
         size_t budgetElems  = 0; // per-batch VRAM cap
@@ -1502,7 +1599,8 @@ namespace gmshddm
           // gives the matching per-batch staging allowance.
           hostCapElems = std::max(theoreticalFloor, _BsqrdElems + _AsqrdElems / (size_t)targetBatches);
 
-          const size_t ceilingElems = (freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0;
+          const size_t ceilingElems = unifiedMem ? unifiedAvailElems
+                                    : (freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0;
           if (ceilingElems > 0 && budgetElems > ceilingElems) {
             std::cout << "WARNING : GMSHDDM_SCHUR_MIN_BATCH_TARGET=" << targetBatches
                       << " implies a per-batch VRAM footprint of "
@@ -1542,7 +1640,9 @@ namespace gmshddm
             }
           }
         } else {
-          budgetElems = (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar);
+          budgetElems = unifiedMem
+            ? unifiedPoolElems
+            : (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar);
 
           if (budgetElems == 0) { // driver reported nothing usable, fall back to the old fixed split
             budgetElems = batchCost(_AsqrdElems, _BsqrdElems, _ABElems) / 6 + 1;
@@ -1559,8 +1659,13 @@ namespace gmshddm
             budgetElems = worstSingle;
           }
 
-          hostCapElems = (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
-                                  / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
+          // Unified: no separate host pool -- the split loop charges the staging frontier
+          // against budgetElems together with the working set, so an independent cap here
+          // would only double-count. Discrete: the host RAM is its own pool.
+          hostCapElems = unifiedMem
+            ? hostNoCap
+            : (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
+                       / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
 
           // The complement itself is unavoidable; if it alone busts the budget there is no
           // staging allowance left to hand out and batching cannot bound the host side.
@@ -1579,7 +1684,8 @@ namespace gmshddm
           // being staged on the host, so the per-batch working set has to fit in the VRAM left
           // after it. There is no _h_Schur, so host staging is one small reused buffer that the
           // VRAM budget already bounds -- drop the host cap entirely.
-          const size_t freeElems = (freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0;
+          const size_t freeElems = unifiedMem ? unifiedAvailElems
+                                 : (freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0;
           if (freeElems > _BsqrdElems) {
             const size_t streamBudget = (size_t)((double)(freeElems - _BsqrdElems) * vramSafetyFactor);
             budgetElems = std::min(budgetElems, std::max(streamBudget, worstSingle));
@@ -1711,6 +1817,14 @@ namespace gmshddm
           if (hostCapElems == hostNoCap) std::cout << "uncapped";
           else std::cout << hostCapElems * toGB << " GB";
           std::cout << std::endl;
+        } else if (unifiedMem) {
+          std::cout << "Batch split [unified] : pool " << unifiedAvailElems * toGB << " GB free";
+          if (ranksPerDevice > 1) std::cout << " (per rank, " << ranksPerDevice << "/device)";
+          std::cout << " -> budget " << budgetElems * toGB << " GB (" << vramSafetyFactor
+                    << ", working set + staging together) | host cap ";
+          if (hostCapElems == hostNoCap) std::cout << "uncapped (bounded by the pool)";
+          else std::cout << hostCapElems * toGB << " GB";
+          std::cout << std::endl;
         } else {
           std::cout << "Batch split : VRAM free " << freeMemNow / (1024.0 * 1024.0 * 1024.0)
                     << " GB -> budget " << budgetElems * toGB << " GB (" << vramSafetyFactor << ")"
@@ -1725,7 +1839,13 @@ namespace gmshddm
         std::cout << "            -> predicted peaks : VRAM " << predVram * toGB
                   << (_streamComplement ? " GB | host staging " : " GB | _h_Schur ")
                   << predHost * toGB << " GB";
-        if (!_streamComplement && predHost > predVram) {
+        if (unifiedMem) {
+          // Both live in the same pool, so the constraint is their sum.
+          const size_t combined = _streamComplement ? predVram : (predVram + predHost);
+          std::cout << " -> combined " << combined * toGB << " GB of the "
+                    << unifiedAvailElems * toGB << " GB pool"
+                    << (combined > unifiedAvailElems ? "  ** OVER **" : "");
+        } else if (!_streamComplement && predHost > predVram) {
           std::cout << " (host over VRAM by " << (predHost - predVram) * toGB
                     << " GB : the tail batches cannot stage an A block inside the complement)";
         }
