@@ -56,18 +56,6 @@ RAMInfo getRAMInfo() {
   return info;
 }
 
-// Live memory usage attributable to this device, as the driver reports it.
-size_t getUsedGPUMemBytes() {
-  size_t freeMem = 0, totalMem = 0;
-  #ifdef USE_CUDA
-  cudaMemGetInfo(&freeMem, &totalMem);
-  #endif
-  #ifdef USE_HIP
-  hipMemGetInfo(&freeMem, &totalMem);
-  #endif
-  return (totalMem > freeMem) ? (totalMem - freeMem) : 0;
-}
-
 // Unifed memory detection (in this case MI300a)
 bool schurDeviceIsUnified() {
   static int cached = -1;
@@ -200,6 +188,18 @@ size_t schurUnifiedUsedBytes()
 #endif
   const size_t deviceUsed = (totalMem > freeMem) ? (totalMem - freeMem) : 0;
   return deviceUsed + schurReadHostMemCurrent();
+}
+
+size_t getUsedGPUMemBytes() {
+  if(schurDeviceIsUnified()) return schurUnifiedUsedBytes();
+  size_t freeMem = 0, totalMem = 0;
+  #ifdef USE_CUDA
+  cudaMemGetInfo(&freeMem, &totalMem);
+  #endif
+  #ifdef USE_HIP
+  hipMemGetInfo(&freeMem, &totalMem);
+  #endif
+  return (totalMem > freeMem) ? (totalMem - freeMem) : 0;
 }
 
 #ifdef HAVE_MAGMA
@@ -1752,11 +1752,24 @@ namespace gmshddm
             // shrink -- and the tail is exactly where the staging has to give way.
             const size_t work = batchCost(curA2 + a2, curB2 + b2, curAB + ab);
 
-            // On a discrete GPU the working set (VRAM) and the host staging array are
-            // separate pools, so the two tests stay independent.
-            const bool overVram = (work > budgetElems);
-            const bool overHost = (prefixB2 + curA2 + a2) > hostCapElems;
-            if (curCount > 0 && (overVram || overHost)) {
+            // Host side live at the same time as the device working set:
+            //   accumulating -> _h_Schur, high-water max(B^2_total, prefix + this batch's A^2)
+            //   streaming    -> _h_stage, one reused block (largest of A^2 / B^2 / AB this batch)
+            const size_t hostSide = _streamComplement
+              ? std::max(curA2 + a2, std::max(curB2 + b2, curAB + ab))
+              : std::max(_BsqrdElems, prefixB2 + curA2 + a2);
+
+            bool over;
+            if (unifiedMem) {
+              // One HBM pool: working set and host staging are live together, so the
+              // constraint is their SUM against one budget. (In streaming mode the
+              // resident _d_Schur was already carved out of budgetElems above.)
+              over = (work + hostSide > budgetElems);
+            } else {
+              // Discrete GPU: VRAM and host RAM are separate pools, tests independent.
+              over = (work > budgetElems) || ((prefixB2 + curA2 + a2) > hostCapElems);
+            }
+            if (curCount > 0 && over) {
               _preproBatchSizes.push_back(curCount);
               prefixB2 += curB2;
               curCount = 0; curA2 = 0; curB2 = 0; curAB = 0;
