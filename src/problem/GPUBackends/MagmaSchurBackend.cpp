@@ -3130,10 +3130,19 @@ namespace gmshddm
       magma_free(_d_B);
       magma_malloc( (magma_ptr*) &_d_X, _BSize * (size_t)_numRhs * sizeof(Magma_Scalar) );
       magma_malloc( (magma_ptr*) &_d_B, _BSize * (size_t)_numRhs * sizeof(Magma_Scalar) );
+      // Use device get array to just do a device-device copy instead of a host-device copy (which is what VecGetArray does)
       PetscScalar *array;
-      VecGetArray(Gread, &array);
-      magmaSetvectorSafe(_BSize * (size_t)_numRhs, reinterpret_cast< const Magma_Scalar* >(array), _d_B, _queue);
-      VecRestoreArray(Gread, &array);
+      #ifdef USE_CUDA
+      VecCUDAGetArray(Gread, &array);
+      #elif defined(USE_HIP)
+      VecHIPGetArray(Gread, &array);
+      #endif
+      magmaCopyvectorSafe(_BSize * (size_t)_numRhs, reinterpret_cast< const Magma_Scalar* >(array), _d_B, _queue);
+      #ifdef USE_CUDA
+      VecCUDARestoreArray(Gread, &array);
+      #elif defined(USE_HIP)
+      VecHIPRestoreArray(Gread, &array);
+      #endif
       // VecDestroy(&Gread);
       // #ifdef USE_CUDA
       // VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _BSize * (size_t)_numRhs, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
