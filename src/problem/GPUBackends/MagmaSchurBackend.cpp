@@ -2593,7 +2593,7 @@ namespace gmshddm
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
 
-            magma_zgetrf_nopiv_vbatched( _d_b, _d_a, _dD_array, _d_b, _d_info_array, currBatchSize ,_queue);
+            magma_zgetrf_nopiv_vbatched( _d_b, _d_b, _dD_array, _d_b, _d_info_array, currBatchSize ,_queue);
             magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_array, _d_b, _dM12_array, _d_b, _d_info_array, currBatchSize ,_queue);
 
             magma_free(_d_D);
