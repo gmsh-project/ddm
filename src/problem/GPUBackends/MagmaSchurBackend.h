@@ -194,8 +194,8 @@ namespace gmshddm
         
         // Used for the scatters
         bool first = true;
-        Vec _d_X_Petsc;
-        Vec _d_B_Petsc;
+        Vec _d_X_Petsc = nullptr;
+        Vec _d_B_Petsc = nullptr;
 
         bool _batchPreprocessing;
         bool _streamComplement = false;

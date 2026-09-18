@@ -3051,8 +3051,6 @@ namespace gmshddm
         std::cout << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
       }
       
-      VecScatterBegin(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
-      VecScatterEnd(_fromPetscToPadded, *_Gread, _d_B_Petsc, INSERT_VALUES, SCATTER_FORWARD);
 
       // Vec x;
       // Vec sol;
@@ -3126,10 +3124,31 @@ namespace gmshddm
       _Gread = &Gread;
       std::cout << " - localGSize :  " << localGSize << std::endl;
       std::cout << " - BSize :  " << _BSize << std::endl;
+      // Checked on the vector we are handed, before it is read or replaced : sharing the
+      // storage is only legal if Gread and the B block have exactly the same entries. A
+      // mismatch means an interface dof is reachable from several neighbours, and the copy
+      // below would already be an over-read.
+      {
+        PetscInt inStart, inEnd;
+        VecGetOwnershipRange(Gread, &inStart, &inEnd);
+        if ((size_t)(inEnd - inStart) != (size_t)_BSize * (size_t)_numRhs) {
+          throw gmshfem::common::Exception("MagmaSchurBackend::allocateGread : Gread holds " + std::to_string(inEnd - inStart) +
+                                           " entries but the Schur B block holds " + std::to_string((size_t)_BSize * (size_t)_numRhs) +
+                                           " : they cannot share their storage");
+        }
+      }
       magma_free(_d_X);
-      magma_free(_d_B);
       magma_malloc( (magma_ptr*) &_d_X, _BSize * (size_t)_numRhs * sizeof(Magma_Scalar) );
-      magma_malloc( (magma_ptr*) &_d_B, _BSize * (size_t)_numRhs * sizeof(Magma_Scalar) );
+      // Gread and _d_B hold the same interface unknowns in the same order : the scatter that
+      // used to copy one into the other every iteration was the identity, since _localGsSize
+      // and _BSizes agree domain per domain. So Gread is rebuilt directly on top of _d_B and
+      // the copy disappears. The way back keeps its scatter : _d_X comes out of the batched
+      // solve in local volume dof order, which is NOT the Gread order.
+      //
+      // Careful with the order here : from the second call on, Gread is already backed by
+      // _d_B, so the new buffer has to be filled and swapped in before the old one is freed.
+      Magma_Scalar *newB = nullptr;
+      magma_malloc( (magma_ptr*) &newB, _BSize * (size_t)_numRhs * sizeof(Magma_Scalar) );
       // Use device get array to just do a device-device copy instead of a host-device copy (which is what VecGetArray does)
       PetscScalar *array;
       #ifdef USE_CUDA
@@ -3137,21 +3156,26 @@ namespace gmshddm
       #elif defined(USE_HIP)
       VecHIPGetArray(Gread, &array);
       #endif
-      magmaCopyvectorSafe(_BSize * (size_t)_numRhs, reinterpret_cast< const Magma_Scalar* >(array), _d_B, _queue);
+      magmaCopyvectorSafe(_BSize * (size_t)_numRhs, reinterpret_cast< const Magma_Scalar* >(array), newB, _queue);
       #ifdef USE_CUDA
       VecCUDARestoreArray(Gread, &array);
       #elif defined(USE_HIP)
       VecHIPRestoreArray(Gread, &array);
       #endif
-      // VecDestroy(&Gread);
-      // #ifdef USE_CUDA
-      // VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _BSize * (size_t)_numRhs, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
-      // #elif defined(USE_HIP)
-      // VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _BSize * (size_t)_numRhs, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
-      // #else
-      // // Something is very wrong should warn about it
-      // gmshfem::msg::warning << "CUDA or HIP not detected but GPU backend type is set!" << gmshfem::msg::endl;
-      // #endif
+      // VecDestroy never frees an array handed over by VecCreate*WithArray, so _d_B is still
+      // ours to release once no vector points at it any more.
+      VecDestroy(&Gread);
+      magma_free(_d_B);
+      _d_B = newB;
+      #ifdef USE_CUDA
+      VecCreateMPICUDAWithArray(MPI_COMM_WORLD, 1, _BSize * (size_t)_numRhs, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
+      #elif defined(USE_HIP)
+      VecCreateMPIHIPWithArray(MPI_COMM_WORLD, 1, _BSize * (size_t)_numRhs, PETSC_DECIDE, (PetscScalar*)_d_B, &Gread);
+      #else
+      // Something is very wrong should warn about it
+      gmshfem::msg::warning << "CUDA or HIP not detected but GPU backend type is set!" << gmshfem::msg::endl;
+      #endif
+      _Gread = &Gread;
       gpumemset(_d_X, 0, _BSize * (size_t)_numRhs * sizeof(Magma_Scalar));
 
       _hX_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
@@ -3175,8 +3199,11 @@ namespace gmshddm
       //   magma_cset_pointer( _dB_array, _d_B, _lddb, 0, 0, (size_t)_lddb*(size_t)_numRhs, _numMatrices, _queue );
       // }
 
+      if (_d_X_Petsc) VecDestroy(&_d_X_Petsc);
+      if (_d_B_Petsc) VecDestroy(&_d_B_Petsc);
       #ifdef USE_CUDA
       VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  _BSize * (size_t)_numRhs, (PetscScalar*)_d_X, &_d_X_Petsc);
+      // _d_B_Petsc is now just a sequential view on Gread's own storage, kept for debugging
       VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1,  (size_t)_BSize * (size_t)_numRhs, (PetscScalar*)_d_B, &_d_B_Petsc);
       #endif
       #ifdef USE_HIP
@@ -3185,7 +3212,6 @@ namespace gmshddm
       #endif
 
 
-      std::vector< PetscInt > inputIndices;
       PetscInt rstart, rend;
       VecGetOwnershipRange(Gread, &rstart, &rend);
       PetscInt localSize = rend - rstart;
@@ -3193,21 +3219,6 @@ namespace gmshddm
       // // for (size_t i = 0; i < this->_numMatrices; ++i) {
       // //   std::cout << " - local size (GRead) " << _ids[i] << " : " << _localGsSize[_ids[i]createOutgoingGVolumes] << std::endl;
       // // }
-      IS outIS;
-      ISCreateStride(MPI_COMM_WORLD, localSize, rstart, 1, &outIS);
-      // TODO ADAPT TO MULTI RHS !!!!!
-      size_t currBPos = 0;
-      for (size_t i = 0; i < this->_numMatrices; ++i) {
-        for (size_t j = 0; j < _localGsSize[_ids[i]]; ++j) {
-          inputIndices.push_back(currBPos + j);
-        }
-        currBPos += _BSizes[i];
-      }
-
-      std::cout << " - inputIndices size :  " << inputIndices.size() << std::endl;
-      IS indexIS;
-      ISCreateGeneral(MPI_COMM_WORLD, inputIndices.size(), inputIndices.data(), PETSC_COPY_VALUES, &indexIS);
-      VecScatterCreate(Gread, outIS, _d_B_Petsc, indexIS, &_fromPetscToPadded);
       Vec localGout;
       #ifdef USE_CUDA
       VecCreateSeqCUDA(MPI_COMM_SELF, localSize, &localGout);

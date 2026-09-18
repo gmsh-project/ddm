@@ -1718,6 +1718,14 @@ namespace gmshddm
         if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
           if(_gpuBackend->usesSchur){
+            // With the Schur backends Gread IS the backend's interface RHS buffer, and the
+            // solve above has just overwritten it with its own output. getFinalSolution
+            // rebuilds the interior unknowns from that RHS, so the converged interface
+            // values have to be put back first : replay the exchange that fed this solve.
+            if (_isAlgebraic()) {
+              VecScatterBegin(algebraicHelpers.globalInterfaceScatter, Y, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD);
+              VecScatterEnd(algebraicHelpers.globalInterfaceScatter, Y, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD);
+            }
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolume);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
@@ -1953,6 +1961,23 @@ namespace gmshddm
         if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
           if(_gpuBackend->usesSchur){
+            // Same reason as in the single RHS path : the solve has overwritten superG,
+            // which is the backend's interface RHS buffer, with its own output. Replay the
+            // exchange so getFinalSolution rebuilds the interior from the converged values.
+            // NOTE : only the scatter is replayed, not the whole _fromPetscToAlgebraicMultiRHS,
+            // whose multiplication would write over outgoingGVolumeMat.
+            {
+              PetscInt nCols;
+              MatGetSize(SOL, NULL, &nCols);
+              Vec gAsAVector;
+              const PetscScalar *petscArray;
+              MatDenseGetArrayRead(SOL, &petscArray);
+              VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, nCols * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
+              VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD);
+              VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD);
+              VecDestroy(&gAsAVector);
+              MatDenseRestoreArrayRead(SOL, &petscArray);
+            }
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolumeMat);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
