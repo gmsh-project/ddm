@@ -218,10 +218,10 @@ namespace gmshddm
 
       cudssStatus_t status;
       
-      cudaDataType_t indexType = (std::is_same_v<GmshfemPetscInt, int>) ? CUDA_R_32I : CUDA_R_64I;
-      cudaDataType_t valueType = (std::is_same_v<T_Scalar, std::complex<double>>) ? CUDA_C_64F : CUDA_C_32F;
+      cudssDataType_t indexType = (std::is_same_v<GmshfemPetscInt, int>) ? CUDSS_R_32I : CUDSS_R_64I;
+      cudssDataType_t valueType = (std::is_same_v<T_Scalar, std::complex<double>>) ? CUDSS_C_64F : CUDSS_C_32F;
 
-      status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, valueType, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
+      status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, indexType, valueType, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
       
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to create batch matrix A with status: " + std::to_string(status));
@@ -357,9 +357,9 @@ namespace gmshddm
       cudssStatus_t status;
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
+        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDSS_R_32I, CUDSS_C_64F, CUDSS_LAYOUT_COL_MAJOR);
       } else if (std::is_same_v<T_Scalar, std::complex<float>>) {
-        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDA_R_32I, CUDA_C_32F, CUDSS_LAYOUT_COL_MAJOR);
+        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDSS_R_32I, CUDSS_C_32F, CUDSS_LAYOUT_COL_MAJOR);
       }   
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to create batch matrix X with status: " + std::to_string(status));
