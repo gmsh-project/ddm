@@ -75,6 +75,10 @@ namespace gmshddm
         size_t _requiredMemory = 0;
         bool profile = true; // Stupid but to test only
 
+        // Enable cuDSS hybrid memory mode (device + host) to allow for larger problems than the device memory limit. The device memory limit can be set with _hybridDeviceLimitBytes, or if it is negative, cuDSS will use its internal heuristic to determine the limit.
+        bool _hybridMemoryMode = false;
+        long long _hybridDeviceLimitBytes = -1; // < 0 : let cuDSS use its internal heuristic
+
         #ifdef HAVE_CUDSS
         cudssHandle_t _cudssHandle;
         cudaStream_t _stream;
