@@ -9,6 +9,8 @@
 #include <limits>
 #include <petsc.h>
 #include <chrono>
+#include <cstdlib>
+#include <cstdint>
 
 // Host RAM usage of this process, mirroring the accounting used in MagmaSchurBackend.
 // Kept in an anonymous namespace : MagmaSchurBackend.cpp defines the same helper and both
@@ -114,7 +116,39 @@ namespace gmshddm
 
       // int _irNsteps = 10; // debug la précision en float avec cuDSS
       // cudssConfigSet(_solverConfig, CUDSS_CONFIG_IR_N_STEPS, &_irNsteps, sizeof(_irNsteps));
-      
+
+      // Enable hybrid memory mode if the environment variable GMSHDDM_CUDSS_HYBRID is set to a non-zero value. This allows cuDSS to use both device and host memory, which can be useful for larger problems that exceed the device memory limit.
+      if(const char *e = std::getenv("GMSHDDM_CUDSS_HYBRID")) {
+        _hybridMemoryMode = (std::atoi(e) != 0);
+      }
+
+      if(_hybridMemoryMode) {
+        int hybridOn = 1;
+        status = cudssConfigSet(_solverConfig, CUDSS_CONFIG_HYBRID_MEMORY_MODE, &hybridOn, sizeof(hybridOn));
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to enable hybrid memory mode with status: " + std::to_string(status));
+        }
+
+        // Optional hard cap on what cuDSS may use on the device, in GB. Left unset, cuDSS
+        // picks a limit from the GPU properties -- its own docs warn that heuristic can
+        // underestimate driver overhead, so set it explicitly when sharing a GPU between ranks.
+        if(const char *e = std::getenv("GMSHDDM_CUDSS_HYBRID_DEVICE_LIMIT_GB")) {
+          const double gb = std::atof(e);
+          if(gb > 0.0) {
+            _hybridDeviceLimitBytes = static_cast<long long>(gb * 1024.0 * 1024.0 * 1024.0);
+          }
+        }
+
+        std::cout << "Rank " << _MPI_RANK << " : cuDSS hybrid memory mode ENABLED";
+        if(_hybridDeviceLimitBytes > 0) {
+          std::cout << " (device memory limit : " << _hybridDeviceLimitBytes / (1024.0 * 1024.0 * 1024.0) << " GB)";
+        }
+        else {
+          std::cout << " (device memory limit : cuDSS internal heuristic)";
+        }
+        std::cout << std::endl;
+      }
+
       #endif // HAVE_CUDSS
     }
 
@@ -579,6 +613,34 @@ namespace gmshddm
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
       }
       std::cout << "cuDSSBackend::factAndSolve : Analysis phase executed" << std::endl;
+
+      // The hybrid device memory limit has to land between analysis and factorization : the
+      // minimum is only known once the analysis has decided the factor structure.
+      if(_hybridMemoryMode) {
+        int64_t deviceMemoryMin = 0;
+        size_t sizeWritten = 0;
+        status = cudssDataGet(_cudssHandle, _solverData, CUDSS_DATA_HYBRID_DEVICE_MEMORY_MIN, &deviceMemoryMin, sizeof(deviceMemoryMin), &sizeWritten);
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to query the hybrid minimum device memory with status: " + std::to_string(status));
+        }
+        std::cout << "cuDSSBackend::factAndSolve : hybrid mode needs at least " << deviceMemoryMin / (1024.0 * 1024.0) << " MiB of device memory" << std::endl;
+
+        if(_hybridDeviceLimitBytes > 0) {
+          // This covers cuDSS's whole device footprint, not just the factors, so a limit under
+          // the reported minimum cannot be honoured : raise it instead of failing in the kernel.
+          if(_hybridDeviceLimitBytes < deviceMemoryMin) {
+            std::cout << "cuDSSBackend::factAndSolve : requested hybrid limit of " << _hybridDeviceLimitBytes / (1024.0 * 1024.0)
+                      << " MiB is below the required minimum, raising it to the minimum" << std::endl;
+            _hybridDeviceLimitBytes = deviceMemoryMin;
+          }
+          int64_t limit = _hybridDeviceLimitBytes;
+          status = cudssConfigSet(_solverConfig, CUDSS_CONFIG_HYBRID_DEVICE_MEMORY_LIMIT, &limit, sizeof(limit));
+          if (status != CUDSS_STATUS_SUCCESS) {
+            throw gmshfem::common::Exception("cuDSS failed to set the hybrid device memory limit with status: " + std::to_string(status));
+          }
+        }
+      }
+
       status = cudssExecute(_cudssHandle, CUDSS_PHASE_FACTORIZATION, _solverConfig, _solverData, _A, _X, _X);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
