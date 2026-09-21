@@ -473,11 +473,15 @@ namespace gmshddm
 
       magma_imalloc_cpu(&_h_a, _numMatrices);
       magma_imalloc_cpu(&_h_b, _numMatrices);
+      // Array without 0 in the sizes since METIC can SOMETIMES do it (but the solution is still correct so)
+      magma_imalloc_cpu(&_h_lda, _numMatrices);
+      magma_imalloc_cpu(&_h_ldb, _numMatrices);
 
       for (size_t i = 0; i < _numMatrices; i++){
         _AsqrdElemsStartPos.push_back(_AsqrdElems);
         _ASizes.push_back(indices[_ids[i]]);
         _h_a[i] = _ASizes[i];
+        _h_lda[i] = std::max<magma_int_t>(1, _h_a[i]);
         _ASize += indices[_ids[i]];
         _AsqrdElems += _ASizes[i] * _ASizes[i];
       }
@@ -495,6 +499,7 @@ namespace gmshddm
         _BsqrdElems += _BSizes[i] * _BSizes[i];
         _ABElems += _ASizes[i] * _BSizes[i];
         _h_b[i] = _BSizes[i];
+        _h_ldb[i] = std::max<magma_int_t>(1, _h_b[i]);
         _BSize += matSize1 - indices[_ids[i]];
       }
 
@@ -548,10 +553,14 @@ namespace gmshddm
         _hX_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
 
         magma_imalloc(&_d_a, _numMatrices + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+        magma_imalloc(&_d_lda, _numMatrices + 1);
         magma_imalloc(&_d_b, _numMatrices + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+        magma_imalloc(&_d_ldb, _numMatrices + 1);
 
         magmaSetvectorSafe(_numMatrices, _h_a, _d_a, _queue);
+        magmaSetvectorSafe(_numMatrices, _h_lda, _d_lda, _queue);
         magmaSetvectorSafe(_numMatrices, _h_b, _d_b, _queue);
+        magmaSetvectorSafe(_numMatrices, _h_ldb, _d_ldb, _queue);
 
         _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)_AsqrdElems);
         _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ABElems);
@@ -620,7 +629,7 @@ namespace gmshddm
 
           //magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
           //magma_zset_pointer( _dX_array, _d_X, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
-          magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_a, _d_info_array, _numMatrices, _queue);
+          magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, _numMatrices, _queue);
           //magma_zgetmatrix(this->_lda, this->_lda*_numMatrices, _d_A, this->_ldda, _h_A, this->_lda, _queue); // h_A has Alu
           //magma_zprint_gpu(this->_ldda, this->_lda*_numMatrices, _d_A, this->_ldda, _queue);
           //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
@@ -631,7 +640,7 @@ namespace gmshddm
           //magma_cprint_gpu(_AsqrdElems, 1, _d_A, _AsqrdElems, _queue);
           //magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
           
-          magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_a, _d_info_array, _numMatrices, _queue);
+          magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, _numMatrices, _queue);
           //magma_cgetmatrix(this->_lda, this->_lda*_numMatrices, _d_A, this->_ldda, _h_A, this->_lda, _queue); // h_A has Alu
           //magma_cprint_gpu(_AsqrdElems, 1, _d_A, _AsqrdElems, _queue);
 
@@ -1102,7 +1111,7 @@ namespace gmshddm
           // magma_zsetmatrix( this->_lda, _ldb*_numMatrices, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
           // magma_zset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, _numMatrices, _queue );
           
-          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_a, _d_Mult_array, _d_a, _d_info_array, this->_numMatrices, _queue);
+          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, this->_numMatrices, _queue);
           // OK
           //magma_zgetmatrix(this->_lda, (size_t)_ldb*(size_t)_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
 
@@ -1110,7 +1119,7 @@ namespace gmshddm
           // magmablas_claset(MagmaFull, this->_ldda, _ldb*_numMatrices, MAGMA_C_MAKE(0.0,0.0), MAGMA_C_MAKE(0.0,0.0), _d_Mult, this->_ldda, _queue);
           // magma_csetmatrix( this->_lda, _ldb*_numMatrices, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
           // magma_cset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, _numMatrices, _queue );
-          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_a, _d_Mult_array, _d_a, _d_info_array, this->_numMatrices ,_queue);
+          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, this->_numMatrices, _queue);
           //magma_cgetmatrix(this->_lda, (size_t)_ldb*(size_t)_numMatrices, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
 
         } else if constexpr(std::is_same_v<T_Scalar, double>) {
@@ -1340,12 +1349,12 @@ namespace gmshddm
           // magma_zsetmatrix( this->_ldb, this->_ldb*_numMatrices, _h_D, this->_ldb, _d_D, this->_lddb, _queue );
           // magma_zset_pointer( _dD_array, _d_D, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
 
-          magma_zgetrf_nopiv_vbatched( _d_b, _d_b, _dD_array, _d_b, _d_info_array, _numMatrices, _queue);
+          magma_zgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, _numMatrices, _queue);
 
           magmaGetvectorSafe(_BsqrdElems, _d_D, _h_D, _queue);
           //magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_D, this->_lddb, _h_D, this->_ldb, _queue); // h_A has Alu
           
-          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_b, _dA_array,_d_b, _d_info_array, this->_numMatrices ,_queue);
+          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_ldb, _dA_array, _d_ldb, _d_info_array, this->_numMatrices, _queue);
           magmaScalRealSafe(_BsqrdElems, -1.0, _d_A, _queue);
           magma_free(_d_D);
           
@@ -1370,12 +1379,12 @@ namespace gmshddm
           // magma_zsetmatrix( this->_ldb, this->_ldb*_numMatrices, _h_D, this->_ldb, _d_D, this->_lddb, _queue );
           // magma_zset_pointer( _dD_array, _d_D, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
 
-          magma_cgetrf_nopiv_vbatched( _d_b, _d_b, _dD_array, _d_b, _d_info_array, _numMatrices, _queue);
+          magma_cgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, _numMatrices, _queue);
 
           magmaGetvectorSafe(_BsqrdElems, _d_D, _h_D, _queue);
           //magma_zgetmatrix(this->_ldb, this->_ldb*_numMatrices, _d_D, this->_lddb, _h_D, this->_ldb, _queue); // h_A has Alu
           
-          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_b, _dA_array, _d_b, _d_info_array, this->_numMatrices ,_queue);
+          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_ldb, _dA_array, _d_ldb, _d_info_array, this->_numMatrices, _queue);
           magmaScalRealSafe(_BsqrdElems, -1.0, _d_A, _queue);
           magma_free(_d_D);
           magma_free(_dD_array);
@@ -2027,7 +2036,7 @@ namespace gmshddm
           magmaSetvectorSafe(_numMatrices, _hA_inv_array, _dA_inv_array, _queue);
           //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
           
-          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_inv_array, _d_a, _dgin_array, _d_a, _d_info_array, this->_numMatrices ,_queue);
+          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_inv_array, _d_lda, _dgin_array, _d_lda, _d_info_array, this->_numMatrices, _queue);
           //magma_zgesv_nopiv_batched(_ASize, _numRhs, _dA_inv_array, this->_ldda, _dgin_array, this->_ldda, _d_info_array, this->_numMatrices,_queue);
           magma_free(_d_A_inv);
           
@@ -2067,7 +2076,7 @@ namespace gmshddm
           //magma_zsetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
           free(_h_M12);
           //magma_zset_pointer( _dM12_array, _d_M12, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
-          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_inv_array, _d_b, _dM12_array, _d_b, _d_info_array, this->_numMatrices ,_queue);
+          magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_inv_array, _d_ldb, _dM12_array, _d_ldb, _d_info_array, this->_numMatrices, _queue);
           magma_free(_d_D_inv);
 
           magmablas_zgemm_vbatched(
@@ -2116,7 +2125,7 @@ namespace gmshddm
           magmaSetvectorSafe(_numMatrices, _hA_inv_array, _dA_inv_array, _queue);
           //magma_zset_pointer( _dA_inv_array, _d_A_inv, this->_ldda, 0, 0, this->_ldda*this->_lda, _numMatrices, _queue );
           
-          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_inv_array, _d_a, _dgin_array, _d_a, _d_info_array, this->_numMatrices ,_queue);
+          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_inv_array, _d_lda, _dgin_array, _d_lda, _d_info_array, this->_numMatrices, _queue);
           //magma_zgesv_nopiv_batched(_ASize, _numRhs, _dA_inv_array, this->_ldda, _dgin_array, this->_ldda, _d_info_array, this->_numMatrices,_queue);
           magma_free(_d_A_inv);
           
@@ -2156,7 +2165,7 @@ namespace gmshddm
           free(_h_M12);
           
           //magma_zset_pointer( _dM12_array, _d_M12, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
-          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_inv_array, _d_b, _dM12_array, _d_b, _d_info_array, this->_numMatrices ,_queue);
+          magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_inv_array, _d_ldb, _dM12_array, _d_ldb, _d_info_array, this->_numMatrices, _queue);
           magma_free(_d_D_inv);
 
           magmablas_cgemm_vbatched(
@@ -2368,11 +2377,15 @@ namespace gmshddm
           magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
 
           magma_imalloc(&_d_a, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+          magma_imalloc(&_d_lda, currBatchSize + 1);
           magma_imalloc(&_d_b, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+          magma_imalloc(&_d_ldb, currBatchSize + 1);
           magma_imalloc(&_d_nrhs, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
 
           magmaSetvectorSafe(currBatchSize, _h_a + batch_start, _d_a, _queue);
+          magmaSetvectorSafe(currBatchSize, _h_lda + batch_start, _d_lda, _queue);
           magmaSetvectorSafe(currBatchSize, _h_b + batch_start, _d_b, _queue);
+          magmaSetvectorSafe(currBatchSize, _h_ldb + batch_start, _d_ldb, _queue);
           magmaSetvectorSafe(currBatchSize, _h_nrhs + batch_start, _d_nrhs, _queue);
 
           magma_free(_dgin_array);
@@ -2387,11 +2400,11 @@ namespace gmshddm
           magmaSetvectorSafe(currBatchSize, _hgin_array, _dgin_array, _queue);
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-            magma_zgetrf_nopiv_vbatched( _d_a, _d_a, _dA_array, _d_a, _d_info_array, currBatchSize ,_queue);
-            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_a, _dgin_array, _d_a, _d_info_array, currBatchSize ,_queue);
+            magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
+            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_lda, _dgin_array, _d_lda, _d_info_array, currBatchSize, _queue);
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-            magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_a, _d_info_array, currBatchSize, _queue);
-            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_a, _dgin_array, _d_a, _d_info_array, currBatchSize ,_queue);
+            magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
+            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_lda, _dgin_array, _d_lda, _d_info_array, currBatchSize, _queue);
           } else if constexpr(std::is_same_v<T_Scalar, double>) {
             //
           } else {
@@ -2465,7 +2478,7 @@ namespace gmshddm
             //magma_zset_pointer( _dB_array, _d_B, this->_ldda, 0, 0, this->_ldda*_ldb, currBatchSize, _queue );
 
             //magmablas_zgemm_batched(MagmaNoTrans, MagmaNoTrans, _ASize, _BSize, _ASize, MAGMA_Z_MAKE(1.0,0.0), _dA_array, this->_ldda, _d_Mult_array, this->_ldda, MAGMA_Z_MAKE(0.0,0.0),  _dB_array, this->_ldda, currBatchSize, _queue);
-            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_a, _d_Mult_array, _d_a, _d_info_array, currBatchSize ,_queue);
+            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, currBatchSize, _queue);
             // OK
             // This is A^-1 * P -> I'll have to recompute it at the end ? Bruh
             //magma_zgetmatrix(this->_lda, (size_t)_ldb*(size_t)currBatchSize, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
@@ -2474,7 +2487,7 @@ namespace gmshddm
             // magmablas_claset(MagmaFull, this->_ldda, (size_t)this->_ldb * (size_t)currBatchSize, MAGMA_C_MAKE(0.0, 0.0), MAGMA_C_MAKE(0.0, 0.0), _d_Mult, this->_ldda, _queue);
             // magma_csetmatrix( this->_lda, _ldb*currBatchSize, _h_Mult, this->_lda, _d_Mult, this->_ldda, _queue );
             // magma_cset_pointer( _d_Mult_array, _d_Mult, this->_ldda, 0, 0, this->_ldda*_ldb, currBatchSize, _queue );
-            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_a, _d_Mult_array, _d_a, _d_info_array, currBatchSize ,_queue);
+            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, currBatchSize, _queue);
             //magma_cgetmatrix(this->_lda, (size_t)_ldb*(size_t)currBatchSize, _d_Mult, this->_ldda, _h_Mult, this->_lda, _queue);
 
           } else if constexpr(std::is_same_v<T_Scalar, double>) {
@@ -2593,8 +2606,8 @@ namespace gmshddm
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
 
-            magma_zgetrf_nopiv_vbatched( _d_b, _d_b, _dD_array, _d_b, _d_info_array, currBatchSize ,_queue);
-            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_array, _d_b, _dM12_array, _d_b, _d_info_array, currBatchSize ,_queue);
+            magma_zgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, currBatchSize, _queue);
+            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_array, _d_ldb, _dM12_array, _d_ldb, _d_info_array, currBatchSize, _queue);
 
             magma_free(_d_D);
             _hX_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
@@ -2617,8 +2630,8 @@ namespace gmshddm
 
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
             
-            magma_cgetrf_nopiv_vbatched( _d_b, _d_b, _dD_array, _d_b, _d_info_array, currBatchSize ,_queue);
-            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_array, _d_b, _dM12_array, _d_b, _d_info_array, currBatchSize ,_queue);
+            magma_cgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, currBatchSize, _queue);
+            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_array, _d_ldb, _dM12_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             
             magma_free(_d_D);
             
@@ -2861,9 +2874,9 @@ namespace gmshddm
             }
             magmaSetvectorSafe(currBatchSize, _hD_array, _dD_array, _queue);
 
-            magma_zgetrf_nopiv_vbatched( _d_b, _d_b, _dD_array, _d_b, _d_info_array, currBatchSize, _queue);
+            magma_zgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             //magma_zgetmatrix(this->_ldb, this->_ldb*currBatchSize, _d_D, this->_lddb, _h_D_inv + batch_start * this->_ldb * this->_ldb, this->_ldb, _queue); // h_A has Alu
-            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_b, _dA_array, _d_b, _d_info_array, currBatchSize ,_queue);
+            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_ldb, _dA_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             magmaScalRealSafe(_BsqrdElemsBP[batch_num], -1.0, _d_A, _queue);
             magma_free(_d_D);
             
@@ -2885,10 +2898,10 @@ namespace gmshddm
             }
             magmaSetvectorSafe(currBatchSize, _hD_array, _dD_array, _queue);
 
-            magma_cgetrf_nopiv_vbatched( _d_b, _d_b, _dD_array, _d_b, _d_info_array, currBatchSize, _queue);
+            magma_cgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             //magma_zgetmatrix(this->_ldb, this->_ldb*currBatchSize, _d_D, this->_lddb, _h_D_inv + batch_start * this->_ldb * this->_ldb, this->_ldb, _queue); // h_A has Alu
 
-            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_b, _dA_array, _d_b, _d_info_array, currBatchSize ,_queue);
+            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_ldb, _dA_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             magmaScalRealSafe(_BsqrdElemsBP[batch_num], -1.0, _d_A, _queue);
             magma_free(_d_D);
           } else if constexpr(std::is_same_v<T_Scalar, double>) {
@@ -2923,7 +2936,9 @@ namespace gmshddm
           free(_hA_array);
           magma_free(_dM12_array); // allocated again for the Schur gemm, was never released
           magma_free(_d_a);
+          magma_free(_d_lda);
           magma_free(_d_b);
+          magma_free(_d_ldb);
           free(_h_Mult_array);
           free(_hX_array);
           free(_hE_array);
@@ -2957,10 +2972,14 @@ namespace gmshddm
         magmaSetvectorSafe(_numMatrices, _hX_array, _dX_array, _queue);
         
         magma_imalloc(&_d_a, _numMatrices + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+        magma_imalloc(&_d_lda, _numMatrices + 1);
         magma_imalloc(&_d_b, _numMatrices + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+        magma_imalloc(&_d_ldb, _numMatrices + 1);
         magma_imalloc(&_d_nrhs, _numMatrices + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
         magmaSetvectorSafe(_numMatrices, _h_a, _d_a, _queue);
+        magmaSetvectorSafe(_numMatrices, _h_lda, _d_lda, _queue);
         magmaSetvectorSafe(_numMatrices, _h_b, _d_b, _queue);
+        magmaSetvectorSafe(_numMatrices, _h_ldb, _d_ldb, _queue);
         magmaSetvectorSafe(_numMatrices, _h_nrhs, _d_nrhs, _queue);
 
         if (_streamComplement) {
@@ -3345,10 +3364,14 @@ namespace gmshddm
           currBatchSize = _preproBatchSizes[batch_num];
 
           magma_imalloc(&_d_a, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+          magma_imalloc(&_d_lda, currBatchSize + 1);
           magma_imalloc(&_d_b, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+          magma_imalloc(&_d_ldb, currBatchSize + 1);
 
           magmaSetvectorSafe(currBatchSize, _h_a + batch_start, _d_a, _queue);
+          magmaSetvectorSafe(currBatchSize, _h_lda + batch_start, _d_lda, _queue);
           magmaSetvectorSafe(currBatchSize, _h_b + batch_start, _d_b, _queue);
+          magmaSetvectorSafe(currBatchSize, _h_ldb + batch_start, _d_ldb, _queue);
           
           batch_end = batch_start + _preproBatchSizes[batch_num];
           std::cout << "Processing finalSolution batch " << batch_num + 1 << " / " << _numberOfPreproBatches << " (matrices " << batch_start << " to " << batch_end - 1 << ")" << std::endl;
@@ -3490,8 +3513,8 @@ namespace gmshddm
           }
           
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-            magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_a, _d_info_array, currBatchSize, _queue);
-            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_a, _d_Mult_array, _d_a, _d_info_array, currBatchSize, _queue);
+            magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
+            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, currBatchSize, _queue);
             magma_free(_dA_array);
             magma_free(_d_A);
             magma_malloc( (magma_ptr*) &_d_A, _ASizesBP[batch_num]*_numRhs*sizeof(Magma_Scalar) );
@@ -3505,8 +3528,8 @@ namespace gmshddm
             magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
             magmablas_zgemm_vbatched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _d_b, MAGMA_Z_MAKE(-1.0, 0.0), _d_Mult_array, _d_a, _dB_array, _d_b, MAGMA_Z_MAKE(0.0, 0.0), _dA_array, _d_a, currBatchSize, _queue);
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-            magma_cgetrf_nopiv_vbatched( _d_a, _d_a, _dA_array, _d_a, _d_info_array, currBatchSize, _queue);
-            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_a, _d_Mult_array, _d_a, _d_info_array, currBatchSize, _queue);
+            magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
+            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, currBatchSize, _queue);
             magma_free(_dA_array);
             magma_free(_d_A);
             magma_malloc( (magma_ptr*) &_d_A, _ASizesBP[batch_num]*_numRhs*sizeof(Magma_Scalar) );
@@ -3532,7 +3555,9 @@ namespace gmshddm
           magma_free(_dA_array);
           magma_free(_d_Mult_array);
           magma_free(_d_a);
+          magma_free(_d_lda);
           magma_free(_d_b);
+          magma_free(_d_ldb);
         }
         free(_hB_array);
         magma_malloc( (void**) &_dB_array,    _numMatrices * sizeof(Magma_Scalar*) );
