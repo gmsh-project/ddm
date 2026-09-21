@@ -1065,8 +1065,8 @@ namespace gmshddm
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
-                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
-                      gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
+                      //gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
+                      //gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
@@ -1079,8 +1079,8 @@ namespace gmshddm
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
-                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
-                      gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
+                      //gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
+                      //gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
