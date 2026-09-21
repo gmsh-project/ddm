@@ -6,6 +6,8 @@
 #include <sys/stat.h>
 #include <chrono>
 #include <memory>
+#include <string>
+#include <vector>
 #include <mpi.h>
 
 #include <gmshddm/Formulation.h>
@@ -146,10 +148,48 @@ int main(int argc, char **argv)
 
   auto rank = mpi::getMPIRank();
 
+  // Partitioned files are distributed according to the number of MPI processes,
+  // so it must be part of the name to avoid reloading a mesh made for another -np
+  const int mpiSize = mpi::getMPISize();
+  if(!fullMesh)
+    meshName += "_np" + std::to_string(mpiSize);
+
   if(loadMesh) {
-    mustGenerate = false;
-    if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
+    std::string base = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order);
+    int found = 1;
+    if(rank == 0) {
+      std::vector< std::string > missing;
+      if(fullMesh) {
+        if(stat((base + ".msh").c_str(), &sb) != 0)
+          missing.push_back(base + ".msh (full mesh)");
+      }
+      else {
+        for(int i = 0; i < mpiSize; ++i) {
+          std::string file = base + "_rank" + std::to_string(i) + ".msh";
+          if(stat(file.c_str(), &sb) != 0)
+            missing.push_back(file + " (rank " + std::to_string(i) + ")");
+        }
+      }
+      found = missing.empty();
+
+      if(found) {
+        gmshfem::msg::info << "Loading " << (fullMesh ? "full mesh " : "partitioned mesh ") << base
+                           << (fullMesh ? ".msh" : "_rank*.msh (" + std::to_string(mpiSize) + " files)") << gmshfem::msg::endl;
+      }
+      else {
+        gmshfem::msg::warning << "Cannot load mesh: " << missing.size() << " file(s) missing:" << gmshfem::msg::endl;
+        for(const auto &m : missing)
+          gmshfem::msg::warning << "  - " << m << gmshfem::msg::endl;
+        gmshfem::msg::warning << "The mesh will be regenerated" << gmshfem::msg::endl;
+      }
+    }
+    MPI_Bcast(&found, 1, MPI_INT, 0, MPI_COMM_WORLD); // rank 0 decides for everyone
+    mustGenerate = !found;
   }
+  else if(rank == 0) {
+    gmshfem::msg::info << "loadmesh = 0: the mesh will be generated" << gmshfem::msg::endl;
+  }
+
 
   gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
   gmshddm::common::Options::instance()->nDom = nDom;
