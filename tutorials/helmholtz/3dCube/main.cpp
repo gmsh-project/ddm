@@ -55,7 +55,6 @@ int main(int argc, char **argv)
   int order = 1;
   int gpumres = 1;
   int sparseMult = 1;
-  int loadmesh = 0;
   int savesolution = 1;
   int fullmesh = 0;
   std::string iopath = ".";
@@ -143,8 +142,8 @@ int main(int argc, char **argv)
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
   
-  gmshDdm.userDefinedParameter(loadmesh, "loadmesh");
-  bool loadMesh = (loadmesh != 0);
+  bool loadMesh = false;
+  gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
 
   auto rank = mpi::getMPIRank();
 
@@ -187,7 +186,7 @@ int main(int argc, char **argv)
     mustGenerate = !found;
   }
   else if(rank == 0) {
-    gmshfem::msg::info << "loadmesh = 0: the mesh will be generated" << gmshfem::msg::endl;
+    gmshfem::msg::info << "loadMesh = 0: the mesh will be generated" << gmshfem::msg::endl;
   }
 
 
