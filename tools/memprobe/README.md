@@ -149,3 +149,45 @@ rank count — on a multi-APU node the per-NUMA rows are what tell you whether t
 division lands anywhere near one device's share. If the summary warns that the
 rank and the GPU are on different NUMA domains, bind the rank and rerun; first
 touch would otherwise place the staging arrays in the wrong memory.
+
+---
+
+# memcg_gpu_probe
+
+A second, narrower probe, for one question the removal of the NUMA path raised:
+**does cgroup v2 `memory.current` charge GPU-side allocations to your job the same
+way it charges ordinary CPU memory?** If it does, then
+
+```
+Available = Total_budget - memory.current
+```
+
+is a single authoritative counter and the planner needs neither `hipMemGetInfo`
+nor `/proc/meminfo` nor an application-side staging counter on the unified path.
+
+It allocates `size_mb` (default 2048) six ways and prints, against the allocation
+size, the delta in `memory.current`, in `hipMemGetInfo` used, and in `VmRSS`, plus
+the same after `free()`:
+
+| # | allocation | first touch | question it answers |
+|---|---|---|---|
+| 1 | `malloc` | CPU (`memset`) | reference — must move `memory.current` |
+| 2 | `malloc` | GPU kernel (HMM) | does a demand-faulted page get charged? (skipped if `pageableMemoryAccess=0`) |
+| 3 | `hipMalloc` | GPU kernel | **the decisive one** — device BOs are what `magma_malloc` / `_d_A` / `_d_Schur` are |
+| 4 | `hipHostMalloc` | GPU kernel | coherent/pinned host |
+| 5 | `hipMallocManaged` | GPU kernel | lazily migrated |
+| 6 | `hipMallocManaged` | `hipMemPrefetchAsync` | eager commit |
+
+The banner also reports the cgroup path, `memory.max` / `.peak`, the `anon` vs
+`file` (reclaimable cache) split of `memory.stat`, and the process count in the
+cgroup — which says whether `memory.current` is per-rank (scale `Total_budget`
+down) or already aggregates the job.
+
+```sh
+./build.sh                       # builds memcg_gpu_probe alongside memprobe (hipcc only)
+HSA_XNACK=1 ./memcg_gpu_probe 8
+HSA_XNACK=0 ./memcg_gpu_probe 8
+```
+
+**If test 3 moves `memory.current` by ~8 GiB, the formula is sound.** If it does
+not, `memory.current` misses device BOs and you still have to track them yourself.

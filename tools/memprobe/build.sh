@@ -50,8 +50,18 @@ case "$BACKEND" in
 esac
 
 echo "built ./memprobe  (backend: $BACKEND)"
+
+# memcg_gpu_probe: HIP-only, no MAGMA. Does cgroup memory.current track GPU-side
+# allocations the way it tracks CPU memory? Only built when hipcc is the backend.
+if [ "$BACKEND" = hip ]; then
+  hipcc -O2 -std=c++17 --offload-arch=gfx942 -o memcg_gpu_probe memcg_gpu_probe.cpp
+  echo "built ./memcg_gpu_probe"
+fi
+
 echo
-echo "Run it under each configuration you care about:"
+echo "Run them under each configuration you care about:"
 echo "  ./memprobe 8"
 echo "  HSA_XNACK=1 ./memprobe 8"
 echo "  HSA_XNACK=0 ./memprobe 8"
+echo "  HSA_XNACK=1 ./memcg_gpu_probe 8"
+echo "  HSA_XNACK=0 ./memcg_gpu_probe 8"
