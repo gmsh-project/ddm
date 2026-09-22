@@ -19,7 +19,6 @@ namespace gmshddm
     {
       #ifdef HAVE_MAGMA
       _MPI_RANK = MPI_RANK;
-      _totalNDom = 0;
       PetscDevice _device;
 #ifdef USE_CUDA
       PetscDeviceCreate(PETSC_DEVICE_CUDA, PETSC_DECIDE, &_device);
@@ -53,16 +52,14 @@ namespace gmshddm
       #ifdef HAVE_MAGMA
       magma_free( _d_A );
       magma_free( _d_B );
-      //magma_free( _d_Mult );
-      magma_free_cpu( _ipiv );
-      magma_free( _d_ipiv );
       magma_free( _d_info_array );
+      magma_free( _d_n );
+      magma_free( _d_ldn );
+      magma_free( _d_nrhs );
+      magma_free_cpu( _h_n );
+      magma_free_cpu( _h_ldn );
       magma_free( _dA_array );
-      magma_free( _dB_array );
-      magma_free_cpu( _hB_array );
       magma_free( _dX_array );
-      magma_free( _d_ipiv_array );
-      magma_free( _d_Mult_array );
       magma_finalize();
       delete _ids;
       delete _vectorSize;
@@ -77,12 +74,10 @@ namespace gmshddm
       #else
       gmshfem::common::Timer timer;
       timer.tick();
-      // Since magma need batched methods to have BOTH matrices of the same size AND number of RHS, we need to do some filling (they also need to be square . . .)
-      _paddedMatrixSize = 0; // WITH MPI IT MIGHT NOT BE THE SAME FOR EVERYONE (DON'T KNOW IF IT'S A PROBLEM)
+      // vbatched routines : no padding, each matrix keeps its own size (same layout as MagmaSchurBackend)
       this->_numMatrices = _mats.size();
       _ids = new unsigned[this->_numMatrices];
       _vectorSize = new unsigned[this->_numMatrices];
-      // Get the max square matrix size
       // TODO -> arreter avec le système des _ids et juste faire le même ordre que dans petsc -> Mes doms dans l'ordre croissant
       size_t position = 0;
 
@@ -91,159 +86,90 @@ namespace gmshddm
         position++;
       }
 
-      // size_t _ASize = 0;
+      magma_imalloc_cpu(&_h_n, this->_numMatrices);
+      // MAGMA's getrf/trsm checkers reject ld = 0 (METIS can produce empty partitions)
+      magma_imalloc_cpu(&_h_ldn, this->_numMatrices);
 
-      // for (size_t i = 0; i < this->_numMatrices; i++){
-      //   std::cout << indices[i] << " ";
-      //   if (indices[i] > _ASize) {
-      //     _ASize = indices[i];
-      //   }
-      // }
-
-      // std::cout << " - A size :  " << _ASize << std::endl;
-
+      size_t maxN = 0;
+      this->gflops = 0;
       for (size_t i = 0; i < this->_numMatrices; i++){
-        auto matrix = _mats[_ids[i]];
-        // if (i == 0)
-        //   MatView(matrix.getPetsc(), PETSC_VIEWER_STDOUT_SELF);
+        auto &matrix = _mats[_ids[i]];
         _vectorSize[i] = matrix.size(1); // Pur pari (c'est des matrices carrées sale poire de Roland)
-        //std::cout << " - Matrix size :  " << _vectorSize[i] << std::endl;
-        if (matrix.size(0) > (unsigned long long)_paddedMatrixSize) {
-          _paddedMatrixSize = matrix.size(0);
-          _ASizes.push_back(matrix.size(0)); // Attention ici ASize c'est le Asize + Bsize de Schur j'ai choisis des noms de merde
-        } else if (matrix.size(1) > (unsigned long long)_paddedMatrixSize) {
-          _paddedMatrixSize = matrix.size(1);
-          _ASizes.push_back(matrix.size(1));
-        }
+        _h_n[i] = matrix.size(0);
+        _h_ldn[i] = std::max<magma_int_t>(1, _h_n[i]);
+        _nStartPos.push_back(_nTotal);
+        _AStartPos.push_back(_AElems);
+        _nTotal += _h_n[i];
+        _AElems += (size_t)_h_n[i] * (size_t)_h_n[i];
+        maxN = std::max<size_t>(maxN, _h_n[i]);
+        this->gflops += ( FLOPS_ZGETRS( _h_n[i], 1 ) ) / 1e9;
       }
 
-      std::cout << " - padded size :  " << _paddedMatrixSize << std::endl;
-      
-      this->_lda = _paddedMatrixSize;
-      this->_ldda = magma_roundup(_paddedMatrixSize, 32);
+      std::cout << " - max size : " << maxN << " mean size : " << (this->_numMatrices ? _nTotal / this->_numMatrices : 0) << std::endl;
 
-      _ldx = this->_lda;
-      _lddx = this->_ldda;
+      // Kept for the logs / base class, the batched kernels only use the per matrix sizes
+      this->_lda = maxN;
+      this->_ldda = magma_roundup(maxN, 32);
 
-      this->gflops = ( FLOPS_ZGETRS( _ldx, 1 ) ) / 1e9 * this->_numMatrices;
-
-      // Allocate host memory
-      _sizeA = (size_t)this->_lda*(size_t)this->_lda*(size_t)this->_numMatrices;
-      _sizeIPIV = _paddedMatrixSize*this->_numMatrices;
-      _sizeINFO = this->_numMatrices;
-
-      //Compute the memory requirements for the batched magma routine
-  
       // I consider only 1 rhs per matrix as a initial estimation
-      size_t requiredMemory = this->_ldda * this->_ldda * this->_numMatrices * sizeof(Magma_Scalar) + this->_ldda * this->_numMatrices * sizeof(Magma_Scalar);
+      size_t requiredMemory = _AElems * sizeof(Magma_Scalar) + _nTotal * sizeof(Magma_Scalar);
       this->data = requiredMemory;
-      std::cout << " - Required memory : " << requiredMemory / 1e9 << std::endl;
-      std::cout << " this->_lda : " << this->_lda << " this->_numMatrices : " << this->_numMatrices << std::endl;
-      std::cout << " Size A: " << _sizeA << std::endl;
-      std::cout << " Size of Magma_Scalar : " << sizeof(Magma_Scalar) << std::endl;
+      std::cout << " - Required memory : " << requiredMemory / 1e9 << " (padded would be " << (double)this->_ldda * maxN * this->_numMatrices * sizeof(Magma_Scalar) / 1e9 << ")" << std::endl;
       _requiredMemory += requiredMemory;
-      
-      size_t avaialbeMemory = 0;
-      size_t totalMemory = 0;
-      magma_mem_info(&avaialbeMemory, &totalMemory);
 
-      //exit(0);
-
-      if (requiredMemory > avaialbeMemory) {
-        // TODO : Find a way to handle this case without trowing an exception -> Do multiple batch ?
-        // return false;
+      _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _AElems);
+      if (_h_A == NULL) {
+        throw gmshfem::common::Exception("Failed to allocate memory for h_A");
       }
-      
-      // Allocate host memory (don't use magma_zmalloc_cpu as it is not template agnostic)
-
-      _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeA);
-      
-      //magma_malloc_cpu( (void**) &_h_A, _sizeA*sizeof(Magma_Scalar) );
-      magma_malloc_cpu( (void**) &_ipiv, _sizeIPIV*sizeof(magma_int_t));
 
       // Allocate device memory
-      magma_malloc( (magma_ptr*) &_d_A, (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)this->_numMatrices*(size_t)sizeof(Magma_Scalar) );
-      magma_malloc( (magma_ptr*) &_d_ipiv, (size_t)this->_lda*(size_t)this->_numMatrices*(size_t)sizeof(magma_int_t) );
+      magma_malloc( (magma_ptr*) &_d_A, _AElems*sizeof(Magma_Scalar) );
       magma_malloc( (magma_ptr*) &_d_info_array, this->_numMatrices*sizeof(magma_int_t) );
-
       magma_malloc( (void**) &_dA_array,    this->_numMatrices * sizeof(Magma_Scalar*) );
-      magma_malloc( (void**) &_d_ipiv_array, this->_numMatrices * sizeof(magma_int_t*) );
 
-      void* zeroedA = calloc(sizeof(Magma_Scalar), (size_t)this->_ldda*(size_t)_paddedMatrixSize*(size_t)this->_numMatrices);
-      if (zeroedA == NULL) {
-        throw gmshfem::common::Exception("Failed to allocate memory for zeroedA");
-      }
-      magma_setvector(this->_ldda*_paddedMatrixSize*this->_numMatrices, sizeof(Magma_Scalar), zeroedA, 1, _d_A, 1, _queue);
-      free(zeroedA);
+      magma_imalloc(&_d_n, this->_numMatrices + 1); // vbatched routines write the max in the last slot
+      magma_imalloc(&_d_ldn, this->_numMatrices + 1);
+      magma_setvector(this->_numMatrices, sizeof(magma_int_t), _h_n, 1, _d_n, 1, _queue);
+      magma_setvector(this->_numMatrices, sizeof(magma_int_t), _h_ldn, 1, _d_ldn, 1, _queue);
 
       // Fill the arrays
       size_t nnz = 0;
       for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++){
-        auto id = _ids[matrix_num];
-        auto matrix = _mats[id];
-        auto matrix_ai = matrix.ai();
-        auto matrix_aj = matrix.aj();
-        auto matrix_a = matrix.a();
+        auto &matrix = _mats[_ids[matrix_num]];
+        auto &matrix_ai = matrix.ai();
+        auto &matrix_aj = matrix.aj();
+        auto &matrix_a = matrix.a();
+        Magma_Scalar *A = _h_A + _AStartPos[matrix_num];
+        const size_t ld = _h_n[matrix_num];
         for(long long unsigned i = 0; i < matrix.size(0); ++i) {
           for(long long unsigned j = matrix_ai.at(i); j < matrix_ai.at(i + 1); ++j) {
             // Ligne i Colonne aj[j] Valeur a[j]
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = MAGMA_Z_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
-              nnz++;
+              A[matrix_aj.at(j)*ld + i] = MAGMA_Z_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-              _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = MAGMA_C_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
-              nnz++;
-            } else if constexpr(std::is_same_v<T_Scalar, double>) {
-              _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = matrix_a.at(j);
-              nnz++;
+              A[matrix_aj.at(j)*ld + i] = MAGMA_C_MAKE(matrix_a.at(j).real(), matrix_a.at(j).imag());
             } else {
-              _h_A[matrix_num*this->_lda*this->_lda + matrix_aj.at(j)*this->_lda + i] = matrix_a.at(j);
-              nnz++;
+              A[matrix_aj.at(j)*ld + i] = matrix_a.at(j);
             }
-          } 
-        }
-        // Padd the diagonals that aren't filled with ones
-        if (matrix.size(0) < (long long unsigned)this->_lda) {
-          for (long long unsigned i = matrix.size(0); i < (long long unsigned)this->_lda; ++i) {
-            if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = MAGMA_Z_MAKE(1.0, 1.0);
-              nnz++;
-            } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-              _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = MAGMA_C_MAKE(1.0, 1.0);
-              nnz++;
-            } else if constexpr(std::is_same_v<T_Scalar, double>) {
-              _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = 1.0;
-              nnz++;
-            } else {
-              _h_A[matrix_num*this->_lda*this->_lda + i*this->_lda + i] = 1.0;
-              nnz++;
-            }
+            nnz++;
           }
         }
       }
-      std::cout << " Mean matrix fill : " << static_cast<double>(nnz) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_lda) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
+      std::cout << " Mean matrix fill : " << static_cast<double>(nnz) / static_cast<double>(_AElems) * 100 << " %" << std::endl;
 
-      // Do the funky magma stuff -> Need to do if on template type (awful)
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zsetmatrix( this->_lda, this->_lda*this->_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
-        magma_zset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, this->_numMatrices, _queue );
-      } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_csetmatrix( this->_lda, this->_lda*this->_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
-        magma_cset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, this->_numMatrices, _queue );
-      } else if constexpr(std::is_same_v<T_Scalar, double>) {
-        magma_dsetmatrix( this->_lda, this->_lda*this->_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
-        magma_dset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, this->_numMatrices, _queue );
-      } else {
-        magma_dsetmatrix( this->_lda, this->_lda*this->_numMatrices, _h_A, this->_lda, _d_A, this->_ldda, _queue );
-        magma_dset_pointer( _dA_array, _d_A, this->_ldda, 0, 0, this->_ldda*this->_lda, this->_numMatrices, _queue );
+      magma_setvector(_AElems, sizeof(Magma_Scalar), _h_A, 1, _d_A, 1, _queue);
+      Magma_Scalar **hA_array = (Magma_Scalar **)malloc(this->_numMatrices * sizeof(Magma_Scalar*));
+      for (size_t i = 0; i < this->_numMatrices; i++){
+        hA_array[i] = _d_A + _AStartPos[i];
       }
-      
-      magma_iset_pointer( _d_ipiv_array, _d_ipiv, 1, 0, 0, this->_lda, this->_numMatrices, _queue );
+      magma_setvector(this->_numMatrices, sizeof(Magma_Scalar*), hA_array, 1, _dA_array, 1, _queue);
+      free(hA_array);
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
 
       // h_A will never be used again ! -> we can free it now
       std::cout << "Freeing h_A" << std::endl;
-      magma_free_cpu(_h_A);
+      free(_h_A);
+      _h_A = NULL;
       timer.tock();
 
       size_t internalDofs = 0;
@@ -273,9 +199,9 @@ namespace gmshddm
       std::cout << "Creating outgoing global volumes" << std::endl;
       // Create "Full" PetscMPIVector
       #ifdef USE_CUDA
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, this->_numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _nTotal * _numRhs, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
-      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, this->_numMatrices * _lddx, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _nTotal * _numRhs, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
@@ -283,9 +209,9 @@ namespace gmshddm
       _outgoingGVolumeVec = &outgoingGVolumeVec;
       for (size_t i = 0; i < this->_numMatrices; i++){
         #ifdef USE_CUDA
-        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + _nStartPos[i] * _numRhs, &outgoingGVolumes[_ids[i]]);
         #elif defined(USE_HIP)
-        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + i * _lddx, &outgoingGVolumes[_ids[i]]);
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + _nStartPos[i] * _numRhs, &outgoingGVolumes[_ids[i]]);
         #else
         // Should be even less possible
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
@@ -312,7 +238,7 @@ namespace gmshddm
         const PetscInt* indices;
         ISGetIndices(currentInterface, &indices);
         for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++){
-          interfIndices.push_back(indices[j] + i*_lddx);
+          interfIndices.push_back(indices[j] + _nStartPos[i] * _numRhs);
         }
         ISRestoreIndices(currentInterface, &indices);
 
@@ -349,83 +275,50 @@ namespace gmshddm
       #else
       gmshfem::common::Timer timer;
       timer.tick();
-      _sizeX = _ldx * numRhs * this->_numMatrices;
-      std::cout << " _ldx : " << _ldx << " _lddx : " << _lddx << " numRhs : " << numRhs << " this->_numMatrices : " << this->_numMatrices << std::endl;
-      std::cout << " Size X : " << _sizeX << std::endl;
+      _numRhs = numRhs;
+      _sizeX = _nTotal * numRhs;
+      std::cout << " Size X : " << _sizeX << " numRhs : " << numRhs << " this->_numMatrices : " << this->_numMatrices << std::endl;
       // Allocate host memory
       _sizeB = (unsigned long long)_ldb *(unsigned long long)numRhs * (unsigned long long)this->_numMatrices;
       _h_B = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeB);
       _h_X = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeX);
-      // magma_malloc_cpu( (void**) &_h_X, _sizeX*sizeof(Magma_Scalar) );
-      // magma_malloc_cpu( (void**) &_h_B, _sizeB*sizeof(Magma_Scalar) );
       // Allocate device memory
-      _requiredMemory += _lddx * _paddedMatrixSize * numRhs * this->_numMatrices * sizeof(Magma_Scalar);
-      magma_malloc( (magma_ptr*) &_d_X, _lddx*numRhs*this->_numMatrices*sizeof(Magma_Scalar) );
+      _requiredMemory += _sizeX * sizeof(Magma_Scalar);
+      magma_malloc( (magma_ptr*) &_d_X, _sizeX*sizeof(Magma_Scalar) );
       magma_malloc( (void**) &_dX_array,    this->_numMatrices * sizeof(Magma_Scalar*) );
-      magma_malloc_cpu( (void**) &_hB_array,    this->_numMatrices * sizeof(Magma_Scalar*) );
-      magma_malloc( (void**) &_dB_array,    this->_numMatrices * sizeof(Magma_Scalar*) );
 
-      // Stupid fix I hate everything
-      void* zeroedDX = calloc(sizeof(Magma_Scalar), _lddx*numRhs*this->_numMatrices);
-      if (zeroedDX == NULL) {
-        throw gmshfem::common::Exception("Failed to allocate memory for zeroedDX");
-      }
-      magma_setvector(_lddx*numRhs*this->_numMatrices, sizeof(Magma_Scalar), zeroedDX, 1, _d_X, 1, _queue);
-      free(zeroedDX);
+      magma_imalloc(&_d_nrhs, this->_numMatrices + 1);
+      std::vector<magma_int_t> h_nrhs(this->_numMatrices, numRhs);
+      magma_setvector(this->_numMatrices, sizeof(magma_int_t), h_nrhs.data(), 1, _d_nrhs, 1, _queue);
 
-      void* zeroedDB = calloc(sizeof(Magma_Scalar), _lddb*numRhs*this->_numMatrices);
-      if (zeroedDB == NULL) {
-        throw gmshfem::common::Exception("Failed to allocate memory for zeroedDB");
-      }
-      magma_setvector(_lddb*numRhs*this->_numMatrices, sizeof(Magma_Scalar), zeroedDB, 1, _d_B, 1, _queue);
-      free(zeroedDB);
+      gpumemset(_d_B, 0, (size_t)_lddb*numRhs*this->_numMatrices*sizeof(Magma_Scalar));
 
-      // Fill the arrays
+      // Fill the arrays : column j of matrix i starts at _nStartPos[i] * numRhs + j * n_i
+      Magma_Scalar **hX_array = (Magma_Scalar **)malloc(this->_numMatrices * sizeof(Magma_Scalar*));
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
         PetscInt m, n; // m = number of rows, n = number of columns
-        // M is ldb, N is nrhs
         MatGetSize(matrix, &m, &n);
+        Magma_Scalar *X = _h_X + _nStartPos[i] * numRhs;
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < m; ++k) {
             PetscScalar value;
             MatGetValue(matrix, k, j, &value);
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_Z_MAKE(value.real(), value.imag());
+              X[j*_h_n[i] + k] = MAGMA_Z_MAKE(value.real(), value.imag());
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = MAGMA_C_MAKE(value.real(), value.imag());
-            } else if constexpr(std::is_same_v<T_Scalar, double>) {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = value;
+              X[j*_h_n[i] + k] = MAGMA_C_MAKE(value.real(), value.imag());
             } else {
-              _h_X[i*_ldx*numRhs + j*_ldx + k] = value;
+              X[j*_h_n[i] + k] = value;
             }
           }
         }
+        hX_array[i] = _d_X + _nStartPos[i] * numRhs;
       }
 
-      _numRhs = numRhs;
-
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zsetmatrix( _ldx, _numRhs*this->_numMatrices, _h_X, _ldx, _d_X, _lddx, _queue );
-        magma_zset_pointer( _dX_array, _d_X, _lddx, 0, 0, _lddx*_numRhs, this->_numMatrices, _queue );
-        magma_zsetmatrix( _ldb, _numRhs*this->_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
-        magma_zset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, this->_numMatrices, _queue );
-      } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_csetmatrix( _ldx, _numRhs*this->_numMatrices, _h_X, _ldx, _d_X, _lddx, _queue );
-        magma_cset_pointer( _dX_array, _d_X, _lddx, 0, 0, _lddx*_numRhs, this->_numMatrices, _queue );
-        magma_csetmatrix( _ldb, _numRhs*this->_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
-        magma_cset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, this->_numMatrices, _queue );
-      } else if constexpr(std::is_same_v<T_Scalar, double>) {
-        magma_dsetmatrix( _ldx, _numRhs*this->_numMatrices, _h_X, _ldx, _d_X, _lddx, _queue );
-        magma_dset_pointer( _dX_array, _d_X, _lddx, 0, 0, _lddx*_numRhs, this->_numMatrices, _queue );
-        magma_dsetmatrix( _ldb, _numRhs*this->_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
-        magma_dset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, this->_numMatrices, _queue );
-      } else {
-        magma_ssetmatrix( _ldx, _numRhs*this->_numMatrices, _h_X, _ldx, _d_X, _lddx, _queue );
-        magma_sset_pointer( _dX_array, _d_X, _lddx, 0, 0, _lddx*_numRhs, this->_numMatrices, _queue );
-        magma_ssetmatrix( _ldb, _numRhs*this->_numMatrices, _h_B, _ldb, _d_B, _lddb, _queue );
-        magma_sset_pointer( _dB_array, _d_B, _lddb, 0, 0, _lddb*_numRhs, this->_numMatrices, _queue );
-      }
+      magma_setvector(_sizeX, sizeof(Magma_Scalar), _h_X, 1, _d_X, 1, _queue);
+      magma_setvector(this->_numMatrices, sizeof(Magma_Scalar*), hX_array, 1, _dX_array, 1, _queue);
+      free(hX_array);
       timer.tock();
       gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
@@ -520,15 +413,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       // Fetch array from device
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zgetmatrix( _ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx, _queue );
-      } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_cgetmatrix( _ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx, _queue );
-      } else if constexpr(std::is_same_v<T_Scalar, double>) {
-        magma_dgetmatrix( _ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx, _queue );
-      } else {
-        magma_sgetmatrix( _ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx, _queue );
-      }
+      magma_getvector(_sizeX, sizeof(Magma_Scalar), _d_X, 1, _h_X, 1, _queue);
       
       // Deal with the paddin
       for (size_t i = 0; i < this->_numMatrices; ++i) {
@@ -538,7 +423,8 @@ namespace gmshddm
         VecGetSize(vector, &n);
         VecGetArray(vector, &petscArray);
         for (PetscInt j = 0; j < n; ++j) {
-          petscArray[j] = PetscScalar(_h_X[i*_ldx + j].x, _h_X[i*_ldx + j].y);
+          const Magma_Scalar &v = _h_X[_nStartPos[i] * _numRhs + j];
+          petscArray[j] = PetscScalar(v.x, v.y);
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
       }
@@ -552,15 +438,7 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       // Fetch array from device
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        magma_zgetmatrix(_ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
-      } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        magma_cgetmatrix(_ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
-      } else if constexpr(std::is_same_v<T_Scalar, double>) {
-        magma_dgetmatrix(_ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
-      } else {
-        magma_sgetmatrix(_ldx, _numRhs*this->_numMatrices, _d_X, _lddx, _h_X, _ldx,_queue );
-      }
+      magma_getvector(_sizeX, sizeof(Magma_Scalar), _d_X, 1, _h_X, 1, _queue);
       // Deal with the padding
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
@@ -569,8 +447,8 @@ namespace gmshddm
         //std::cout << " Matrix size : " << m << " x " << n << std::endl;
         for (PetscInt j = 0; j < n; ++j) {
           for (PetscInt k = 0; k < m; ++k) {
-            PetscScalar value;
-            MatSetValue(matrix, k, j, PetscScalar(_h_X[i*_ldx*_numRhs + j*_ldx + k].x, _h_X[i*_ldx*_numRhs + j*_ldx + k].y) , INSERT_VALUES);
+            const Magma_Scalar &v = _h_X[_nStartPos[i] * _numRhs + j*_h_n[i] + k];
+            MatSetValue(matrix, k, j, PetscScalar(v.x, v.y) , INSERT_VALUES);
           }
         }
       }
@@ -593,31 +471,15 @@ namespace gmshddm
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = rhsMatricesSparsified[_ids[i]]; // Make sure that the order is correct
         MatGetSize(matrix, &m, &n);
-        if (m > _rhsMat_m) {
-          _rhsMat_m = m;
-        }
         if (n > _rhsMat_n) {
           _rhsMat_n = n;
         }
       }
-      _ldMult = _rhsMat_m;
-      _lddMult = magma_roundup(_rhsMat_m, 32);
-      _ldb = _rhsMat_n;
-      _lddb = magma_roundup(_rhsMat_n, 32);
-      _ldMult = _rhsMat_m;
-      _lddMult = magma_roundup(_rhsMat_m, 32);
-      _sizeMult = (unsigned long long)_ldMult * (unsigned long long)_rhsMat_n * (unsigned long long)this->_numMatrices; // Ici on a une matrice rectangulaire !!!
       _ldb = _rhsMat_n;
       _lddb = magma_roundup(_rhsMat_n, 32);
       std::cout << " - ldb :  " << _ldb << std::endl;
       std::cout << " - lddb :  " << _lddb << std::endl;
-      std::cout << " - ldMult :  " << _ldMult << std::endl;
-      std::cout << " - lddMult :  " << _lddMult << std::endl;
-      std::cout << " - sizeMult :  " << _sizeMult << std::endl;
       std::cout << " - numRhs :  " << _numRhs << std::endl;
-
-      size_t requiredMemory = _sizeMult * sizeof(Magma_Scalar) + _rhsMat_n * this->_numMatrices * sizeof(Magma_Scalar);
-      std::cout << " - MatMult dense mem usage : " << requiredMemory / 1e9 << std::endl;
 
       // ONLY WORKS WITH 1 RHS (WHY IS NUMRHS = 0 HERE ????)
       _requiredMemory += _lddb * 1 * this->_numMatrices * sizeof(Magma_Scalar); // For the multiplication
@@ -633,7 +495,7 @@ namespace gmshddm
           throw gmshfem::common::Exception("Neither CUDA nor HIP detected");
       #endif
 
-      PetscInt M = (PetscInt)_lddMult * (PetscInt)this->_numMatrices;
+      PetscInt M = (PetscInt)_nTotal;
       PetscInt N = (PetscInt)_lddb    * (PetscInt)this->_numMatrices;
       MatSetSizes(_sparseFullMatrix, M, N, PETSC_DECIDE, PETSC_DECIDE);
 
@@ -647,7 +509,7 @@ namespace gmshddm
         PetscBool done;
         MatGetRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
         for (PetscInt r = 0; r < m; ++r)
-          d_nnz[i * _lddMult + r] = ia[r + 1] - ia[r]; // padded rows stay 0
+          d_nnz[_nStartPos[i] + r] = ia[r + 1] - ia[r];
         MatRestoreRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
       }
 
@@ -668,7 +530,7 @@ namespace gmshddm
         MatSeqAIJGetArray(sub, &vals);
 
         PetscInt col_offset = (PetscInt)i * (PetscInt)_lddb;
-        PetscInt row_offset = (PetscInt)i * (PetscInt)_lddMult;
+        PetscInt row_offset = (PetscInt)_nStartPos[i];
 
         for (PetscInt r = 0; r < m; ++r) {
           PetscInt nnz_r = ia[r + 1] - ia[r];
@@ -751,20 +613,20 @@ namespace gmshddm
       //     magma_zprint_gpu( _lddx, this->_numMatrices, _d_X, _lddx, _queue);
       //   }
       // }
-      magma_int_t info;
-      // Just call zgesv_batched
+      magma_int_t info = 0;
+      // No gesv_nopiv_vbatched in MAGMA : getrf then our trsm based getrs (from MagmaSchurBackend)
       std::cout << " - MAGMA NUMRHS :  " << _numRhs << std::endl;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        info = magma_zgesv_nopiv_batched(_paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices,_queue);
+        info = magma_zgetrf_nopiv_vbatched(_d_n, _d_n, _dA_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        info = magma_cgesv_nopiv_batched(_paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices,_queue);
-      } else if constexpr(std::is_same_v<T_Scalar, double>) {
-        info = magma_dgesv_nopiv_batched(_paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices,_queue);
+        info = magma_cgetrf_nopiv_vbatched(_d_n, _d_n, _dA_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
       } else {
-        info = magma_sgesv_nopiv_batched(_paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices,_queue);
+        throw gmshfem::common::Exception("MagmaBackend only supports complex scalars");
       }
       if (info != 0) {
-        printf("magma_zgesv_batched returned argument error %lld: %s.\n", (long long) info, magma_strerror( info ));
+        printf("magma_getrf_nopiv_vbatched returned argument error %lld: %s.\n", (long long) info, magma_strerror( info ));
       }
       // if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
       //   if (_MPI_RANK == 0) {
@@ -796,17 +658,13 @@ namespace gmshddm
       magma_int_t info;
       auto start = std::chrono::high_resolution_clock::now();
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        info = magma_zgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices ,_queue);
-        magma_zdscal(this->_numMatrices * _lddx, -1.0, _d_X, 1, _queue);
-        //std::cout << " - after solveOnly" << std::endl;
-        //magma_zprint_gpu( _lddx, this->_numMatrices, _d_X, _lddx, _queue);
+        info = magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        magma_zdscal(_sizeX, -1.0, _d_X, 1, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        info = magma_cgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices ,_queue);
-        magma_csscal(this->_numMatrices * _lddx, -1.0, _d_X, 1, _queue);
-      } else if constexpr(std::is_same_v<T_Scalar, double>) {
-        info = magma_dgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices ,_queue);
+        info = magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        magma_csscal(_sizeX, -1.0, _d_X, 1, _queue);
       } else {
-        info = magma_sgetrs_nopiv_batched(magma_trans_t::MagmaNoTrans, _paddedMatrixSize, _numRhs, _dA_array, this->_ldda, _dX_array, _lddx, _d_info_array, this->_numMatrices ,_queue);
+        throw gmshfem::common::Exception("MagmaBackend only supports complex scalars");
       }
       // test
       magma_queue_sync(_queue); // Hope it dosn't destroy perfs ... (Shouldn't)
@@ -876,9 +734,6 @@ namespace gmshddm
       #else
       magma_free_cpu(_h_X);
       magma_free_cpu(_h_B);
-      if (_h_Mult != NULL) {
-        magma_free_cpu(_h_Mult);
-      }
       #endif
     }
     
