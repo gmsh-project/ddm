@@ -48,6 +48,7 @@ namespace gmshddm
         ~cuDSSBackend();
 
         bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat > &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
+        void setNumRhs(unsigned numRhs) override;
         void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs) override;
         void factAndSolve() override; // Premier solve qui donne la factorisation LU pour les matrices
         void solve() override; // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
@@ -56,6 +57,7 @@ namespace gmshddm
         void uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS) override; // Met à jour le RHS de la multiplication
         void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
         void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt) override; // Récupère la solution
+        void scatterToInterface(Mat Y) override;
         void uploadRHSMatrix(std::unordered_map< unsigned, Mat>& rhsMatricesSparsified) override;
         //void setMultRHS(std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
         void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned >& _interfaceSizes, std::map<unsigned, IS>& _interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes) override;
@@ -71,6 +73,12 @@ namespace gmshddm
         int* _nnz;
         int* _nrhs;
         int _totalNRHS = 0; // Total number of RHS vectors
+        std::vector<size_t> _rowOffsets; // Row of each subdomain in X (m_total x numRhs, col-major)
+        std::vector<int> _ldX; // All equal to m_total, cuDSS wants one ld per matrix
+        // Same as fromVolumeToInterfaceScatter (X column 0 -> local G), kept to build the blocked version
+        std::vector<PetscInt> _interfIndices;
+        std::vector<PetscInt> _shiftedIndices;
+        unsigned _localGsize = 0;
         unsigned _totalNDom;
         size_t _requiredMemory = 0;
         bool profile = true; // Stupid but to test only
@@ -99,7 +107,6 @@ namespace gmshddm
         void ** _batch_b_pointers_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
 
         Cuda_Scalar * _batch_b_values_h = nullptr; // Concatenated array that contains all the vectors (on the HOST) -> used to transfer data to the DEVICE
-        Cuda_Scalar * _batch_x_values_h = nullptr; // Concatenated array that contains all the vectors (on the HOST) -> used to transfer data from the DEVICE
         Cuda_Scalar * _batch_sol_values_h = nullptr;
         void * _batch_b_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
         void * _batch_x_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
@@ -108,7 +115,12 @@ namespace gmshddm
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
 
-        Vec _localG; // Probably a better way to do this but PETSC doc sucks so IDK
+        Mat _Xmat = nullptr; // Whole X as a m_total x numRhs dense
+        Vec _XallVec = nullptr; // Whole X as a flat vector (m_total * numRhs)
+        Mat _Gmat = nullptr; // Whole G buffer as a n_total x numRhs dense
+        bool _multiProductReady = false; // _Xmat = _sparseFullMatrix * _Gmat set up (numRhs > 1 only)
+        VecScatter _blockedToInterfaceScatter = nullptr; // X (m_total * numRhs) -> local block of Y (localGsize * numRhs)
+        Vec _localG = nullptr; // Probably a better way to do this but PETSC doc sucks so IDK
 
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;

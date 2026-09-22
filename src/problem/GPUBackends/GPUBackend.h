@@ -102,6 +102,7 @@ namespace gmshddm
         virtual void uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS); // Met à jour le RHS de la multiplication
         virtual void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt); // Récupère la solution
         virtual void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution
+        virtual void scatterToInterface(Mat Y); // Multi RHS : extrait les DOFs d'interface de toutes les colonnes vers le bloc local de Y
         virtual void getFinalSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt);
         virtual void getFinalSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt); // Récupère la solution finale (avec les parties internes) (seulement utile pour Schur sinon praeille que getSolution)
         virtual void getFirstSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt);

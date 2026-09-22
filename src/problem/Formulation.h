@@ -101,6 +101,7 @@ namespace gmshddm
         std::unordered_map< unsigned, Mat > incomingGVolumeMat;
         std::unordered_map< unsigned, Mat > outgoingGVolumeMat;
         unsigned rhsCapacity = 1;
+        unsigned numRhs = 1; // Max over all subdomains, computed in assemble()
 
         unsigned localGsize = 0; // Local size of a global G vector (sum over owned subs)
         std::vector<PetscInt> allRStarts; // Shifts for each subdomain
@@ -147,7 +148,7 @@ namespace gmshddm
       } EdgeAndFaceTagsMap;
 
       // GPU stuff
-      GPUBackend<T_Scalar>* _gpuBackend;
+      GPUBackend<T_Scalar>* _gpuBackend = nullptr;
       std::unordered_map< unsigned, std::pair< unsigned long long, unsigned long long > > _offsets;
 
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
