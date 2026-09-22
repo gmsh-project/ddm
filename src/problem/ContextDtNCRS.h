@@ -19,11 +19,24 @@ namespace gmshddm
   namespace problem
   {
 
+    enum class DtNEigenvalueSelection
+    {
+      /// Finite Steklov eigenvalues closest to zero in the complex plane.
+      SmallestMagnitude,
+      /// Algebraically smallest real parts of the finite Steklov spectrum.
+      SmallestReal
+    };
+
     // Builds a DtN coarse space from user-provided Neumann and mass matrices.
     // No references to external objects are held — all data is copied or owned.
     template< class T_Scalar >
     class ContextDtNCRS
     {
+      using SubdomainScalarField =
+          gmshddm::field::SubdomainField< T_Scalar, gmshfem::field::Form::Form0 >;
+      using InterfaceScalarField =
+          gmshddm::field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 >;
+
       unsigned _ndom;
 
       // Per-subdomain Neumann operator and interface mass matrix in CRS format (full u+g system)
@@ -47,55 +60,71 @@ namespace gmshddm
       std::vector< std::vector< unsigned long long > > _traceFromIdx;
       std::vector< std::vector< unsigned long long > > _traceToGIdx;
 
-      // Eigenvalue solve results
-      int _nev = 0;
+      // Interface traces of the selected local eigenvectors.
       std::vector< std::vector< std::vector< T_Scalar > > > _gTraces;
 
-      // Coarse space matrix (MPI-distributed dense, globalGsize x ndom*nev)
+      // Coarse space matrix (MPI-distributed dense, globalGsize x total modes).
       Mat _Z = nullptr;
 
       // Internal build steps (called by build())
+      void clearDerivedData();
+      PetscErrorCode validateInputs(
+          const SubdomainScalarField &u, const InterfaceScalarField &g) const;
       PetscErrorCode buildIndexSets(
-          const gmshddm::field::SubdomainField< T_Scalar, gmshfem::field::Form::Form0 > &u,
-          const gmshddm::field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &g);
+          const SubdomainScalarField &u, const InterfaceScalarField &g);
       PetscErrorCode extractUSubmatrices();
       PetscErrorCode buildTraceMap(
-          const gmshddm::field::SubdomainField< T_Scalar, gmshfem::field::Form::Form0 > &u,
-          const gmshddm::field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &g);
-      PetscErrorCode computeEigenvalues(
-          const gmshddm::field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &g,
-          int nev);
+          const SubdomainScalarField &u, const InterfaceScalarField &g);
+      PetscErrorCode restrictedIndices(
+          unsigned idom, IS fullIndexSet, std::vector< PetscInt > &indices) const;
+      PetscErrorCode computeSmallestMagnitudeTraces(
+          unsigned idom, const InterfaceScalarField &g, int nev);
+      PetscErrorCode computeSmallestRealTraces(
+          unsigned idom, const InterfaceScalarField &g, int nev);
+      PetscErrorCode computeLocalTraces(
+          const InterfaceScalarField &g, int nev,
+          DtNEigenvalueSelection selection);
       PetscErrorCode buildCoarseSpace(
           const gmshddm::problem::Formulation< T_Scalar > &formulation,
-          const gmshddm::field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &g);
+          const InterfaceScalarField &g);
+      unsigned long long interfaceSize(
+          unsigned idom, const InterfaceScalarField &g) const;
       std::vector< T_Scalar > traceToG(
           unsigned idom, const T_Scalar *eigvec,
-          const gmshddm::field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &g) const;
+          const InterfaceScalarField &g) const;
 
      public:
       ContextDtNCRS(unsigned ndom);
       ~ContextDtNCRS();
+      ContextDtNCRS(const ContextDtNCRS &) = delete;
+      ContextDtNCRS &operator=(const ContextDtNCRS &) = delete;
 
       /// Attach Neumann matrix for subdomain idom (moved in).
       void setNeumannMatrix(unsigned idom, gmshfem::algebra::MatrixCRS< T_Scalar > &&mat);
       /// Attach mass matrix for subdomain idom (moved in).
       void setMassMatrix(unsigned idom, gmshfem::algebra::MatrixCRS< T_Scalar > &&mat);
 
-      /// Build coarse space: index sets, CRS extraction, trace map, GEVP, Z = S * traces.
+      /// Build coarse space: index sets, CRS extraction, trace map, GEVP, Z = native traces.
       /// Must be called after all Neumann and mass matrices have been set.
-      /// Formulation is only used for getSwapOperator() and getLocalGSize() (const).
+      /// Formulation supplies the distributed interface-vector layout.
       PetscErrorCode build(
           const gmshddm::problem::Formulation< T_Scalar > &formulation,
           const gmshddm::field::SubdomainField< T_Scalar, gmshfem::field::Form::Form0 > &u,
           const gmshddm::field::InterfaceField< T_Scalar, gmshfem::field::Form::Form0 > &g,
-          int nev = 4);
+          int nev = 4,
+          DtNEigenvalueSelection selection = DtNEigenvalueSelection::SmallestMagnitude);
 
       /// Access the coarse space matrix (MPI-distributed dense Mat). Valid after build().
       Mat coarseSpace() const { return _Z; }
 
       /// Transfer ownership of the coarse space Mat to the caller.
       /// After this call, coarseSpace() returns nullptr and the destructor will not destroy it.
-      Mat releaseCoarseSpace() { Mat Z = _Z; _Z = nullptr; return Z; }
+      Mat releaseCoarseSpace()
+      {
+        Mat coarseSpace = _Z;
+        _Z = nullptr;
+        return coarseSpace;
+      }
 
       // Inspection accessors
       /// Full system Neumann matrix (u+g). Valid after setNeumannMatrix().
