@@ -145,6 +145,14 @@ int main(int argc, char **argv)
   bool loadMesh = false;
   gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
 
+  // METIS algorithm (gmsh Mesh.MetisAlgorithm): 1 = recursive bisection, 2 = K-way.
+  // K-way leaves many empty subdomains and uneven interfaces when there are few elements per subdomain.
+  int metisAlgorithm = 1;
+  gmshDdm.userDefinedParameter(metisAlgorithm, "metisAlgorithm");
+  // Keep K-way meshes under their old name, never reload one partitioned with the other algorithm
+  if(metisAlgorithm == 1)
+    meshName += "_rb";
+
   auto rank = mpi::getMPIRank();
 
   // Partitioned files are distributed according to the number of MPI processes,
@@ -194,6 +202,7 @@ int main(int argc, char **argv)
   gmshddm::common::Options::instance()->nDom = nDom;
   
   if(mustGenerate && rank == 0) {
+    gmsh::option::setNumber("Mesh.MetisAlgorithm", metisAlgorithm);
     // Define mesh step, independantly of the partition type
     example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, false); //false -> Coarse before partition idk what it does
     std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
