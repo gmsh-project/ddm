@@ -1389,12 +1389,23 @@ namespace gmshddm
       // Print RAM usage before any GPU code
       s_printPeakRAM("end of FEM assembly, before any backend code");
 
+      // The GPU backends size their RHS buffers at upload time, so numRhs must be known before
+      unsigned numRhs = 0;
+      for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        numRhs = std::max(numRhs, _volume[idom]->numRHS());
+      }
+      MPI_Allreduce(MPI_IN_PLACE, &numRhs, 1, MPI_UNSIGNED, MPI_MAX, MPI_COMM_WORLD);
+      algebraicHelpers.numRhs = numRhs;
+      gmshfem::msg::info << " - NUMRHS :  " << numRhs << gmshfem::msg::endl;
+
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
       std::unordered_map<unsigned long long, PetscInt> _indices;
       if (_gpuBackendType != GPUBackendType::NONE){
         PetscLogEventBegin(uploadLocalSystemMatrices, 0, 0, 0, 0);
+        _gpuBackend->setNumRhs(algebraicHelpers.numRhs);
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
@@ -1884,6 +1895,9 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
       this->_toggleAlgebraicSourceTerms(false);
 
+      // Once, before the backend wraps superG : resizing it later would break that aliasing
+      PetscCallAbort(MPI_COMM_WORLD, _checkRhsCapacity(nRHS));
+
       if (_gpuBackendType != GPUBackendType::NONE){
 
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
@@ -1980,11 +1994,15 @@ namespace gmshddm
             }
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolumeMat);
           }
+          else {
+            _gpuBackend->getSolution(algebraicHelpers.outgoingGVolumeMat);
+          }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
           for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
             unsigned long idom = algebraicHelpers.myDoms[incre];
             Mat X;
-            X = algebraicHelpers.outgoingGVolumeMat.at(idom);
+            // Copy : outgoingGVolumeMat is owned (and destroyed) by algebraicHelpers
+            MatDuplicate(algebraicHelpers.outgoingGVolumeMat.at(idom), MAT_COPY_VALUES, &X);
             Mat localPhysicalSols;
             try {
               localPhysicalSols = _volumePhysicalSols.at(idom);
@@ -2563,7 +2581,15 @@ namespace gmshddm
       PetscLogEventRegister("Alg: matmul", 0, &matmul);
 
       PetscLogEventBegin(checkrhscap, 0, 0, 0, 0);
-      PetscCall(_checkRhsCapacity(n)); // ??? Pourquoi le faire ici ?????????????
+      if (_gpuBackendType != GPUBackendType::NONE) {
+        // superG is aliased on the backend buffers (allocateGread) : it cannot be resized here
+        if (static_cast< unsigned >(n) != algebraicHelpers.rhsCapacity) {
+          SETERRQ(PETSC_COMM_SELF, PETSC_ERR_ARG_SIZ, "GPU multi RHS: got %" PetscInt_FMT " columns but capacity is %u (use -ddm_ksp_matsolve_batch_size 0)", n, algebraicHelpers.rhsCapacity);
+        }
+      }
+      else {
+        PetscCall(_checkRhsCapacity(n)); // HPDDM may send fewer columns than nRHS
+      }
       PetscLogEventEnd(checkrhscap, 0, 0, 0, 0);
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
@@ -2647,7 +2673,8 @@ namespace gmshddm
 
       PetscFunctionBeginUser;
 
-      if (capacity == algebraicHelpers.rhsCapacity) {
+      // rhsCapacity starts at 1 without anything allocated : check superG too
+      if (capacity == algebraicHelpers.rhsCapacity && algebraicHelpers.superG != nullptr) {
         gmshfem::msg::debug << "Capacity is already set to " << capacity << gmshfem::msg::endl;
         PetscFunctionReturn(0);
       }
@@ -2886,13 +2913,7 @@ namespace gmshddm
         MatDestroy(&_B);
       }
 
-      unsigned numRhs = 0;
-      for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
-        auto idom = algebraicHelpers.myDoms[incre];
-        numRhs = std::max(numRhs, _volume[idom]->numRHS());
-      }
-      gmshfem::msg::info << " - NUMRHS :  " << numRhs << gmshfem::msg::endl;
-      MPI_Allreduce(MPI_IN_PLACE, &numRhs, 1, MPI_UNSIGNED, MPI_MAX, MPI_COMM_WORLD);
+      const unsigned numRhs = algebraicHelpers.numRhs;
       PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, numRhs, nullptr, &_B));
       MatZeroEntries(_B);
 
@@ -4016,7 +4037,7 @@ namespace gmshddm
         VecCreateSeq(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, &local);
       }
         
-      if (formulation->_gpuBackend->usesSchur == false){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
+      if (formulation->_gpuBackendType == GPUBackendType::NONE || !formulation->_gpuBackend->usesSchur){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
         if (formulation->_gpuBackendType != GPUBackendType::NONE){
           VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
           VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
@@ -4117,52 +4138,27 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
 
       PetscLogEventBegin(communication, 0, 0, 0, 0);
-      Mat local;
-      if (formulation->_gpuBackendType == GPUBackendType::NONE){
+      if (formulation->_gpuBackendType == GPUBackendType::NONE) {
+        Mat local;
         MatCreateSeqDense(MPI_COMM_SELF, formulation->algebraicHelpers.localGsize, n, nullptr, &local);
-      }
-
-      if (formulation->_gpuBackend->usesSchur == false){ // The point of Schur is to only consider interface DOFs (so no need to scatter)
-        if (formulation->_gpuBackendType != GPUBackendType::NONE){
-          //VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
-          //VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
-        } else {
-          for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
-            unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
-            for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
-              Vec in;
-              Vec out;
-
-              PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
-              PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
-
-              // Parallize subdomains
-              PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-              PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
-
-              PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
-              PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
-            }
-          }
-        }
-      } else { // Kinda Cursed ...
-        // Awful but ? Might need to allocate Mat Y and superG on the same memory space (GPU) What is Mat Y actually ??? It's just the Matrix of the interface DOFs I'm pretty sure ... 
-        // I can't ? 
         for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
           unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
           for(unsigned c = 0; c < static_cast<size_t>(n); ++c) {
+            Vec in;
             Vec out;
-            PetscCall(MatDenseGetColumnVecWrite(Y, c, &out));
 
-            
-            // I commented this at ENSTA because it didn't compile and I'm doing something else for now (i should just stash this but bon)
-            //PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
+            PetscCall(MatDenseGetColumnVecRead(sols[idom], c, &in));
+            PetscCall(MatDenseGetColumnVecWrite(local, c, &out));
+
+            // Parallize subdomains
+            PetscCall(VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+            PetscCall(VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], in, out, INSERT_VALUES, SCATTER_FORWARD));
+
+            PetscCall(MatDenseRestoreColumnVecRead(sols[idom], c, &in));
             PetscCall(MatDenseRestoreColumnVecWrite(local, c, &out));
           }
         }
-      }
 
-      if (formulation->_gpuBackendType == GPUBackendType::NONE){
         // MatCopy doesn't seem to work with MPI
         const PetscScalar *arrayIn;
         PetscScalar *arrayOut;
@@ -4176,7 +4172,13 @@ namespace gmshddm
         MatDenseRestoreArrayWrite(Y, &arrayOut);
         MatDestroy(&local);
       }
-      
+      else if (!formulation->_gpuBackend->usesSchur) {
+        formulation->_gpuBackend->scatterToInterface(Y);
+      }
+      else {
+        SETERRQ(PETSC_COMM_SELF, PETSC_ERR_SUP, "Multi RHS is not supported with the Schur GPU backends yet");
+      }
+
       if(IA) {
         MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
       }

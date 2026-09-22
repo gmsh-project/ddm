@@ -128,6 +128,12 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void GPUBackend<T_Scalar>::scatterToInterface(Mat Y)
+    {
+      throw gmshfem::common::Exception("Multi RHS is not supported by this GPU backend yet.");
+    }
+
+    template< class T_Scalar >
     void GPUBackend<T_Scalar>::getFinalSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt)
     {
       this->getSolution(_whereToPutIt);
