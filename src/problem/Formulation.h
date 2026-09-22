@@ -10,6 +10,7 @@
 #include "InterfaceField.h"
 #include "SubdomainCompoundField.h"
 #include "SubdomainField.h"
+#include "TwoLevelPreconditioner.h"
 
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
@@ -152,6 +153,10 @@ namespace gmshddm
 
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
 
+      // Optional coarse space for the two-level solve (borrowed; set via setCoarseSpace).
+      Mat _coarseSpace = nullptr;
+      TwoLevelCorrection _coarseCorrection = TwoLevelCorrection::FineThenCoarse;
+
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
@@ -250,6 +255,15 @@ namespace gmshddm
       }
       Mat getIterationOperator() const {
         return this->algebraicHelpers.iterationOperator;
+      }
+      /// Provide a coarse space (dense m x nc Mat, e.g. from ContextDtNCRS) to enable a
+      /// two-level correction in the next string-based solve("gmres", ...).
+      /// Borrowed pointer: it must remain valid until solve() returns. Pass nullptr to disable.
+      void setCoarseSpace(
+          Mat coarseSpace,
+          TwoLevelCorrection correction = TwoLevelCorrection::FineThenCoarse) {
+        _coarseSpace = coarseSpace;
+        _coarseCorrection = correction;
       }
       void forceUpdateMatricesInSubdomainSolvers(double* assemblyTime, double* kspSetupTime);
 

@@ -8,6 +8,7 @@
 
 #include "Formulation.h"
 #include "MPIInterface.h"
+#include "TwoLevelPreconditioner.h"
 #include "resources.h"
 
 #include <gmshfem/Message.h>
@@ -124,7 +125,15 @@ namespace gmshddm
       }
       KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
       KSPGetPC(ksp, &pc);
-      PCSetType(pc, PCNONE);
+      if(_coarseSpace) {
+        gmshfem::msg::info << "Using two-level "
+                           << twoLevelCorrectionName(_coarseCorrection)
+                           << gmshfem::msg::endl;
+        buildTwoLevelPC(pc, A, _coarseSpace, _coarseCorrection);
+      }
+      else {
+        PCSetType(pc, PCNONE);
+      }
       if(solverBase == "gmres") {
         KSPGMRESSetRestart(ksp, maxIter);
         if(solverMod.count("mgs")) {

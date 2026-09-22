@@ -11,6 +11,7 @@
 #include "InterfaceField.h"
 #include "SubdomainCompoundField.h"
 #include "SubdomainField.h"
+#include "TwoLevelPreconditioner.h"
 
 #include <gmshfem/Formulation.h>
 #include <gmshfem/SolverMonitor.h>
@@ -75,9 +76,21 @@ namespace gmshddm
       virtual std::string solverName() const override;
       virtual ProductType productType() const override;
 
+      /// Optional coarse space (dense m x nc Mat). When set, the KSP is preconditioned
+      /// with a two-level coarse correction instead of PCNONE. Borrowed pointer.
+      void setCoarseSpace(
+          Mat coarseSpace,
+          TwoLevelCorrection correction = TwoLevelCorrection::FineThenCoarse)
+      {
+        _coarseSpace = coarseSpace;
+        _coarseCorrection = correction;
+      }
+
 
      private:
       std::string _solverName;
+      Mat _coarseSpace = nullptr;
+      TwoLevelCorrection _coarseCorrection = TwoLevelCorrection::FineThenCoarse;
 
       // T_Scalar, PetscScalar, T_Interger
       template< class T_Scalar1, class T_Scalar2, class T_Integer >

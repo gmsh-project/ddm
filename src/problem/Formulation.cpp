@@ -1154,7 +1154,9 @@ namespace gmshddm
         solverObject = std::make_unique< JacobiIterativeSolver< T_Scalar > >();
       }
       else {
-        solverObject = std::make_unique< KSPIterativeSolver< T_Scalar > >(solver);
+        auto kspSolver = std::make_unique< KSPIterativeSolver< T_Scalar > >(solver);
+        kspSolver->setCoarseSpace(_coarseSpace, _coarseCorrection);
+        solverObject = std::move(kspSolver);
       }
 
       return solve(*solverObject, tolerance, iterMax, sameMatrixWithArtificialAndPhysicalSources, skipFinalSolutionComputation);
@@ -1353,24 +1355,15 @@ namespace gmshddm
           for(auto idom = 0ULL; idom < size(); ++idom) {
             if(mpi::isItMySubdomain(idom)) {
               gmshfem::common::Options::instance()->verbose = innerVerbosity;
-              if(!sameMatrixWithArtificialAndPhysicalSources) {
-                _activateBilinear(idom);
-                _toggleAlgebraicSourceTerms(false);
-                togglePhysicalAndArtificialSourceTerms();
-              }
+              _activateBilinear(idom);
+              _toggleAlgebraicSourceTerms(false);
+              togglePhysicalAndArtificialSourceTerms();
               _volume[idom]->setRHSToZero();
               _volume[idom]->assemble();
               Vec rhs = _volume[idom]->getRHSFactory(0).getPetsc();
-              if(_isAlgebraic()) {
-                VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
-              }
+              VecAYPX(rhs, 1.0, algebraicHelpers.outgoingGVolume.at(idom));
               VecDestroy(&rhs);
               _volume[idom]->solve(true);
-              if(sameMatrixWithArtificialAndPhysicalSources) {
-                _activateBilinear(idom);
-                _toggleAlgebraicSourceTerms(false);
-                togglePhysicalAndArtificialSourceTerms();
-              }
               gmshfem::common::Options::instance()->verbose = outerVerbosity;
             }
           }
@@ -1521,14 +1514,9 @@ namespace gmshddm
             _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
             _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
             gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            if(sameMatrixWithArtificialAndPhysicalSources) {
-              _volume[idom]->setRHSToZero();
-            }
-            else {
-              _volume[idom]->removeSystem();
-              _volume[idom]->initSystem();
-              _volume[idom]->pre();
-            }
+            _volume[idom]->removeSystem();
+            _volume[idom]->initSystem();
+            _volume[idom]->pre();
             gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
         }
@@ -1537,11 +1525,9 @@ namespace gmshddm
         for(auto idom = 0ULL; idom < size(); ++idom) {
           if(mpi::isItMySubdomain(idom)) {
             gmshfem::common::Options::instance()->verbose = innerVerbosity;
-            if(!sameMatrixWithArtificialAndPhysicalSources) {
-              _activateBilinear(idom);
-              _toggleAlgebraicSourceTerms(false);
-              togglePhysicalAndArtificialSourceTerms();
-            }
+            _activateBilinear(idom);
+            _toggleAlgebraicSourceTerms(false);
+            togglePhysicalAndArtificialSourceTerms();
             _volume[idom]->setRHSToZero();
             _volume[idom]->assemble();
             Mat RHS = algebraicHelpers.outgoingGVolumeMat.at(idom);
@@ -1560,12 +1546,6 @@ namespace gmshddm
 
             KSPMatSolve(algebraicHelpers.subdomainSolvers.at(idom), RHS, _volumeSols[idom]);
             MatScale(_volumeSols[idom], -1.);
-
-            if(sameMatrixWithArtificialAndPhysicalSources) {
-              _activateBilinear(idom);
-              _toggleAlgebraicSourceTerms(false);
-              togglePhysicalAndArtificialSourceTerms();
-            }
             gmshfem::common::Options::instance()->verbose = outerVerbosity;
           }
         }
@@ -2865,9 +2845,13 @@ namespace gmshddm
         }
       }
 
-      unsigned long long maxInterfaceSize = *std::max_element(interfaceSizesOnThisRank.begin(), interfaceSizesOnThisRank.end());
+      unsigned long long maxInterfaceSize = interfaceSizesOnThisRank.empty()
+                                                ? 0
+                                                : *std::max_element(interfaceSizesOnThisRank.begin(), interfaceSizesOnThisRank.end());
       MPI_Allreduce(MPI_IN_PLACE, &maxInterfaceSize, 1, MPI_UNSIGNED_LONG_LONG, MPI_MAX, MPI_COMM_WORLD);
-      unsigned long long minInterfaceSize = *std::min_element(interfaceSizesOnThisRank.begin(), interfaceSizesOnThisRank.end());
+      unsigned long long minInterfaceSize = interfaceSizesOnThisRank.empty()
+                                                ? std::numeric_limits< unsigned long long >::max()
+                                                : *std::min_element(interfaceSizesOnThisRank.begin(), interfaceSizesOnThisRank.end());
       MPI_Allreduce(MPI_IN_PLACE, &minInterfaceSize, 1, MPI_UNSIGNED_LONG_LONG, MPI_MIN, MPI_COMM_WORLD);
       if (mpi::getMPIRank() == 0) {
         gmshfem::msg::info << "Interface size per domain goes from " << minInterfaceSize << " to " << maxInterfaceSize << gmshfem::msg::endl;
@@ -3005,7 +2989,11 @@ namespace gmshddm
         PetscCall(MatScale(x, -1.0));
 
 
-        this->_volumePhysicalSols[idom] = x;
+        auto &physicalSol = this->_volumePhysicalSols[idom];
+        if(physicalSol) {
+          PetscCall(MatDestroy(&physicalSol));
+        }
+        physicalSol = x;
         PetscCall(MatDestroy(&b));
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       }
