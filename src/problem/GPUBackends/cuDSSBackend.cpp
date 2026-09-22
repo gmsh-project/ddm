@@ -9,6 +9,62 @@
 #include <limits>
 #include <petsc.h>
 #include <chrono>
+#include <cstdlib>
+#include <cstdint>
+
+// Host RAM usage of this process, mirroring the accounting used in MagmaSchurBackend.
+// Kept in an anonymous namespace : MagmaSchurBackend.cpp defines the same helper and both
+// files end up in the same library.
+namespace {
+
+struct RAMInfo {
+  double usedGB;
+  double totalGB;
+  double percent;
+  double peakGB;
+};
+
+RAMInfo getRAMInfo() {
+  // --- Get process RSS (current usage) and peak RSS (high-water mark) ---
+  // VmHWM is maintained by the kernel itself as the max VmRSS ever reached by this process,
+  // so it's a true measured peak, not a value sampled only at the points where we happen to print.
+  long rssKB = 0;
+  long peakKB = 0;
+  {
+      std::ifstream file("/proc/self/status");
+      std::string line;
+      while (std::getline(file, line)) {
+          if (line.rfind("VmRSS:", 0) == 0) {
+              sscanf(line.c_str(), "VmRSS: %ld kB", &rssKB);
+          } else if (line.rfind("VmHWM:", 0) == 0) {
+              sscanf(line.c_str(), "VmHWM: %ld kB", &peakKB);
+          }
+      }
+  }
+
+  // --- Get total system RAM ---
+  long totalKB = 0;
+  {
+    std::ifstream file("/proc/meminfo");
+    std::string line;
+    while (std::getline(file, line)) {
+      if (line.rfind("MemTotal:", 0) == 0) {
+        sscanf(line.c_str(), "MemTotal: %ld kB", &totalKB);
+        break;
+      }
+    }
+  }
+
+  RAMInfo info;
+  info.usedGB  = rssKB  / (1024.0 * 1024.0);
+  info.totalGB = totalKB / (1024.0 * 1024.0);
+  info.percent = (totalKB > 0) ? (100.0 * rssKB / totalKB) : 0.0;
+  info.peakGB  = peakKB / (1024.0 * 1024.0);
+  return info;
+}
+
+} // anonymous namespace
+
 
 namespace gmshddm 
 {
@@ -60,7 +116,39 @@ namespace gmshddm
 
       // int _irNsteps = 10; // debug la précision en float avec cuDSS
       // cudssConfigSet(_solverConfig, CUDSS_CONFIG_IR_N_STEPS, &_irNsteps, sizeof(_irNsteps));
-      
+
+      // Enable hybrid memory mode if the environment variable GMSHDDM_CUDSS_HYBRID is set to a non-zero value. This allows cuDSS to use both device and host memory, which can be useful for larger problems that exceed the device memory limit.
+      if(const char *e = std::getenv("GMSHDDM_CUDSS_HYBRID")) {
+        _hybridMemoryMode = (std::atoi(e) != 0);
+      }
+
+      if(_hybridMemoryMode) {
+        int hybridOn = 1;
+        status = cudssConfigSet(_solverConfig, CUDSS_CONFIG_HYBRID_MEMORY_MODE, &hybridOn, sizeof(hybridOn));
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to enable hybrid memory mode with status: " + std::to_string(status));
+        }
+
+        // Optional hard cap on what cuDSS may use on the device, in GB. Left unset, cuDSS
+        // picks a limit from the GPU properties -- its own docs warn that heuristic can
+        // underestimate driver overhead, so set it explicitly when sharing a GPU between ranks.
+        if(const char *e = std::getenv("GMSHDDM_CUDSS_HYBRID_DEVICE_LIMIT_GB")) {
+          const double gb = std::atof(e);
+          if(gb > 0.0) {
+            _hybridDeviceLimitBytes = static_cast<long long>(gb * 1024.0 * 1024.0 * 1024.0);
+          }
+        }
+
+        std::cout << "Rank " << _MPI_RANK << " : cuDSS hybrid memory mode ENABLED";
+        if(_hybridDeviceLimitBytes > 0) {
+          std::cout << " (device memory limit : " << _hybridDeviceLimitBytes / (1024.0 * 1024.0 * 1024.0) << " GB)";
+        }
+        else {
+          std::cout << " (device memory limit : cuDSS internal heuristic)";
+        }
+        std::cout << std::endl;
+      }
+
       #endif // HAVE_CUDSS
     }
 
@@ -74,11 +162,17 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    bool cuDSSBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
+    bool cuDSSBackend<T_Scalar>::uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices)
     {
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
+
+      // This code only works if PetscInt is 32bit -> TODO replace all ints with GmshfemPetscInt
+      static_assert(std::is_same_v<GmshfemPetscInt, int>,
+                    "cuDSSBackend hardcodes sizeof(int) for the CSR offsets/columns and for the "
+                    "_m/_n/_nnz arrays: rebuild with 32-bit PetscInt or widen those to GmshfemPetscInt");
+
       gmshfem::common::Timer timer;
       timer.tick();
       // No need to pad the matrix size since cuDSS allows for non-unifrorm matrix sizes
@@ -96,11 +190,6 @@ namespace gmshddm
         position++;
       }
 
-      // This are the data arrays themselves
-      int** csr_offsets_h = new int*[this->_numMatrices];
-      int** csr_columns_h = new int*[this->_numMatrices];
-      Cuda_Scalar** csr_values_h = new Cuda_Scalar*[this->_numMatrices];
-
       // This is arrays of device pointers on the host
       int** batch_csr_offsets_h = new int*[this->_numMatrices];
       int** batch_csr_columns_h = new int*[this->_numMatrices];
@@ -113,43 +202,37 @@ namespace gmshddm
       
       for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++){
         auto id = _ids[matrix_num];
-        auto matrix = _mats[id];
-        auto matrix_ai = matrix.ai();
-        auto matrix_aj = matrix.aj();
-        auto matrix_a = matrix.a();
-        mean_fill += static_cast<double>(matrix_a.size()) / static_cast<double>(matrix.size(0)*matrix.size(1));
+        Mat matrixPETSC = _mats[id];
 
-        _m[matrix_num] = static_cast<int>(matrix.size(0));
-        _nnz[matrix_num] = static_cast<int>(matrix_a.size());
+        // Read the CSR triple straight off the PETSc Mat, which was built by gmshfem aliasing
+        // the MatrixFactory arrays (see MatrixFactory::getPetsc()) -- no MatrixCRS deep copy
+        // exists on this path.
+        PetscScalar *vals;
+        const PetscInt *ia, *ja;
+        PetscInt nrows, ncols;
+        PetscBool done;
+        MatGetSize(matrixPETSC, &nrows, &ncols);
+        MatSeqAIJGetArray(matrixPETSC, &vals);
+        MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+
+        const PetscInt nnz = ia[nrows];
+        mean_fill += static_cast<double>(nnz) / static_cast<double>(nrows*ncols);
+
+        _m[matrix_num] = static_cast<int>(nrows);
+        _nnz[matrix_num] = static_cast<int>(nnz);
         _nrhs[matrix_num] = 1; // cuDSS only supports one RHS at a time (TODO: support multiple RHS)
         _numRhs = 1; // cuDSS only supports one RHS at a time (TODO: support multiple RHS)
-
-        csr_offsets_h[matrix_num] = new int[matrix_ai.size()];
-        csr_columns_h[matrix_num] = new int[matrix_aj.size()];
-        csr_values_h[matrix_num] = new Cuda_Scalar[matrix_a.size()];
-
-        // I need to do casting :(
-        for (size_t i = 0; i < matrix_ai.size(); i++) {
-          csr_offsets_h[matrix_num][i] = static_cast<int>(matrix_ai[i]);
-          //std::cout << "csr_offsets_h[" << matrix_num << "][" << i << "] = " << csr_offsets_h[matrix_num][i] << std::endl; // Looks good ?
-        }
-
-        for (size_t i = 0; i < matrix_aj.size(); i++) {
-          csr_columns_h[matrix_num][i] = static_cast<int>(matrix_aj[i]);
-          //std::cout << "csr_columns_h[" << matrix_num << "][" << i << "] = " << csr_columns_h[matrix_num][i] << std::endl; // Looks good ?
-        }
-        for (size_t i = 0; i < matrix_a.size(); i++) {
-          csr_values_h[matrix_num][i].x = matrix_a[i].real();
-          csr_values_h[matrix_num][i].y = matrix_a[i].imag();
-        }
 
         cudaMalloc(&batch_csr_offsets_h[matrix_num], (_m[matrix_num] + 1) * sizeof(int));
         cudaMalloc(&batch_csr_columns_h[matrix_num], _nnz[matrix_num] * sizeof(int));
         cudaMalloc(&batch_csr_values_h[matrix_num], _nnz[matrix_num] * sizeof(Cuda_Scalar));
 
-        cudaMemcpy(batch_csr_offsets_h[matrix_num], csr_offsets_h[matrix_num], (_m[matrix_num] + 1) * sizeof(int), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_columns_h[matrix_num], csr_columns_h[matrix_num], _nnz[matrix_num] * sizeof(int), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_values_h[matrix_num], csr_values_h[matrix_num], _nnz[matrix_num] * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_offsets_h[matrix_num], ia, (_m[matrix_num] + 1) * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_columns_h[matrix_num], ja, _nnz[matrix_num] * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_values_h[matrix_num], reinterpret_cast<const Cuda_Scalar*>(vals), _nnz[matrix_num] * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+
+        MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+        MatSeqAIJRestoreArray(matrixPETSC, &vals);
       }
 
       mean_fill /= static_cast<double>(this->_numMatrices);
@@ -168,26 +251,15 @@ namespace gmshddm
       cudaMemcpy(batch_csr_values_d, batch_csr_values_h, this->_numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
 
       cudssStatus_t status;
+      
+      cudssDataType_t indexType = (std::is_same_v<GmshfemPetscInt, int>) ? CUDSS_R_32I : CUDSS_R_64I;
+      cudssDataType_t valueType = (std::is_same_v<T_Scalar, std::complex<double>>) ? CUDSS_C_64F : CUDSS_C_32F;
 
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, CUDA_R_32I, CUDA_C_64F, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
-      } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, CUDA_R_32I, CUDA_C_32F, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
-      }
-
+      status = cudssMatrixCreateBatchCsr(&_A, this->_numMatrices, _m, _m, _nnz, batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, indexType, valueType, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
       
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to create batch matrix A with status: " + std::to_string(status));
       }
-      // Can delete all the host arrays for the csr matrices
-      for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++) {
-        delete[] csr_offsets_h[matrix_num];
-        delete[] csr_columns_h[matrix_num];
-        delete[] csr_values_h[matrix_num];
-      }
-      delete[] csr_offsets_h;
-      delete[] csr_columns_h;
-      delete[] csr_values_h;
       
       timer.tock();
       
@@ -319,9 +391,9 @@ namespace gmshddm
       cudssStatus_t status;
 
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDA_R_32I, CUDA_C_64F, CUDSS_LAYOUT_COL_MAJOR);
+        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDSS_R_32I, CUDSS_C_64F, CUDSS_LAYOUT_COL_MAJOR);
       } else if (std::is_same_v<T_Scalar, std::complex<float>>) {
-        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDA_R_32I, CUDA_C_32F, CUDSS_LAYOUT_COL_MAJOR);
+        status = cudssMatrixCreateBatchDn(&_X, this->_numMatrices, _m, _nrhs, _m, _batch_x_pointers_d, CUDSS_R_32I, CUDSS_C_32F, CUDSS_LAYOUT_COL_MAJOR);
       }   
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to create batch matrix X with status: " + std::to_string(status));
@@ -541,6 +613,34 @@ namespace gmshddm
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
       }
       std::cout << "cuDSSBackend::factAndSolve : Analysis phase executed" << std::endl;
+
+      // The hybrid device memory limit has to land between analysis and factorization : the
+      // minimum is only known once the analysis has decided the factor structure.
+      if(_hybridMemoryMode) {
+        int64_t deviceMemoryMin = 0;
+        size_t sizeWritten = 0;
+        status = cudssDataGet(_cudssHandle, _solverData, CUDSS_DATA_HYBRID_DEVICE_MEMORY_MIN, &deviceMemoryMin, sizeof(deviceMemoryMin), &sizeWritten);
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to query the hybrid minimum device memory with status: " + std::to_string(status));
+        }
+        std::cout << "cuDSSBackend::factAndSolve : hybrid mode needs at least " << deviceMemoryMin / (1024.0 * 1024.0) << " MiB of device memory" << std::endl;
+
+        if(_hybridDeviceLimitBytes > 0) {
+          // This covers cuDSS's whole device footprint, not just the factors, so a limit under
+          // the reported minimum cannot be honoured : raise it instead of failing in the kernel.
+          if(_hybridDeviceLimitBytes < deviceMemoryMin) {
+            std::cout << "cuDSSBackend::factAndSolve : requested hybrid limit of " << _hybridDeviceLimitBytes / (1024.0 * 1024.0)
+                      << " MiB is below the required minimum, raising it to the minimum" << std::endl;
+            _hybridDeviceLimitBytes = deviceMemoryMin;
+          }
+          int64_t limit = _hybridDeviceLimitBytes;
+          status = cudssConfigSet(_solverConfig, CUDSS_CONFIG_HYBRID_DEVICE_MEMORY_LIMIT, &limit, sizeof(limit));
+          if (status != CUDSS_STATUS_SUCCESS) {
+            throw gmshfem::common::Exception("cuDSS failed to set the hybrid device memory limit with status: " + std::to_string(status));
+          }
+        }
+      }
+
       status = cudssExecute(_cudssHandle, CUDSS_PHASE_FACTORIZATION, _solverConfig, _solverData, _A, _X, _X);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
@@ -561,6 +661,12 @@ namespace gmshddm
       std::cout << "factAndSolve executed in " << timer.time() << " s" << std::endl;
       std::cout << "Peak GPU memory usage : " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB" << std::endl;
       std::cout << "cuDSSBackend::factAndSolve : Used GPU memory after factorization: " << (totalMem - freeMem) / (1024.0 * 1024.0) << " MiB (" << (totalMem - freeMem) * 100 / totalMem << "%)" << std::endl;
+      RAMInfo ram = getRAMInfo();
+      std::cout << std::fixed << std::setprecision(2);
+      std::cout << "RAM usage : " << ram.usedGB  << " GB"
+      << " / "          << ram.totalGB << " GB"
+      << " ("           << ram.percent << "%)"
+      << " [peak: "     << ram.peakGB << " GB]\n";
 
       #endif
     }

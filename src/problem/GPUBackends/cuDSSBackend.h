@@ -47,8 +47,7 @@ namespace gmshddm
         cuDSSBackend(int MPI_RANK);
         ~cuDSSBackend();
 
-        // Process unordered map of CRS matrices to be used in batched magma routines
-        bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
+        bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat > &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
         void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs) override;
         void factAndSolve() override; // Premier solve qui donne la factorisation LU pour les matrices
         void solve() override; // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)
@@ -75,6 +74,10 @@ namespace gmshddm
         unsigned _totalNDom;
         size_t _requiredMemory = 0;
         bool profile = true; // Stupid but to test only
+
+        // Enable cuDSS hybrid memory mode (device + host) to allow for larger problems than the device memory limit. The device memory limit can be set with _hybridDeviceLimitBytes, or if it is negative, cuDSS will use its internal heuristic to determine the limit.
+        bool _hybridMemoryMode = false;
+        long long _hybridDeviceLimitBytes = -1; // < 0 : let cuDSS use its internal heuristic
 
         #ifdef HAVE_CUDSS
         cudssHandle_t _cudssHandle;
