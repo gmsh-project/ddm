@@ -39,11 +39,6 @@ struct MagmaSchurTypes
 
 };
 
-#ifdef HAVE_MAGMA
-magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue);
-magma_int_t magma_cgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaFloatComplex **dA_array, magma_int_t* ldda, magmaFloatComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue);
-void gpumemset(void* ptr, int value, size_t numBytes);
-#endif // HAVE_MAGMA
 
 
 namespace gmshddm
@@ -92,6 +87,7 @@ namespace gmshddm
         unsigned long long _ASize = 0, _BSize = 0, _ABSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
         std::vector<unsigned long long> _ASizes;
         magma_int_t* _h_a, *_h_b, *_h_nrhs;
+        magma_int_t* _h_lda, *_h_ldb; // max(1, size) : MAGMA's getrf/trsm checkers reject ldd = 0 (empty partition)
         std::vector<unsigned long long> _BSizes;
         
         std::vector<unsigned long long> _ASizesBP;
@@ -118,12 +114,16 @@ namespace gmshddm
         int _MPI_RANK;
         unsigned _totalNDom;
         size_t _requiredMemory = 0;
+        // Host RAM (in Magma_Scalar elements) this rank may spend on transient dense staging,
+        // set from GMSHDDM_SCHUR_HOST_FRACTION in uploadRHSMatrix and reused by getFinalSolution.
+        size_t _hostStageBudgetElems = 0;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
         Magma_Scalar *_h_A = NULL;
         Magma_Scalar *_h_A_inv = NULL;
         Magma_Scalar *_h_Schur = NULL;
+        Magma_Scalar *_h_stage = NULL; // streaming mode: single reused host staging buffer
         Magma_Scalar *_h_D_inv = NULL;
         Magma_Scalar *_h_B = NULL;
         Magma_Scalar *_h_X = NULL;
@@ -134,10 +134,12 @@ namespace gmshddm
         Magma_Scalar *_h_gin = NULL;
         Magma_Scalar *_h_E = NULL;
         Magma_Pointer _d_A, _d_X, _d_B, _d_Mult, _d_D, _d_A_inv, _d_gin, _d_u, _d_D_inv, _d_M12, _d_M21, _d_E;
+        Magma_Pointer _d_Schur = NULL; // streaming mode: complement stays resident here, becomes _d_A
         magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
         magma_int_t *_ipiv, *_info;
         magma_int_t *_d_ipiv, *_d_info_array;
         magma_int_t *_d_a, *_d_b, *_d_nrhs;
+        magma_int_t *_d_lda, *_d_ldb;
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_hA_array = NULL;
         Magma_Scalar **_dA_inv_array = NULL;
@@ -189,10 +191,11 @@ namespace gmshddm
         
         // Used for the scatters
         bool first = true;
-        Vec _d_X_Petsc;
-        Vec _d_B_Petsc;
+        Vec _d_X_Petsc = nullptr;
+        Vec _d_B_Petsc = nullptr;
 
         bool _batchPreprocessing;
+        bool _streamComplement = false;
         size_t _maxBatchSize = 0;
 
         Magma_Scalar **_d_Mult_array = NULL;

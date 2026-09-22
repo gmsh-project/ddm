@@ -5,6 +5,15 @@
 
 #include "gmshddmDefines.h"
 
+#ifdef HAVE_MAGMA
+#include <magma_v2.h>
+// MAGMA has no getrs_nopiv_vbatched : shared by the MAGMA backends, defined in GPUBackend.cpp
+magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue);
+magma_int_t magma_cgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaFloatComplex **dA_array, magma_int_t* ldda, magmaFloatComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue);
+#endif // HAVE_MAGMA
+
+void gpumemset(void* ptr, int value, size_t numBytes);
+
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
 #include <map>
@@ -78,11 +87,13 @@ namespace gmshddm
         int _ldda = 0;
         size_t data = 0;
         bool usesSchur = false;
+        bool usesPetscMats = false;
         bool _first = true;
 
         // Process unordered map of CRS matrices to be used in batched routines
         virtual bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices);
         virtual bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat > &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices);
+        virtual void setNumRhs(unsigned numRhs); // Appelé avant uploadLocalSystemMatrices pour dimensionner les buffers RHS
         virtual void uploadLocalSystemRHS(std::unordered_map< unsigned int, Mat > &_rhs, unsigned numRhs);
         virtual void factAndSolve(); // Premier solve qui donne la factorisation LU pour les matrices
         virtual void solve(); // Solve une fois qu'on a la factorisation LU avec un nouvbeau RHS (partie "directe" du solveur DDM en gros)

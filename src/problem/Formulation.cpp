@@ -50,6 +50,7 @@ namespace gmshddm
   {
 
     using gmshddm::common::s_printResources;
+    using gmshddm::common::s_printPeakRAM;
 
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
@@ -94,6 +95,7 @@ namespace gmshddm
       case GPUBackendType::CUDSS:
       #if defined(HAVE_CUDSS) && defined(USE_CUDA) // USE_CUDSS shouldn't be definded if CUDA is not available (I HOPE)
         _gpuBackend = new cuDSSBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -105,6 +107,7 @@ namespace gmshddm
       #ifdef HAVE_MAGMA
         _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank(), false);
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -116,6 +119,7 @@ namespace gmshddm
       #ifdef HAVE_MAGMA
         _gpuBackend = new MagmaSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank(), true);
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
           break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -127,6 +131,7 @@ namespace gmshddm
       #if defined(HAVE_CUDSS) && defined(USE_CUDA) // USE_CUDSS shouldn't be definded if CUDA is not available (I HOPE)
         _gpuBackend = new cuDSSSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
         break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -148,6 +153,7 @@ namespace gmshddm
       #if defined(HAVE_ROCM) && defined(USE_HIP)
         _gpuBackend = new RocSchurBackend<T_Scalar>(gmshddm::mpi::getMPIRank());
         _gpuBackend->usesSchur = true;
+        _gpuBackend->usesPetscMats = true;
           break;
       #else
         _gpuBackendType = GPUBackendType::NONE;
@@ -1204,6 +1210,9 @@ namespace gmshddm
         gmshfem::msg::info << "Done FEM assembling in " << time << "s" << gmshfem::msg::endl;
       }
 
+      // Print RAM usage before any GPU code
+      s_printPeakRAM("end of FEM assembly, before any backend code");
+
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(sub_setup, 0, 0, 0, 0);
       // TODO in the future: optimize for sequence of problems ?
@@ -1213,7 +1222,7 @@ namespace gmshddm
         // Fill _mats
         for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre){
           unsigned long idom = algebraicHelpers.myDoms[incre];
-          if (_gpuBackend->usesSchur) {
+          if (_gpuBackend->usesPetscMats) {
             _matsPetsc[idom] = _volume[idom]->getPETScLHS();
           } else {
             _volume[idom]->getLHS(_mats[idom]);
@@ -1243,7 +1252,7 @@ namespace gmshddm
 
         bool mem = false;
 
-        if (_gpuBackend->usesSchur) {
+        if (_gpuBackend->usesPetscMats) {
           mem = _gpuBackend->uploadLocalSystemMatrices(_matsPetsc, algebraicHelpers.myDoms, _indices);
         } else {
           mem = _gpuBackend->uploadLocalSystemMatrices(_mats, algebraicHelpers.myDoms, _indices);
@@ -1545,6 +1554,14 @@ namespace gmshddm
         if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
           if(_gpuBackend->usesSchur){
+            // With the Schur backends Gread IS the backend's interface RHS buffer, and the
+            // solve above has just overwritten it with its own output. getFinalSolution
+            // rebuilds the interior unknowns from that RHS, so the converged interface
+            // values have to be put back first : replay the exchange that fed this solve.
+            if (_isAlgebraic()) {
+              VecScatterBegin(algebraicHelpers.globalInterfaceScatter, Y, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD);
+              VecScatterEnd(algebraicHelpers.globalInterfaceScatter, Y, algebraicHelpers.Gread, INSERT_VALUES, SCATTER_FORWARD);
+            }
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolume);
             }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
@@ -1635,6 +1652,7 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM iterative solver end");
+      s_printPeakRAM("end of run");
 
       //PetscFinalize();
       postSolve.tock();
@@ -1773,6 +1791,23 @@ namespace gmshddm
         if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
           if(_gpuBackend->usesSchur){
+            // Same reason as in the single RHS path : the solve has overwritten superG,
+            // which is the backend's interface RHS buffer, with its own output. Replay the
+            // exchange so getFinalSolution rebuilds the interior from the converged values.
+            // NOTE : only the scatter is replayed, not the whole _fromPetscToAlgebraicMultiRHS,
+            // whose multiplication would write over outgoingGVolumeMat.
+            {
+              PetscInt nCols;
+              MatGetSize(SOL, NULL, &nCols);
+              Vec gAsAVector;
+              const PetscScalar *petscArray;
+              MatDenseGetArrayRead(SOL, &petscArray);
+              VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, nCols * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
+              VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD);
+              VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD);
+              VecDestroy(&gAsAVector);
+              MatDenseRestoreArrayRead(SOL, &petscArray);
+            }
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolumeMat);
           }
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
@@ -1869,6 +1904,7 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM iterative solver end");
+      s_printPeakRAM("end of run");
 
       time.tock();
       timeFinal.tock();
@@ -1956,8 +1992,10 @@ namespace gmshddm
       }
       std::vector< PetscScalar > aVector(globSize);
 
-      std::vector< unsigned long long > aj(globSize + 1, 0);
-      std::vector< unsigned long long > ai;
+      // ai/aj feed MatrixCCS, whose pattern arrays are GmshfemPetscInt (PetscInt width)
+      // so that PETSc can alias them instead of copying into a narrower array
+      std::vector< GmshfemPetscInt > aj(globSize + 1, 0);
+      std::vector< GmshfemPetscInt > ai;
       ai.reserve(globSize);
       std::vector< T_Scalar > a;
       a.reserve(globSize);
@@ -2105,8 +2143,10 @@ namespace gmshddm
       std::vector< PetscInt > aiVector(globSize);
       std::vector< PetscScalar > aVector(globSize);
 
-      std::vector< unsigned long long > aj(globSize + 1, 0);
-      std::vector< unsigned long long > ai;
+      // ai/aj feed MatrixCCS, whose pattern arrays are GmshfemPetscInt (PetscInt width)
+      // so that PETSc can alias them instead of copying into a narrower array
+      std::vector< GmshfemPetscInt > aj(globSize + 1, 0);
+      std::vector< GmshfemPetscInt > ai;
       ai.reserve(globSize);
       std::vector< T_Scalar > a;
       a.reserve(globSize);
@@ -2280,8 +2320,8 @@ namespace gmshddm
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
-                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
-                      gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
+                      //gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
+                      //gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
@@ -2294,8 +2334,8 @@ namespace gmshddm
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
-                      gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
-                      gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
+                      //gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
+                      //gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
@@ -2895,20 +2935,7 @@ namespace gmshddm
         // Assume lots of subdomains -> cache getEntities calls
         // TODO Find (add API to gmsh ?) a way to make each subdomain get only its entities -> looks annoying to do with the current gmsh API (near impossible ?)
         _entitiesHolder = std::make_shared< gmshfem::problem::EntitiesHolder >();
-        for(auto dim = 0; dim <= 3; dim++) {
-          gmsh::model::getEntities(_entitiesHolder->_entities[dim], dim);
-          gmsh::model::mesh::getElementTypes(_entitiesHolder->_elementTypes[dim], dim);
-          for (auto type: _entitiesHolder->_elementTypes[dim]) {
-            _entitiesHolder->_entitiesOfType[dim][type] = gmsh::vectorpair();
-          }
-          for (auto& entity: _entitiesHolder->_entities[dim]) {
-            std::vector<int> elementTypesOfEntity;
-            gmsh::model::mesh::getElementTypes(elementTypesOfEntity, dim, entity.second);
-            for (auto type: elementTypesOfEntity) {
-              _entitiesHolder->_entitiesOfType[dim][type].push_back(entity);
-            }
-          }
-        }
+        _entitiesHolder->build(); // Use the entities holder function directly it's cleaner imo
         gmsh::model::getEntities(_entitiesHolder->_allEntities);
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
 #ifdef HAVE_OPENMP     
@@ -2989,6 +3016,7 @@ namespace gmshddm
             _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
             _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
             _volume[idom]->assemble();
+          _volume[idom]->clearWorkspace();
           }
         std::cout << "Assembled all volumes." << std::endl;
         gmshfem::common::Options::instance()->verbose = outerVerbosity;

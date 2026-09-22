@@ -8,6 +8,52 @@
 #include <iomanip>
 #include <limits>
 
+#ifdef USE_CUDA
+#include <cuda_runtime.h>
+#elif defined(USE_HIP)
+#include <hip/hip_runtime_api.h>
+#endif
+
+void gpumemset(void* ptr, int value, size_t numBytes) {
+  #ifdef USE_CUDA
+  cudaError_t err = cudaMemset(ptr, value, numBytes);
+  if (err != cudaSuccess) {
+    throw gmshfem::common::Exception("CUDA memset failed: " + std::string(cudaGetErrorString(err)));
+  }
+  #elif defined(USE_HIP)
+  hipError_t err = hipMemset(ptr, value, numBytes);
+  if (err != hipSuccess) {
+    throw gmshfem::common::Exception("HIP memset failed: " + std::string(hipGetErrorString(err)));
+  }
+  #else
+  throw gmshfem::common::Exception("USE_CUDA AND USE_HIP are not defined, cannot perform GPU memset");
+  #endif
+}
+
+
+#ifdef HAVE_MAGMA
+magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue){
+
+  // solve LY=B, where Y = UX
+  magmablas_ztrsm_vbatched(MagmaLeft, MagmaLower, MagmaNoTrans, MagmaUnit, n, nrhs, MAGMA_Z_ONE, dA_array, ldda, dB_array, lddb, batchCount, queue );
+
+  // solve UX = B
+  magmablas_ztrsm_vbatched(MagmaLeft, MagmaUpper, MagmaNoTrans, MagmaNonUnit, n, nrhs, MAGMA_Z_ONE, dA_array, ldda, dB_array, lddb, batchCount, queue );
+
+  return 0;
+}
+
+magma_int_t magma_cgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaFloatComplex **dA_array, magma_int_t* ldda, magmaFloatComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue){
+  // solve LY=B, where Y = UX
+  magmablas_ctrsm_vbatched(MagmaLeft, MagmaLower, MagmaNoTrans, MagmaUnit, n, nrhs, MAGMA_C_ONE, dA_array, ldda, dB_array, lddb, batchCount, queue );
+
+  // solve UX = B
+  magmablas_ctrsm_vbatched(MagmaLeft, MagmaUpper, MagmaNoTrans, MagmaNonUnit, n, nrhs, MAGMA_C_ONE, dA_array, ldda, dB_array, lddb, batchCount, queue );
+
+  return 0;
+}
+#endif // HAVE_MAGMA
+
 namespace gmshddm 
 {
   namespace problem 
@@ -25,6 +71,12 @@ namespace gmshddm
     {
       throw gmshfem::common::Exception("Default GPUBackend class called, this should not happen.");
       return false;
+    }
+
+    template< class T_Scalar >
+    void GPUBackend<T_Scalar>::setNumRhs(unsigned numRhs)
+    {
+      // Most backends only need numRhs at uploadLocalSystemRHS
     }
 
     template< class T_Scalar >

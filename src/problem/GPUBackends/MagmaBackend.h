@@ -77,36 +77,33 @@ namespace gmshddm
         void freeMagmaCPUArrays();
 
       private:
-        PetscInt _paddedMatrixSize;
-        
-        unsigned long long _sizeA, _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
+        // vbatched layout : matrix i is n_i x n_i (ld = max(1, n_i)), stored back to back without padding
+        size_t _nTotal = 0; // sum of n_i
+        size_t _AElems = 0; // sum of n_i^2
+        std::vector<size_t> _nStartPos; // X block of matrix i starts at _nStartPos[i] * _numRhs
+        std::vector<size_t> _AStartPos;
+
+        unsigned long long _sizeB, _sizeX;
         unsigned _numRhs = 0;
         unsigned* _ids;
         unsigned* _vectorSize;
-        unsigned* _nrhs;
-        std::vector<unsigned long long> _ASizes;
-        std::vector<unsigned long long> _BSizes;
-        PetscInt _rhsMat_m = 0;
         PetscInt _rhsMat_n = 0;
         int _MPI_RANK;
-        unsigned _totalNDom;
         size_t _requiredMemory = 0;
 
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
         // h_A -> Matrix of the systems
         // h_B -> RHS of the systems
-        // h_Mult -> Compute RHS
         Magma_Scalar *_h_A = NULL;
         Magma_Scalar *_h_B = NULL;
         Magma_Scalar *_h_X = NULL;
-        Magma_Scalar *_h_Mult = NULL;
-        Magma_Pointer _d_A, _d_B, _d_X, _d_Mult;
-        magma_int_t _ldb = 0, _lddb = 0, _ldMult = 0, _lddMult = 0, _ldx = 0, _lddx = 0;
-        magma_int_t *_ipiv, *_info;
-        magma_int_t *_d_ipiv, *_d_info_array;
+        Magma_Pointer _d_A, _d_B, _d_X;
+        magma_int_t _ldb = 0, _lddb = 0;
+        magma_int_t *_d_info_array;
+        magma_int_t *_h_n = NULL, *_h_ldn = NULL;
+        magma_int_t *_d_n = NULL, *_d_ldn = NULL, *_d_nrhs = NULL;
         Magma_Scalar **_dA_array = NULL;
-        Magma_Scalar **_dB_array = NULL;
         Magma_Scalar **_dX_array = NULL;
 
         Mat _sparseFullMatrix;
@@ -117,13 +114,8 @@ namespace gmshddm
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
 
-        Magma_Scalar **_d_Mult_array = NULL;
-        Magma_Scalar **_hB_array = NULL;
-
-        magma_int_t **_d_ipiv_array = NULL;
-
         #endif // HAVE_MAGMA
-        // Ordre des opérations : dMult * dB = dX puis gesv(dA, dX) = dX
+        // Ordre des opérations : sparseFullMatrix * dB = dX puis getrs(dA, dX) = dX
     };
 
 

@@ -6,6 +6,8 @@
 #include <sys/stat.h>
 #include <chrono>
 #include <memory>
+#include <string>
+#include <vector>
 #include <mpi.h>
 
 #include <gmshddm/Formulation.h>
@@ -53,7 +55,6 @@ int main(int argc, char **argv)
   int order = 1;
   int gpumres = 1;
   int sparseMult = 1;
-  int loadmesh = 0;
   int savesolution = 1;
   int fullmesh = 0;
   std::string iopath = ".";
@@ -141,20 +142,67 @@ int main(int argc, char **argv)
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
   
-  gmshDdm.userDefinedParameter(loadmesh, "loadmesh");
-  bool loadMesh = (loadmesh != 0);
+  bool loadMesh = false;
+  gmshDdm.userDefinedParameter(loadMesh, "loadMesh");
+
+  // METIS algorithm (gmsh Mesh.MetisAlgorithm): 1 = recursive bisection, 2 = K-way.
+  // K-way leaves many empty subdomains and uneven interfaces when there are few elements per subdomain.
+  int metisAlgorithm = 1;
+  gmshDdm.userDefinedParameter(metisAlgorithm, "metisAlgorithm");
+  // Keep K-way meshes under their old name, never reload one partitioned with the other algorithm
+  if(metisAlgorithm == 1)
+    meshName += "_rb";
 
   auto rank = mpi::getMPIRank();
 
+  // Partitioned files are distributed according to the number of MPI processes,
+  // so it must be part of the name to avoid reloading a mesh made for another -np
+  const int mpiSize = mpi::getMPISize();
+  if(!fullMesh)
+    meshName += "_np" + std::to_string(mpiSize);
+
   if(loadMesh) {
-    mustGenerate = false;
-    if (rank == 0) gmshfem::msg::info << "Loading mesh" << gmshfem::msg::endl;
+    std::string base = meshName + "_" + std::to_string(nDom) + "_" + std::to_string(order);
+    int found = 1;
+    if(rank == 0) {
+      std::vector< std::string > missing;
+      if(fullMesh) {
+        if(stat((base + ".msh").c_str(), &sb) != 0)
+          missing.push_back(base + ".msh (full mesh)");
+      }
+      else {
+        for(int i = 0; i < mpiSize; ++i) {
+          std::string file = base + "_rank" + std::to_string(i) + ".msh";
+          if(stat(file.c_str(), &sb) != 0)
+            missing.push_back(file + " (rank " + std::to_string(i) + ")");
+        }
+      }
+      found = missing.empty();
+
+      if(found) {
+        gmshfem::msg::info << "Loading " << (fullMesh ? "full mesh " : "partitioned mesh ") << base
+                           << (fullMesh ? ".msh" : "_rank*.msh (" + std::to_string(mpiSize) + " files)") << gmshfem::msg::endl;
+      }
+      else {
+        gmshfem::msg::warning << "Cannot load mesh: " << missing.size() << " file(s) missing:" << gmshfem::msg::endl;
+        for(const auto &m : missing)
+          gmshfem::msg::warning << "  - " << m << gmshfem::msg::endl;
+        gmshfem::msg::warning << "The mesh will be regenerated" << gmshfem::msg::endl;
+      }
+    }
+    MPI_Bcast(&found, 1, MPI_INT, 0, MPI_COMM_WORLD); // rank 0 decides for everyone
+    mustGenerate = !found;
   }
+  else if(rank == 0) {
+    gmshfem::msg::info << "loadMesh = 0: the mesh will be generated" << gmshfem::msg::endl;
+  }
+
 
   gmshddm::common::Options::instance()->processAffinity = gmshddm::problem::ProcessAffinity::GROUPED;
   gmshddm::common::Options::instance()->nDom = nDom;
   
   if(mustGenerate && rank == 0) {
+    gmsh::option::setNumber("Mesh.MetisAlgorithm", metisAlgorithm);
     // Define mesh step, independantly of the partition type
     example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, false); //false -> Coarse before partition idk what it does
     std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
@@ -227,8 +275,11 @@ int main(int argc, char **argv)
   auto alphaS = ScalarType(0.7, 0.0);
   auto alphadS = ScalarType(cos(M_PI / 4), -sin(M_PI / 4));
 
-  auto S = im * k * alphaS;
-  auto dS = im / (2.0 * k) * alphadS;
+  // k is a double; mixed complex<float> * double arithmetic is ill-formed,
+  // so promote it to ScalarType before combining with the complex factors.
+  const ScalarType kS(k, 0.);
+  auto S = im * kS * alphaS;
+  auto dS = im / (kS * ScalarType(2., 0.)) * alphadS;
 
   // Add terms to the formulation
 //#pragma omp parallel for
@@ -236,7 +287,7 @@ int main(int argc, char **argv)
     // VOLUME TERMS
     formulation(i).integral(grad(dof(u(i))), grad(tf(u(i))), omega(i), gauss);
     formulation(i).integral(-k * k * dof(u(i)), tf(u(i)), omega(i), gauss);
-    formulation(i).integral(-im * k * dof(u(i)), tf(u(i)), gammaOut(i), gauss);
+    formulation(i).integral(-im * kS * dof(u(i)), tf(u(i)), gammaOut(i), gauss);
 
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
@@ -249,8 +300,8 @@ int main(int argc, char **argv)
     for(unsigned int jj = 0; jj < topology[i].size(); ++jj) {
       const unsigned int j = topology[i][jj];
       formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i).integral(2. * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
-      formulation(i).integral(-2. * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
+      formulation(i).integral(ScalarType(2., 0.) * S * dof(u(i)), tf(g(i, j)), sigma(i, j), gauss);
+      formulation(i).integral(ScalarType(-2., 0.) * dS * grad(dof(u(i))), grad(tf(g(i, j))), sigma(i, j), gauss);
 
       formulation.algebraicArtificialSourceTerm(formulation(i).integral(dof(g(i, j)), tf(g(i, j)), sigma(i, j), gauss));
     }
