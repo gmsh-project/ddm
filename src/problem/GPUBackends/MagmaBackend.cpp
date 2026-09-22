@@ -157,7 +157,15 @@ namespace gmshddm
       }
       std::cout << " Mean matrix fill : " << static_cast<double>(nnz) / static_cast<double>(_AElems) * 100 << " %" << std::endl;
 
-      magma_setvector(_AElems, sizeof(Magma_Scalar), _h_A, 1, _d_A, 1, _queue);
+      if constexpr (sizeof(magma_int_t) >= 8) { // ILP64 MAGMA: the count cannot overflow (hopefully !)
+        magma_setvector(_AElems, sizeof(Magma_Scalar), _h_A, 1, _d_A, 1, _queue);
+      } else {
+        // 32-bit magma_int_t: a single call silently overflows past 2^31 elements, copy in chunks
+        const size_t copyChunk = (size_t)1 << 30;
+        for (size_t offset = 0; offset < _AElems; offset += copyChunk) {
+          magma_setvector((magma_int_t)std::min(copyChunk, _AElems - offset), sizeof(Magma_Scalar), _h_A + offset, 1, _d_A + offset, 1, _queue);
+        }
+      }
       Magma_Scalar **hA_array = (Magma_Scalar **)malloc(this->_numMatrices * sizeof(Magma_Scalar*));
       for (size_t i = 0; i < this->_numMatrices; i++){
         hA_array[i] = _d_A + _AStartPos[i];
