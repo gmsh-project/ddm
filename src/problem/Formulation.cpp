@@ -1843,6 +1843,7 @@ namespace gmshddm
       return time;
     }
 
+    // MultiRHS solve
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::solveAllAlgebraically(const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
@@ -1919,6 +1920,7 @@ namespace gmshddm
       KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
 
 #ifdef PETSC_HAVE_HPDDM
+      std::cout << "Using HPDDM for multi-RHS solve." << std::endl;
       KSPSetType(ksp, KSPHPDDM);
       KSPHPDDMSetType(ksp, KSP_HPDDM_TYPE_GMRES);
 #else
@@ -1927,9 +1929,19 @@ namespace gmshddm
 
       KSPSetFromOptions(ksp);
 
-      PetscViewerAndFormat *vf;
-      PetscViewerAndFormatCreate(PETSC_VIEWER_STDOUT_(PETSC_COMM_WORLD), PETSC_VIEWER_DEFAULT, &vf);
-      KSPMonitorSet(ksp, (PetscErrorCode(*)(KSP, PetscInt, PetscReal, void *))KSPMonitorResidual, vf, (PetscErrorCode(*)(void *))PetscViewerAndFormatDestroy);
+      // Same reporting as the single RHS path (see Solvers.cpp). PETSc's own per-iteration
+      // output is still available with -ddm_ksp_monitor.
+      _blockResidual.clear();
+      KSPMonitorSet(ksp, [](KSP ksp, PetscInt it, PetscReal rnorm, void *ctx) -> PetscErrorCode {
+        static_cast< Formulation< T_Scalar > * >(ctx)->_runIterationOperations(it, rnorm);
+        return 0;
+      }, this, nullptr);
+      // TODO : Adapt the monitor to multi RHS or make a new one.
+      if(_monitor) {
+        KSPMonitorSet(ksp, [](KSP ksp, PetscInt it, PetscReal rnorm, void *ctx) -> PetscErrorCode {
+          return static_cast< gmshfem::system::AbstractMonitor * >(ctx)->Monitor(ksp, it, rnorm);
+        }, _monitor.get(), nullptr);
+      }
 
       std::vector< PetscReal > norms(nRHS);
       MatGetColumnNorms(_B, NORM_1, norms.data());
@@ -1937,13 +1949,18 @@ namespace gmshddm
         for(int o = 0; o < nRHS; ++o)
           PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e.\n", o, norms.at(o));
       }
+      gmshfem::common::Timer solveTime;
+      solveTime.tick();
       KSPMatSolve(ksp, _B, SOL);
+      solveTime.tock();
       KSPConvergedReason reason;
       KSPGetConvergedReason(ksp, &reason);
       if(reason == KSP_DIVERGED_BREAKDOWN) {
         gmshfem::msg::warning << "The iterative solver diverged. Trying with a scaled RHS" << gmshfem::msg::endl;
         MatScale(_B, 1024);
+        solveTime.tick();
         KSPMatSolve(ksp, _B, SOL);
+        solveTime.tock();
         MatScale(_B, 1. / 1024);
         KSPGetConvergedReason(ksp, &reason);
         if (reason == KSP_DIVERGED_BREAKDOWN) {
@@ -1951,6 +1968,45 @@ namespace gmshddm
         }
       }
 
+      // Same report as the single RHS path (see Solvers.cpp) : a "converged in N iterations"
+      // message is meaningless if PETSc actually exited on a divergence.
+      if(reason < 0) {
+        gmshfem::msg::warning << "KSP did NOT converge: reason = " << KSPConvergedReasons[reason]
+                              << " -- the reported iteration count/residual below reflects an "
+                              << "aborted solve, not a converged one." << gmshfem::msg::endl;
+      } else {
+        gmshfem::msg::info << "KSP converged: reason = " << KSPConvergedReasons[reason] << gmshfem::msg::endl;
+      }
+      gmshfem::msg::info << "KSP solver converged in " << solveTime << " s" << gmshfem::msg::endl;
+
+      PetscInt counter, restart = 0;
+      KSPGetTotalIterations(ksp, &counter); // Stays at 0 with HPDDM
+      if(counter == 0) {
+        KSPGetIterationNumber(ksp, &counter);
+      }
+      if(counter == 0 && !_blockResidual.empty()) {
+        counter = _blockResidual.size() - 1;
+      }
+      PetscBool isGmres;
+      PetscObjectTypeCompare((PetscObject)ksp, KSPGMRES, &isGmres);
+      if(isGmres) { // HPDDM has no restart to query
+        KSPGMRESGetRestart(ksp, &restart);
+      }
+      const PetscInt realCounter = (restart > 0 ? counter + counter / restart : counter);
+      _numberOfIterations = counter;
+      if(_blockResidual.empty()) {
+        // Don't crash if monitor never called for some reason
+        gmshfem::msg::warning << "KSP solver converged in " << counter << " (but in reality " << realCounter
+                              << " ) iterations, but the monitor never recorded a residual -- treat this solution as suspect."
+                              << gmshfem::msg::endl;
+      } else {
+        gmshfem::msg::info << "KSP solver converged in " << counter << " (but in reality " << realCounter
+                           << " ) iterations with absolute block residual = " << _blockResidual.back()
+                           << ", relative block residual = " << _blockResidual.back() / _blockResidual.front() << gmshfem::msg::endl;
+      }
+      if(realCounter > 0) {
+        gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast< double >(realCounter) << " s" << gmshfem::msg::endl;
+      }
       KSPDestroy(&ksp);
       MatDestroy(&A);
      
@@ -2392,6 +2448,19 @@ namespace gmshddm
       _fillG(solution.data());
     }
 
+
+    // Only used by the multi RHS path : the single RHS one reports through the solver object
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm)
+    {
+      _blockResidual.push_back(rnorm);
+      if(mpi::getMPIRank() == 0 && iteration % 100 == 0) {
+        // HPDDM only gives one norm for the whole block, not one per RHS
+        gmshfem::msg::info << " - Iteration " << iteration << ": absolute block residual = " << rnorm
+                           << ", relative block residual = " << rnorm / _blockResidual.front() << gmshfem::msg::endl;
+      }
+      gmshddm::common::s_printResources("DDM Iteration");
+    }
 
     template< class T_Scalar >
     unsigned int Formulation< T_Scalar >::numberOfIterations() const
@@ -4077,8 +4146,6 @@ namespace gmshddm
       PetscFunctionBegin;
       PetscInt m, n;
       MatGetSize(X, &m, &n);
-
-      std::cout << "MatMatProductImpl" << std::endl;
 
       PetscLogEvent volRHS, solve, communication;
       PetscLogEventRegister("DDM MMP: solve", 0, &solve);
