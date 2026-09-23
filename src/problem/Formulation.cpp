@@ -2196,8 +2196,14 @@ namespace gmshddm
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
+#if GMSH_API_VERSION_MAJOR >= 5
+                      // Gmsh >= 5 (polytopal faces): fixed-size face queries moved to the *ByType variants
+                      gmsh::model::mesh::getElementFaceNodesByType(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
+                      gmsh::model::mesh::getFacesByType(3, faceNodes, localFaceTags, orientations);
+#else
                       gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 3, faceNodes, itEntity->second, true);
                       gmsh::model::mesh::getFaces(3, faceNodes, localFaceTags, orientations);
+#endif
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
@@ -2210,8 +2216,13 @@ namespace gmshddm
                     std::vector< std::size_t > faceNodes, localFaceTags;
                     gmsh::model::mesh::getElementTypes(elementTypes, itEntity->first, itEntity->second);
                     for(auto iElementType = 0ULL; iElementType < elementTypes.size(); ++iElementType) {
+#if GMSH_API_VERSION_MAJOR >= 5
+                      gmsh::model::mesh::getElementFaceNodesByType(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
+                      gmsh::model::mesh::getFacesByType(4, faceNodes, localFaceTags, orientations);
+#else
                       gmsh::model::mesh::getElementFaceNodes(elementTypes[iElementType], 4, faceNodes, itEntity->second, true);
                       gmsh::model::mesh::getFaces(4, faceNodes, localFaceTags, orientations);
+#endif
                       faceTags[currentSubdomain][currentInterface][currentField].reserve(faceTags[currentSubdomain][currentInterface][currentField].size() + localFaceTags.size());
                       for(auto i = 0ULL; i < localFaceTags.size(); ++i) {
                         faceTags[currentSubdomain][currentInterface][currentField].push_back(localFaceTags[i]);
