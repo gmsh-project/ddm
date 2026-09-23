@@ -137,7 +137,7 @@ int main(int argc, char **argv)
 
   std::vector< std::tuple< double, double, double > > sources;
   sources.emplace_back(Lx*0.5, Ly*0.5, 0.1);
-  //sources.emplace_back(Lx*0.5, Ly*0.5, Lz - 0.4);
+  sources.emplace_back(Lx*0.5, Ly*0.5, Lz - 0.4);
 
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
@@ -370,8 +370,6 @@ int main(int argc, char **argv)
     formulation.solve("gmres", 1e-4, iterMax, true);
 
   if (saveSolution){
-    if (sources.size() > 1)
-      formulation.loadSolution(0); // Why the fuck can I only save 1 solution ??? What is the point ????
     // gmsh::option::setNumber("PostProcessing.SaveMesh", 0.);
     // gmsh::write(iopath + "/mesh.msh");
   //   int mid = nDom / 2;
@@ -382,10 +380,17 @@ int main(int argc, char **argv)
   //     }
   //   }
     auto time = std::chrono::high_resolution_clock::now();
-    if (saveFunction){
-      save(u.buildUnifiedField(), u.getLocalDomain(), iopath + "/u_" + std::to_string(mpi::getMPIRank()));
-    } else {
-      u.save(omega, iopath + "/u_" + std::to_string(mpi::getMPIRank()));
+    for(size_t src = 0; src < sources.size(); ++src) {
+      std::string name = iopath + "/u_" + std::to_string(mpi::getMPIRank());
+      if (sources.size() > 1) {
+        formulation.loadSolution(src); // Une colonne de _volumeSols par source
+        name += "_src" + std::to_string(src);
+      }
+      if (saveFunction){
+        save(u.buildUnifiedField(), u.getLocalDomain(), name);
+      } else {
+        u.save(omega, name);
+      }
     }
     auto time2 = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(time2 - time).count();
