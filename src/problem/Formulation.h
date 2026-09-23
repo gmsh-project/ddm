@@ -156,6 +156,7 @@ namespace gmshddm
 
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
+      std::vector< gmshfem::scalar::Precision< T_Scalar > > _blockResidual; // Multi RHS : one norm per iteration for the whole block
       gmshfem::algebra::Vector< T_Scalar > _sortDofValues(const gmshfem::algebra::Vector< T_Scalar > &vector, const unsigned int fieldTag);
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
