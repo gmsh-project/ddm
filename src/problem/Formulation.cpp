@@ -60,6 +60,69 @@ namespace {
     return static_cast< int >(raw <= tagUB ? raw : raw % (tagUB + 1ULL));
   }
 
+  // Every interface (i, j) of an owned subdomain i must be declared back as (j, i) by the owner of j,
+  // otherwise the interface Irecv/Send of pre() have no match and the ranks deadlock (e.g. when the
+  // mesh loaded on a rank does not contain the subdomains that mpi::isItMySubdomain gives it).
+  // Collective on MPI_COMM_WORLD: either all ranks throw or none does.
+  void checkTopologyConsistency(const std::vector< std::set< unsigned int > > &topology)
+  {
+    const unsigned int rank = gmshddm::mpi::getMPIRank();
+    const unsigned int nDom = topology.size();
+
+    unsigned int minDom = nDom, maxDom = nDom;
+    MPI_Allreduce(MPI_IN_PLACE, &minDom, 1, MPI_UNSIGNED, MPI_MIN, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, &maxDom, 1, MPI_UNSIGNED, MPI_MAX, MPI_COMM_WORLD);
+    if(minDom != maxDom) {
+      throw gmshfem::common::Exception("Inconsistent topology: the number of subdomains differs between ranks (min " + std::to_string(minDom) + ", max " + std::to_string(maxDom) + ", rank " + std::to_string(rank) + " has " + std::to_string(nDom) + ")");
+    }
+
+    std::vector< std::string > errors;
+    std::vector< unsigned int > myPairs; // (i, j) flattened
+    for(unsigned int i = 0; i < nDom; ++i) {
+      if(!gmshddm::mpi::isItMySubdomain(i)) continue;
+      for(unsigned int j : topology[i]) {
+        if(j >= nDom || j == i) {
+          errors.push_back("rank " + std::to_string(rank) + ": subdomain " + std::to_string(i) + " has an invalid neighbour " + std::to_string(j));
+          continue;
+        }
+        myPairs.push_back(i);
+        myPairs.push_back(j);
+      }
+    }
+
+    // Gather the interfaces declared by the owners of all subdomains
+    int mpiSize = 0;
+    MPI_Comm_size(MPI_COMM_WORLD, &mpiSize);
+    int myCount = myPairs.size();
+    std::vector< int > counts(mpiSize), displs(mpiSize, 0);
+    MPI_Allgather(&myCount, 1, MPI_INT, counts.data(), 1, MPI_INT, MPI_COMM_WORLD);
+    for(int r = 1; r < mpiSize; ++r) {
+      displs[r] = displs[r - 1] + counts[r - 1];
+    }
+    std::vector< unsigned int > allPairs(displs.back() + counts.back());
+    MPI_Allgatherv(myPairs.data(), myCount, MPI_UNSIGNED, allPairs.data(), counts.data(), displs.data(), MPI_UNSIGNED, MPI_COMM_WORLD);
+    std::set< std::pair< unsigned int, unsigned int > > declared;
+    for(size_t k = 0; k < allPairs.size(); k += 2) {
+      declared.insert({allPairs[k], allPairs[k + 1]});
+    }
+
+    for(size_t k = 0; k < myPairs.size(); k += 2) {
+      const unsigned int i = myPairs[k], j = myPairs[k + 1];
+      if(!declared.count({j, i})) {
+        errors.push_back("rank " + std::to_string(rank) + ": subdomain " + std::to_string(i) + " has an interface with subdomain " + std::to_string(j) + ", but subdomain " + std::to_string(j) + " (owned by rank " + std::to_string(gmshddm::mpi::rankOfSubdomain(j)) + ") does not declare it back");
+      }
+    }
+
+    for(const auto &e : errors) {
+      gmshfem::msg::error << e << gmshfem::msg::endl;
+    }
+    int localError = !errors.empty(), anyError = 0;
+    MPI_Allreduce(&localError, &anyError, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    if(anyError) {
+      throw gmshfem::common::Exception("Inconsistent topology between ranks (see errors above): the subdomain ownership (processAffinity) probably does not match the mesh loaded on each rank");
+    }
+  }
+
   struct DDMLogEvents {
     PetscLogEvent commSetup = 0;
     PetscLogEvent assembly = 0;
@@ -780,6 +843,10 @@ namespace gmshddm
         gmshfem::msg::warning << "There is no interface field defined. Perhaps you have forgotten to declare them with 'addInterfaceField' function." << gmshfem::msg::endl;
       }
       s_printResources("DDM pre-processing begin", true);
+
+      if(MPI_Size != 1) {
+        checkTopologyConsistency(_topology);
+      }
 
       // Build interface field mapping
       if(MPI_Size != 1) {
