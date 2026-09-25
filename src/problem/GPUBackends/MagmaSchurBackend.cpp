@@ -124,9 +124,18 @@ size_t schurReadHostMemCurrent()
   return 0;
 }
 
-// Looks at cgroup limit to respect slurm's memory limits.
-size_t schurReadHostMemMax()
+// Looks at cgroup limit to respect slurm's memory limits. Also returns the usage of the cgroup
+// holding the limit and whether it is our own: SLURM puts it on the job/step, shared by all ranks.
+size_t schurReadHostMemMax(size_t *currentAtLimit = nullptr, bool *limitIsOwn = nullptr)
 {
+  auto report = [&](const std::string &currentFile, bool own) {
+    if(currentAtLimit) {
+      std::ifstream f(currentFile);
+      size_t v = 0;
+      *currentAtLimit = (f >> v) ? v : 0;
+    }
+    if(limitIsOwn) *limitIsOwn = own;
+  };
   auto parse = [](const std::string &p) -> size_t {
     std::ifstream f(p);
     std::string v;
@@ -142,9 +151,13 @@ size_t schurReadHostMemMax()
     std::string line;
     while(std::getline(cg, line)) {
       if(line.rfind("0::", 0) != 0) continue;
-      std::string rel = line.substr(3);
+      const std::string own = line.substr(3);
+      std::string rel = own;
       while(!rel.empty()) {
-        if(const size_t v = parse("/sys/fs/cgroup" + rel + "/memory.max")) return v;
+        if(const size_t v = parse("/sys/fs/cgroup" + rel + "/memory.max")) {
+          report("/sys/fs/cgroup" + rel + "/memory.current", rel == own);
+          return v;
+        }
         const size_t slash = rel.find_last_of('/');
         if(slash == std::string::npos) break;
         rel = rel.substr(0, slash);
@@ -162,9 +175,13 @@ size_t schurReadHostMemMax()
                                                   : line.find(':', c1 + 1);
       if(c2 == std::string::npos) continue;
       if(line.substr(c1 + 1, c2 - c1 - 1).find("memory") == std::string::npos) continue;
-      std::string rel = line.substr(c2 + 1);
+      const std::string own = line.substr(c2 + 1);
+      std::string rel = own;
       while(!rel.empty()) {
-        if(const size_t v = parse("/sys/fs/cgroup/memory" + rel + "/memory.limit_in_bytes")) return v;
+        if(const size_t v = parse("/sys/fs/cgroup/memory" + rel + "/memory.limit_in_bytes")) {
+          report("/sys/fs/cgroup/memory" + rel + "/memory.usage_in_bytes", rel == own);
+          return v;
+        }
         const size_t slash = rel.find_last_of('/');
         if(slash == std::string::npos) break;
         rel = rel.substr(0, slash);
@@ -1511,25 +1528,39 @@ namespace gmshddm
           const size_t hostLive   = schurReadHostMemCurrent();
           const size_t used       = deviceLive + hostLive;
 
-          // Ceiling: the physical HBM partition, clamped by a cgroup / SLURM memory
-          // limit when one is set below it (the job OOM-kills there first). The limit
-          // only really caps the host-charged part, but treating it as a whole-pool
-          // ceiling is safe -- a few more batches rather than a kill.
-          size_t poolBytes = totalMemNow;
-          const size_t cgroupMax = schurReadHostMemMax();
-          if (cgroupMax > 0 && cgroupMax < poolBytes) poolBytes = cgroupMax;
-          const size_t avail = (poolBytes > used) ? (poolBytes - used) : 0;
+          // Ceiling 1: this APU's HBM partition, shared by the ranks on this device.
+          const size_t hbmAvail = (totalMemNow > used) ? (totalMemNow - used) : 0;
+          size_t avail = (size_t)((double)hbmAvail / (double)ranksPerDevice);
 
-          unifiedAvailElems = (size_t)((double)avail / (double)ranksPerDevice) / sizeof(Magma_Scalar);
+          // Ceiling 2: the cgroup / SLURM limit (the job OOM-kills there first). It usually sits
+          // on the job/step cgroup, shared by every rank on the node: split its headroom, measured
+          // at that same level, or each rank plans against the whole limit. Device memory is
+          // charged on top to stay safe in case it is not counted by the cgroup.
+          size_t cgroupCurrent = 0;
+          bool cgroupIsOwn = true;
+          const size_t cgroupMax = schurReadHostMemMax(&cgroupCurrent, &cgroupIsOwn);
+          const int ranksInCgroup = cgroupIsOwn ? 1 : ranksOnThisNode;
+          size_t cgroupAvail = 0;
+          if (cgroupMax > 0) {
+            if (cgroupCurrent == 0) cgroupCurrent = hostLive * (size_t)ranksInCgroup;
+            const size_t share = (cgroupMax > cgroupCurrent)
+              ? (size_t)((double)(cgroupMax - cgroupCurrent) / (double)ranksInCgroup) : 0;
+            cgroupAvail = (share > deviceLive) ? share - deviceLive : 0;
+            avail = std::min(avail, cgroupAvail);
+          }
+
+          unifiedAvailElems = avail / sizeof(Magma_Scalar);
           unifiedPoolElems  = (size_t)((double)unifiedAvailElems * vramSafetyFactor);
 
           const double toGiB = 1.0 / (1024.0 * 1024.0 * 1024.0);
           std::cout << "Unified memory : HBM partition " << totalMemNow * toGiB << " GB";
-          if (cgroupMax > 0 && cgroupMax < totalMemNow)
-            std::cout << " (cgroup/SLURM limit " << cgroupMax * toGiB << " GB)";
           std::cout << ", live " << used * toGiB << " GB (" << deviceLive * toGiB << " device + "
-                    << hostLive * toGiB << " cgroup), free " << avail * toGiB << " GB";
+                    << hostLive * toGiB << " cgroup)";
           if (ranksPerDevice > 1) std::cout << " / " << ranksPerDevice << " ranks/device";
+          if (cgroupMax > 0)
+            std::cout << " | cgroup limit " << cgroupMax * toGiB << " GB, used " << cgroupCurrent * toGiB
+                      << " GB over " << ranksInCgroup << " rank(s) -> share " << cgroupAvail * toGiB << " GB";
+          std::cout << " | free " << avail * toGiB << " GB";
           std::cout << " -> pool budget " << unifiedPoolElems * sizeof(Magma_Scalar) * toGiB
                     << " GB (" << vramSafetyFactor << ", working set + staging together)" << std::endl;
         }
@@ -1639,15 +1670,23 @@ namespace gmshddm
             : (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
                        / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
 
-          // The complement itself is unavoidable; if it alone busts the budget there is no
-          // staging allowance left to hand out and batching cannot bound the host side.
+          // The complement itself is unavoidable; if it alone busts the budget, apply the safety
+          // factor only to what the rank's share leaves beyond it, and never below the smallest
+          // staging that still works. Never uncap: with several ranks per node it gets OOM-killed.
           if (hostCapElems <= _BsqrdElems) {
+            size_t worstSingleA2 = 0;
+            for (size_t i = 0; i < _numMatrices; i++)
+              worstSingleA2 = std::max(worstSingleA2, (size_t)_ASizes[i] * (size_t)_ASizes[i]);
+            const size_t rankShareElems = (size_t)((double)hostAvailKB * 1024.0
+                                                   / (double)ranksOnThisNode) / sizeof(Magma_Scalar);
+            const size_t minCap = _BsqrdElems + worstSingleA2;
             std::cout << "WARNING : the Schur complement alone ("
                       << _BsqrdElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                       << " GB) already exceeds this rank's host budget ("
                       << hostCapElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
-                      << " GB) : host staging cannot be bounded by batching alone" << std::endl;
-            hostCapElems = hostNoCap; // no useful constraint, let VRAM decide
+                      << " GB) : shrinking the staging headroom, expect more tail batches" << std::endl;
+            const size_t spare = (rankShareElems > _BsqrdElems) ? rankShareElems - _BsqrdElems : 0;
+            hostCapElems = std::max(_BsqrdElems + (size_t)((double)spare * hostSafetyFactor), minCap);
           }
         }
 
