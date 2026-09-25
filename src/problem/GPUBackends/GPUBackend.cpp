@@ -30,6 +30,101 @@ void gpumemset(void* ptr, int value, size_t numBytes) {
   #endif
 }
 
+// Direction deduced from the pointers (unified addressing). Synchronized on both sides since
+// PETSc works on its own stream, which the default-stream copy does not order against.
+void gpumemcpy(void* dst, const void* src, size_t numBytes) {
+  #ifdef USE_CUDA
+  cudaDeviceSynchronize();
+  cudaError_t err = cudaMemcpy(dst, src, numBytes, cudaMemcpyDefault);
+  if (err == cudaSuccess) err = cudaDeviceSynchronize();
+  if (err != cudaSuccess) {
+    throw gmshfem::common::Exception("CUDA memcpy failed: " + std::string(cudaGetErrorString(err)));
+  }
+  #elif defined(USE_HIP)
+  hipDeviceSynchronize();
+  hipError_t err = hipMemcpy(dst, src, numBytes, hipMemcpyDefault);
+  if (err == hipSuccess) err = hipDeviceSynchronize();
+  if (err != hipSuccess) {
+    throw gmshfem::common::Exception("HIP memcpy failed: " + std::string(hipGetErrorString(err)));
+  }
+  #else
+  throw gmshfem::common::Exception("USE_CUDA AND USE_HIP are not defined, cannot perform GPU memcpy");
+  #endif
+}
+
+// height blocks of width bytes, pitches in bytes. Same synchronization as gpumemcpy
+void gpumemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width, size_t height) {
+  if (width == 0 || height == 0) return;
+  #ifdef USE_CUDA
+  cudaDeviceSynchronize();
+  cudaError_t err = cudaMemcpy2D(dst, dpitch, src, spitch, width, height, cudaMemcpyDefault);
+  if (err == cudaSuccess) err = cudaDeviceSynchronize();
+  if (err != cudaSuccess) {
+    throw gmshfem::common::Exception("CUDA memcpy2D failed: " + std::string(cudaGetErrorString(err)));
+  }
+  #elif defined(USE_HIP)
+  hipDeviceSynchronize();
+  hipError_t err = hipMemcpy2D(dst, dpitch, src, spitch, width, height, hipMemcpyDefault);
+  if (err == hipSuccess) err = hipDeviceSynchronize();
+  if (err != hipSuccess) {
+    throw gmshfem::common::Exception("HIP memcpy2D failed: " + std::string(hipGetErrorString(err)));
+  }
+  #else
+  throw gmshfem::common::Exception("USE_CUDA AND USE_HIP are not defined, cannot perform GPU memcpy2D");
+  #endif
+}
+
+bool isDeviceDense(Mat A)
+{
+  PetscBool flg = PETSC_FALSE;
+  PetscObjectTypeCompareAny((PetscObject)A, &flg, MATSEQDENSECUDA, MATMPIDENSECUDA, MATSEQDENSEHIP, MATMPIDENSEHIP, "");
+  return flg;
+}
+
+PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A)
+{
+  PetscFunctionBegin;
+#if defined(USE_CUDA)
+  PetscCall(MatCreateDenseCUDA(comm, m, n, M, N, nullptr, A));
+#elif defined(USE_HIP)
+  PetscCall(MatCreateDenseHIP(comm, m, n, M, N, nullptr, A));
+#else
+  SETERRQ(comm, PETSC_ERR_SUP, "Device dense matrix needs CUDA or HIP");
+#endif
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+// New device dense matrix with the same layout as like
+PetscErrorCode deviceDenseLike(Mat like, Mat *dev)
+{
+  PetscFunctionBegin;
+  PetscInt m, n, M, N;
+  PetscCall(MatGetLocalSize(like, &m, &n));
+  PetscCall(MatGetSize(like, &M, &N));
+  PetscCall(createDeviceDense(PetscObjectComm((PetscObject)like), m, n, M, N, dev));
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+// Local blocks of two dense matrices with the same layout, host or device on either side
+PetscErrorCode copyDense(Mat src, Mat dst)
+{
+  PetscFunctionBegin;
+  PetscInt m, N, ldaSrc, ldaDst;
+  PetscCall(MatGetLocalSize(src, &m, nullptr));
+  PetscCall(MatGetSize(src, nullptr, &N));
+  PetscCall(MatDenseGetLDA(src, &ldaSrc));
+  PetscCall(MatDenseGetLDA(dst, &ldaDst));
+  const PetscScalar *s;
+  PetscScalar *d;
+  PetscMemType sType, dType;
+  PetscCall(MatDenseGetArrayReadAndMemType(src, &s, &sType));
+  PetscCall(MatDenseGetArrayWriteAndMemType(dst, &d, &dType));
+  gpumemcpy2D(d, (size_t)ldaDst * sizeof(PetscScalar), s, (size_t)ldaSrc * sizeof(PetscScalar), (size_t)m * sizeof(PetscScalar), N);
+  PetscCall(MatDenseRestoreArrayWriteAndMemType(dst, &d));
+  PetscCall(MatDenseRestoreArrayReadAndMemType(src, &s));
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
 
 #ifdef HAVE_MAGMA
 magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue){

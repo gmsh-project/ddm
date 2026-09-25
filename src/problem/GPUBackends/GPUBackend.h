@@ -13,6 +13,8 @@ magma_int_t magma_cgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, mag
 #endif // HAVE_MAGMA
 
 void gpumemset(void* ptr, int value, size_t numBytes);
+void gpumemcpy(void* dst, const void* src, size_t numBytes);
+void gpumemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width, size_t height);
 
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
@@ -21,6 +23,12 @@ void gpumemset(void* ptr, int value, size_t numBytes);
 #include <complex>
 #include <petsc.h>
 #include <iostream>
+
+// PETSc dense matrices on the device (CUDA or HIP)
+bool isDeviceDense(Mat A);
+PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A);
+PetscErrorCode deviceDenseLike(Mat like, Mat *dev);
+PetscErrorCode copyDense(Mat src, Mat dst);
 
 #define FMULS_GETRF(m_, n_) ( ((m_) < (n_)) \
     ? (0.5 * (m_) * ((m_) * ((n_) - (1./3.) * (m_) - 1. ) + (n_)) + (2. / 3.) * (m_)) \

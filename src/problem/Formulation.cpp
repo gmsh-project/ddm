@@ -19,6 +19,7 @@
 #include "RocBlasBackend.h"
 #include "RocSchurBackend.h"
 #include "cuDSSSchurBackend.h"
+#include "KSPGPUGMRES.h"
 
 #include <gmshfem/CSVio.h>
 #include <gmshfem/Dof.h>
@@ -1724,10 +1725,6 @@ namespace gmshddm
         gmshfem::msg::info << "Computing final solution with isAlgebraic = " << _isAlgebraic() << gmshfem::msg::endl;
       }
 
-      // Get FLOPS
-      if (_gpuBackendType != GPUBackendType::NONE)
-        _gpuBackend->computeFlops();
-
       if(sameMatrixWithArtificialAndPhysicalSources) {
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_gpuBackendType != GPUBackendType::NONE){
@@ -1900,7 +1897,7 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
       this->_toggleAlgebraicSourceTerms(false);
 
-      // Once, before the backend wraps superG : resizing it later would break that aliasing
+      // Before allocateGread, which checks superG against the backend's numRhs
       PetscCallAbort(MPI_COMM_WORLD, _checkRhsCapacity(nRHS));
 
       if (_gpuBackendType != GPUBackendType::NONE){
@@ -1923,15 +1920,24 @@ namespace gmshddm
       KSPAppendOptionsPrefix(ksp, "ddm_");
       KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
 
+      PetscCallAbort(MPI_COMM_WORLD, KSPGPUGMRESRegister());
+      if (_gpuBackendType != GPUBackendType::NONE) {
+        // Keeps the Krylov basis on the GPU, where HPDDM would bring it back to the host
+        // every iteration. -ddm_ksp_type hpddm restores the previous behaviour.
+        KSPSetType(ksp, "gpugmres");
+      }
+      else {
 #ifdef PETSC_HAVE_HPDDM
-      std::cout << "Using HPDDM for multi-RHS solve." << std::endl;
-      KSPSetType(ksp, KSPHPDDM);
-      KSPHPDDMSetType(ksp, KSP_HPDDM_TYPE_GMRES);
+        std::cout << "Using HPDDM for multi-RHS solve." << std::endl;
+        KSPSetType(ksp, KSPHPDDM);
+        KSPHPDDMSetType(ksp, KSP_HPDDM_TYPE_GMRES);
 #else
-      KSPSetType(ksp, KSPGMRES);
+        KSPSetType(ksp, KSPGMRES);
 #endif
+      }
 
       KSPSetFromOptions(ksp);
+      PetscCallAbort(MPI_COMM_WORLD, KSPGPUGMRESSetBlockOperator(ksp, MatMatProductI_A< T_Scalar >));
 
       // Same reporting as the single RHS path (see Solvers.cpp). PETSc's own per-iteration
       // output is still available with -ddm_ksp_monitor.
@@ -2655,7 +2661,7 @@ namespace gmshddm
 
       PetscLogEventBegin(checkrhscap, 0, 0, 0, 0);
       if (_gpuBackendType != GPUBackendType::NONE) {
-        // superG is aliased on the backend buffers (allocateGread) : it cannot be resized here
+        // The GPU backends size their buffers for numRhs columns : superG cannot be resized here
         if (static_cast< unsigned >(n) != algebraicHelpers.rhsCapacity) {
           SETERRQ(PETSC_COMM_SELF, PETSC_ERR_ARG_SIZ, "GPU multi RHS: got %" PetscInt_FMT " columns but capacity is %u (use -ddm_ksp_matsolve_batch_size 0)", n, algebraicHelpers.rhsCapacity);
         }
@@ -2668,7 +2674,29 @@ namespace gmshddm
 
 
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
-      if constexpr(useOptimized) {
+      if (useOptimized && _gpuBackendType != GPUBackendType::NONE) {
+        // Host g (HPDDM, final solution) : temporary GPU copy for the scatter
+        Mat gDev = g;
+        if (!isDeviceDense(g)) {
+          PetscCall(deviceDenseLike(g, &gDev));
+          PetscCall(copyDense(g, gDev));
+        }
+        Vec gAsAVector;
+        const PetscScalar *petscArray;
+        PetscMemType memType;
+        PetscCall(MatDenseGetArrayReadAndMemType(gDev, &petscArray, &memType));
+        #ifdef USE_CUDA
+        PetscCall(VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
+        #elif defined(USE_HIP)
+        PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
+        #endif
+        PetscCall(VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(VecDestroy(&gAsAVector));
+        PetscCall(MatDenseRestoreArrayReadAndMemType(gDev, &petscArray));
+        if (gDev != g) PetscCall(MatDestroy(&gDev));
+      }
+      else if constexpr(useOptimized) {
         Vec gAsAVector;
         const PetscScalar *petscArray;
         PetscCall(MatDenseGetArrayRead(g, &petscArray));
@@ -4163,10 +4191,18 @@ namespace gmshddm
       gmshfem::msg::debug << "MMP of size " << m << " x " << n << gmshfem::msg::endl;
       MatShellGetContext(A, (void **)&formulation);
 
+      // Host X (HPDDM, -ksp_view_final_residual) : temporary GPU copy, also used for Y = X - AX
+      const bool gpu = formulation->_gpuBackendType != GPUBackendType::NONE;
+      Mat xGPU = X;
+      if(gpu && !isDeviceDense(X)) {
+        PetscCall(deviceDenseLike(X, &xGPU));
+        PetscCall(copyDense(X, xGPU));
+      }
+
       // Keep a map of all RHs for each owned subdomain
       PetscLogEventBegin(volRHS, 0, 0, 0, 0);
       // It is our responsibility to destroy the vectors afterwards
-      formulation->_fromPetscToAlgebraicMultiRHS(X);
+      formulation->_fromPetscToAlgebraicMultiRHS(xGPU);
       PetscLogEventEnd(volRHS, 0, 0, 0, 0);
 
       static int MVPCount = 0;
@@ -4243,14 +4279,22 @@ namespace gmshddm
         MatDenseRestoreArrayWrite(Y, &arrayOut);
         MatDestroy(&local);
       }
-      else if (!formulation->_gpuBackend->usesSchur) {
-        formulation->_gpuBackend->scatterToInterface(Y);
-      }
       else {
-        SETERRQ(PETSC_COMM_SELF, PETSC_ERR_SUP, "Multi RHS is not supported with the Schur GPU backends yet");
+        // Y = X - AX on the GPU, then a single download if Y lives on the host
+        Mat yGPU = Y;
+        if(!isDeviceDense(Y)) PetscCall(deviceDenseLike(Y, &yGPU));
+        formulation->_gpuBackend->scatterToInterface(yGPU);
+        if(IA) {
+          PetscCall(MatAYPX(yGPU, -1., xGPU, SAME_NONZERO_PATTERN));
+        }
+        if(yGPU != Y) {
+          PetscCall(copyDense(yGPU, Y));
+          PetscCall(MatDestroy(&yGPU));
+        }
       }
+      if(xGPU != X) PetscCall(MatDestroy(&xGPU));
 
-      if(IA) {
+      if(IA && formulation->_gpuBackendType == GPUBackendType::NONE) {
         MatAYPX(Y, -1., X, SAME_NONZERO_PATTERN);
       }
       PetscLogEventEnd(communication, 0, 0, 0, 0);

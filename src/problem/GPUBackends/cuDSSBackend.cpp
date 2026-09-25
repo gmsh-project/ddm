@@ -405,14 +405,10 @@ namespace gmshddm
       MatAssemblyEnd(_Xmat, MAT_FINAL_ASSEMBLY);
       VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, (PetscInt)(_m_total * _numRhs), (PetscScalar*)_batch_x_values_d, &_XallVec);
 
-      // Symbolic SpMM once : C already has the right type and size, so PETSc keeps our buffer
+      // The SpMM symbolic needs superG's array : done by the first updateFactRHS
       _multiProductReady = false;
-      if (_numRhs > 1) {
-        MatProductCreateWithMat(_sparseFullMatrix, _Gmat, nullptr, _Xmat);
-        MatProductSetType(_Xmat, MATPRODUCT_AB);
-        MatProductSetFromOptions(_Xmat);
-        MatProductSymbolic(_Xmat);
-        _multiProductReady = true;
+      if (_Gmat) {
+        MatDestroy(&_Gmat);
       }
 
       timer.tock();
@@ -555,9 +551,6 @@ namespace gmshddm
       gmshfem::common::Timer timer;
       timer.tick();
 
-      _batch_b_pointers_h = new Cuda_Scalar*[this->_numMatrices];
-      _batch_b_pointers_d = NULL;
-
       _m_total = 0;
       _n_total = 0;
 
@@ -573,8 +566,6 @@ namespace gmshddm
 
       std::cout << "NUMRHS = " << _numRhs << std::endl;
       std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
-
-      cudaMalloc(&_batch_b_values_d, (size_t)_n_total * (size_t)_numRhs * (size_t)sizeof(Cuda_Scalar));
 
       std::cout << "Creating sparse full matrix for multiplication using MatNest..." << std::endl;
 
@@ -637,10 +628,6 @@ namespace gmshddm
 
       MatConvert(_sparseFullMatrix, MATSEQAIJCUSPARSE, MAT_INPLACE_MATRIX, &_sparseFullMatrix);
 
-      MatCreateSeqDenseCUDA(PETSC_COMM_SELF, _n_total, _numRhs, (PetscScalar*)_batch_b_values_d, &_Gmat);
-      MatAssemblyBegin(_Gmat, MAT_FINAL_ASSEMBLY);
-      MatAssemblyEnd(_Gmat, MAT_FINAL_ASSEMBLY);
-
       std::cout << "Sparse full matrix created with MatNest" << std::endl;
       std::cout << "m_total = " << _m_total << ", n_total = " << _n_total << std::endl;
 
@@ -655,15 +642,40 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-      // Gread (single RHS, column 0 only) or superG (all the columns)
+      // Gread (single RHS, column 0 only) or superG (all the columns), read in place
       PetscInt readSize;
       VecGetLocalSize(Gread, &readSize);
-      if (_multiProductReady && (size_t)readSize == _n_total * (size_t)_numRhs) {
+      const PetscScalar *gArray;
+      VecCUDAGetArrayRead(Gread, &gArray);
+      if (_numRhs > 1 && (size_t)readSize == _n_total * (size_t)_numRhs) {
+        if (!_Gmat) {
+          // A NULL array would make PETSc allocate the whole buffer
+          MatCreateSeqDenseCUDA(PETSC_COMM_SELF, _n_total, _numRhs, const_cast< PetscScalar* >(gArray), &_Gmat);
+          MatAssemblyBegin(_Gmat, MAT_FINAL_ASSEMBLY);
+          MatAssemblyEnd(_Gmat, MAT_FINAL_ASSEMBLY);
+        }
+        // The cuSPARSE SpMM re-reads B's pointer at every numeric
+        MatDenseCUDAPlaceArray(_Gmat, gArray);
+        if (!_multiProductReady) {
+          // C already has the right type and size, so PETSc keeps our buffer
+          MatProductCreateWithMat(_sparseFullMatrix, _Gmat, nullptr, _Xmat);
+          MatProductSetType(_Xmat, MATPRODUCT_AB);
+          MatProductSetFromOptions(_Xmat);
+          MatProductSymbolic(_Xmat);
+          _multiProductReady = true;
+        }
         MatProductNumeric(_Xmat);
+        MatDenseCUDAResetArray(_Gmat);
       }
       else {
+        if (!_localG) {
+          VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _n_total, nullptr, &_localG);
+        }
+        VecCUDAPlaceArray(_localG, gArray);
         MatMult(_sparseFullMatrix, _localG, *_outgoingGVolumeVec);
+        VecCUDAResetArray(_localG);
       }
+      VecCUDARestoreArrayRead(Gread, &gArray);
       //PetscInt localGSize;
       //VecGetLocalSize(*_outgoingGVolumeVec, &localGSize);
       //std::cout << "Size : " << localGSize << std::endl;
@@ -787,31 +799,12 @@ namespace gmshddm
       #ifndef HAVE_CUDSS
       throw gmshfem::common::Exception("cuDSS is not available");
       #else
-      gmshfem::common::Timer timer;
-      timer.tick();
-      // Gread (localGSize) or superG (numRhs * localGSize) : wrap whatever size was given
+      // Nothing to allocate : updateFactRHS reads Gread (n_total) or superG (n_total x numRhs) in place
       PetscInt readSize;
       VecGetLocalSize(Gread, &readSize);
-      if ((size_t)readSize > _n_total * (size_t)_numRhs) {
-        throw gmshfem::common::Exception("cuDSSBackend::allocateGread : vector of size " + std::to_string(readSize) + " does not fit the RHS buffer (" + std::to_string(_n_total) + " x " + std::to_string(_numRhs) + ")");
+      if ((size_t)readSize != _n_total && (size_t)readSize != _n_total * (size_t)_numRhs) {
+        throw gmshfem::common::Exception("cuDSSBackend::allocateGread : vector of size " + std::to_string(readSize) + " is neither n_total (" + std::to_string(_n_total) + ") nor n_total x numRhs (" + std::to_string(_n_total * (size_t)_numRhs) + ")");
       }
-      PetscScalar *petscArray;
-      std::cout << "Local G size = " << localGSize << ", wrapped size = " << readSize << std::endl;
-      VecCUDAGetArray(Gread, &petscArray);
-      // Already wrapped by a previous call : copying onto itself is pointless
-      if ((void*)petscArray != _batch_b_values_d) {
-        cudaMemcpy(_batch_b_values_d, petscArray, (size_t)readSize * sizeof(Cuda_Scalar), cudaMemcpyDeviceToDevice);
-      }
-      VecCUDARestoreArray(Gread, &petscArray);
-      VecDestroy(&Gread);
-      VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, readSize, PETSC_DECIDE, (PetscScalar*)_batch_b_values_d, &Gread);
-      if (_localG) {
-        VecDestroy(&_localG);
-      }
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, localGSize, (PetscScalar*)_batch_b_values_d, &_localG); // Local G vector
-      
-      timer.tock();
-      gmshfem::msg::info << "allocateGread executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
     }
     
