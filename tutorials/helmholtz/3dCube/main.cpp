@@ -137,7 +137,15 @@ int main(int argc, char **argv)
 
   std::vector< std::tuple< double, double, double > > sources;
   sources.emplace_back(Lx*0.5, Ly*0.5, 0.1);
+  sources.emplace_back(Lx*0.5 - 0.1 , Ly*0.5, Lz -0.2);
+  sources.emplace_back(Lx*0.5, Ly*0.5, Lz - 0.2);
+  sources.emplace_back(Lx*0.5-0.3, Ly*0.5, Lz - 0.4);
   sources.emplace_back(Lx*0.5, Ly*0.5, Lz - 0.4);
+  sources.emplace_back(Lx*0.5, Ly*0.5 + 0.1, Lz - 0.2);
+  sources.emplace_back(Lx*0.5 + 0.2, Ly*0.5, Lz - 0.4);
+  sources.emplace_back(Lx*0.5, Ly*0.5 + 0.1, Lz - 0.4);
+  sources.emplace_back(Lx*0.5 - 0.1, Ly*0.5, Lz - 0.4);
+  sources.emplace_back(Lx*0.5, Ly*0.5 - 0.1, Lz - 0.4);
 
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;

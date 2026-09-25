@@ -70,6 +70,7 @@ namespace gmshddm
         void uploadMultiplicationRHS(std::unordered_map< unsigned, Mat >& _updatedRHS) override; // Met à jour le RHS de la multiplication
         void getSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
         void getSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt) override; // Récupère la solution
+        void scatterToInterface(Mat Y) override;
         void getFinalSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
         void getFinalSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt) override; // Récupère la solution
         void getFirstSolution(std::unordered_map< unsigned, Vec >& _whereToPutIt) override; // Récupère la solution
@@ -81,6 +82,9 @@ namespace gmshddm
         void freeMagmaCPUArrays();
 
       private:
+        #ifdef HAVE_MAGMA
+        Magma_Scalar* _computeFinalInterior(); // -A^-1 M g for all RHS, per subdomain (ld = a_i), to be freed by the caller
+        #endif
         PetscInt _paddedMatrixSize;
         unsigned long long _numMatrices;
         unsigned long long _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
@@ -175,8 +179,8 @@ namespace gmshddm
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
         Vec _multRHS;
-        VecScatter _fromPaddedToPetsc;
-        VecScatter _fromPetscToPadded;
+        VecScatter _fromPaddedToPetsc = nullptr;
+        VecScatter _fromPetscToPadded = nullptr;
         Vec* _Gread;
 
         Mat A_test;
@@ -192,7 +196,6 @@ namespace gmshddm
         // Used for the scatters
         bool first = true;
         Vec _d_X_Petsc = nullptr;
-        Vec _d_B_Petsc = nullptr;
 
         bool _batchPreprocessing;
         bool _streamComplement = false;
@@ -202,8 +205,21 @@ namespace gmshddm
         Magma_Scalar **_h_Mult_array = NULL;
         magma_int_t **_d_ipiv_array = NULL;
 
-        IS _paddedToPetscIN;
-        IS _paddedToPetscOUT;
+        // Column 0 of the X -> Gread scatter, shifted per column in allocateGread
+        std::vector<PetscInt> _interfIndices;
+        std::vector<PetscInt> _shiftedIndices;
+        unsigned _localGsize = 0;
+        // B and X are one col-major _BSize x numRhs block (= superG layout) : ld = _BSize for every subdomain
+        magma_int_t *_d_ldBX = nullptr;
+        // MAGMA's vbatched checkers use ld[batchCount] as an error flag : a sub-batch call would zero a real entry of _d_ldBX
+        magma_int_t *_d_ldBXSub = nullptr;
+        std::vector<magma_int_t> _h_ldBX;
+        magma_int_t* _ldBXForSubBatch();
+        // B is read in place from Gread's storage, borrowed for the duration of each call
+        const Magma_Scalar* _borrowGread();
+        void _returnGread(const Magma_Scalar* gArray);
+        void _setBArray(const Magma_Scalar* base);
+        const Magma_Scalar* _dBArrayBase = nullptr; // base _dB_array currently points into
 
         size_t _AsqrdElems = 0;
         size_t _BsqrdElems = 0;

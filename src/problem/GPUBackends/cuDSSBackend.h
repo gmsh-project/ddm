@@ -100,15 +100,11 @@ namespace gmshddm
 
         Cuda_Scalar ** _batch_x_pointers_h = nullptr; // Array of DEVICE pointers on the HOST (used to create the same array on the DEVICE)
         Cuda_Scalar ** _batch_sol_pointers_h = nullptr;
-        Cuda_Scalar ** _batch_b_pointers_h = nullptr; // Array of DEVICE pointers on the HOST (used to create the same array on the DEVICE)
         
         void ** _batch_x_pointers_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
         void ** _batch_sol_pointers_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
-        void ** _batch_b_pointers_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
 
-        Cuda_Scalar * _batch_b_values_h = nullptr; // Concatenated array that contains all the vectors (on the HOST) -> used to transfer data to the DEVICE
         Cuda_Scalar * _batch_sol_values_h = nullptr;
-        void * _batch_b_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
         void * _batch_x_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
         void * _batch_sol_values_d = nullptr; // Array of DEVICE pointers on the DEVICE (this is used)
 
@@ -117,10 +113,11 @@ namespace gmshddm
 
         Mat _Xmat = nullptr; // Whole X as a m_total x numRhs dense
         Vec _XallVec = nullptr; // Whole X as a flat vector (m_total * numRhs)
-        Mat _Gmat = nullptr; // Whole G buffer as a n_total x numRhs dense
+        // superG (n_total x numRhs) and Gread are read in place : _Gmat / _localG only get their array placed
+        Mat _Gmat = nullptr;
         bool _multiProductReady = false; // _Xmat = _sparseFullMatrix * _Gmat set up (numRhs > 1 only)
         VecScatter _blockedToInterfaceScatter = nullptr; // X (m_total * numRhs) -> local block of Y (localGsize * numRhs)
-        Vec _localG = nullptr; // Probably a better way to do this but PETSC doc sucks so IDK
+        Vec _localG = nullptr;
 
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
