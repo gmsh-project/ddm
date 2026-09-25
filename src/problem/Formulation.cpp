@@ -1670,6 +1670,10 @@ namespace gmshddm
       // Final solution
       // ******************************************************
 
+      // Before the early return below, so the backend timings are printed even without the final solution
+      if (_gpuBackendType != GPUBackendType::NONE)
+        _gpuBackend->computeFlops();
+
       if(skipFinalSolutionComputation) {
         time.tock();
         MatDestroy(&A);
