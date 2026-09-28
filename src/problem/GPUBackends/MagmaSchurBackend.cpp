@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <iomanip>
+#include <sstream>
 #include <limits>
 #include <cstdlib>
 #include <cstring>
@@ -2281,6 +2282,16 @@ namespace gmshddm
           std::cout << "Processing batch " << batch_num + 1 << " / " << _numberOfPreproBatches << " (matrices " << batch_start << " to " << batch_end - 1 << ")" << std::endl;
           std::cout << "The current batch size is " << currBatchSize << " and the maximum batch size is " << _maxBatchSize << std::endl;
           std::cout << "Curr pos : " << currPos << std::endl;
+          // Per-phase wall times; syncing the queue charges each phase its own GPU work.
+          auto phaseT0 = std::chrono::steady_clock::now();
+          std::ostringstream phaseLog;
+          phaseLog << std::fixed << std::setprecision(2);
+          auto phase = [&](const char *name) {
+            magma_queue_sync(_queue);
+            const auto t = std::chrono::steady_clock::now();
+            phaseLog << " " << name << "=" << std::chrono::duration<double>(t - phaseT0).count();
+            phaseT0 = t;
+          };
 
           // The staging area is reused for A, D, M12, Mult and E in turn. Each is filled by
           // sparse scatter, so it has to be zeroed over the extent the following setvector will
@@ -2374,6 +2385,7 @@ namespace gmshddm
           //   MatCreateSubMatrix(matrixPETSC, is_2ik_row, is_2ik_row, MAT_INITIAL_MATRIX, &_Ds[global_matrix_num]);
           // }
 
+          phase("scatterA");
           gpumemset(_d_A, 0, _AsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
           magmaSetvectorSafe(_AsqrdElemsBP[batch_num], _h_A, _d_A, _queue);
           magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
@@ -2400,6 +2412,7 @@ namespace gmshddm
             currPos2 += _ASizes[batch_start + i] * _numRhs;
           }
           magmaSetvectorSafe(currBatchSize, _hgin_array, _dgin_array, _queue);
+          phase("h2dA");
 
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
@@ -2413,7 +2426,9 @@ namespace gmshddm
             //
           }
 
+          phase("luA");
           memset(_h_A, 0, sizeof(Magma_Scalar) * stageExtent); // reused for the next block, and the sparse scatter does not overwrite it fully
+          phase("memsetA");
 
           // --- A^-1 * M21 -------------------------------------------------------------
           // Done here, while LU(A) is still resident, rather than after the D phase. The
@@ -2462,6 +2477,7 @@ namespace gmshddm
           }
           
           //magma_malloc( (magma_ptr*) &_d_B, this->_ldda*_ldb*currBatchSize*sizeof(Magma_Scalar) );
+          phase("scatterMult");
           gpumemset(_d_Mult, 0, _ABElemsBP[batch_num] * sizeof(Magma_Scalar));
           magmaSetvectorSafe(_ABElemsBP[batch_num], _h_Mult, _d_Mult, _queue);
           _h_Mult_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
@@ -2497,7 +2513,9 @@ namespace gmshddm
           } else {
             //
           }
+          phase("getrsMult");
           memset(_h_Mult, 0, sizeof(Magma_Scalar) * stageExtent); // reused for the next block, and the sparse scatter does not overwrite it fully
+          phase("memsetMult");
           magma_free(_d_A);
 
 
@@ -2538,6 +2556,7 @@ namespace gmshddm
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
 
+          phase("scatterD");
           magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_malloc( (void**) &_dD_array,    currBatchSize * sizeof(Magma_Scalar*) );
@@ -2551,7 +2570,9 @@ namespace gmshddm
           }
           magmaSetvectorSafe(currBatchSize, _hD_array, _dD_array, _queue);
           
+          phase("h2dD");
           memset(_h_D, 0, sizeof(Magma_Scalar) * stageExtent);
+          phase("memsetD");
 
           _h_M12 = stagePtr();
 
@@ -2593,6 +2614,7 @@ namespace gmshddm
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
 
+          phase("scatterM12");
           magma_malloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magmaSetvectorSafe(_ABElemsBP[batch_num], _h_M12, _d_M12, _queue);
@@ -2665,7 +2687,9 @@ namespace gmshddm
 
           magma_malloc( (void**) &_dE_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
+          phase("luD+gemmX");
           memset(_h_M12, 0, sizeof(Magma_Scalar) * stageExtent); // reused for the next block, and the sparse scatter does not overwrite it fully
+          phase("memsetM12");
           
           //magma_free(_d_Mult);
           
@@ -2718,6 +2742,7 @@ namespace gmshddm
           }
           
           //magma_malloc( (magma_ptr*) &_d_M21, _lddb * this->_lda * currBatchSize * sizeof(Magma_Scalar) );
+          phase("scatterM12b");
           gpumemset(_d_A, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
           gpumemset(_d_M12, 0, _ABElemsBP[batch_num] * sizeof(Magma_Scalar));
           magmaSetvectorSafe(_ABElemsBP[batch_num], _h_M12, _d_M12, _queue);
@@ -2763,8 +2788,10 @@ namespace gmshddm
             //
           }
 
+          phase("gemmSchur");
           Magma_Scalar* schurBatch = stagePtr();
           memset(schurBatch, 0, sizeof(Magma_Scalar) * stageExtent);
+          phase("memsetSchur");
           magma_free(_d_Mult);
           magma_free(_d_M12);
 
@@ -2806,6 +2833,7 @@ namespace gmshddm
             MatSeqAIJRestoreArray(matrix, &vals);;
           }
 
+          phase("scatterE");
           gpumemset(_d_E, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
           magmaSetvectorSafe(_BsqrdElemsBP[batch_num], _h_E, _d_E, _queue);
           
@@ -2818,8 +2846,10 @@ namespace gmshddm
 
           magmaSetvectorSafe(currBatchSize, _hE_array, _dE_array, _queue);
 
+          phase("h2dE");
           _h_D = stagePtr();
           memset(_h_D, 0, stageExtent * sizeof(Magma_Scalar)); 
+          phase("memsetD2");
           size_t nnz_D = 0;
           
           currPos2 = 0;
@@ -2858,6 +2888,7 @@ namespace gmshddm
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
           
+          phase("scatterD2");
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magmablas_zgeadd_vbatched(_d_b, _d_b, MAGMA_Z_MAKE(-1.0,0.0), _dE_array, _d_b, _dA_array, _d_b, currBatchSize, _queue);
             
@@ -2912,6 +2943,7 @@ namespace gmshddm
             //
           }
 
+          phase("luD2+getrs");
           // Save this batch's finished Schur blocks: D2D straight into the resident _d_Schur
           // when streaming (the complement never touches host RAM), otherwise D2H into the
           // host accumulator at the running frontier.
@@ -2922,6 +2954,8 @@ namespace gmshddm
 
           magma_queue_sync( _queue );
           batch_start = batch_end;
+          phase("d2hSchur");
+          std::cout << "Batch " << batch_num + 1 << " phase times (s):" << phaseLog.str() << std::endl;
           // Free everything for the next batch
           magma_free(_d_A);
           magma_free(_dA_array);
