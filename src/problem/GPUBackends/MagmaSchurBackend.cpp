@@ -2289,8 +2289,10 @@ namespace gmshddm
           auto phase = [&](const char *name) {
             magma_queue_sync(_queue);
             const auto t = std::chrono::steady_clock::now();
-            phaseLog << " " << name << "=" << std::chrono::duration<double>(t - phaseT0).count();
+            const double dt = std::chrono::duration<double>(t - phaseT0).count();
+            phaseLog << " " << name << "=" << dt;
             phaseT0 = t;
+            return dt;
           };
 
           // The staging area is reused for A, D, M12, Mult and E in turn. Each is filled by
@@ -2426,7 +2428,7 @@ namespace gmshddm
             //
           }
 
-          phase("luA");
+          const double tLuA = phase("luA");
           memset(_h_A, 0, sizeof(Magma_Scalar) * stageExtent); // reused for the next block, and the sparse scatter does not overwrite it fully
           phase("memsetA");
 
@@ -2956,6 +2958,22 @@ namespace gmshddm
           batch_start = batch_end;
           phase("d2hSchur");
           std::cout << "Batch " << batch_num + 1 << " phase times (s):" << phaseLog.str() << std::endl;
+          {
+            // Actual getrf rate over this batch's real sizes, to hold against MAGMA's testers.
+            size_t maxA = 0, maxB = 0;
+            double sumA = 0, sumB = 0, getrfFlops = 0;
+            for (size_t i = batch_start - currBatchSize; i < batch_start; i++) {
+              const double a = _ASizes[i], b = _BSizes[i];
+              maxA = std::max(maxA, (size_t)_ASizes[i]);
+              maxB = std::max(maxB, (size_t)_BSizes[i]);
+              sumA += a; sumB += b;
+              getrfFlops += 8.0 / 3.0 * a * a * a;
+            }
+            std::cout << "Batch " << batch_num + 1 << " sizes : A mean " << sumA / currBatchSize << " max " << maxA
+                      << " | B mean " << sumB / currBatchSize << " max " << maxB
+                      << " | zgetrf(A) " << getrfFlops * 1e-12 << " Tflop in luA -> "
+                      << getrfFlops * 1e-12 / tLuA << " TFLOP/s" << std::endl;
+          }
           // Free everything for the next batch
           magma_free(_d_A);
           magma_free(_dA_array);
