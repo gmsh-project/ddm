@@ -1570,10 +1570,6 @@ namespace gmshddm
 
      
 
-      // Get FLOPS
-      if (_gpuBackendType != GPUBackendType::NONE)
-      _gpuBackend->computeFlops();
-
       if(_isAlgebraic()) {
         if(sameMatrixWithArtificialAndPhysicalSources) {
           // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
