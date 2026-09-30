@@ -2971,7 +2971,7 @@ namespace gmshddm
             }
             std::cout << "Batch " << batch_num + 1 << " sizes : A mean " << sumA / currBatchSize << " max " << maxA
                       << " | B mean " << sumB / currBatchSize << " max " << maxB
-                      << " | zgetrf(A) " << getrfFlops * 1e-12 << " Tflop in luA -> "
+                      << " | getrf(A) " << getrfFlops * 1e-12 << " Tflop in luA -> "
                       << getrfFlops * 1e-12 / tLuA << " TFLOP/s" << std::endl;
           }
           // Free everything for the next batch
