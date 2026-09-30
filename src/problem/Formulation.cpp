@@ -1737,10 +1737,6 @@ namespace gmshddm
         gmshfem::msg::info << "Computing final solution with isAlgebraic = " << _isAlgebraic() << gmshfem::msg::endl;
       }
 
-      // Get FLOPS
-      if (_gpuBackendType != GPUBackendType::NONE)
-        _gpuBackend->computeFlops();
-
       if(sameMatrixWithArtificialAndPhysicalSources) {
         // TODO : Make the AYPX on Magma since it WILL be faster (RN not urgent but =when there will be like 50000 doms bon)
         if (_gpuBackendType != GPUBackendType::NONE){

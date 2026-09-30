@@ -180,8 +180,8 @@ namespace gmshddm
     template< class T_Scalar >
     void GPUBackend<T_Scalar>::computeFlops()
     {
-      if (itCount > 0)
-        avg = avg / double(itCount);
+      // avg holds the running sum: keep it intact so a repeated call prints the same mean
+      const double avg = (itCount > 0) ? this->avg / double(itCount) : this->avg;
       gmshfem::msg::info << "GPU Backend timings over " << itCount << " iterations : min = " << min << " sec, max = " << max << " sec, avg = " << avg << " sec." << gmshfem::msg::endl;
       // In FLOP/S
       double flopPerByte = this->gflops / (data / 1e9);
