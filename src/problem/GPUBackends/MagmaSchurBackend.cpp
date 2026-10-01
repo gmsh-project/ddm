@@ -2239,11 +2239,11 @@ namespace gmshddm
           magma_malloc( (magma_ptr*) &_d_Schur, _BsqrdElems * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           gpumemset(_d_Schur, 0, _BsqrdElems * sizeof(Magma_Scalar));
-          // Pinned memory transfers at PCIe speed (pageable: about half) and does not page-fault on first use.
-          // It comes uninitialised, so it is zeroed once here, in parallel; GMSHDDM_SCHUR_NO_PINNED_STAGE=1 opts out.
+          // Opt-in (GMSHDDM_SCHUR_PINNED_STAGE=1): pinned memory speeds the transfers up (-4.8 s at 16 GPUs) but pinning costs
+          // ~0.8 s per GB (+12.6 s for 15.6 GB), so it only pays off with many batches. It comes uninitialised: zeroed here, in parallel.
           _h_stage = NULL;
           _hStagePinned = false;
-          if (!std::getenv("GMSHDDM_SCHUR_NO_PINNED_STAGE")) {
+          if (std::getenv("GMSHDDM_SCHUR_PINNED_STAGE")) {
             void *pinned = NULL;
             if (magma_malloc_pinned(&pinned, maxStageExtent * sizeof(Magma_Scalar)) == MAGMA_SUCCESS && pinned != NULL) {
               _h_stage = (Magma_Scalar *)pinned;
