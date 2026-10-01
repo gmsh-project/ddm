@@ -2304,6 +2304,16 @@ namespace gmshddm
           auto phaseT0 = std::chrono::steady_clock::now();
           std::ostringstream phaseLog;
           phaseLog << std::fixed << std::setprecision(2);
+          size_t nnzBlk[6] = {0};
+          double h2dSec[5] = {0}; double h2dBytes[5] = {0};
+          auto timedH2D = [&](int blk, size_t n, const Magma_Scalar *src, Magma_Scalar *dst) {
+            magma_queue_sync(_queue);
+            const auto t0 = std::chrono::steady_clock::now();
+            magmaSetvectorSafe(n, src, dst, _queue);
+            magma_queue_sync(_queue);
+            h2dSec[blk] += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            h2dBytes[blk] += double(n) * sizeof(Magma_Scalar);
+          };
           auto phase = [&](const char *name) {
             magma_queue_sync(_queue);
             const auto t = std::chrono::steady_clock::now();
@@ -2364,7 +2374,8 @@ namespace gmshddm
           }
 
           auto fillA = [&](bool clear) {
-          #pragma omp parallel for
+          size_t nnzLoc_ = 0;
+          #pragma omp parallel for reduction(+:nnzLoc_)
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             auto id = _ids[global_matrix_num];
@@ -2384,7 +2395,7 @@ namespace gmshddm
               for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
                 PetscInt col = ja[kk];
                 if (row < aSize && col < aSize) {
-                  { auto &dst_ = _h_A[positions1[matrix_num] + col * aSize + row]; if (clear) dst_ = Magma_Scalar{}; else setMagma(dst_, vals[kk]); }
+                  { auto &dst_ = _h_A[positions1[matrix_num] + col * aSize + row]; if (clear) dst_ = Magma_Scalar{}; else { setMagma(dst_, vals[kk]); ++nnzLoc_; } }
                 }
               }
             }
@@ -2392,6 +2403,7 @@ namespace gmshddm
             MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
+          if (!clear) nnzBlk[0] += nnzLoc_;
           };
           fillA(false);
 
@@ -2409,7 +2421,7 @@ namespace gmshddm
 
           phase("scatterA");
           gpumemset(_d_A, 0, _AsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
-          magmaSetvectorSafe(_AsqrdElemsBP[batch_num], _h_A, _d_A, _queue);
+          timedH2D(0, _AsqrdElemsBP[batch_num], _h_A, _d_A);
           magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
 
           magma_imalloc(&_d_a, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
@@ -2472,7 +2484,8 @@ namespace gmshddm
             currPos2 += _ASizes[batch_start + matrix_num] * _BSizes[batch_start + matrix_num];
           }
           auto fillMult = [&](bool clear) {
-          #pragma omp parallel for
+          size_t nnzLoc_ = 0;
+          #pragma omp parallel for reduction(+:nnzLoc_)
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             auto matrix = (*_rhsMatrices)[_ids[global_matrix_num]]; // Make sure that the order is correct
@@ -2491,20 +2504,21 @@ namespace gmshddm
               for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
                 PetscInt col = ja[kk];
                 if (col >= bSize) break; // cols sorted, nothing further in block
-                { auto &dst_ = _h_Mult[positions1[matrix_num] + col * aSize + row]; if (clear) dst_ = Magma_Scalar{}; else setMagma(dst_, vals[kk]); }
+                { auto &dst_ = _h_Mult[positions1[matrix_num] + col * aSize + row]; if (clear) dst_ = Magma_Scalar{}; else { setMagma(dst_, vals[kk]); ++nnzLoc_; } }
               }
             }
 
             MatRestoreRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrix, &vals);
           }
+          if (!clear) nnzBlk[1] += nnzLoc_;
           };
           fillMult(false);
           
           //magma_malloc( (magma_ptr*) &_d_B, this->_ldda*_ldb*currBatchSize*sizeof(Magma_Scalar) );
           phase("scatterMult");
           gpumemset(_d_Mult, 0, _ABElemsBP[batch_num] * sizeof(Magma_Scalar));
-          magmaSetvectorSafe(_ABElemsBP[batch_num], _h_Mult, _d_Mult, _queue);
+          timedH2D(1, _ABElemsBP[batch_num], _h_Mult, _d_Mult);
           _h_Mult_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
           currPos2 = 0;
           for (size_t i = 0; i < currBatchSize; i++) {
@@ -2552,7 +2566,8 @@ namespace gmshddm
             currPos2 += _BSizes[batch_start + matrix_num] * _BSizes[batch_start + matrix_num];
           }
           auto fillD = [&](bool clear) {
-          #pragma omp parallel for
+          size_t nnzLoc_ = 0;
+          #pragma omp parallel for reduction(+:nnzLoc_)
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             size_t id = _ids[global_matrix_num];
@@ -2574,13 +2589,14 @@ namespace gmshddm
                 PetscInt col = ja[kk];
                 if (col < aSize) continue;
                 if (col >= aSize + bSize) break;
-                { auto &dst_ = _h_D[positions1[matrix_num] + (col - aSize) * bSize + local_row]; if (clear) dst_ = Magma_Scalar{}; else setMagma(dst_, vals[kk]); }
+                { auto &dst_ = _h_D[positions1[matrix_num] + (col - aSize) * bSize + local_row]; if (clear) dst_ = Magma_Scalar{}; else { setMagma(dst_, vals[kk]); ++nnzLoc_; } }
               }
             }
 
             MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
+          if (!clear) nnzBlk[2] += nnzLoc_;
           };
           fillD(false);
 
@@ -2588,7 +2604,7 @@ namespace gmshddm
           magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           magma_malloc( (void**) &_dD_array,    currBatchSize * sizeof(Magma_Scalar*) );
-          magmaSetvectorSafe(_BsqrdElemsBP[batch_num], _h_D, _d_D, _queue);
+          timedH2D(2, _BsqrdElemsBP[batch_num], _h_D, _d_D);
 
           _hD_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
           currPos2 = 0;
@@ -2612,7 +2628,8 @@ namespace gmshddm
           }
 
           auto fillM12 = [&](bool clear) {
-          #pragma omp parallel for
+          size_t nnzLoc_ = 0;
+          #pragma omp parallel for reduction(+:nnzLoc_)
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             auto id = _ids[global_matrix_num];
@@ -2634,7 +2651,7 @@ namespace gmshddm
                 if (row < aSize && col < aSize) {
                   //setMagma(_h_A[matrix_num * this->_lda * this->_lda + col * this->_lda + row], vals[kk]);
                 } else if (row >= aSize && col < aSize) {
-                  { auto &dst_ = _h_M12[positions[matrix_num] + col * bSize + (row - aSize)]; if (clear) dst_ = Magma_Scalar{}; else setMagma(dst_, vals[kk]); }
+                  { auto &dst_ = _h_M12[positions[matrix_num] + col * bSize + (row - aSize)]; if (clear) dst_ = Magma_Scalar{}; else { setMagma(dst_, vals[kk]); ++nnzLoc_; } }
                 }
               }
             }
@@ -2642,13 +2659,14 @@ namespace gmshddm
             MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
+          if (!clear) nnzBlk[3] += nnzLoc_;
           };
           fillM12(false);
 
           phase("scatterM12");
           magma_malloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-          magmaSetvectorSafe(_ABElemsBP[batch_num], _h_M12, _d_M12, _queue);
+          timedH2D(3, _ABElemsBP[batch_num], _h_M12, _d_M12);
           magma_malloc( (void**) &_dM12_array,    currBatchSize * sizeof(Magma_Scalar*) );
           _hM12_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
           currPos2 = 0;
@@ -2747,7 +2765,7 @@ namespace gmshddm
           phase("scatterM12b");
           gpumemset(_d_A, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
           gpumemset(_d_M12, 0, _ABElemsBP[batch_num] * sizeof(Magma_Scalar));
-          magmaSetvectorSafe(_ABElemsBP[batch_num], _h_M12, _d_M12, _queue);
+          timedH2D(3, _ABElemsBP[batch_num], _h_M12, _d_M12);
 
           free(_hA_array);
           _hA_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
@@ -2813,7 +2831,8 @@ namespace gmshddm
           }
           
           auto fillE = [&](bool clear) {
-          #pragma omp parallel for
+          size_t nnzLoc_ = 0;
+          #pragma omp parallel for reduction(+:nnzLoc_)
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             auto matrix = (*_rhsMatrices)[_ids[global_matrix_num]]; // Make sure that the order is correct
@@ -2828,18 +2847,19 @@ namespace gmshddm
               for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
                 PetscInt col = ja[kk];
                 if (col >= _BSizes[global_matrix_num]) break; // cols are sorted; nothing further is in-block
-                { auto &dst_ = _h_E[positions[matrix_num] + col * _BSizes[global_matrix_num] + local_row]; if (clear) dst_ = Magma_Scalar{}; else setMagma(dst_, vals[kk]); }
+                { auto &dst_ = _h_E[positions[matrix_num] + col * _BSizes[global_matrix_num] + local_row]; if (clear) dst_ = Magma_Scalar{}; else { setMagma(dst_, vals[kk]); ++nnzLoc_; } }
               }
             }
             MatRestoreRowIJ(matrix, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrix, &vals);;
           }
+          if (!clear) nnzBlk[4] += nnzLoc_;
           };
           fillE(false);
 
           phase("scatterE");
           gpumemset(_d_E, 0, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar));
-          magmaSetvectorSafe(_BsqrdElemsBP[batch_num], _h_E, _d_E, _queue);
+          timedH2D(4, _BsqrdElemsBP[batch_num], _h_E, _d_E);
           
           _hE_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
           currPos2 = 0;
@@ -2863,7 +2883,8 @@ namespace gmshddm
           }
 
           auto fillD2 = [&](bool clear) {
-          #pragma omp parallel for
+          size_t nnzLoc_ = 0;
+          #pragma omp parallel for reduction(+:nnzLoc_)
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             size_t global_matrix_num = batch_start + matrix_num;
             size_t id = _ids[global_matrix_num];
@@ -2885,13 +2906,14 @@ namespace gmshddm
                 PetscInt col = ja[kk];
                 if (col < aSize) continue;
                 if (col >= aSize + bSize) break;
-                { auto &dst_ = _h_D[positions[matrix_num] + (col - aSize) * bSize + local_row]; if (clear) dst_ = Magma_Scalar{}; else setMagma(dst_, vals[kk]); }
+                { auto &dst_ = _h_D[positions[matrix_num] + (col - aSize) * bSize + local_row]; if (clear) dst_ = Magma_Scalar{}; else { setMagma(dst_, vals[kk]); ++nnzLoc_; } }
               }
             }
 
             MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
             MatSeqAIJRestoreArray(matrixPETSC, &vals);
           }
+          if (!clear) nnzBlk[5] += nnzLoc_;
           };
           fillD2(false);
           
@@ -2904,7 +2926,7 @@ namespace gmshddm
 
             magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
             _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-            magmaSetvectorSafe(_BsqrdElemsBP[batch_num], _h_D, _d_D, _queue);
+            timedH2D(2, _BsqrdElemsBP[batch_num], _h_D, _d_D);
 
             _hD_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
             currPos2 = 0;
@@ -2928,7 +2950,7 @@ namespace gmshddm
 
             magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
             _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-            magmaSetvectorSafe(_BsqrdElemsBP[batch_num], _h_D, _d_D, _queue);
+            timedH2D(2, _BsqrdElemsBP[batch_num], _h_D, _d_D);
 
             _hD_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
             currPos2 = 0;
@@ -2964,6 +2986,8 @@ namespace gmshddm
           if (_streamComplement) fillD2(true); // the streaming buffer is reused by the next batch, which expects it clean
           phase("clearD2");
           batch_start = batch_end;
+          { std::ostringstream h2dLog; h2dLog << std::fixed << std::setprecision(2); const char *bn[5]={"A","Mult","D","M12","E"}; for (int i=0;i<5;i++) h2dLog << " " << bn[i] << "=" << h2dSec[i] << "s/" << h2dBytes[i]/1e9 << "GB"; std::cout << "Batch " << batch_num + 1 << " H2D (time/dense volume):" << h2dLog.str() << std::endl;
+            std::ostringstream nzLog; const char *nn[6]={"A","Mult","D","M12(x2)","E","D2"}; for (int i=0;i<6;i++) nzLog << " " << nn[i] << "=" << nnzBlk[i]; std::cout << "Batch " << batch_num + 1 << " nonzeros sent (x" << sizeof(Magma_Scalar) << " B):" << nzLog.str() << std::endl; }
           std::cout << "Batch " << batch_num + 1 << " phase times (s):" << phaseLog.str() << std::endl;
           {
             // Actual getrf rate over this batch's real sizes, to hold against MAGMA's testers.
