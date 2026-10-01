@@ -10,6 +10,7 @@
 
 #ifdef USE_CUDA
 #include <cuda_runtime.h>
+#include <cusparse.h>
 #elif defined(USE_HIP)
 #include <hip/hip_runtime_api.h>
 #endif
@@ -30,6 +31,35 @@ void gpumemset(void* ptr, int value, size_t numBytes) {
   #endif
 }
 
+bool gpuScatterAvailable() {
+  #ifdef USE_CUDA
+  return true;
+  #else
+  return false;
+  #endif
+}
+
+void gpuScatter(void* dense, size_t denseSize, const int64_t* idx, const void* vals, size_t nnz, int valueType, void* stream) {
+  #ifdef USE_CUDA
+  if (nnz == 0) return;
+  static cusparseHandle_t handle = nullptr;
+  if (handle == nullptr && cusparseCreate(&handle) != CUSPARSE_STATUS_SUCCESS)
+    throw gmshfem::common::Exception("cusparseCreate failed");
+  cusparseSetStream(handle, (cudaStream_t)stream);
+  static const cudaDataType types[4] = {CUDA_C_32F, CUDA_C_64F, CUDA_R_32F, CUDA_R_64F};
+  cusparseSpVecDescr_t x;
+  cusparseDnVecDescr_t y;
+  cusparseStatus_t st = cusparseCreateSpVec(&x, (int64_t)denseSize, (int64_t)nnz, (void*)idx, (void*)vals, CUSPARSE_INDEX_64I, CUSPARSE_INDEX_BASE_ZERO, types[valueType]);
+  if (st == CUSPARSE_STATUS_SUCCESS) st = cusparseCreateDnVec(&y, (int64_t)denseSize, dense, types[valueType]);
+  if (st == CUSPARSE_STATUS_SUCCESS) st = cusparseScatter(handle, x, y);
+  cusparseDestroySpVec(x);
+  cusparseDestroyDnVec(y);
+  if (st != CUSPARSE_STATUS_SUCCESS)
+    throw gmshfem::common::Exception("cusparseScatter failed: " + std::string(cusparseGetErrorString(st)));
+  #else
+  throw gmshfem::common::Exception("gpuScatter needs CUDA");
+  #endif
+}
 
 #ifdef HAVE_MAGMA
 magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue){
