@@ -3443,7 +3443,7 @@ namespace gmshddm
             size_t cur = 0, count = 0;
             for (size_t m = 0; m < currBatchSize; m++) {
               const size_t as = _ASizes[batch_start + m];
-              const size_t both = as * as + as * (size_t)_BSizes[batch_start + m]; // a^2 + a*b
+              const size_t both = as * as; // a^2: R is applied sparse and never densified
               if (count > 0 && cur + both > finalHostBudgetElems) {
                 finalSubGroupEnd.push_back(m);
                 cur = 0; count = 0;
@@ -3452,78 +3452,81 @@ namespace gmshddm
             }
             finalSubGroupEnd.push_back(currBatchSize);
           }
-          size_t maxGroupA2 = 1, maxGroupAB = 1;
+          size_t maxGroupA2 = 1;
           {
             size_t gStart = 0;
             for (size_t g = 0; g < finalSubGroupEnd.size(); g++) {
-              size_t a2 = 0, ab = 0;
+              size_t a2 = 0;
               for (size_t m = gStart; m < finalSubGroupEnd[g]; m++) {
                 const size_t as = _ASizes[batch_start + m];
                 a2 += as * as;
-                ab += as * (size_t)_BSizes[batch_start + m];
               }
               maxGroupA2 = std::max(maxGroupA2, a2);
-              maxGroupAB = std::max(maxGroupAB, ab);
               gStart = finalSubGroupEnd[g];
             }
           }
           std::cout << "  getFinalSolution batch " << batch_num + 1 << " : dense host staging in "
                     << finalSubGroupEnd.size() << " sub-group(s), "
-                    << (maxGroupA2 + maxGroupAB) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << maxGroupA2 * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                     << " GB (full-batch would be "
-                    << (_AsqrdElemsBP[batch_num] + _ABElemsBP[batch_num]) * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
+                    << _AsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                     << " GB)" << std::endl;
 
           _h_A_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxGroupA2);
-          _h_Mult  = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxGroupAB);
           size_t currPosA = 0;
-          size_t currPosMult = 0;
+          size_t currPosY = 0;
 
           //magma_free(_dD_inv_array);
           magma_malloc( (void**) &_dB_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (void**) &_dA_array,    currBatchSize * sizeof(Magma_Scalar*) );
-          magma_malloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          Magma_Scalar *d_y; Magma_Scalar **d_y_array;
+          magma_malloc( (void**) &d_y_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magma_malloc( (magma_ptr*) &_d_A, _AsqrdElemsBP[batch_num]*sizeof(Magma_Scalar) );
-          magma_malloc( (magma_ptr*) &_d_Mult,  _ABElemsBP[batch_num] * sizeof(Magma_Scalar));
+          magma_malloc( (magma_ptr*) &d_y,  _ASizesBP[batch_num] * (size_t)_numRhs * sizeof(Magma_Scalar));
           _hB_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
           _hA_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
-          _h_Mult_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
+          std::vector<Magma_Scalar*> h_y_array(currBatchSize);
+          std::vector<size_t> yOff(currBatchSize), gOff(currBatchSize); // offsets of each subdomain in y (a x nrhs) and g (b x nrhs)
 
           currPosA = 0;
-          currPosMult = 0;
+          currPosY = 0;
           size_t currPosB = 0;
           for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
             _hA_array[matrix_num] = _d_A + currPosA;
-            _h_Mult_array[matrix_num] = _d_Mult + currPosMult;
+            h_y_array[matrix_num] = d_y + currPosY;
+            yOff[matrix_num] = currPosY;
+            gOff[matrix_num] = currPosB;
             _hB_array[matrix_num] = _d_B + batch_start_B + currPosB;
             currPosA += _ASizes[batch_start + matrix_num] * _ASizes[batch_start + matrix_num];
-            currPosMult += _ASizes[batch_start + matrix_num] * _BSizes[batch_start + matrix_num];
+            currPosY += _ASizes[batch_start + matrix_num] * (size_t)_numRhs;
             currPosB += _BSizes[batch_start + matrix_num] * _numRhs;
           }
           magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
-          magmaSetvectorSafe(currBatchSize, _h_Mult_array, _d_Mult_array, _queue);
+          magmaSetvectorSafe(currBatchSize, h_y_array.data(), d_y_array, _queue);
           magmaSetvectorSafe(currBatchSize, _hB_array, _dB_array, _queue);
           gpumemset(_d_A, 0, _AsqrdElemsBP[batch_num]*sizeof(Magma_Scalar));
-          gpumemset(_d_Mult, 0, _ABElemsBP[batch_num] * sizeof(Magma_Scalar));
+
+          // y = -R g computed on the host from the sparse R: no dense a x b block, no gemm
+          std::vector<Magma_Scalar> h_g(_BSizesBP[batch_num] * (size_t)_numRhs);
+          magmaGetvectorSafe(h_g.size(), _d_B + batch_start_B, h_g.data(), _queue);
+          std::vector<Magma_Scalar> h_y(_ASizesBP[batch_num] * (size_t)_numRhs);
 
           // Fill + upload the dense A / M12 blocks one sub-group of subdomains at a time. A
           // sub-group's block occupies [devOffA, devOffA + a2) of _d_A, which is exactly the
           // A^2-packed slot of its first subdomain (matches _hA_array below).
           {
-            size_t gStart = 0, devOffA = 0, devOffMult = 0;
+            size_t gStart = 0, devOffA = 0;
             for (size_t g = 0; g < finalSubGroupEnd.size(); g++) {
               const size_t gEnd = finalSubGroupEnd[g];
               const size_t gCount = gEnd - gStart;
-              std::vector<size_t> posA(gCount), posMult(gCount);
-              size_t a2 = 0, ab = 0;
+              std::vector<size_t> posA(gCount);
+              size_t a2 = 0;
               for (size_t k = 0; k < gCount; k++) {
-                posA[k] = a2; posMult[k] = ab;
+                posA[k] = a2;
                 const size_t as = _ASizes[batch_start + gStart + k];
                 a2 += as * as;
-                ab += as * (size_t)_BSizes[batch_start + gStart + k];
               }
               memset(_h_A_inv, 0, a2 * sizeof(Magma_Scalar));
-              memset(_h_Mult,  0, ab * sizeof(Magma_Scalar));
 
               #pragma omp parallel for
               for (size_t k = 0; k < gCount; k++) {
@@ -3548,10 +3551,20 @@ namespace gmshddm
                 Mat matrix_sparse = (*_rhsMatrices)[id];
                 MatSeqAIJGetArray(matrix_sparse, &vals);
                 MatGetRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+                // Instead of uploading M12 to the GPU and then do a GEMM, we directly compute y = -R g on the host and upload it to the GPU. This avoids a dense a x b block and a gemm, which is more efficient for small b.
+                // Then we just do gesv on the GPU to get A^-1 (R g)
+                const size_t yo = yOff[gStart + k], go = gOff[gStart + k];
                 for (PetscInt row = 0; row < aSize; ++row) {
                   for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
                     const PetscInt col = ja[kk];
-                    if (col < bSize) setMagma(_h_Mult[posMult[k] + (size_t)col * aSize + row], vals[kk]);
+                    if (col >= bSize) continue;
+                    const auto vr = PetscRealPart(vals[kk]), vi = PetscImaginaryPart(vals[kk]);
+                    for (size_t r = 0; r < (size_t)_numRhs; ++r) {
+                      const Magma_Scalar gv = h_g[go + col + r * bSize];
+                      Magma_Scalar &yv = h_y[yo + row + r * aSize];
+                      yv.x -= vr * gv.x - vi * gv.y;
+                      yv.y -= vr * gv.y + vi * gv.x;
+                    }
                   }
                 }
                 MatRestoreRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
@@ -3559,55 +3572,31 @@ namespace gmshddm
               }
 
               magmaSetvectorSafe(a2, _h_A_inv, _d_A + devOffA, _queue);
-              magmaSetvectorSafe(ab, _h_Mult, _d_Mult + devOffMult, _queue);
               devOffA += a2;
-              devOffMult += ab;
               gStart = gEnd;
             }
           }
           
+          magmaSetvectorSafe(h_y.size(), h_y.data(), d_y, _queue);
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+            // A^-1 (R g): R*g is already in d_y, so the solve has nrhs columns instead of b
             magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
-            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, currBatchSize, _queue);
-            magma_free(_dA_array);
-            magma_free(_d_A);
-            magma_malloc( (magma_ptr*) &_d_A, _ASizesBP[batch_num]*_numRhs*sizeof(Magma_Scalar) );
-            gpumemset(_d_A, 0, _ASizesBP[batch_num]*_numRhs*sizeof(Magma_Scalar));
-            magma_malloc( (magma_ptr*) &_dA_array, currBatchSize * sizeof(Magma_Scalar*) );
-            currPosA = 0;
-            for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
-              _hA_array[matrix_num] = _d_A + currPosA;
-              currPosA += _ASizes[batch_start + matrix_num] * _numRhs;
-            }
-            magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
-            magmablas_zgemm_vbatched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _d_b, MAGMA_Z_MAKE(-1.0, 0.0), _d_Mult_array, _d_a, _dB_array, _d_b, MAGMA_Z_MAKE(0.0, 0.0), _dA_array, _d_a, currBatchSize, _queue);
+            magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_lda, d_y_array, _d_lda, _d_info_array, currBatchSize, _queue);
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
+            // A^-1 (R g): R*g is already in d_y, so the solve has nrhs columns instead of b
             magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
-            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_b, _dA_array, _d_lda, _d_Mult_array, _d_lda, _d_info_array, currBatchSize, _queue);
-            magma_free(_dA_array);
-            magma_free(_d_A);
-            magma_malloc( (magma_ptr*) &_d_A, _ASizesBP[batch_num]*_numRhs*sizeof(Magma_Scalar) );
-            gpumemset(_d_A, 0, _ASizesBP[batch_num]*_numRhs*sizeof(Magma_Scalar));
-            magma_malloc( (magma_ptr*) &_dA_array, currBatchSize * sizeof(Magma_Scalar*) );
-            currPosA = 0;
-            for (size_t matrix_num = 0; matrix_num < currBatchSize; matrix_num++){
-              _hA_array[matrix_num] = _d_A + currPosA;
-              currPosA += _ASizes[batch_start + matrix_num] * _numRhs;
-            }
-            magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
-            magmablas_cgemm_vbatched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _d_b, MAGMA_C_MAKE(-1.0, 0.0), _d_Mult_array, _d_a, _dB_array, _d_b, MAGMA_C_MAKE(0.0, 0.0), _dA_array, _d_a, currBatchSize, _queue);
+            magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_lda, d_y_array, _d_lda, _d_info_array, currBatchSize, _queue);
           }
-          magmaGetvectorSafe(_ASizesBP[batch_num] * _numRhs, _d_A, _h_A + batch_start_A, _queue);
+          magmaGetvectorSafe(_ASizesBP[batch_num] * _numRhs, d_y, _h_A + batch_start_A, _queue);
           batch_start_A += _ASizesBP[batch_num] * (size_t)_numRhs;
           batch_start_B += _BSizesBP[batch_num] * (size_t)_numRhs;
           batch_start += currBatchSize;
           free(_h_A_inv);
-          free(_h_Mult);
           magma_free(_d_A);
-          magma_free(_d_Mult);
+          magma_free(d_y);
           magma_free(_dB_array);
           magma_free(_dA_array);
-          magma_free(_d_Mult_array);
+          magma_free(d_y_array);
           magma_free(_d_a);
           magma_free(_d_lda);
           magma_free(_d_b);
@@ -3643,7 +3632,6 @@ namespace gmshddm
 
     template< class T_Scalar >
     void MagmaSchurBackend<T_Scalar>::getFinalSolution(std::unordered_map< unsigned, Mat >& _whereToPutIt){
-      // PROBLEME DE SIGNE QUELQUE PART ICI
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
@@ -3700,7 +3688,6 @@ namespace gmshddm
 
         free(_h_Mult);
       } else {
-        // !!!!!!! NOT CHANGED FOR VBATCH !!!!!!!!!
         // Need to compute A⁻1*M21*g
         size_t batch_start = 0;
         size_t batch_end = 0;
