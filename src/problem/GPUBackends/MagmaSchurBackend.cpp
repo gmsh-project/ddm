@@ -279,6 +279,45 @@ static void magmaGetvectorSafe(size_t n, const T* dx_src, T* hy_dst, magma_queue
   magmaCheckGpuError("magma_getvector");
 }
 
+// d[idx[k]] = val[k] for the host pairs (idx, val), d being an n-element device buffer the caller
+// has zeroed. The pairs go up in chunks so the temporary device copies stay small next to the dense
+// blocks. Returns the seconds spent in host->device copies.
+template < typename T >
+static double scatterPairsToDevice(const int64_t *idx, const T *val, size_t nnz, T *d, size_t n, int valueType, magma_queue_t queue)
+{
+  if (nnz == 0) return 0.0;
+  const size_t chunk = std::min<size_t>(nnz, size_t(1) << 24);
+  int64_t *d_idx = nullptr; T *d_val = nullptr;
+  magma_malloc((void **)&d_idx, (chunk + 1) * sizeof(int64_t));
+  magma_malloc((void **)&d_val, (chunk + 1) * sizeof(T));
+#ifdef USE_CUDA
+  void *stream = magma_queue_get_cuda_stream(queue);
+#else
+  void *stream = nullptr;
+#endif
+  double h2d = 0.0;
+  magma_queue_sync(queue);
+  for (size_t b = 0; b < nnz; b += chunk) {
+    const size_t c = std::min(chunk, nnz - b);
+    const auto t0 = std::chrono::steady_clock::now();
+    magmaSetvectorSafe(c, idx + b, d_idx, queue);
+    magmaSetvectorSafe(c, val + b, d_val, queue);
+    magma_queue_sync(queue);
+    h2d += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    gpuScatter(d, n, d_idx, d_val, c, valueType, stream);
+    magma_queue_sync(queue);
+  }
+  magma_free(d_idx); magma_free(d_val);
+  return h2d;
+}
+
+template < typename T_Scalar >
+static int scalarTypeCodeOf()
+{
+  return std::is_same_v<T_Scalar, std::complex<float>> ? 0 : std::is_same_v<T_Scalar, std::complex<double>> ? 1 : std::is_same_v<T_Scalar, float> ? 2 : 3;
+}
+
+
 // The safe methods make sure that we don't overflow any 323-bit integet limit when moving data around
 template < typename T >
 static void magmaCopyvectorSafe(size_t n, const T* dx_src, T* dy_dst, magma_queue_t queue)
@@ -2340,25 +2379,8 @@ namespace gmshddm
             scMode = 0;
             nnzBlk[blk] += nnz;
             gpumemset(d, 0, n * sizeof(Magma_Scalar));
-            // Chunked so the temporary device copies stay small next to the dense blocks.
-            const size_t chunk = std::min<size_t>(nnz, size_t(1) << 24);
-            int64_t *d_idx = nullptr; Magma_Scalar *d_val = nullptr;
-            magma_malloc((void **)&d_idx, (chunk + 1) * sizeof(int64_t));
-            magma_malloc((void **)&d_val, (chunk + 1) * sizeof(Magma_Scalar));
-            const int vt = std::is_same_v<T_Scalar, std::complex<float>> ? 0 : std::is_same_v<T_Scalar, std::complex<double>> ? 1 : std::is_same_v<T_Scalar, float> ? 2 : 3;
-            magma_queue_sync(_queue);
-            for (size_t b = 0; b < nnz; b += chunk) {
-              const size_t c = std::min(chunk, nnz - b);
-              const auto t0 = std::chrono::steady_clock::now();
-              magmaSetvectorSafe(c, scIdx.data() + b, d_idx, _queue);
-              magmaSetvectorSafe(c, scVal.data() + b, d_val, _queue);
-              magma_queue_sync(_queue);
-              h2dSec[blk] += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-              h2dBytes[blk] += double(c) * (sizeof(int64_t) + sizeof(Magma_Scalar));
-              gpuScatter(d, n, d_idx, d_val, c, vt, magma_queue_get_cuda_stream(_queue));
-              magma_queue_sync(_queue);
-            }
-            magma_free(d_idx); magma_free(d_val);
+            h2dSec[blk] += scatterPairsToDevice(scIdx.data(), scVal.data(), nnz, d, n, scalarTypeCodeOf<T_Scalar>(), _queue);
+            h2dBytes[blk] += double(nnz) * (sizeof(int64_t) + sizeof(Magma_Scalar));
           };
           auto phase = [&](const char *name) {
             magma_queue_sync(_queue);
@@ -3543,6 +3565,9 @@ namespace gmshddm
               gStart = finalSubGroupEnd[g];
             }
           }
+          // Same opt-in as the preprocessing: ship A's nonzeros and densify on the device.
+          static const bool gpuScFinal = gpuScatterAvailable() && std::getenv("GMSHDDM_SCHUR_GPU_SCATTER") != nullptr;
+          if (!gpuScFinal)
           std::cout << "  getFinalSolution batch " << batch_num + 1 << " : dense host staging in "
                     << finalSubGroupEnd.size() << " sub-group(s), "
                     << maxGroupA2 * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
@@ -3550,7 +3575,16 @@ namespace gmshddm
                     << _AsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                     << " GB)" << std::endl;
 
-          _h_A_inv = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxGroupA2);
+          auto postT0 = std::chrono::steady_clock::now();
+          std::ostringstream postLog;
+          postLog << std::fixed << std::setprecision(2);
+          auto postPhase = [&](const char *name) {
+            magma_queue_sync(_queue);
+            const auto t = std::chrono::steady_clock::now();
+            postLog << " " << name << "=" << std::chrono::duration<double>(t - postT0).count();
+            postT0 = t;
+          };
+          _h_A_inv = gpuScFinal ? nullptr : (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxGroupA2);
           size_t currPosA = 0;
           size_t currPosY = 0;
 
@@ -3589,73 +3623,117 @@ namespace gmshddm
           magmaGetvectorSafe(h_g.size(), _d_B + batch_start_B, h_g.data(), _queue);
           std::vector<Magma_Scalar> h_y(_ASizesBP[batch_num] * (size_t)_numRhs);
 
-          // Fill + upload the dense A / M12 blocks one sub-group of subdomains at a time. A
-          // sub-group's block occupies [devOffA, devOffA + a2) of _d_A, which is exactly the
-          // A^2-packed slot of its first subdomain (matches _hA_array below).
-          {
-            size_t gStart = 0, devOffA = 0;
-            for (size_t g = 0; g < finalSubGroupEnd.size(); g++) {
-              const size_t gEnd = finalSubGroupEnd[g];
-              const size_t gCount = gEnd - gStart;
-              std::vector<size_t> posA(gCount);
-              size_t a2 = 0;
-              for (size_t k = 0; k < gCount; k++) {
-                posA[k] = a2;
-                const size_t as = _ASizes[batch_start + gStart + k];
-                a2 += as * as;
-              }
-              if (g > 0) memset(_h_A_inv, 0, a2 * sizeof(Magma_Scalar)); // the first sub-group starts from the fresh calloc
-
-              #pragma omp parallel for
-              for (size_t k = 0; k < gCount; k++) {
-                const size_t global_matrix_num = batch_start + gStart + k;
-                const auto id = _ids[global_matrix_num];
-                const PetscInt aSize = _ASizes[global_matrix_num];
-                const PetscInt bSize = _BSizes[global_matrix_num];
-                PetscScalar *vals; const PetscInt *ia, *ja; PetscInt nrows; PetscBool done;
-
-                Mat matrixPETSC = (*_systemMatricesPetsc)[id];
-                MatSeqAIJGetArray(matrixPETSC, &vals);
-                MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-                for (PetscInt row = 0; row < aSize; ++row) {
-                  for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
-                    const PetscInt col = ja[kk];
-                    if (col < aSize) setMagma(_h_A_inv[posA[k] + (size_t)col * aSize + row], vals[kk]);
-                  }
+          // y = -R g for batch-relative subdomain m, from the sparse R.
+          auto addMinusRg = [&](size_t m) {
+            const size_t global_matrix_num = batch_start + m;
+            const auto id = _ids[global_matrix_num];
+            const PetscInt aSize = _ASizes[global_matrix_num];
+            const PetscInt bSize = _BSizes[global_matrix_num];
+            PetscScalar *vals; const PetscInt *ia, *ja; PetscInt nrows; PetscBool done;
+            Mat matrix_sparse = (*_rhsMatrices)[id];
+            MatSeqAIJGetArray(matrix_sparse, &vals);
+            MatGetRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+            // Instead of uploading M12 to the GPU and then do a GEMM, we directly compute y = -R g on the host and upload it to the GPU. This avoids a dense a x b block and a gemm, which is more efficient for small b.
+            // Then we just do gesv on the GPU to get A^-1 (R g)
+            const size_t yo = yOff[m], go = gOff[m];
+            for (PetscInt row = 0; row < aSize; ++row) {
+              for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
+                const PetscInt col = ja[kk];
+                if (col >= bSize) continue;
+                const auto vr = PetscRealPart(vals[kk]), vi = PetscImaginaryPart(vals[kk]);
+                for (size_t r = 0; r < (size_t)_numRhs; ++r) {
+                  const Magma_Scalar gv = h_g[go + col + r * bSize];
+                  Magma_Scalar &yv = h_y[yo + row + r * aSize];
+                  yv.x -= vr * gv.x - vi * gv.y;
+                  yv.y -= vr * gv.y + vi * gv.x;
                 }
-                MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-                MatSeqAIJRestoreArray(matrixPETSC, &vals);
+              }
+            }
+            MatRestoreRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+            MatSeqAIJRestoreArray(matrix_sparse, &vals);
+          };
 
-                Mat matrix_sparse = (*_rhsMatrices)[id];
-                MatSeqAIJGetArray(matrix_sparse, &vals);
-                MatGetRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-                // Instead of uploading M12 to the GPU and then do a GEMM, we directly compute y = -R g on the host and upload it to the GPU. This avoids a dense a x b block and a gemm, which is more efficient for small b.
-                // Then we just do gesv on the GPU to get A^-1 (R g)
-                const size_t yo = yOff[gStart + k], go = gOff[gStart + k];
-                for (PetscInt row = 0; row < aSize; ++row) {
-                  for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
-                    const PetscInt col = ja[kk];
-                    if (col >= bSize) continue;
-                    const auto vr = PetscRealPart(vals[kk]), vi = PetscImaginaryPart(vals[kk]);
-                    for (size_t r = 0; r < (size_t)_numRhs; ++r) {
-                      const Magma_Scalar gv = h_g[go + col + r * bSize];
-                      Magma_Scalar &yv = h_y[yo + row + r * aSize];
-                      yv.x -= vr * gv.x - vi * gv.y;
-                      yv.y -= vr * gv.y + vi * gv.x;
+          if (gpuScFinal) {
+            // Two passes over A (count, then emit) so the pairs land in one exact-size array.
+            std::vector<size_t> cnt(currBatchSize + 1, 0), aOff(currBatchSize, 0);
+            for (size_t m = 0, o = 0; m < currBatchSize; m++) { aOff[m] = o; o += _ASizes[batch_start + m] * _ASizes[batch_start + m]; }
+            auto scanA = [&](size_t m, auto &&emit) {
+              const size_t gm = batch_start + m;
+              const PetscInt aSize = _ASizes[gm];
+              PetscScalar *vals; const PetscInt *ia, *ja; PetscInt nrows; PetscBool done;
+              Mat matrixPETSC = (*_systemMatricesPetsc)[_ids[gm]];
+              MatSeqAIJGetArray(matrixPETSC, &vals);
+              MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+              for (PetscInt row = 0; row < aSize; ++row)
+                for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk)
+                  if (ja[kk] < aSize) emit((int64_t)(aOff[m] + (size_t)ja[kk] * aSize + row), vals[kk]);
+              MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+              MatSeqAIJRestoreArray(matrixPETSC, &vals);
+            };
+            #pragma omp parallel for
+            for (size_t m = 0; m < currBatchSize; m++) { size_t c = 0; scanA(m, [&](int64_t, const PetscScalar &) { ++c; }); cnt[m + 1] = c; }
+            for (size_t m = 0; m < currBatchSize; m++) cnt[m + 1] += cnt[m];
+            std::vector<int64_t> pIdx(cnt[currBatchSize]);
+            std::vector<Magma_Scalar> pVal(cnt[currBatchSize]);
+            #pragma omp parallel for
+            for (size_t m = 0; m < currBatchSize; m++) {
+              size_t k = cnt[m];
+              scanA(m, [&](int64_t i, const PetscScalar &v) { pIdx[k] = i; setMagma(pVal[k], v); ++k; });
+              addMinusRg(m);
+            }
+            postPhase("emit");
+            scatterPairsToDevice(pIdx.data(), pVal.data(), pIdx.size(), _d_A, _AsqrdElemsBP[batch_num], scalarTypeCodeOf<T_Scalar>(), _queue);
+            postPhase("h2dA");
+          } else {
+            // Fill + upload the dense A / M12 blocks one sub-group of subdomains at a time. A
+            // sub-group's block occupies [devOffA, devOffA + a2) of _d_A, which is exactly the
+            // A^2-packed slot of its first subdomain (matches _hA_array below).
+            {
+              size_t gStart = 0, devOffA = 0;
+              for (size_t g = 0; g < finalSubGroupEnd.size(); g++) {
+                const size_t gEnd = finalSubGroupEnd[g];
+                const size_t gCount = gEnd - gStart;
+                std::vector<size_t> posA(gCount);
+                size_t a2 = 0;
+                for (size_t k = 0; k < gCount; k++) {
+                  posA[k] = a2;
+                  const size_t as = _ASizes[batch_start + gStart + k];
+                  a2 += as * as;
+                }
+                if (g > 0) memset(_h_A_inv, 0, a2 * sizeof(Magma_Scalar)); // the first sub-group starts from the fresh calloc
+
+                #pragma omp parallel for
+                for (size_t k = 0; k < gCount; k++) {
+                  const size_t global_matrix_num = batch_start + gStart + k;
+                  const auto id = _ids[global_matrix_num];
+                  const PetscInt aSize = _ASizes[global_matrix_num];
+                  PetscScalar *vals; const PetscInt *ia, *ja; PetscInt nrows; PetscBool done;
+
+                  Mat matrixPETSC = (*_systemMatricesPetsc)[id];
+                  MatSeqAIJGetArray(matrixPETSC, &vals);
+                  MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+                  for (PetscInt row = 0; row < aSize; ++row) {
+                    for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
+                      const PetscInt col = ja[kk];
+                      if (col < aSize) setMagma(_h_A_inv[posA[k] + (size_t)col * aSize + row], vals[kk]);
                     }
                   }
-                }
-                MatRestoreRowIJ(matrix_sparse, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-                MatSeqAIJRestoreArray(matrix_sparse, &vals);
-              }
+                  MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+                  MatSeqAIJRestoreArray(matrixPETSC, &vals);
 
-              magmaSetvectorSafe(a2, _h_A_inv, _d_A + devOffA, _queue);
-              devOffA += a2;
-              gStart = gEnd;
+                  addMinusRg(gStart + k);
+                }
+
+                postPhase("fill");
+                magmaSetvectorSafe(a2, _h_A_inv, _d_A + devOffA, _queue);
+                postPhase("h2dA");
+                devOffA += a2;
+                gStart = gEnd;
+              }
             }
           }
-          
           magmaSetvectorSafe(h_y.size(), h_y.data(), d_y, _queue);
+          postPhase("h2dY");
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             // A^-1 (R g): R*g is already in d_y, so the solve has nrhs columns instead of b
             magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
@@ -3665,7 +3743,10 @@ namespace gmshddm
             magma_cgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, currBatchSize, _queue);
             magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_lda, d_y_array, _d_lda, _d_info_array, currBatchSize, _queue);
           }
+          postPhase("luA+getrs");
           magmaGetvectorSafe(_ASizesBP[batch_num] * _numRhs, d_y, _h_A + batch_start_A, _queue);
+          postPhase("d2h");
+          std::cout << "finalSolution batch " << batch_num + 1 << " phase times (s):" << postLog.str() << std::endl;
           batch_start_A += _ASizesBP[batch_num] * (size_t)_numRhs;
           batch_start_B += _BSizesBP[batch_num] * (size_t)_numRhs;
           batch_start += currBatchSize;
