@@ -311,6 +311,19 @@ static double scatterPairsToDevice(const int64_t *idx, const T *val, size_t nnz,
   return h2d;
 }
 
+// Ship sparse blocks as (index, value) pairs and densify them on the device. On by default where
+// available; GMSHDDM_SCHUR_GPU_SCATTER=0 falls back to host densification + dense uploads.
+static bool useGpuScatter()
+{
+  static const bool on = [] {
+    const char *e = std::getenv("GMSHDDM_SCHUR_GPU_SCATTER");
+    const bool v = gpuScatterAvailable() && (e == nullptr || std::atoi(e) != 0);
+    std::cout << "MagmaSchurBackend : GPU scatter of the sparse blocks " << (v ? "on" : "off") << std::endl;
+    return v;
+  }();
+  return on;
+}
+
 template < typename T_Scalar >
 static int scalarTypeCodeOf()
 {
@@ -2353,10 +2366,10 @@ namespace gmshddm
             h2dSec[blk] += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             h2dBytes[blk] += double(n) * sizeof(Magma_Scalar);
           };
-          // GMSHDDM_SCHUR_GPU_SCATTER: ship only the nonzeros (64-bit index + value) of each block and let the
+          // GPU scatter (useGpuScatter): ship only the nonzeros (64-bit index + value) of each block and let the
           // device densify them, instead of building the dense block on the host and sending all of it.
           // The fillX lambdas run three ways: dense write (0), count per matrix (1), emit pairs (2).
-          static const bool gpuSc = gpuScatterAvailable() && std::getenv("GMSHDDM_SCHUR_GPU_SCATTER") != nullptr;
+          const bool gpuSc = useGpuScatter();
           int scMode = 0;
           std::vector<size_t> scCnt, scOff, scPos;
           std::vector<int64_t> scIdx;
@@ -3565,8 +3578,8 @@ namespace gmshddm
               gStart = finalSubGroupEnd[g];
             }
           }
-          // Same opt-in as the preprocessing: ship A's nonzeros and densify on the device.
-          static const bool gpuScFinal = gpuScatterAvailable() && std::getenv("GMSHDDM_SCHUR_GPU_SCATTER") != nullptr;
+          // Same switch as the preprocessing: ship A's nonzeros and densify on the device.
+          const bool gpuScFinal = useGpuScatter();
           if (!gpuScFinal)
           std::cout << "  getFinalSolution batch " << batch_num + 1 << " : dense host staging in "
                     << finalSubGroupEnd.size() << " sub-group(s), "
