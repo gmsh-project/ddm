@@ -330,6 +330,42 @@ static int scalarTypeCodeOf()
   return std::is_same_v<T_Scalar, std::complex<float>> ? 0 : std::is_same_v<T_Scalar, std::complex<double>> ? 1 : std::is_same_v<T_Scalar, float> ? 2 : 3;
 }
 
+// Emits the nonzeros of the block rows [r0, r1) x cols [c0, c1) of M as (base + (col-c0)*ld + (row-r0), value),
+// i.e. at their place in a column-major dense block of leading dimension ld.
+template < typename Emit >
+static void scanBlock(Mat M, PetscInt r0, PetscInt r1, PetscInt c0, PetscInt c1, size_t base, size_t ld, Emit &&emit)
+{
+  PetscScalar *vals; const PetscInt *ia, *ja; PetscInt nrows; PetscBool done;
+  MatSeqAIJGetArray(M, &vals);
+  MatGetRowIJ(M, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+  for (PetscInt row = r0; row < r1 && row < nrows; row++)
+    for (PetscInt kk = ia[row]; kk < ia[row + 1]; kk++) {
+      const PetscInt col = ja[kk];
+      if (col < c0) continue;
+      if (col >= c1) break; // columns are sorted
+      emit((int64_t)(base + (size_t)(col - c0) * ld + (size_t)(row - r0)), vals[kk]);
+    }
+  MatRestoreRowIJ(M, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+  MatSeqAIJRestoreArray(M, &vals);
+}
+
+// Densifies on the device the nonzeros that scan(m, emit) reports for each of the nMat matrices
+// (d is the n-element dense target). Two passes (count, then emit) give one exact-size pair array.
+template < typename S, typename Scan, typename Conv >
+static void scatterSparseToDevice(size_t nMat, Scan &&scan, Conv &&conv, S *d, size_t n, int valueType, magma_queue_t queue)
+{
+  std::vector<size_t> off(nMat + 1, 0);
+  #pragma omp parallel for
+  for (size_t m = 0; m < nMat; m++) { size_t c = 0; scan(m, [&](int64_t, const PetscScalar &) { ++c; }); off[m + 1] = c; }
+  for (size_t m = 0; m < nMat; m++) off[m + 1] += off[m];
+  std::vector<int64_t> idx(off[nMat]);
+  std::vector<S> val(off[nMat]);
+  #pragma omp parallel for
+  for (size_t m = 0; m < nMat; m++) { size_t k = off[m]; scan(m, [&](int64_t i, const PetscScalar &v) { idx[k] = i; conv(val[k], v); ++k; }); }
+  gpumemset(d, 0, n * sizeof(S));
+  scatterPairsToDevice(idx.data(), val.data(), idx.size(), d, n, valueType, queue);
+}
+
 
 // The safe methods make sure that we don't overflow any 323-bit integet limit when moving data around
 template < typename T >
@@ -389,6 +425,20 @@ namespace gmshddm
       else
           dst = static_cast<Magma_Scalar>(v);
     };
+
+    template< class T_Scalar >
+    void MagmaSchurBackend<T_Scalar>::uploadM12(Magma_Scalar *d) {
+      #ifdef HAVE_MAGMA
+      if (!useGpuScatter()) {
+        magmaSetvectorSafe(_ABElems, _h_M12, d, _queue);
+        return;
+      }
+      scatterSparseToDevice(_numMatrices, [&](size_t m, auto &&emit) {
+        const PetscInt a = _ASizes[m], b = _BSizes[m];
+        scanBlock((*_systemMatricesPetsc)[_ids[m]], a, a + b, 0, a, _ABElemsStartPos[m], b, emit);
+      }, [&](Magma_Scalar &dst, const PetscScalar &v) { setMagma(dst, v); }, d, _ABElems, scalarTypeCodeOf<T_Scalar>(), _queue);
+      #endif
+    }
 
 
     template< class T_Scalar >
@@ -595,12 +645,15 @@ namespace gmshddm
         magmaSetvectorSafe(_numMatrices, _h_b, _d_b, _queue);
         magmaSetvectorSafe(_numMatrices, _h_ldb, _d_ldb, _queue);
 
+        // _h_A receives the LU factors below, so it is needed even when A goes up as nonzeros.
         _h_A = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), (size_t)_AsqrdElems);
-        _h_M12 = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ABElems);
+        // With the GPU scatter, M12 is shipped as nonzeros later on and never densified on the host.
+        _h_M12 = useGpuScatter() ? nullptr : (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _ABElems);
         size_t nnz = 0;
         size_t nnz_M21 = 0;
 
         // Fill the arrays
+        if (!useGpuScatter()) {
         #pragma omp parallel for
         for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
           auto id = _ids[matrix_num];
@@ -642,13 +695,21 @@ namespace gmshddm
           MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
           MatSeqAIJRestoreArray(matrixPETSC, &vals);
         }
+        }
 
         std::cout << " Mean matrix fill of the A matrix: " << static_cast<double>(nnz) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_lda) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
 
         std::cout << " Mean matrix fill of the M12 matrix: " << static_cast<double>(nnz_M21) / (static_cast<double>(this->_numMatrices) * static_cast<double>(this->_ldb) * static_cast<double>(this->_lda)) * 100 << " %" << std::endl;
         
-        gpumemset(_d_A, 0, _AsqrdElems * sizeof(T_Scalar));
-        magmaSetvectorSafe(_AsqrdElems, _h_A, _d_A, _queue);
+        if (useGpuScatter()) {
+          scatterSparseToDevice(_numMatrices, [&](size_t m, auto &&emit) {
+            const PetscInt a = _ASizes[m];
+            scanBlock(_mats[_ids[m]], 0, a, 0, a, _AsqrdElemsStartPos[m], a, emit);
+          }, [&](Magma_Scalar &d, const PetscScalar &v) { setMagma(d, v); }, _d_A, _AsqrdElems, scalarTypeCodeOf<T_Scalar>(), _queue);
+        } else {
+          gpumemset(_d_A, 0, _AsqrdElems * sizeof(T_Scalar));
+          magmaSetvectorSafe(_AsqrdElems, _h_A, _d_A, _queue);
+        }
         magma_malloc( (void**) &_dA_array,    _numMatrices * sizeof(Magma_Scalar*) );
         for (size_t i = 0; i < _numMatrices; i++){
           _hA_array[i] = _d_A + _AsqrdElemsStartPos[i];
@@ -1077,7 +1138,8 @@ namespace gmshddm
         size_t sparseCount = 0;
         size_t currPos = 0;
         
-        for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
+        // _h_Mult receives A^-1 R below, so it stays allocated; only its host fill is skipped.
+        for (size_t matrix_num = 0; matrix_num < (useGpuScatter() ? 0 : _numMatrices); matrix_num++){
           auto matrix  = rhsMatricesSparsified.at(_ids[matrix_num]);
           PetscInt m   = _ASizes[matrix_num];
           PetscInt n   = _BSizes[matrix_num];
@@ -1135,8 +1197,16 @@ namespace gmshddm
         }
 
         // Je vais utiliser B pour stocker "C"
-        gpumemset(_d_Mult, 0, _ABElems * sizeof(Magma_Scalar));
-        magmaSetvectorSafe(_ABElems, _h_Mult, _d_Mult, _queue);
+        if (useGpuScatter()) {
+          std::vector<size_t> multOff(_numMatrices, 0);
+          for (size_t i = 1; i < _numMatrices; ++i) multOff[i] = multOff[i - 1] + (size_t)_ASizes[i - 1] * _BSizes[i - 1];
+          scatterSparseToDevice(_numMatrices, [&](size_t m, auto &&emit) {
+            scanBlock(rhsMatricesSparsified.at(_ids[m]), 0, _ASizes[m], 0, _BSizes[m], multOff[m], _ASizes[m], emit);
+          }, [&](Magma_Scalar &d, const PetscScalar &v) { setMagma(d, v); }, _d_Mult, _ABElems, scalarTypeCodeOf<T_Scalar>(), _queue);
+        } else {
+          gpumemset(_d_Mult, 0, _ABElems * sizeof(Magma_Scalar));
+          magmaSetvectorSafe(_ABElems, _h_Mult, _d_Mult, _queue);
+        }
         magmaSetvectorSafe(_numMatrices, _h_Mult_array, _d_Mult_array, _queue);
 
         if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
@@ -1189,7 +1259,7 @@ namespace gmshddm
         }
 
         //magma_setvector(_BsqrdElems, sizeof(Magma_Scalar), _h_A, 1, _d_A, 1, _queue);
-        magmaSetvectorSafe(_ABElems, _h_M12, _d_X, _queue);
+        uploadM12(_d_X);
         magmaSetvectorSafe(_numMatrices, _hA_array, _dA_array, _queue);
         magmaSetvectorSafe(_numMatrices, _hX_array, _dX_array, _queue);
 
@@ -1258,11 +1328,11 @@ namespace gmshddm
 
         _hE_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
 
-        _h_E = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BsqrdElems);
+        _h_E = useGpuScatter() ? nullptr : (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BsqrdElems);
 
         currPos = 0;
 
-        for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
+        for (size_t matrix_num = 0; matrix_num < (useGpuScatter() ? 0 : _numMatrices); matrix_num++){
           auto matrix = rhsMatricesSparsified[_ids[matrix_num]]; // Make sure that the order is correct
           //std::cout << "Full matrix:" << std::endl;
           PetscInt aSize  = _ASizes[matrix_num];
@@ -1293,8 +1363,19 @@ namespace gmshddm
           MatSeqAIJRestoreArray(matrix, &vals);
         }
 
-        gpumemset(_d_E, 0, _BsqrdElems * sizeof(Magma_Scalar));
-        magmaSetvectorSafe(_BsqrdElems, _h_E, _d_E, _queue);
+        {
+          std::vector<size_t> bOff(_numMatrices, 0);
+          for (size_t i = 1; i < _numMatrices; ++i) bOff[i] = bOff[i - 1] + (size_t)_BSizes[i - 1] * _BSizes[i - 1];
+          if (useGpuScatter()) {
+            scatterSparseToDevice(_numMatrices, [&](size_t m, auto &&emit) {
+              const PetscInt a = _ASizes[m], b = _BSizes[m];
+              scanBlock(rhsMatricesSparsified.at(_ids[m]), a, a + b, 0, b, bOff[m], b, emit);
+            }, [&](Magma_Scalar &d, const PetscScalar &v) { setMagma(d, v); }, _d_E, _BsqrdElems, scalarTypeCodeOf<T_Scalar>(), _queue);
+          } else {
+            gpumemset(_d_E, 0, _BsqrdElems * sizeof(Magma_Scalar));
+            magmaSetvectorSafe(_BsqrdElems, _h_E, _d_E, _queue);
+          }
+        }
         free(_h_E);
         currPos = 0;
         for (size_t i = 0; i < _numMatrices; ++i) {
@@ -1323,8 +1404,9 @@ namespace gmshddm
           currPos += _BSizes[matrix_num] * _BSizes[matrix_num];
         }
 
+        // _h_D receives the LU factors of D below; with the GPU scatter only its host fill is skipped.
         #pragma omp parallel for
-        for (size_t matrix_num = 0; matrix_num < _numMatrices; matrix_num++){
+        for (size_t matrix_num = 0; matrix_num < (useGpuScatter() ? 0 : _numMatrices); matrix_num++){
           auto id = _ids[matrix_num];
           auto matrix = (*_systemMatricesPetsc)[id];
           PetscInt aSize             = _ASizes[matrix_num];
@@ -1368,7 +1450,14 @@ namespace gmshddm
           magma_free(_d_E);
           //magma_free(_d_D); // 942
           magma_malloc( (magma_ptr*) &_d_D, _BsqrdElems*(size_t)sizeof(Magma_Scalar) );
-          magmaSetvectorSafe(_BsqrdElems, _h_D, _d_D, _queue);
+          if (useGpuScatter()) {
+            scatterSparseToDevice(_numMatrices, [&](size_t m, auto &&emit) {
+              const PetscInt a = _ASizes[m], b = _BSizes[m];
+              scanBlock((*_systemMatricesPetsc)[_ids[m]], a, a + b, a, a + b, positions[m], b, emit);
+            }, [&](Magma_Scalar &d, const PetscScalar &v) { setMagma(d, v); }, _d_D, _BsqrdElems, scalarTypeCodeOf<T_Scalar>(), _queue);
+          } else {
+            magmaSetvectorSafe(_BsqrdElems, _h_D, _d_D, _queue);
+          }
           _hD_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
 
           currPos = 0;
@@ -1398,7 +1487,14 @@ namespace gmshddm
           magma_free(_d_E);
           //magma_free(_d_D); // 942
           magma_malloc( (magma_ptr*) &_d_D, _BsqrdElems*(size_t)sizeof(Magma_Scalar) );
-          magmaSetvectorSafe(_BsqrdElems, _h_D, _d_D, _queue);
+          if (useGpuScatter()) {
+            scatterSparseToDevice(_numMatrices, [&](size_t m, auto &&emit) {
+              const PetscInt a = _ASizes[m], b = _BSizes[m];
+              scanBlock((*_systemMatricesPetsc)[_ids[m]], a, a + b, a, a + b, positions[m], b, emit);
+            }, [&](Magma_Scalar &d, const PetscScalar &v) { setMagma(d, v); }, _d_D, _BsqrdElems, scalarTypeCodeOf<T_Scalar>(), _queue);
+          } else {
+            magmaSetvectorSafe(_BsqrdElems, _h_D, _d_D, _queue);
+          }
           _hD_array = (Magma_Scalar **)malloc(_numMatrices * sizeof(Magma_Scalar*));
 
           currPos = 0;
@@ -2127,7 +2223,7 @@ namespace gmshddm
           //magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
           //magma_free(_d_M12); 1113
           
-          magmaSetvectorSafe(_ABElems, _h_M12, _d_M12, _queue);
+          uploadM12(_d_M12);
           //magma_zsetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
           free(_h_M12);
           //magma_zset_pointer( _dM12_array, _d_M12, _lddb, 0, 0, _lddb*this->_lda, _numMatrices, _queue );
@@ -2215,7 +2311,7 @@ namespace gmshddm
           //magma_zset_pointer( _dD_inv_array, _d_D_inv, this->_lddb, 0, 0, this->_lddb*this->_ldb, _numMatrices, _queue );
           //magma_free(_d_M12); 1113
 
-          magmaSetvectorSafe(_ABElems, _h_M12, _d_M12, _queue);
+          uploadM12(_d_M12);
           //magma_zsetmatrix(this->_ldb, this->_lda * _numMatrices, _h_M12, this->_ldb, _d_M12, _lddb, _queue);
           free(_h_M12);
           
