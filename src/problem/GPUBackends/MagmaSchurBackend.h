@@ -59,6 +59,8 @@ namespace gmshddm
         
         void setMagma(Magma_Scalar& dst, const PetscScalar& v);
         void setMagmaReal(Magma_Scalar& dst, double v);
+        // M12 (interface rows x volume columns of each local matrix) into the n = _ABElems dense buffer d.
+        void uploadM12(Magma_Scalar *d);
         // Process unordered map of CRS matrices to be used i_systemMatricesFactoryn batched magma routines
         bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar>> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
         bool uploadLocalSystemMatrices(std::unordered_map< unsigned long long, Mat> &_mats, std::vector<unsigned int> myDoms, std::unordered_map< unsigned long long, PetscInt> & indices) override;
@@ -128,6 +130,7 @@ namespace gmshddm
         Magma_Scalar *_h_A_inv = NULL;
         Magma_Scalar *_h_Schur = NULL;
         Magma_Scalar *_h_stage = NULL; // streaming mode: single reused host staging buffer
+        bool _hStagePinned = false;    // _h_stage comes from magma_malloc_pinned (PCIe-speed transfers), else from calloc
         Magma_Scalar *_h_D_inv = NULL;
         Magma_Scalar *_h_B = NULL;
         Magma_Scalar *_h_X = NULL;

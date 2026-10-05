@@ -7,6 +7,8 @@
 #include <iostream>
 #include <iomanip>
 #include <limits>
+#include <chrono>
+#include <cstdlib>
 #include <petsc.h>
 #include <chrono>
 #include <cstdlib>
@@ -94,6 +96,16 @@ namespace gmshddm
         throw gmshfem::common::Exception("cuDSS failed to create handle with status: " + std::to_string(status));
       }
 
+      // cuDSS only reads CUDSS_THREADING_LIB inside this call: without it the host part of the
+      // analysis (reordering) stays single-threaded, whatever OMP_NUM_THREADS says.
+      if (std::getenv("CUDSS_THREADING_LIB")) {
+        status = cudssSetThreadingLayer(_cudssHandle, NULL);
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to load the threading layer from CUDSS_THREADING_LIB with status: " + std::to_string(status));
+        }
+        std::cout << "cuDSSBackend : multi-threaded mode enabled (" << std::getenv("CUDSS_THREADING_LIB") << ")" << std::endl;
+      }
+
       cudaError_t cudaStatus = cudaStreamCreate(&_stream);
       if (cudaStatus != cudaSuccess) {
         throw gmshfem::common::Exception("CUDA failed to create stream with status: " + std::to_string(cudaStatus));
@@ -116,6 +128,21 @@ namespace gmshddm
 
       // int _irNsteps = 10; // debug la précision en float avec cuDSS
       // cudssConfigSet(_solverConfig, CUDSS_CONFIG_IR_N_STEPS, &_irNsteps, sizeof(_irNsteps));
+
+      // GMSHDDM_CUDSS_REORDERING=amd|nd|colamd|default : the default reordering dominates the analysis.
+      if (const char *e = std::getenv("GMSHDDM_CUDSS_REORDERING")) {
+        const std::string r(e);
+        cudssReorderingAlg_t alg = CUDSS_REORDERING_ALG_DEFAULT;
+        if (r == "amd") alg = CUDSS_REORDERING_ALG_AMD;
+        else if (r == "nd") alg = CUDSS_REORDERING_ALG_NESTED_DISSECTION;
+        else if (r == "colamd") alg = CUDSS_REORDERING_ALG_COLAMD;
+        else if (r != "default") throw gmshfem::common::Exception("GMSHDDM_CUDSS_REORDERING must be amd, nd, colamd or default, got " + r);
+        status = cudssConfigSet(_solverConfig, CUDSS_CONFIG_REORDERING_ALG, &alg, sizeof(alg));
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to set the reordering algorithm with status: " + std::to_string(status));
+        }
+        std::cout << "cuDSSBackend : reordering algorithm " << r << std::endl;
+      }
 
       // Enable hybrid memory mode if the environment variable GMSHDDM_CUDSS_HYBRID is set to a non-zero value. This allows cuDSS to use both device and host memory, which can be useful for larger problems that exceed the device memory limit.
       if(const char *e = std::getenv("GMSHDDM_CUDSS_HYBRID")) {
@@ -691,10 +718,19 @@ namespace gmshddm
       #else
       gmshfem::common::Timer timer;
       timer.tick();
+      auto phaseT0 = std::chrono::steady_clock::now();
+      auto phaseSec = [&]() {
+        cudaStreamSynchronize(_stream);
+        const auto t = std::chrono::steady_clock::now();
+        const double dt = std::chrono::duration<double>(t - phaseT0).count();
+        phaseT0 = t;
+        return dt;
+      };
       cudssStatus_t status = cudssExecute(_cudssHandle, CUDSS_PHASE_ANALYSIS, _solverConfig, _solverData, _A, _X, _X);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
       }
+      const double tAnalysis = phaseSec();
       std::cout << "cuDSSBackend::factAndSolve : Analysis phase executed" << std::endl;
 
       // The hybrid device memory limit has to land between analysis and factorization : the
@@ -728,12 +764,15 @@ namespace gmshddm
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
       }
+      const double tFact = phaseSec();
       std::cout << "cuDSSBackend::factAndSolve : Factorization phase executed" << std::endl;
       status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
       }
+      const double tSolve = phaseSec();
       std::cout << "cuDSSBackend::factAndSolve : Solve phase executed" << std::endl;
+      std::cout << "cuDSSBackend::factAndSolve phase times (s): analysis=" << tAnalysis << " factorization=" << tFact << " solve=" << tSolve << std::endl;
 
       // Debug stuff
       // GPU Memory usage

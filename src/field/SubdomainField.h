@@ -118,6 +118,8 @@ namespace gmshddm
       gmshfem::domain::Domain getLocalDomain() const;
 
       void save(gmshddm::domain::Subdomain, const std::string);
+      // Former save: ElementNodeData (one value per element node)
+      void saveElementsNode(gmshddm::domain::Subdomain, const std::string);
     };
 
 

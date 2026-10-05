@@ -53,6 +53,20 @@ namespace gmshddm
     using gmshddm::common::s_printResources;
     using gmshddm::common::s_printPeakRAM;
 
+    namespace
+    {
+      // Pre-processing milestone: max over ranks is the critical path, min shows the imbalance. Collective.
+      void s_prePhase(const char *name, double &t0)
+      {
+        double local = MPI_Wtime() - t0, tmax, tmin;
+        MPI_Allreduce(&local, &tmax, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+        MPI_Allreduce(&local, &tmin, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
+        if(mpi::getMPIRank() == 0)
+          gmshfem::msg::info << "[pre] " << name << ": " << tmax << " s (min " << tmin << " s)" << gmshfem::msg::endl;
+        t0 = MPI_Wtime();
+      }
+    } // namespace
+
     template< class T_Scalar >
     Formulation< T_Scalar >::Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology) :
       _name(name), _volume(), _interfaceFields(), _interfaceMapping(), _numberOfIterations(0), _physicalCommutator(false), _artificialCommutator(false), _IA(false)
@@ -844,6 +858,7 @@ namespace gmshddm
 
       gmshfem::common::Timer time;
       time.tick();
+      double t0 = MPI_Wtime();
 
       if(MPI_Rank == 0) {
         gmshfem::msg::info << "Pre-processing " << _name << "..." << gmshfem::msg::endl;
@@ -895,6 +910,7 @@ namespace gmshddm
         }
       }
       PetscLogEventEnd(prepro_MPI_Interface, 0, 0, 0, 0);
+      s_prePhase("interface field matching", t0);
 
       // ******************************************************
       // Initialize Kyrlov solver (compute b of (I-A) g^n = b)
@@ -907,6 +923,7 @@ namespace gmshddm
       PetscLogEventBegin(prepro_fem, 0, 0, 0, 0);
       _preProVolume();
       PetscLogEventEnd(prepro_fem, 0, 0, 0, 0);
+      s_prePhase("volume pre (_preProVolume)", t0);
 
       PetscLogEventBegin(prepro_MPI_Part, 0, 0, 0, 0);
 
@@ -1024,6 +1041,7 @@ namespace gmshddm
         status.clear();
         gmshfem::msg::info << "MPI_Wait dofs done on rank=" << MPI_Rank << gmshfem::msg::endl;
         MPI_Barrier(MPI_COMM_WORLD);
+        s_prePhase("dof exchange", t0);
 
         // Generate the EdgeTags and FaceTags vectors
         constexpr bool assumeMatchingTags = false;
@@ -1115,6 +1133,7 @@ namespace gmshddm
       MPI_Barrier(MPI_COMM_WORLD);
 
       PetscLogEventEnd(prepro_MPI_Part, 0, 0, 0, 0);
+      s_prePhase("interface dof mapping", t0);
 
       if (_gpuBackendType == GPUBackendType::NONE)
         _infoNumberOfDofs();
@@ -1124,12 +1143,15 @@ namespace gmshddm
 #ifdef USE_ASSEMBLY
       MPI_Barrier(MPI_COMM_WORLD);
       PetscLogEventBegin(prepro_alge, 0, 0, 0, 0);
+      t0 = MPI_Wtime(); // _preproAlgebraic prints its own milestones
       _preproAlgebraic(); 
       PetscLogEventEnd(prepro_alge, 0, 0, 0, 0);
+      t0 = MPI_Wtime();
       PetscLogEventBegin(comm_setup, 0, 0, 0, 0);
       _setupGlobalInterfaceScatter(); // Even in one-rank, we scatter to ourselves
       PetscLogEventEnd(comm_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
+      s_prePhase("global interface scatter", t0);
 #endif
 
 
@@ -3351,7 +3373,9 @@ namespace gmshddm
       if (mpi::getMPIRank() == 0)
         gmshfem::msg::info << "Assembling Algebraic matrices" << gmshfem::msg::endl;
       MPI_Barrier(MPI_COMM_WORLD);
+      double t0 = MPI_Wtime();
       _assembleAllVolume(); // Assemble the volumic system of each "RHS generator".
+      s_prePhase("algebraic assembly (_assembleAllVolume)", t0);
       // Todo later: update pattern to remove zero entries
 
       // Keep track of where each subdomain starts in the global G vector
@@ -3362,6 +3386,7 @@ namespace gmshddm
       if (mpi::getMPIRank() == 0)
         gmshfem::msg::info << "_setupG_ijIndices done." << gmshfem::msg::endl; // ENTRE ICI ET 
       MPI_Barrier(MPI_COMM_WORLD);
+      s_prePhase("_setupG_ijIndices", t0);
 
       // DEBUG: look at where the fields start
       unsigned myOffset = 0;
@@ -3503,6 +3528,7 @@ namespace gmshddm
         // Second loop: actually build all the scatterers, with correct shifts
         // First, remove if any, previous scatterers (if multiple assemblies)
 
+      s_prePhase("interface indices + offsets", t0);
         if(mpi::getMPIRank() == 0) {
           gmshfem::msg::info << "Building volume to interface scatterers" << gmshfem::msg::endl;
         }
@@ -3557,6 +3583,7 @@ namespace gmshddm
         gmshfem::msg::info << "Preprocessing of algebraic part is done." << gmshfem::msg::endl;
       }
       MPI_Barrier(MPI_COMM_WORLD);
+      s_prePhase("volume to interface scatterers", t0);
     }
 
     template< class T_Scalar >
