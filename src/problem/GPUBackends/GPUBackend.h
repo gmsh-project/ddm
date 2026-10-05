@@ -16,6 +16,12 @@ void gpumemset(void* ptr, int value, size_t numBytes);
 void gpumemcpy(void* dst, const void* src, size_t numBytes);
 void gpumemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch, size_t width, size_t height);
 
+// dense[idx[k]] = vals[k] on the device (idx/vals/dense are device pointers). valueType: 0 complex float,
+// 1 complex double, 2 float, 3 double. stream is the cudaStream_t of the caller's queue. CUDA only:
+// gpuScatterAvailable() is false otherwise and callers must densify on the host.
+bool gpuScatterAvailable();
+void gpuScatter(void* dense, size_t denseSize, const int64_t* idx, const void* vals, size_t nnz, int valueType, void* stream);
+
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
 #include <map>

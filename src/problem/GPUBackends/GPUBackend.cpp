@@ -10,6 +10,7 @@
 
 #ifdef USE_CUDA
 #include <cuda_runtime.h>
+#include <cusparse.h>
 #elif defined(USE_HIP)
 #include <hip/hip_runtime_api.h>
 #endif
@@ -125,6 +126,35 @@ PetscErrorCode copyDense(Mat src, Mat dst)
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
+bool gpuScatterAvailable() {
+  #ifdef USE_CUDA
+  return true;
+  #else
+  return false;
+  #endif
+}
+
+void gpuScatter(void* dense, size_t denseSize, const int64_t* idx, const void* vals, size_t nnz, int valueType, void* stream) {
+  #ifdef USE_CUDA
+  if (nnz == 0) return;
+  static cusparseHandle_t handle = nullptr;
+  if (handle == nullptr && cusparseCreate(&handle) != CUSPARSE_STATUS_SUCCESS)
+    throw gmshfem::common::Exception("cusparseCreate failed");
+  cusparseSetStream(handle, (cudaStream_t)stream);
+  static const cudaDataType types[4] = {CUDA_C_32F, CUDA_C_64F, CUDA_R_32F, CUDA_R_64F};
+  cusparseSpVecDescr_t x;
+  cusparseDnVecDescr_t y;
+  cusparseStatus_t st = cusparseCreateSpVec(&x, (int64_t)denseSize, (int64_t)nnz, (void*)idx, (void*)vals, CUSPARSE_INDEX_64I, CUSPARSE_INDEX_BASE_ZERO, types[valueType]);
+  if (st == CUSPARSE_STATUS_SUCCESS) st = cusparseCreateDnVec(&y, (int64_t)denseSize, dense, types[valueType]);
+  if (st == CUSPARSE_STATUS_SUCCESS) st = cusparseScatter(handle, x, y);
+  cusparseDestroySpVec(x);
+  cusparseDestroyDnVec(y);
+  if (st != CUSPARSE_STATUS_SUCCESS)
+    throw gmshfem::common::Exception("cusparseScatter failed: " + std::string(cusparseGetErrorString(st)));
+  #else
+  throw gmshfem::common::Exception("gpuScatter needs CUDA");
+  #endif
+}
 
 #ifdef HAVE_MAGMA
 magma_int_t magma_zgetrs_nopiv_vbatched(magma_trans_t trans, magma_int_t* n, magma_int_t* nrhs, magmaDoubleComplex **dA_array, magma_int_t* ldda, magmaDoubleComplex **dB_array, magma_int_t* lddb, magma_int_t *info_array, magma_int_t batchCount,  magma_queue_t queue){
@@ -281,8 +311,8 @@ namespace gmshddm
     template< class T_Scalar >
     void GPUBackend<T_Scalar>::computeFlops()
     {
-      if (itCount > 0)
-        avg = avg / double(itCount);
+      // avg holds the running sum: keep it intact so a repeated call prints the same mean
+      const double avg = (itCount > 0) ? this->avg / double(itCount) : this->avg;
       gmshfem::msg::info << "GPU Backend timings over " << itCount << " iterations : min = " << min << " sec, max = " << max << " sec, avg = " << avg << " sec." << gmshfem::msg::endl;
       // In FLOP/S
       double flopPerByte = this->gflops / (data / 1e9);
