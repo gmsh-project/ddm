@@ -599,7 +599,6 @@ namespace gmshddm
       for (size_t i = 0; i < _numMatrices; i++){
         meanASize += _ASizes[i];
         meanBSize += _BSizes[i];
-        this->gflops += ( FLOPS_ZGEMV( _BSizes[i], _BSizes[i] ) ) / 1e9;
       }
 
       std::cout << "Mean A Size : " << meanASize / _numMatrices << " Mean B Size : " << meanBSize / _numMatrices << std::endl;
@@ -860,6 +859,10 @@ namespace gmshddm
       timer.tick();
       std::cout << "Uploading local system RHS to MAGMA backend" << std::endl;
       _numRhs = numRhs;
+      // Here rather than at the matrix upload, where numRhs is not known yet : gemm over the RHS when numRhs > 1
+      this->gflops = 0;
+      for (size_t i = 0; i < _numMatrices; i++)
+        this->gflops += FLOPS_ZGEMV( _BSizes[i], _BSizes[i] ) * _numRhs / 1e9;
       
       // Allocate host memory
       _h_B = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _numRhs);

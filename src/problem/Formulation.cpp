@@ -1872,6 +1872,10 @@ namespace gmshddm
       KSPDestroy(&ksp);
       MatDestroy(&A);
      
+      // Before the early return below, as in solve()
+      if (_gpuBackendType != GPUBackendType::NONE)
+        _gpuBackend->computeFlops();
+     
       // ******************************************************
       // Final solution
       // ******************************************************
