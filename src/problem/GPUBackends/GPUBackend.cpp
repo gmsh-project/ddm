@@ -82,13 +82,13 @@ bool isDeviceDense(Mat A)
   return flg;
 }
 
-PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A)
+PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A, PetscScalar *data)
 {
   PetscFunctionBegin;
 #if defined(USE_CUDA)
-  PetscCall(MatCreateDenseCUDA(comm, m, n, M, N, nullptr, A));
+  PetscCall(MatCreateDenseCUDA(comm, m, n, M, N, data, A));
 #elif defined(USE_HIP)
-  PetscCall(MatCreateDenseHIP(comm, m, n, M, N, nullptr, A));
+  PetscCall(MatCreateDenseHIP(comm, m, n, M, N, data, A));
 #else
   SETERRQ(comm, PETSC_ERR_SUP, "Device dense matrix needs CUDA or HIP");
 #endif

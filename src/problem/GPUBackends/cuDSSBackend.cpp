@@ -766,6 +766,24 @@ namespace gmshddm
       }
       const double tFact = phaseSec();
       std::cout << "cuDSSBackend::factAndSolve : Factorization phase executed" << std::endl;
+
+      // Solve flops from the factor size : one multiply-add per nonzero of L and U per RHS.
+      // sizeInBytes = 0 asks for the size first, in case a batch reports one value per matrix.
+      {
+        size_t sizeWritten = 0;
+        status = cudssDataGet(_cudssHandle, _solverData, CUDSS_DATA_LU_NNZ, nullptr, 0, &sizeWritten);
+        std::vector<int64_t> luNnz(std::max<size_t>(1, sizeWritten / sizeof(int64_t)), 0);
+        status = cudssDataGet(_cudssHandle, _solverData, CUDSS_DATA_LU_NNZ, luNnz.data(), luNnz.size() * sizeof(int64_t), &sizeWritten);
+        if (status == CUDSS_STATUS_SUCCESS) {
+          int64_t total = 0;
+          for (size_t i = 0; i < sizeWritten / sizeof(int64_t); ++i) total += luNnz[i];
+          const double flopsPerMulAdd = std::is_floating_point_v<T_Scalar> ? 2. : 8.;
+          this->gflops = flopsPerMulAdd * double(total) * std::max(1u, _numRhs) / 1e9;
+          std::cout << "cuDSSBackend::factAndSolve : LU nnz = " << total << " (" << sizeWritten / sizeof(int64_t) << " value(s) reported)" << std::endl;
+        } else {
+          std::cout << "cuDSSBackend::factAndSolve : could not query the LU nnz (status " << status << "), no FLOP count" << std::endl;
+        }
+      }
       status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));

@@ -32,7 +32,8 @@ void gpuScatter(void* dense, size_t denseSize, const int64_t* idx, const void* v
 
 // PETSc dense matrices on the device (CUDA or HIP)
 bool isDeviceDense(Mat A);
-PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A);
+// data : optional device storage (lda = m) owned by the caller
+PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A, PetscScalar *data = nullptr);
 PetscErrorCode deviceDenseLike(Mat like, Mat *dev);
 PetscErrorCode copyDense(Mat src, Mat dst);
 
