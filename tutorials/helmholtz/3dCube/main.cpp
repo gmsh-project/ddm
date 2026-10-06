@@ -388,17 +388,18 @@ int main(int argc, char **argv)
   //     }
   //   }
     auto time = std::chrono::high_resolution_clock::now();
-    for(size_t src = 0; src < sources.size(); ++src) {
-      std::string name = iopath + "/u_" + std::to_string(mpi::getMPIRank());
-      if (sources.size() > 1) {
-        formulation.loadSolution(src); // Une colonne de _volumeSols par source
-        name += "_src" + std::to_string(src);
+    std::string name = iopath + "/u_" + std::to_string(mpi::getMPIRank());
+    if (saveFunction){
+      for(size_t src = 0; src < sources.size(); ++src) {
+        if (sources.size() > 1)
+          formulation.loadSolution(src); // Une colonne de _volumeSols par source
+        save(u.buildUnifiedField(), u.getLocalDomain(), sources.size() > 1 ? name + "_src" + std::to_string(src) : name);
       }
-      if (saveFunction){
-        save(u.buildUnifiedField(), u.getLocalDomain(), name);
-      } else {
-        u.save(omega, name);
-      }
+    } else if (sources.size() > 1) {
+      // Un seul fichier, une source par step
+      u.save(omega, name, sources.size(), [&](unsigned src) { formulation.loadSolution(src); });
+    } else {
+      u.save(omega, name);
     }
     auto time2 = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(time2 - time).count();
