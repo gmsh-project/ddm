@@ -9,6 +9,7 @@
 #include "Subdomain.h"
 
 #include <gmshfem/FieldInterface.h>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -118,6 +119,8 @@ namespace gmshddm
       gmshfem::domain::Domain getLocalDomain() const;
 
       void save(gmshddm::domain::Subdomain, const std::string);
+      // nSteps steps in one file (e.g. one per source): loadStep(s) must load step s into the fields
+      void save(gmshddm::domain::Subdomain, const std::string, const unsigned nSteps, const std::function< void(unsigned) > &loadStep);
       // Former save: ElementNodeData (one value per element node)
       void saveElementsNode(gmshddm::domain::Subdomain, const std::string);
     };
