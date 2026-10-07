@@ -428,6 +428,11 @@ namespace gmshddm
     };
 
     template< class T_Scalar >
+    void MagmaSchurBackend<T_Scalar>::setNumRhs(unsigned numRhs) {
+      _plannedNumRhs = std::max(1u, numRhs);
+    }
+
+    template< class T_Scalar >
     void MagmaSchurBackend<T_Scalar>::uploadM12(Magma_Scalar *d) {
       #ifdef HAVE_MAGMA
       if (!useGpuScatter()) {
@@ -1644,6 +1649,16 @@ namespace gmshddm
         #ifdef USE_HIP
         hipMemGetInfo(&freeMemNow, &totalMemNow);
         #endif
+        // The RHS buffers (_d_gin: a x nrhs, _d_B and _d_X: b x nrhs) are allocated after this split. The safety
+        // factor absorbs them for one RHS; the extra RHS have to come out of the free VRAM first (64 RHS ~ 7 GB).
+        if (_plannedNumRhs > 1) {
+          size_t sumA = 0, sumB = 0;
+          for (size_t i = 0; i < _numMatrices; i++) { sumA += _ASizes[i]; sumB += _BSizes[i]; }
+          const size_t rhsReserve = (sumA + 2 * sumB) * (size_t)(_plannedNumRhs - 1) * sizeof(Magma_Scalar);
+          freeMemNow = (freeMemNow > rhsReserve) ? freeMemNow - rhsReserve : 0;
+          std::cout << "Batch split : reserving " << rhsReserve / (1024.0 * 1024.0 * 1024.0) << " GB of VRAM for "
+                    << _plannedNumRhs << " right-hand sides" << std::endl;
+        }
 
         // The split is tunable without recompiling, which matters on machines where the
         // scheduler's idea of available memory differs from /proc's (LUMI, packed nodes):
