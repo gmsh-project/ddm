@@ -1413,6 +1413,7 @@ namespace gmshddm
 
       // Print RAM usage before any GPU code
       s_printPeakRAM("end of FEM assembly, before any backend code");
+      double tDdm = MPI_Wtime();
 
       // The GPU backends size their RHS buffers at upload time, so numRhs must be known before
       unsigned numRhs = 0;
@@ -1485,6 +1486,7 @@ namespace gmshddm
       }
       PetscLogEventEnd(sub_setup, 0, 0, 0, 0);
       MPI_Barrier(MPI_COMM_WORLD);
+      s_prePhase("backend setup (LHS, Schur indices, matrix upload)", tDdm);
 
       s_printResources("DDM pre-processing before volume solve");
 
@@ -1493,10 +1495,12 @@ namespace gmshddm
 
       PetscCallAbort(MPI_COMM_WORLD, _solveAllVolumeAndExtractRhs());
       PetscLogEventEnd(compute_rhs, 0, 0, 0, 0);
+      tDdm = MPI_Wtime();
 
       PetscLogEventBegin(offsetCompute, 0, 0, 0, 0);
       _offsetOfDomain();
       PetscLogEventEnd(offsetCompute, 0, 0, 0, 0);
+      s_prePhase("_offsetOfDomain", tDdm);
 
       MPI_Barrier(MPI_COMM_WORLD);
       s_printResources("DDM pre-processing end");
@@ -3043,6 +3047,14 @@ namespace gmshddm
       }
 
       const unsigned numRhs = algebraicHelpers.numRhs;
+      double t0 = MPI_Wtime();
+      // The loop below lowers the verbosity, which would mute the milestones
+      auto milestone = [&](const char *name) {
+        const int v = gmshfem::common::Options::instance()->verbose;
+        gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        s_prePhase(name, t0);
+        gmshfem::common::Options::instance()->verbose = v;
+      };
       PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, numRhs, nullptr, &_B));
       MatZeroEntries(_B);
 
@@ -3084,14 +3096,19 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
         }
       }
+      // Collective milestones: the backend type is the same on every rank here.
+      milestone(_gpuBackendType != GPUBackendType::NONE ? "volume RHS columns (getRHSFactory + copy)" : "volume RHS columns + CPU solves");
       if (_gpuBackendType != GPUBackendType::NONE){
         _gpuBackend->uploadLocalSystemRHS(this->_volumeRHSs, numRhs);
+        milestone("uploadLocalSystemRHS");
         PetscLogEventBegin(solve, 0, 0, 0, 0);
         timeFact.tick();
         _gpuBackend->factAndSolve(); // Works on HIP !
         timeFact.tock();
         PetscLogEventEnd(solve, 0, 0, 0, 0);
+        milestone("factAndSolve");
         _gpuBackend->getFirstSolution(this->_volumePhysicalSols);
+        milestone("getFirstSolution");
 
         // Scale the solution
         // ToDo Not do that
@@ -3102,6 +3119,7 @@ namespace gmshddm
           PetscCall(MatScale(this->_volumePhysicalSols[idom], -1.0));
         }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
+        milestone("first solution assembly + scale");
       }
 
       // Get write access on columns, then loop over domains (to avoid deadlocks)
@@ -3119,6 +3137,7 @@ namespace gmshddm
 
         MatDenseRestoreColumnVecWrite(_B, col, &out);
       }
+      milestone("volume to interface scatters into _B");
 
       // Mult RHS -> _B seems correct here !
       //MatView(_B, PETSC_VIEWER_STDOUT_WORLD);
