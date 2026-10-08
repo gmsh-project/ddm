@@ -3821,16 +3821,48 @@ namespace gmshddm
             // Instead of uploading M12 to the GPU and then do a GEMM, we directly compute y = -R g on the host and upload it to the GPU. This avoids a dense a x b block and a gemm, which is more efficient for small b.
             // Then we just do gesv on the GPU to get A^-1 (R g)
             const size_t yo = yOff[m], go = gOff[m];
-            for (PetscInt row = 0; row < aSize; ++row) {
-              for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
-                const PetscInt col = ja[kk];
-                if (col >= bSize) continue;
-                const auto vr = PetscRealPart(vals[kk]), vi = PetscImaginaryPart(vals[kk]);
-                for (size_t r = 0; r < (size_t)_numRhs; ++r) {
-                  const Magma_Scalar gv = h_g[go + col + r * gLd];
-                  Magma_Scalar &yv = h_y[yo + row + r * aSize];
+            const size_t nr = (size_t)_numRhs;
+            if (nr == 1) {
+              for (PetscInt row = 0; row < aSize; ++row) h_y[yo + row] = Magma_Scalar{0, 0};
+              for (PetscInt row = 0; row < aSize; ++row) {
+                for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
+                  const PetscInt col = ja[kk];
+                  if (col >= bSize) continue;
+                  const auto vr = PetscRealPart(vals[kk]), vi = PetscImaginaryPart(vals[kk]);
+                  const Magma_Scalar gv = h_g[go + col];
+                  Magma_Scalar &yv = h_y[yo + row];
                   yv.x -= vr * gv.x - vi * gv.y;
                   yv.y -= vr * gv.y + vi * gv.x;
+                }
+              }
+            } else {
+              // RHS-contiguous real/imaginary planes : the inner loop over the RHS vectorizes, the
+              // strided Magma_Scalar layout (ld gLd / aSize) did not. Same operations in the same order.
+              using Real = decltype(Magma_Scalar{}.x);
+              std::vector<Real> gRe(bSize * nr), gIm(bSize * nr), yRe(nr), yIm(nr);
+              for (size_t r = 0; r < nr; ++r)
+                for (PetscInt col = 0; col < bSize; ++col) {
+                  const Magma_Scalar gv = h_g[go + col + r * gLd];
+                  gRe[col * nr + r] = gv.x;
+                  gIm[col * nr + r] = gv.y;
+                }
+              for (PetscInt row = 0; row < aSize; ++row) {
+                std::fill(yRe.begin(), yRe.end(), Real(0));
+                std::fill(yIm.begin(), yIm.end(), Real(0));
+                for (PetscInt kk = ia[row]; kk < ia[row + 1]; ++kk) {
+                  const PetscInt col = ja[kk];
+                  if (col >= bSize) continue;
+                  const auto vr = PetscRealPart(vals[kk]), vi = PetscImaginaryPart(vals[kk]);
+                  const Real *gr = gRe.data() + col * nr, *gi = gIm.data() + col * nr;
+                  #pragma omp simd
+                  for (size_t r = 0; r < nr; ++r) {
+                    yRe[r] -= vr * gr[r] - vi * gi[r];
+                    yIm[r] -= vr * gi[r] + vi * gr[r];
+                  }
+                }
+                for (size_t r = 0; r < nr; ++r) {
+                  h_y[yo + row + r * aSize].x = yRe[r];
+                  h_y[yo + row + r * aSize].y = yIm[r];
                 }
               }
             }
