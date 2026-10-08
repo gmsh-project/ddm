@@ -36,6 +36,9 @@ bool isDeviceDense(Mat A);
 PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A, PetscScalar *data = nullptr);
 PetscErrorCode deviceDenseLike(Mat like, Mat *dev);
 PetscErrorCode copyDense(Mat src, Mat dst);
+// Forward INSERT scatter x -> y through a plain PetscSF (roots in x, leaves in y), for SFs built by
+// PetscSFCreateStridedSF, which VecScatterBegin cannot use (no vscat setup)
+PetscErrorCode sfBcastVec(PetscSF sf, Vec x, Vec y);
 
 #define FMULS_GETRF(m_, n_) ( ((m_) < (n_)) \
     ? (0.5 * (m_) * ((m_) * ((n_) - (1./3.) * (m_) - 1. ) + (n_)) + (2. / 3.) * (m_)) \
