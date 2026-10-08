@@ -1925,8 +1925,21 @@ namespace gmshddm
       togglePhysicalAndArtificialSourceTerms();
       this->_toggleAlgebraicSourceTerms(false);
 
+      // [solve] milestones : same format as [pre], collective
+      double tSolve0 = MPI_Wtime();
+      auto solvePhase = [&](const char *name) {
+        double local = MPI_Wtime() - tSolve0, tmax, tmin;
+        MPI_Allreduce(&local, &tmax, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+        MPI_Allreduce(&local, &tmin, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
+        if(MPI_Rank == 0)
+          gmshfem::msg::info << "[solve] " << name << ": " << tmax << " s (min " << tmin << " s)" << gmshfem::msg::endl;
+        tSolve0 = MPI_Wtime();
+      };
+      solvePhase("setup before _checkRhsCapacity");
+
       // Before allocateGread, which checks superG against the backend's numRhs
       PetscCallAbort(MPI_COMM_WORLD, _checkRhsCapacity(nRHS));
+      solvePhase("_checkRhsCapacity");
 
       if (_gpuBackendType != GPUBackendType::NONE){
 
@@ -1940,6 +1953,7 @@ namespace gmshddm
         _gpuBackend->allocateGread(algebraicHelpers.superG, algebraicHelpers.localGsize, _localGsCudaPtr, _localGsSize);
         //_gpuBackend->setMultRHS(_localGsCudaPtr, _localGsSize);
       }
+      solvePhase("allocateGread");
 
       // Petsc solver 
       KSP ksp;
@@ -1987,6 +2001,7 @@ namespace gmshddm
         for(int o = 0; o < nRHS; ++o)
           PetscPrintf(PETSC_COMM_WORLD, "for rhs %d, norm is %e.\n", o, norms.at(o));
       }
+      solvePhase("KSP setup + RHS norms");
       gmshfem::common::Timer solveTime;
       solveTime.tick();
       KSPMatSolve(ksp, _B, SOL);
@@ -2085,8 +2100,7 @@ namespace gmshddm
               const PetscScalar *petscArray;
               MatDenseGetArrayRead(SOL, &petscArray);
               VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, nCols * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-              VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD);
-              VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD);
+              sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG);
               VecDestroy(&gAsAVector);
               MatDenseRestoreArrayRead(SOL, &petscArray);
             }
@@ -2722,8 +2736,7 @@ namespace gmshddm
         #elif defined(USE_HIP)
         PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
         #endif
-        PetscCall(VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
-        PetscCall(VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
         PetscCall(VecDestroy(&gAsAVector));
         PetscCall(MatDenseRestoreArrayReadAndMemType(gDev, &petscArray));
         if (gDev != g) PetscCall(MatDestroy(&gDev));
@@ -2733,8 +2746,7 @@ namespace gmshddm
         const PetscScalar *petscArray;
         PetscCall(MatDenseGetArrayRead(g, &petscArray));
         VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-        PetscCall(VecScatterBegin(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
-        PetscCall(VecScatterEnd(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG, INSERT_VALUES, SCATTER_FORWARD));
+        PetscCall(sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
         PetscCall(VecDestroy(&gAsAVector));
         PetscCall(MatDenseRestoreArrayRead(g, &petscArray));
       }
@@ -2865,32 +2877,13 @@ namespace gmshddm
       } else {
         PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
       }
-      IS inputIS;
-      Vec blockGdata, outvec;
-      PetscInt rstart, localSize, fullSize;
-      localSize = algebraicHelpers.localGsize;
-      PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * localSize, PETSC_DETERMINE, &blockGdata));
-      PetscCall(VecGetSize(blockGdata, &fullSize));
-      PetscCall(VecDuplicate(blockGdata, &outvec));
-      PetscCall(VecGetOwnershipRange(blockGdata, &rstart, nullptr));
-      PetscCall(ISCreateStride(PETSC_COMM_WORLD, capacity * localSize, rstart, 1, &inputIS));
-      // Create data for the output IS
-      IS outputIS;
-      std::vector<PetscInt> outputISindices(capacity * localSize);
-      for(PetscInt i = 0; i < localSize; ++i) {
-        auto [local, rank] = getLocalIndexAndRank(algebraicHelpers.globalInterfaceScatterIndicesOut.at(i), algebraicHelpers.allRStarts);
-        PetscInt rstart = algebraicHelpers.allRStarts[rank] * capacity;
-        PetscInt localSizeOnThatRank = algebraicHelpers.allRStarts[rank + 1] - algebraicHelpers.allRStarts[rank];
-        for (unsigned int c = 0; c < capacity; ++c) {
-          outputISindices[c * localSize + i] = rstart + local + c * localSizeOnThatRank;
-        }
+      // Column c of the blocked scatter is the single column scatter shifted by c * localGsize on both
+      // sides : derive it instead of a VecScatterCreate over localGsize * capacity indices (seconds at 32 RHS)
+      if (algebraicHelpers.globalInterfaceScatter == nullptr) {
+        throw gmshfem::common::Exception("_checkRhsCapacity : the single column interface scatter is not set up");
       }
-      PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize * capacity, outputISindices.data(), PETSC_COPY_VALUES, &outputIS));
-      PetscCall(VecScatterCreate(blockGdata, inputIS, outvec, outputIS, &algebraicHelpers.blockedGlobalInterfaceScatter));
-      PetscCall(VecDestroy(&blockGdata));
-      PetscCall(VecDestroy(&outvec));
-      PetscCall(ISDestroy(&inputIS));
-      PetscCall(ISDestroy(&outputIS));
+      const PetscInt localSize = algebraicHelpers.localGsize;
+      PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
       PetscFunctionReturn(0);
     }
 

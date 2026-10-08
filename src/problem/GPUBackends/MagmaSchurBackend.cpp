@@ -3501,8 +3501,7 @@ namespace gmshddm
       // }
       // VecView(_d_X_Petsc, PETSC_VIEWER_STDOUT_WORLD);
       
-      VecScatterBegin(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
-      VecScatterEnd(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
+      sfBcastVec(_fromPaddedToPetsc, _d_X_Petsc, *_Gread);
       
       #endif
     }
@@ -3568,34 +3567,25 @@ namespace gmshddm
       // // for (size_t i = 0; i < this->_numMatrices; ++i) {
       // //   std::cout << " - local size (GRead) " << _ids[i] << " : " << _localGsSize[_ids[i]createOutgoingGVolumes] << std::endl;
       // // }
-      Vec localGout;
-      #ifdef USE_CUDA
-      VecCreateSeqCUDA(MPI_COMM_SELF, localSize, &localGout);
-      #elif defined(USE_HIP)
-      VecCreateSeqHIP(MPI_COMM_SELF, localSize, &localGout);
-      #else
-      // Should be even less possible
-      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
-      #endif
       // Column c : X rows shifted by c * _BSize, Gread rows by c * localGsize
       if (_localGsize != _BSize) {
         throw gmshfem::common::Exception("MagmaSchurBackend::allocateGread : localGsize (" + std::to_string(_localGsize) + ") differs from the Schur B size (" + std::to_string(_BSize) + ")");
       }
-      const size_t nI = _interfIndices.size();
-      std::vector<PetscInt> from(nI * _numRhs), to(nI * _numRhs);
-      for (unsigned c = 0; c < _numRhs; ++c) {
-        for (size_t j = 0; j < nI; ++j) {
-          from[c * nI + j] = _interfIndices[j] + (PetscInt)(c * _BSize);
-          to[c * nI + j] = _shiftedIndices[j] + (PetscInt)(c * _localGsize);
-        }
-      }
+      // Single column scatter, then the same one shifted by c * _BSize for every column : a
+      // VecScatterCreate over nI x numRhs indices took 5 s at 32 RHS
+      Vec xCol, gCol;
+      VecCreateSeqWithArray(PETSC_COMM_SELF, 1, _BSize, nullptr, &xCol);
+      VecCreateSeqWithArray(PETSC_COMM_SELF, 1, _localGsize, nullptr, &gCol);
       IS isFrom, isTo;
-      ISCreateGeneral(MPI_COMM_SELF, from.size(), from.data(), PETSC_COPY_VALUES, &isFrom);
-      ISCreateGeneral(MPI_COMM_SELF, to.size(), to.data(), PETSC_COPY_VALUES, &isTo);
-      if (_fromPaddedToPetsc) VecScatterDestroy(&_fromPaddedToPetsc);
-      VecScatterCreate(_d_X_Petsc, isFrom, localGout, isTo, &_fromPaddedToPetsc);
-
-      VecDestroy(&localGout);
+      ISCreateGeneral(MPI_COMM_SELF, _interfIndices.size(), _interfIndices.data(), PETSC_USE_POINTER, &isFrom);
+      ISCreateGeneral(MPI_COMM_SELF, _shiftedIndices.size(), _shiftedIndices.data(), PETSC_USE_POINTER, &isTo);
+      VecScatter colScatter;
+      VecScatterCreate(xCol, isFrom, gCol, isTo, &colScatter);
+      if (_fromPaddedToPetsc) PetscSFDestroy(&_fromPaddedToPetsc);
+      PetscSFCreateStridedSF(colScatter, _numRhs, _BSize, _localGsize, &_fromPaddedToPetsc);
+      PetscSFDestroy(&colScatter);
+      VecDestroy(&xCol);
+      VecDestroy(&gCol);
       ISDestroy(&isFrom);
       ISDestroy(&isTo);
 
