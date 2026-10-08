@@ -888,21 +888,23 @@ namespace gmshddm
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
         //MatView(matrix, PETSC_VIEWER_STDOUT_WORLD);
-        PetscInt m, n; // m = number of rows, n = number of columns
+        PetscInt m, n, lda; // m = number of rows, n = number of columns
         // M is ldb, N is nrhs
         MatGetSize(matrix, &m, &n);
+        MatDenseGetLDA(matrix, &lda);
+        // Direct array access : one MatGetValue per entry is (sum A + sum B) x nRHS calls, slow with many RHS
+        const PetscScalar *array;
+        MatDenseGetArrayRead(matrix, &array);
         for (PetscInt j = 0; j < n; ++j) { // _numRhs
+          const PetscScalar *col = array + (size_t)j * lda;
           for (PetscInt k = 0; k < _ASizes[i]; ++k) {
-            PetscScalar value;
-            MatGetValue(matrix, k, j, &value);
-            setMagma(_h_gin[currA + j*_ASizes[i] + k], value);
+            setMagma(_h_gin[currA + j*_ASizes[i] + k], col[k]);
           }
           for (PetscInt k = _ASizes[i]; k < m; ++k) {
-            PetscScalar value;
-            MatGetValue(matrix, k, j, &value);
-            setMagma(_h_B[currB + j*_BSize + (k - _ASizes[i])], -value);
+            setMagma(_h_B[currB + j*_BSize + (k - _ASizes[i])], -col[k]);
           }
         }
+        MatDenseRestoreArrayRead(matrix, &array);
         _hB_array[i] = _d_B + currB;
         _hX_array[i] = _d_X + currB;
         _hgin_array[i] = _d_gin + currA;
@@ -4099,13 +4101,19 @@ namespace gmshddm
 
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
-        PetscInt m, n; // m = number of rows, n = number of columns
+        PetscInt m, n, lda; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
+        MatDenseGetLDA(matrix, &lda);
+        // Read-write access : the interface rows [a_i, m) were already filled by getSolution
+        PetscScalar *array;
+        MatDenseGetArray(matrix, &array);
         for (PetscInt j = 0; j < n; ++j) {
+          PetscScalar *col = array + (size_t)j * lda;
           for (PetscInt k = 0; k < _ASizes[i]; ++k) {
-            MatSetValue(matrix, k, j, PetscScalar(_h_u[currPos + j*_ASizes[i] + k].x, _h_u[currPos + j*_ASizes[i] + k].y) , INSERT_VALUES);
+            col[k] = PetscScalar(_h_u[currPos + j*_ASizes[i] + k].x, _h_u[currPos + j*_ASizes[i] + k].y);
           }
         }
+        MatDenseRestoreArray(matrix, &array);
         currPos += _ASizes[i] * (size_t)_numRhs;
       }
       free(_h_u);
