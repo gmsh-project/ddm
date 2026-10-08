@@ -1911,10 +1911,13 @@ namespace gmshddm
       _artificialCommutator = false;
       togglePhysicalAndArtificialSourceTerms();
 
+      solvePhase("KSP + monitor teardown");
       _fromPetscToAlgebraicMultiRHS(SOL);
+      solvePhase("final: _fromPetscToAlgebraicMultiRHS");
       if (sameMatrixWithArtificialAndPhysicalSources) {
         if (_gpuBackendType != GPUBackendType::NONE){
           _gpuBackend->solve();
+          solvePhase("final: backend solve");
           if(_gpuBackend->usesSchur){
             // Same reason as in the single RHS path : the solve has overwritten superG,
             // which is the backend's interface RHS buffer, with its own output. Replay the
@@ -1932,11 +1935,13 @@ namespace gmshddm
               VecDestroy(&gAsAVector);
               MatDenseRestoreArrayRead(SOL, &petscArray);
             }
+            solvePhase("final: replay interface scatter");
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolumeMat);
           }
           else {
             _gpuBackend->getSolution(algebraicHelpers.outgoingGVolumeMat);
           }
+          solvePhase("final: backend getFinalSolution / getSolution");
           // Should probably be reworked with GPUMRES (but it is fast enough for now imo)
           for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
             unsigned long idom = algebraicHelpers.myDoms[incre];
@@ -1957,6 +1962,7 @@ namespace gmshddm
             }
             _volumeSols[idom] = X;
           }
+          solvePhase("final: volume solutions (MatDuplicate + MatAYPX)");
         } else {
           for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
             unsigned long idom = algebraicHelpers.myDoms[incre];
