@@ -3802,7 +3802,11 @@ namespace gmshddm
           const size_t gLd = _BSizesBP[batch_num];
           std::vector<Magma_Scalar> h_g(gLd * (size_t)_numRhs);
           gpumemcpy2D(h_g.data(), gLd * sizeof(Magma_Scalar), gArray + batch_start_B, (size_t)_BSize * sizeof(Magma_Scalar), gLd * sizeof(Magma_Scalar), _numRhs);
-          std::vector<Magma_Scalar> h_y(_ASizesBP[batch_num] * (size_t)_numRhs);
+          // Not zero-initialized here (1 GB single-threaded per batch at 32 RHS) : addMinusRg writes
+          // every entry of its subdomain's block, in parallel
+          const size_t hySize = _ASizesBP[batch_num] * (size_t)_numRhs;
+          std::unique_ptr<Magma_Scalar[]> h_y(new Magma_Scalar[hySize]);
+          postPhase("stage");
 
           // y = -R g for batch-relative subdomain m, from the sparse R.
           auto addMinusRg = [&](size_t m) {
@@ -3913,7 +3917,7 @@ namespace gmshddm
               }
             }
           }
-          magmaSetvectorSafe(h_y.size(), h_y.data(), d_y, _queue);
+          magmaSetvectorSafe(hySize, h_y.get(), d_y, _queue);
           postPhase("h2dY");
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             // A^-1 (R g): R*g is already in d_y, so the solve has nrhs columns instead of b
