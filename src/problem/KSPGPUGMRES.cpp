@@ -444,6 +444,8 @@ namespace gmshddm
       {
         PetscFunctionBegin;
         KSP_GPUGMRES *gm = static_cast< KSP_GPUGMRES * >(ksp->data);
+        // Unprefixed -ksp_gmres_restart (the single RHS solver option) as default, -ddm_ksp_gmres_restart wins
+        PetscCall(PetscOptionsGetInt(((PetscObject)ksp)->options, nullptr, "-ksp_gmres_restart", &gm->restart, nullptr));
         PetscOptionsHeadBegin(PetscOptionsObject, "KSP gpugmres options");
         PetscCall(PetscOptionsInt("-ksp_gmres_restart", "Number of Krylov directions before restart", "", gm->restart, &gm->restart, nullptr));
         PetscCall(PetscOptionsEnum("-ksp_orthogonalization_cgs_refinement_type", "Reorthogonalization of the classical Gram-Schmidt", "", cgsRefineTypes, (PetscEnum)gm->refine, (PetscEnum *)&gm->refine, nullptr));
