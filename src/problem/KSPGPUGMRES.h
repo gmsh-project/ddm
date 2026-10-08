@@ -14,7 +14,8 @@ namespace gmshddm
   {
     // Pseudo-block GMRES for KSPMatSolve whose Krylov basis stays on the GPU : the columns run
     // independent Arnoldi processes, but the operator is applied to all of them at once.
-    // Registered as "gpugmres" (-ddm_ksp_type gpugmres), restart with -ddm_ksp_gmres_restart.
+    // Registered as "gpugmres" (-ddm_ksp_type gpugmres), restart with -ddm_ksp_gmres_restart
+    // (or -ksp_gmres_restart, like the single RHS solver).
     PetscErrorCode KSPGPUGMRESRegister();
 
     // Y = A X for a whole block of columns (X and Y are GPU dense matrices). Without it, the
