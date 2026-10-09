@@ -186,6 +186,8 @@ namespace gmshddm
         Vec* _outgoingGVolumeVec;
         Vec _multRHS;
         VecScatter _fromPaddedToPetsc = nullptr;
+        // Multi-RHS : _fromPaddedToPetsc is the single column scatter, applied column by column through these wrappers
+        Vec _xColWrap = nullptr, _gColWrap = nullptr;
         VecScatter _fromPetscToPadded = nullptr;
         Vec* _Gread;
 
