@@ -3501,7 +3501,42 @@ namespace gmshddm
       // }
       // VecView(_d_X_Petsc, PETSC_VIEWER_STDOUT_WORLD);
       
-      sfBcastVec(_fromPaddedToPetsc, _d_X_Petsc, *_Gread);
+      if (_numRhs == 1) {
+        VecScatterBegin(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
+        VecScatterEnd(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
+      } else {
+        // A scatter over all the columns at once (VecScatterCreate on nI x nRHS indices) took 5 s
+        // to build, and one derived with PetscSFCreateStridedSF was 50 % slower per iteration
+        PetscScalar *g;
+        #ifdef USE_CUDA
+        VecCUDAGetArray(*_Gread, &g);
+        #else
+        VecHIPGetArray(*_Gread, &g);
+        #endif
+        for (unsigned c = 0; c < _numRhs; ++c) {
+          #ifdef USE_CUDA
+          VecCUDAPlaceArray(_xColWrap, (PetscScalar *)_d_X + (size_t)c * _BSize);
+          VecCUDAPlaceArray(_gColWrap, g + (size_t)c * _localGsize);
+          #else
+          VecHIPPlaceArray(_xColWrap, (PetscScalar *)_d_X + (size_t)c * _BSize);
+          VecHIPPlaceArray(_gColWrap, g + (size_t)c * _localGsize);
+          #endif
+          VecScatterBegin(_fromPaddedToPetsc, _xColWrap, _gColWrap, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterEnd(_fromPaddedToPetsc, _xColWrap, _gColWrap, INSERT_VALUES, SCATTER_FORWARD);
+          #ifdef USE_CUDA
+          VecCUDAResetArray(_xColWrap);
+          VecCUDAResetArray(_gColWrap);
+          #else
+          VecHIPResetArray(_xColWrap);
+          VecHIPResetArray(_gColWrap);
+          #endif
+        }
+        #ifdef USE_CUDA
+        VecCUDARestoreArray(*_Gread, &g);
+        #else
+        VecHIPRestoreArray(*_Gread, &g);
+        #endif
+      }
       
       #endif
     }
@@ -3571,21 +3606,22 @@ namespace gmshddm
       if (_localGsize != _BSize) {
         throw gmshfem::common::Exception("MagmaSchurBackend::allocateGread : localGsize (" + std::to_string(_localGsize) + ") differs from the Schur B size (" + std::to_string(_BSize) + ")");
       }
-      // Single column scatter, then the same one shifted by c * _BSize for every column : a
-      // VecScatterCreate over nI x numRhs indices took 5 s at 32 RHS
-      Vec xCol, gCol;
-      VecCreateSeqWithArray(PETSC_COMM_SELF, 1, _BSize, nullptr, &xCol);
-      VecCreateSeqWithArray(PETSC_COMM_SELF, 1, _localGsize, nullptr, &gCol);
+      // Single column scatter, applied column by column in solve() through _xColWrap / _gColWrap
+      if (_xColWrap) VecDestroy(&_xColWrap);
+      if (_gColWrap) VecDestroy(&_gColWrap);
+      #ifdef USE_CUDA
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _BSize, nullptr, &_xColWrap);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _localGsize, nullptr, &_gColWrap);
+      #else
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _BSize, nullptr, &_xColWrap);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _localGsize, nullptr, &_gColWrap);
+      #endif
       IS isFrom, isTo;
       ISCreateGeneral(MPI_COMM_SELF, _interfIndices.size(), _interfIndices.data(), PETSC_USE_POINTER, &isFrom);
       ISCreateGeneral(MPI_COMM_SELF, _shiftedIndices.size(), _shiftedIndices.data(), PETSC_USE_POINTER, &isTo);
-      VecScatter colScatter;
-      VecScatterCreate(xCol, isFrom, gCol, isTo, &colScatter);
-      if (_fromPaddedToPetsc) PetscSFDestroy(&_fromPaddedToPetsc);
-      PetscSFCreateStridedSF(colScatter, _numRhs, _BSize, _localGsize, &_fromPaddedToPetsc);
-      PetscSFDestroy(&colScatter);
-      VecDestroy(&xCol);
-      VecDestroy(&gCol);
+      if (_fromPaddedToPetsc) VecScatterDestroy(&_fromPaddedToPetsc);
+      // Local sizes only (as the former localGout) : with *_Gread the indices would be read as global
+      VecScatterCreate(_xColWrap, isFrom, _gColWrap, isTo, &_fromPaddedToPetsc);
       ISDestroy(&isFrom);
       ISDestroy(&isTo);
 
