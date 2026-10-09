@@ -55,6 +55,38 @@ namespace gmshddm
 
     namespace
     {
+      // GMSHDDM_BLOCKED_SCATTER=vecscatter : the former VecScatterCreate over all the RHS columns
+      // instead of the strided SF (A/B test : 2-5 s to build at 32 RHS)
+      bool s_blockedVecScatter()
+      {
+        static const bool v = [] { const char *e = std::getenv("GMSHDDM_BLOCKED_SCATTER"); return e && std::string(e) == "vecscatter"; }();
+        return v;
+      }
+      // GMSHDDM_PROFILE_SCATTER=1 : GPU sync + barrier before the multi-RHS interface scatter, so that
+      // -log_view separates waiting from the scatter itself (diagnostic only)
+      bool s_profileScatter()
+      {
+        static const bool v = std::getenv("GMSHDDM_PROFILE_SCATTER") != nullptr;
+        return v;
+      }
+      void s_deviceSync()
+      {
+        #ifdef USE_CUDA
+        cudaDeviceSynchronize();
+        #elif defined(USE_HIP)
+        hipDeviceSynchronize();
+        #endif
+      }
+      PetscErrorCode s_blockedScatter(VecScatter sf, Vec x, Vec y)
+      {
+        PetscFunctionBeginUser;
+        if(s_blockedVecScatter()) {
+          PetscCall(VecScatterBegin(sf, x, y, INSERT_VALUES, SCATTER_FORWARD));
+          PetscCall(VecScatterEnd(sf, x, y, INSERT_VALUES, SCATTER_FORWARD));
+        }
+        else PetscCall(sfBcastVec(sf, x, y));
+        PetscFunctionReturn(PETSC_SUCCESS);
+      }
       // Pre-processing milestone: max over ranks is the critical path, min shows the imbalance. Collective.
       void s_prePhase(const char *name, double &t0)
       {
@@ -2103,7 +2135,7 @@ namespace gmshddm
               const PetscScalar *petscArray;
               MatDenseGetArrayRead(SOL, &petscArray);
               VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, nCols * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-              sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG);
+              s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG);
               VecDestroy(&gAsAVector);
               MatDenseRestoreArrayRead(SOL, &petscArray);
             }
@@ -2725,8 +2757,15 @@ namespace gmshddm
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
 
+      PetscLogEvent evWrap, evWaitGpu, evWaitRanks, evBcast, evUnwrap;
+      PetscLogEventRegister("Alg: scatter wrap", 0, &evWrap);
+      PetscLogEventRegister("Alg: scatter waitGPU", 0, &evWaitGpu);
+      PetscLogEventRegister("Alg: scatter waitRanks", 0, &evWaitRanks);
+      PetscLogEventRegister("Alg: scatter bcast", 0, &evBcast);
+      PetscLogEventRegister("Alg: scatter unwrap", 0, &evUnwrap);
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
       if (useOptimized && _gpuBackendType != GPUBackendType::NONE) {
+        PetscLogEventBegin(evWrap, 0, 0, 0, 0);
         // Host g (HPDDM, final solution) : temporary GPU copy for the scatter
         Mat gDev = g;
         if (!isDeviceDense(g)) {
@@ -2742,17 +2781,31 @@ namespace gmshddm
         #elif defined(USE_HIP)
         PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
         #endif
-        PetscCall(sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
+        PetscLogEventEnd(evWrap, 0, 0, 0, 0);
+        if (s_profileScatter()) {
+          PetscLogEventBegin(evWaitGpu, 0, 0, 0, 0);
+          s_deviceSync();
+          PetscLogEventEnd(evWaitGpu, 0, 0, 0, 0);
+          PetscLogEventBegin(evWaitRanks, 0, 0, 0, 0);
+          MPI_Barrier(PETSC_COMM_WORLD);
+          PetscLogEventEnd(evWaitRanks, 0, 0, 0, 0);
+        }
+        PetscLogEventBegin(evBcast, 0, 0, 0, 0);
+        PetscCall(s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
+        if (s_profileScatter()) s_deviceSync();
+        PetscLogEventEnd(evBcast, 0, 0, 0, 0);
+        PetscLogEventBegin(evUnwrap, 0, 0, 0, 0);
         PetscCall(VecDestroy(&gAsAVector));
         PetscCall(MatDenseRestoreArrayReadAndMemType(gDev, &petscArray));
         if (gDev != g) PetscCall(MatDestroy(&gDev));
+        PetscLogEventEnd(evUnwrap, 0, 0, 0, 0);
       }
       else if constexpr(useOptimized) {
         Vec gAsAVector;
         const PetscScalar *petscArray;
         PetscCall(MatDenseGetArrayRead(g, &petscArray));
         VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-        PetscCall(sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
+        PetscCall(s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
         PetscCall(VecDestroy(&gAsAVector));
         PetscCall(MatDenseRestoreArrayRead(g, &petscArray));
       }
@@ -2889,7 +2942,34 @@ namespace gmshddm
         throw gmshfem::common::Exception("_checkRhsCapacity : the single column interface scatter is not set up");
       }
       const PetscInt localSize = algebraicHelpers.localGsize;
-      PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
+      if (s_blockedVecScatter()) {
+        IS inputIS;
+        Vec blockGdata, outvec;
+        PetscInt rstart, fullSize;
+        PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * localSize, PETSC_DETERMINE, &blockGdata));
+        PetscCall(VecGetSize(blockGdata, &fullSize));
+        PetscCall(VecDuplicate(blockGdata, &outvec));
+        PetscCall(VecGetOwnershipRange(blockGdata, &rstart, nullptr));
+        PetscCall(ISCreateStride(PETSC_COMM_WORLD, capacity * localSize, rstart, 1, &inputIS));
+        // Create data for the output IS
+        IS outputIS;
+        std::vector<PetscInt> outputISindices(capacity * localSize);
+        for(PetscInt i = 0; i < localSize; ++i) {
+          auto [local, rank] = getLocalIndexAndRank(algebraicHelpers.globalInterfaceScatterIndicesOut.at(i), algebraicHelpers.allRStarts);
+          PetscInt rstart = algebraicHelpers.allRStarts[rank] * capacity;
+          PetscInt localSizeOnThatRank = algebraicHelpers.allRStarts[rank + 1] - algebraicHelpers.allRStarts[rank];
+          for (unsigned int c = 0; c < capacity; ++c) {
+            outputISindices[c * localSize + i] = rstart + local + c * localSizeOnThatRank;
+          }
+        }
+        PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize * capacity, outputISindices.data(), PETSC_COPY_VALUES, &outputIS));
+        PetscCall(VecScatterCreate(blockGdata, inputIS, outvec, outputIS, &algebraicHelpers.blockedGlobalInterfaceScatter));
+        PetscCall(VecDestroy(&blockGdata));
+        PetscCall(VecDestroy(&outvec));
+        PetscCall(ISDestroy(&inputIS));
+        PetscCall(ISDestroy(&outputIS));
+      }
+      else PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
       PetscFunctionReturn(0);
     }
 
