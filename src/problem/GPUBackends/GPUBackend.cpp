@@ -11,6 +11,8 @@
 #ifdef USE_CUDA
 #include <cuda_runtime.h>
 #include <cusparse.h>
+#include <cublas_v2.h>
+#include <petscdevice_cuda.h>
 #elif defined(USE_HIP)
 #include <hip/hip_runtime_api.h>
 #endif
@@ -139,6 +141,88 @@ PetscErrorCode sfBcastVec(PetscSF sf, Vec x, Vec y)
   PetscCall(VecRestoreArrayAndMemType(y, &ya));
   PetscCall(VecRestoreArrayReadAndMemType(x, &xa));
   PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+#ifdef USE_CUDA
+namespace
+{
+  // C (rows x cols, ld rows) = A^T, A cols x rows with ld cols
+  cublasStatus_t transposeOnDevice(cublasHandle_t h, int rows, int cols, const PetscScalar *A, PetscScalar *C)
+  {
+#if defined(PETSC_USE_COMPLEX) && defined(PETSC_USE_REAL_SINGLE)
+    const cuComplex one = {1.f, 0.f}, zero = {0.f, 0.f};
+    return cublasCgeam(h, CUBLAS_OP_T, CUBLAS_OP_N, rows, cols, &one, (const cuComplex *)A, cols, &zero, (const cuComplex *)C, rows, (cuComplex *)C, rows);
+#elif defined(PETSC_USE_COMPLEX)
+    const cuDoubleComplex one = {1., 0.}, zero = {0., 0.};
+    return cublasZgeam(h, CUBLAS_OP_T, CUBLAS_OP_N, rows, cols, &one, (const cuDoubleComplex *)A, cols, &zero, (const cuDoubleComplex *)C, rows, (cuDoubleComplex *)C, rows);
+#elif defined(PETSC_USE_REAL_SINGLE)
+    const float one = 1.f, zero = 0.f;
+    return cublasSgeam(h, CUBLAS_OP_T, CUBLAS_OP_N, rows, cols, &one, A, cols, &zero, C, rows, C, rows);
+#else
+    const double one = 1., zero = 0.;
+    return cublasDgeam(h, CUBLAS_OP_T, CUBLAS_OP_N, rows, cols, &one, A, cols, &zero, C, rows, C, rows);
+#endif
+  }
+} // namespace
+#endif
+
+PetscErrorCode sfBcastColumnsTransposed(PetscSF sf1, PetscInt m, PetscInt n, const PetscScalar *g, Vec y)
+{
+  PetscFunctionBeginUser;
+#ifdef USE_CUDA
+  // Kept between calls : the scatter runs at every GMRES iteration
+  static PetscScalar *tg = nullptr, *ty = nullptr;
+  static size_t capacity = 0;
+  static MPI_Datatype unit = MPI_DATATYPE_NULL;
+  static PetscInt unitCols = 0;
+  static PetscSF fullChecked = nullptr;
+  static bool allLeaves = false;
+  const size_t size = (size_t)m * (size_t)n;
+  if(size > capacity) {
+    if(tg) PetscCallCUDA(cudaFree(tg));
+    if(ty) PetscCallCUDA(cudaFree(ty));
+    PetscCallCUDA(cudaMalloc((void **)&tg, size * sizeof(PetscScalar)));
+    PetscCallCUDA(cudaMalloc((void **)&ty, size * sizeof(PetscScalar)));
+    capacity = size;
+  }
+  if(unitCols != n) {
+    if(unit != MPI_DATATYPE_NULL) PetscCallMPI(MPI_Type_free(&unit));
+    PetscCallMPI(MPI_Type_contiguous((PetscMPIInt)n, MPIU_SCALAR, &unit));
+    PetscCallMPI(MPI_Type_commit(&unit));
+    unitCols = n;
+  }
+  // Rows of y that are no leaf must keep their value : only skip copying y in when every row is a leaf
+  if(fullChecked != sf1) {
+    PetscInt nroots, nleaves;
+    const PetscInt *ilocal;
+    PetscCall(PetscSFGetGraph(sf1, &nroots, &nleaves, &ilocal, nullptr));
+    bool full = nleaves == m;
+    if(full && ilocal) {
+      std::vector< char > seen(m, 0);
+      for(PetscInt k = 0; k < nleaves && full; ++k) full = ilocal[k] >= 0 && ilocal[k] < m && !seen[ilocal[k]]++;
+    }
+    allLeaves = full;
+    fullChecked = sf1;
+  }
+  cublasHandle_t h;
+  PetscCall(PetscCUBLASGetHandle(&h));
+  cublasPointerMode_t mode;
+  cublasGetPointerMode(h, &mode);
+  cublasSetPointerMode(h, CUBLAS_POINTER_MODE_HOST);
+  PetscScalar *ya;
+  PetscCall(VecCUDAGetArray(y, &ya));
+  PetscCheck(transposeOnDevice(h, (int)n, (int)m, g, tg) == CUBLAS_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cublas geam failed");
+  if(!allLeaves) PetscCheck(transposeOnDevice(h, (int)n, (int)m, ya, ty) == CUBLAS_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cublas geam failed");
+  PetscCall(PetscSFBcastWithMemTypeBegin(sf1, unit, PETSC_MEMTYPE_DEVICE, tg, PETSC_MEMTYPE_DEVICE, ty, MPI_REPLACE));
+  PetscCall(PetscSFBcastEnd(sf1, unit, tg, ty, MPI_REPLACE));
+  PetscCheck(transposeOnDevice(h, (int)m, (int)n, ty, ya) == CUBLAS_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cublas geam failed");
+  PetscCall(VecCUDARestoreArray(y, &ya));
+  cublasSetPointerMode(h, mode);
+  PetscFunctionReturn(PETSC_SUCCESS);
+#else
+  (void)sf1; (void)m; (void)n; (void)g; (void)y;
+  PetscFunctionReturn(PETSC_ERR_SUP);
+#endif
 }
 
 bool gpuScatterAvailable() {

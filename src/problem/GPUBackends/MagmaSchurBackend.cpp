@@ -407,6 +407,7 @@ namespace gmshddm
   namespace problem 
   {
 
+    #ifdef HAVE_MAGMA
     template< class T_Scalar >
     void MagmaSchurBackend<T_Scalar>::setMagma(Magma_Scalar& dst, const PetscScalar& v) {
       if constexpr (std::is_same_v<T_Scalar, std::complex<double>>)
@@ -426,6 +427,8 @@ namespace gmshddm
       else
           dst = static_cast<Magma_Scalar>(v);
     };
+
+    #endif // HAVE_MAGMA
 
     template< class T_Scalar >
     void MagmaSchurBackend<T_Scalar>::setNumRhs(unsigned numRhs) {
@@ -987,6 +990,7 @@ namespace gmshddm
       #endif
     }
 
+    #ifdef HAVE_MAGMA
     template< class T_Scalar >
     magma_int_t* MagmaSchurBackend<T_Scalar>::_ldBXForSubBatch()
     {
@@ -994,7 +998,6 @@ namespace gmshddm
       return _d_ldBXSub;
     }
 
-    #ifdef HAVE_MAGMA
     // Device pointer on Gread's local block. Read only : the output goes back through the X -> Gread scatter
     template< class T_Scalar >
     const typename MagmaSchurBackend<T_Scalar>::Magma_Scalar* MagmaSchurBackend<T_Scalar>::_borrowGread()
