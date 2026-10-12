@@ -43,6 +43,8 @@ PetscErrorCode sfBcastVec(PetscSF sf, Vec x, Vec y);
 // values of a row are contiguous, sent as one MPI unit of n scalars, and transposed back into y (m x n, ld m).
 // Returns PETSC_ERR_SUP without CUDA, so that the caller falls back to another scatter.
 PetscErrorCode sfBcastColumnsTransposed(PetscSF sf1, PetscInt m, PetscInt n, const PetscScalar *g, Vec y);
+// C = A - B on the device (m x n, column-major, leading dimensions lda/ldb/ldc). PETSC_ERR_SUP without CUDA.
+PetscErrorCode deviceAminusB(PetscInt m, PetscInt n, const PetscScalar *A, PetscInt lda, const PetscScalar *B, PetscInt ldb, PetscScalar *C, PetscInt ldc);
 
 #define FMULS_GETRF(m_, n_) ( ((m_) < (n_)) \
     ? (0.5 * (m_) * ((m_) * ((n_) - (1./3.) * (m_) - 1. ) + (n_)) + (2. / 3.) * (m_)) \

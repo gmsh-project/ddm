@@ -2801,15 +2801,19 @@ namespace gmshddm
           PetscCall(deviceDenseLike(g, &gDev));
           PetscCall(copyDense(g, gDev));
         }
-        Vec gAsAVector;
+        Vec gAsAVector = nullptr;
         const PetscScalar *petscArray;
         PetscMemType memType;
         PetscCall(MatDenseGetArrayReadAndMemType(gDev, &petscArray, &memType));
-        #ifdef USE_CUDA
-        PetscCall(VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
-        #elif defined(USE_HIP)
-        PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
-        #endif
+        // The transposed scatter works on raw arrays : the Vec (2 reductions to build) only for the SF fallback
+        const bool needVec = !(s_blockedMode() == BlockedScatter::Transposed && PetscMemTypeDevice(memType) && algebraicHelpers.blockedGlobalInterfaceScatter == nullptr);
+        if (needVec) {
+          #ifdef USE_CUDA
+          PetscCall(VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
+          #elif defined(USE_HIP)
+          PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
+          #endif
+        }
         PetscLogEventEnd(evWrap, 0, 0, 0, 0);
         if (s_profileScatter()) {
           PetscLogEventBegin(evWaitGpu, 0, 0, 0, 0);
@@ -2829,7 +2833,7 @@ namespace gmshddm
         if (s_profileScatter()) s_deviceSync();
         PetscLogEventEnd(evBcast, 0, 0, 0, 0);
         PetscLogEventBegin(evUnwrap, 0, 0, 0, 0);
-        PetscCall(VecDestroy(&gAsAVector));
+        if (gAsAVector) PetscCall(VecDestroy(&gAsAVector));
         PetscCall(MatDenseRestoreArrayReadAndMemType(gDev, &petscArray));
         if (gDev != g) PetscCall(MatDestroy(&gDev));
         PetscLogEventEnd(evUnwrap, 0, 0, 0, 0);
@@ -2934,7 +2938,9 @@ namespace gmshddm
         auto idom = algebraicHelpers.myDoms[incre];
         PetscInt numRows = _volume[idom]->getNumberOfUnknownDof();
         PetscInt numCols = capacity;
-        PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.incomingGVolumeMat[idom]));
+        // Only the CPU path (KSPMatSolve per subdomain) uses incomingGVolumeMat
+        if (_gpuBackendType == GPUBackendType::NONE)
+          PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.incomingGVolumeMat[idom]));
         PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, numRows, numCols, nullptr, &algebraicHelpers.outgoingGVolumeMat[idom]));
       }
 
@@ -3191,10 +3197,10 @@ namespace gmshddm
           gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
         }
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-        Mat x, b;
-        MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &x);
-        PetscCall(MatDuplicate(x, MAT_DO_NOT_COPY_VALUES, &b));
-        PetscCall(MatZeroEntries(b));
+        Mat x = nullptr, b;
+        // Zero-initialized ; x only serves the CPU solves (it leaked on the GPU path)
+        PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &b));
+        if (_gpuBackendType == GPUBackendType::NONE) PetscCall(MatDuplicate(b, MAT_DO_NOT_COPY_VALUES, &x));
         PetscLogEventBegin(volrhs, 0, 0, 0, 0);
         for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
           Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
@@ -4461,10 +4467,34 @@ namespace gmshddm
         // Y = X - AX on the GPU, then a single download if Y lives on the host
         Mat yGPU = Y;
         if(!isDeviceDense(Y)) PetscCall(deviceDenseLike(Y, &yGPU));
-        formulation->_gpuBackend->scatterToInterface(yGPU);
-        if(IA) {
-          PetscCall(MatAYPX(yGPU, -1., xGPU, SAME_NONZERO_PATTERN));
+        // Schur : the interface output is superG itself, so Y = X - superG in one pass instead of a copy then MatAYPX
+        PetscErrorCode fusedErr = PETSC_ERR_SUP;
+        if(IA && formulation->_gpuBackend->usesSchur) {
+          PetscInt mloc, ldy, ldx;
+          PetscCall(MatGetLocalSize(yGPU, &mloc, nullptr));
+          PetscCall(MatDenseGetLDA(yGPU, &ldy));
+          PetscCall(MatDenseGetLDA(xGPU, &ldx));
+          if(mloc == (PetscInt)formulation->algebraicHelpers.localGsize) {
+            const PetscScalar *x, *g;
+            PetscScalar *y;
+            PetscMemType mx, my, mg;
+            PetscCall(MatDenseGetArrayReadAndMemType(xGPU, &x, &mx));
+            PetscCall(MatDenseGetArrayWriteAndMemType(yGPU, &y, &my));
+            PetscCall(VecGetArrayReadAndMemType(formulation->algebraicHelpers.superG, &g, &mg));
+            if(PetscMemTypeDevice(mx) && PetscMemTypeDevice(my) && PetscMemTypeDevice(mg))
+              fusedErr = deviceAminusB(mloc, n, x, ldx, g, mloc, y, ldy);
+            PetscCall(VecRestoreArrayReadAndMemType(formulation->algebraicHelpers.superG, &g));
+            PetscCall(MatDenseRestoreArrayWriteAndMemType(yGPU, &y));
+            PetscCall(MatDenseRestoreArrayReadAndMemType(xGPU, &x));
+          }
         }
+        if(fusedErr == PETSC_ERR_SUP) {
+          formulation->_gpuBackend->scatterToInterface(yGPU);
+          if(IA) {
+            PetscCall(MatAYPX(yGPU, -1., xGPU, SAME_NONZERO_PATTERN));
+          }
+        }
+        else PetscCall(fusedErr);
         if(yGPU != Y) {
           PetscCall(copyDense(yGPU, Y));
           PetscCall(MatDestroy(&yGPU));
