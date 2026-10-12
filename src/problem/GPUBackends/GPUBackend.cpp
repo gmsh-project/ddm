@@ -163,8 +163,43 @@ namespace
     return cublasDgeam(h, CUBLAS_OP_T, CUBLAS_OP_N, rows, cols, &one, A, cols, &zero, C, rows, C, rows);
 #endif
   }
+  // C = alpha A + beta B, no transposition
+  cublasStatus_t axpbyOnDevice(cublasHandle_t h, int m, int n, PetscScalar alpha, const PetscScalar *A, int lda, PetscScalar beta, const PetscScalar *B, int ldb, PetscScalar *C, int ldc)
+  {
+#if defined(PETSC_USE_COMPLEX) && defined(PETSC_USE_REAL_SINGLE)
+    const cuComplex a = {PetscRealPart(alpha), PetscImaginaryPart(alpha)}, b = {PetscRealPart(beta), PetscImaginaryPart(beta)};
+    return cublasCgeam(h, CUBLAS_OP_N, CUBLAS_OP_N, m, n, &a, (const cuComplex *)A, lda, &b, (const cuComplex *)B, ldb, (cuComplex *)C, ldc);
+#elif defined(PETSC_USE_COMPLEX)
+    const cuDoubleComplex a = {PetscRealPart(alpha), PetscImaginaryPart(alpha)}, b = {PetscRealPart(beta), PetscImaginaryPart(beta)};
+    return cublasZgeam(h, CUBLAS_OP_N, CUBLAS_OP_N, m, n, &a, (const cuDoubleComplex *)A, lda, &b, (const cuDoubleComplex *)B, ldb, (cuDoubleComplex *)C, ldc);
+#elif defined(PETSC_USE_REAL_SINGLE)
+    return cublasSgeam(h, CUBLAS_OP_N, CUBLAS_OP_N, m, n, &alpha, A, lda, &beta, B, ldb, C, ldc);
+#else
+    return cublasDgeam(h, CUBLAS_OP_N, CUBLAS_OP_N, m, n, &alpha, A, lda, &beta, B, ldb, C, ldc);
+#endif
+  }
 } // namespace
 #endif
+
+PetscErrorCode deviceAminusB(PetscInt m, PetscInt n, const PetscScalar *A, PetscInt lda, const PetscScalar *B, PetscInt ldb, PetscScalar *C, PetscInt ldc)
+{
+  PetscFunctionBeginUser;
+#ifdef USE_CUDA
+  if(m == 0 || n == 0) PetscFunctionReturn(PETSC_SUCCESS);
+  cublasHandle_t h;
+  PetscCall(PetscCUBLASGetHandle(&h));
+  cublasPointerMode_t mode;
+  cublasGetPointerMode(h, &mode);
+  cublasSetPointerMode(h, CUBLAS_POINTER_MODE_HOST);
+  const cublasStatus_t st = axpbyOnDevice(h, (int)m, (int)n, PetscScalar(1.), A, (int)lda, PetscScalar(-1.), B, (int)ldb, C, (int)ldc);
+  cublasSetPointerMode(h, mode);
+  PetscCheck(st == CUBLAS_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cublas geam failed");
+  PetscFunctionReturn(PETSC_SUCCESS);
+#else
+  (void)m; (void)n; (void)A; (void)lda; (void)B; (void)ldb; (void)C; (void)ldc;
+  PetscFunctionReturn(PETSC_ERR_SUP);
+#endif
+}
 
 PetscErrorCode sfBcastColumnsTransposed(PetscSF sf1, PetscInt m, PetscInt n, const PetscScalar *g, Vec y)
 {
