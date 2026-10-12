@@ -1969,7 +1969,23 @@ namespace gmshddm
             // exchange so getFinalSolution rebuilds the interior from the converged values.
             // NOTE : only the scatter is replayed, not the whole _fromPetscToAlgebraicMultiRHS,
             // whose multiplication would write over outgoingGVolumeMat.
-            {
+            if (algebraicHelpers.blockedGlobalInterfaceScatter == nullptr) {
+              // Transposed mode : no blocked SF exists, send a device copy of SOL the same way as the iterations
+              PetscInt nCols;
+              MatGetSize(SOL, NULL, &nCols);
+              Mat solDev = SOL;
+              if (!isDeviceDense(SOL)) {
+                PetscCallAbort(MPI_COMM_WORLD, deviceDenseLike(SOL, &solDev));
+                PetscCallAbort(MPI_COMM_WORLD, copyDense(SOL, solDev));
+              }
+              const PetscScalar *petscArray;
+              PetscMemType memType;
+              PetscCallAbort(MPI_COMM_WORLD, MatDenseGetArrayReadAndMemType(solDev, &petscArray, &memType));
+              PetscCallAbort(MPI_COMM_WORLD, sfBcastColumnsTransposed(algebraicHelpers.globalInterfaceScatter, algebraicHelpers.localGsize, nCols, petscArray, algebraicHelpers.superG));
+              PetscCallAbort(MPI_COMM_WORLD, MatDenseRestoreArrayReadAndMemType(solDev, &petscArray));
+              if (solDev != SOL) MatDestroy(&solDev);
+            }
+            else {
               PetscInt nCols;
               MatGetSize(SOL, NULL, &nCols);
               Vec gAsAVector;
@@ -3144,7 +3160,20 @@ namespace gmshddm
         PetscCall(ISDestroy(&inputIS));
         PetscCall(ISDestroy(&outputIS));
       }
-      else PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
+      else {
+        // GPU + transposed : the iterations and the final replay send units of nRHS through the single column SF,
+        // and a strided SF built here would only be set up (seconds at 32 RHS) by its first Bcast
+        #ifdef USE_CUDA
+        const bool transposed = _gpuBackendType != GPUBackendType::NONE && s_blockedMode() == BlockedScatter::Transposed;
+        #else
+        const bool transposed = false;
+        #endif
+        if (!transposed) PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
+      }
+      if (mpi::getMPIRank() == 0) {
+        static const char *names[] = {"transposed", "strided", "vecscatter"};
+        gmshfem::msg::info << "Multi-RHS interface scatter : " << (algebraicHelpers.blockedGlobalInterfaceScatter ? names[(int)s_blockedMode()] : "transposed") << gmshfem::msg::endl;
+      }
       PetscFunctionReturn(0);
     }
 
