@@ -95,8 +95,10 @@ namespace gmshddm
         unsigned long long _sizeB, _sizeX, _sizeIPIV, _sizeINFO, _sizeMult;
         unsigned long long _ASize = 0, _BSize = 0, _ABSize = 0; // Size of the A bloc of Matrix (je me comprends ...)
         std::vector<unsigned long long> _ASizes;
+        #ifdef HAVE_MAGMA
         magma_int_t* _h_a, *_h_b, *_h_nrhs;
         magma_int_t* _h_lda, *_h_ldb; // max(1, size) : MAGMA's getrf/trsm checkers reject ldd = 0 (empty partition)
+        #endif
         std::vector<unsigned long long> _BSizes;
         
         std::vector<unsigned long long> _ASizesBP;

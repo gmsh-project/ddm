@@ -55,13 +55,23 @@ namespace gmshddm
 
     namespace
     {
-      // GMSHDDM_BLOCKED_SCATTER=vecscatter : the former VecScatterCreate over all the RHS columns
-      // instead of the strided SF (A/B test : 2-5 s to build at 32 RHS)
-      bool s_blockedVecScatter()
+      // Multi-RHS interface scatter, GMSHDDM_BLOCKED_SCATTER=transposed|strided|vecscatter. Lucia, 4:13000, 32 RHS :
+      // strided SF 2.4 s to build but 75 ms/iteration, VecScatterCreate over all the columns 55 ms but 10.9 s to build.
+      // transposed (default, CUDA) : the single column SF moving units of nRHS scalars, nothing to build.
+      enum class BlockedScatter { Transposed, Strided, VecScatter };
+      BlockedScatter s_blockedMode()
       {
-        static const bool v = [] { const char *e = std::getenv("GMSHDDM_BLOCKED_SCATTER"); return e && std::string(e) == "vecscatter"; }();
+        static const BlockedScatter v = [] {
+          const char *e = std::getenv("GMSHDDM_BLOCKED_SCATTER");
+          const std::string m = e ? e : "";
+          if(m == "vecscatter") return BlockedScatter::VecScatter;
+          if(m == "strided") return BlockedScatter::Strided;
+          if(!m.empty() && m != "transposed") throw gmshfem::common::Exception("GMSHDDM_BLOCKED_SCATTER must be transposed, strided or vecscatter, got " + m);
+          return BlockedScatter::Transposed;
+        }();
         return v;
       }
+      bool s_blockedVecScatter() { return s_blockedMode() == BlockedScatter::VecScatter; }
       // GMSHDDM_PROFILE_SCATTER=1 : GPU sync + barrier before the multi-RHS interface scatter, so that
       // -log_view separates waiting from the scatter itself (diagnostic only)
       bool s_profileScatter()
@@ -2791,7 +2801,12 @@ namespace gmshddm
           PetscLogEventEnd(evWaitRanks, 0, 0, 0, 0);
         }
         PetscLogEventBegin(evBcast, 0, 0, 0, 0);
-        PetscCall(s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
+        PetscErrorCode transposedErr = PETSC_ERR_SUP;
+        if (s_blockedMode() == BlockedScatter::Transposed && PetscMemTypeDevice(memType))
+          transposedErr = sfBcastColumnsTransposed(algebraicHelpers.globalInterfaceScatter, algebraicHelpers.localGsize, n, petscArray, algebraicHelpers.superG);
+        if (transposedErr == PETSC_ERR_SUP)
+          PetscCall(s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
+        else PetscCall(transposedErr);
         if (s_profileScatter()) s_deviceSync();
         PetscLogEventEnd(evBcast, 0, 0, 0, 0);
         PetscLogEventBegin(evUnwrap, 0, 0, 0, 0);
