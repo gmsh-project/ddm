@@ -2005,12 +2005,15 @@ namespace gmshddm
       KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
 
       PetscCallAbort(MPI_COMM_WORLD, KSPGPUGMRESRegister());
+#ifdef GMSHDDM_HAVE_GPUGMRES
       if (_gpuBackendType != GPUBackendType::NONE) {
         // Keeps the Krylov basis on the GPU, where HPDDM would bring it back to the host
         // every iteration. -ddm_ksp_type hpddm restores the previous behaviour.
         KSPSetType(ksp, "gpugmres");
       }
-      else {
+      else
+#endif
+      {
 #ifdef PETSC_HAVE_HPDDM
         std::cout << "Using HPDDM for multi-RHS solve." << std::endl;
         KSPSetType(ksp, KSPHPDDM);
