@@ -34,51 +34,68 @@ namespace gmshddm
   namespace problem
   {
 
+    namespace
+    {
+      // CSR arrays of a Mat made with MatCreateSeqAIJWithArrays, freed with the Mat (PETSc does not own them)
+      struct CsrStorage {
+        std::vector< PetscInt > rows, cols;
+        std::vector< PetscScalar > vals;
+      };
+      PetscErrorCode destroyCsrStorage(PetscCtxRt ctx)
+      {
+        delete *(CsrStorage **)ctx;
+        return PETSC_SUCCESS;
+      }
+    } // namespace
+
     template< class T_Scalar >
     Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector< unsigned long long > &interfaceDofs)
     {
+      // A * P with P selecting the interface columns, extracted directly : a MatMatMult per subdomain cost
+      // ~2.3 s per rank at 3250 subdomains. Same pattern (structural zeros kept), same values (products by 1).
+      const auto &ai = mat.ai();
+      const auto &aj = mat.aj();
+      const auto &av = mat.a();
+      const PetscInt volSize = ai.size() - 1;
+      const PetscInt interfaceSize = interfaceDofs.size();
 
-      gmshfem::msg::debug << "Received interfaceDofs of size " << interfaceDofs.size() << gmshfem::msg::endl;
-      Mat P;
-      PetscInt volSize = mat.ai().size() - 1;
-      PetscInt interfaceSize = interfaceDofs.size();
-
-      using Position = std::pair< PetscInt, PetscInt >;
-      std::vector< Position > positions;
-      for(size_t k = 0; k < interfaceDofs.size(); ++k) {
-        PetscInt i = interfaceDofs[k];
-        positions.push_back(std::make_pair(i, k));
+      // Column of A -> interface positions k (in increasing k)
+      std::vector< PetscInt > start(volSize + 1, 0), ks(interfaceSize);
+      for(PetscInt k = 0; k < interfaceSize; ++k) start[interfaceDofs[k] + 1]++;
+      for(PetscInt c = 0; c < volSize; ++c) start[c + 1] += start[c];
+      {
+        std::vector< PetscInt > fill(start.begin(), start.end() - 1);
+        for(PetscInt k = 0; k < interfaceSize; ++k) ks[fill[interfaceDofs[k]]++] = k;
       }
 
-      std::sort(positions.begin(), positions.end(), [](const Position &a, const Position &b) { return a.first < b.first; });
-      gmshfem::msg::debug << "Positions.size() is " << positions.size() << gmshfem::msg::endl;
-      std::vector< PetscInt > rows{0}, cols;
-      std::vector< PetscScalar > vals;
-      PetscInt row = 0;
-      for(Position pos : positions) {
-        while(row != pos.first) {
-          rows.push_back(rows.back());
-          row++;
+      auto *csr = new CsrStorage;
+      auto &rows = csr->rows;
+      auto &cols = csr->cols;
+      auto &vals = csr->vals;
+      rows.assign(volSize + 1, 0);
+      std::vector< std::pair< PetscInt, PetscScalar > > row;
+      for(PetscInt r = 0; r < volSize; ++r) {
+        row.clear();
+        for(auto p = ai[r]; p < ai[r + 1]; ++p) {
+          const PetscInt c = aj[p];
+          for(PetscInt q = start[c]; q < start[c + 1]; ++q) row.emplace_back(ks[q], PetscScalar(av[p]));
         }
-        rows.push_back(rows.back() + 1);
-        cols.push_back(pos.second);
-        vals.push_back(1);
-        row++;
+        std::sort(row.begin(), row.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
+        for(const auto &[k, v] : row) {
+          cols.push_back(k);
+          vals.push_back(v);
       }
-      // Complete rows
-        while(row != volSize) {
-            rows.push_back(rows.back());
-            //cols.push_back(0);
-            //vals.push_back(0);
-            row++;
+        rows[r + 1] = cols.size();
         }
 
-      auto err = MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, volSize, interfaceSize, rows.data(), cols.data(), vals.data(), &P);
-      Mat femPetsc = mat.getPetsc();
+      // Not empty, so that data() is a valid pointer even without any interface column
+      if(cols.empty()) {
+        cols.reserve(1);
+        vals.reserve(1);
+      }
       Mat AP;
-      err = MatMatMult(femPetsc, P, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &AP);
-      MatDestroy(&P);
-      mat.removePetsc();
+      MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, volSize, interfaceSize, rows.data(), cols.data(), vals.data(), &AP);
+      PetscObjectContainerCompose((PetscObject)AP, "gmshddm_csr_storage", csr, destroyCsrStorage);
       return AP;
     }
 
