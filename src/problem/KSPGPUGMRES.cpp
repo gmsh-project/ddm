@@ -4,7 +4,8 @@
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
 #include "KSPGPUGMRES.h"
-#include "gmshddmDefines.h"
+
+#ifdef GMSHDDM_HAVE_GPUGMRES
 #include "GPUBackend.h"
 
 #include <petsc/private/kspimpl.h>
@@ -510,3 +511,16 @@ namespace gmshddm
 
   } // namespace problem
 } // namespace gmshddm
+
+#else
+
+namespace gmshddm
+{
+  namespace problem
+  {
+    PetscErrorCode KSPGPUGMRESRegister() { return PETSC_SUCCESS; }
+    PetscErrorCode KSPGPUGMRESSetBlockOperator(KSP, KSPGPUGMRESBlockOperator) { return PETSC_SUCCESS; }
+  } // namespace problem
+} // namespace gmshddm
+
+#endif // GMSHDDM_HAVE_GPUGMRES
