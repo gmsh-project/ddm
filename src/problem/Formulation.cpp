@@ -55,48 +55,6 @@ namespace gmshddm
 
     namespace
     {
-      // Multi-RHS interface scatter, GMSHDDM_BLOCKED_SCATTER=transposed|strided|vecscatter. Lucia, 4:13000, 32 RHS :
-      // strided SF 2.4 s to build but 75 ms/iteration, VecScatterCreate over all the columns 55 ms but 10.9 s to build.
-      // transposed (default, CUDA) : the single column SF moving units of nRHS scalars, nothing to build.
-      enum class BlockedScatter { Transposed, Strided, VecScatter };
-      BlockedScatter s_blockedMode()
-      {
-        static const BlockedScatter v = [] {
-          const char *e = std::getenv("GMSHDDM_BLOCKED_SCATTER");
-          const std::string m = e ? e : "";
-          if(m == "vecscatter") return BlockedScatter::VecScatter;
-          if(m == "strided") return BlockedScatter::Strided;
-          if(!m.empty() && m != "transposed") throw gmshfem::common::Exception("GMSHDDM_BLOCKED_SCATTER must be transposed, strided or vecscatter, got " + m);
-          return BlockedScatter::Transposed;
-        }();
-        return v;
-      }
-      bool s_blockedVecScatter() { return s_blockedMode() == BlockedScatter::VecScatter; }
-      // GMSHDDM_PROFILE_SCATTER=1 : GPU sync + barrier before the multi-RHS interface scatter, so that
-      // -log_view separates waiting from the scatter itself (diagnostic only)
-      bool s_profileScatter()
-      {
-        static const bool v = std::getenv("GMSHDDM_PROFILE_SCATTER") != nullptr;
-        return v;
-      }
-      void s_deviceSync()
-      {
-        #ifdef USE_CUDA
-        cudaDeviceSynchronize();
-        #elif defined(USE_HIP)
-        hipDeviceSynchronize();
-        #endif
-      }
-      PetscErrorCode s_blockedScatter(VecScatter sf, Vec x, Vec y)
-      {
-        PetscFunctionBeginUser;
-        if(s_blockedVecScatter()) {
-          PetscCall(VecScatterBegin(sf, x, y, INSERT_VALUES, SCATTER_FORWARD));
-          PetscCall(VecScatterEnd(sf, x, y, INSERT_VALUES, SCATTER_FORWARD));
-        }
-        else PetscCall(sfBcastVec(sf, x, y));
-        PetscFunctionReturn(PETSC_SUCCESS);
-      }
       // Pre-processing milestone: max over ranks is the critical path, min shows the imbalance. Collective.
       void s_prePhase(const char *name, double &t0)
       {
@@ -2164,7 +2122,7 @@ namespace gmshddm
               const PetscScalar *petscArray;
               MatDenseGetArrayRead(SOL, &petscArray);
               VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, nCols * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-              s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG);
+              sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG);
               VecDestroy(&gAsAVector);
               MatDenseRestoreArrayRead(SOL, &petscArray);
             }
@@ -2786,64 +2744,39 @@ namespace gmshddm
       gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
 
-      PetscLogEvent evWrap, evWaitGpu, evWaitRanks, evBcast, evUnwrap;
-      PetscLogEventRegister("Alg: scatter wrap", 0, &evWrap);
-      PetscLogEventRegister("Alg: scatter waitGPU", 0, &evWaitGpu);
-      PetscLogEventRegister("Alg: scatter waitRanks", 0, &evWaitRanks);
-      PetscLogEventRegister("Alg: scatter bcast", 0, &evBcast);
-      PetscLogEventRegister("Alg: scatter unwrap", 0, &evUnwrap);
       PetscLogEventBegin(scatter, 0, 0, 0, 0);
       if (useOptimized && _gpuBackendType != GPUBackendType::NONE) {
-        PetscLogEventBegin(evWrap, 0, 0, 0, 0);
         // Host g (HPDDM, final solution) : temporary GPU copy for the scatter
         Mat gDev = g;
         if (!isDeviceDense(g)) {
           PetscCall(deviceDenseLike(g, &gDev));
           PetscCall(copyDense(g, gDev));
         }
-        Vec gAsAVector = nullptr;
         const PetscScalar *petscArray;
         PetscMemType memType;
         PetscCall(MatDenseGetArrayReadAndMemType(gDev, &petscArray, &memType));
-        // The transposed scatter works on raw arrays : the Vec (2 reductions to build) only for the SF fallback
-        const bool needVec = !(s_blockedMode() == BlockedScatter::Transposed && PetscMemTypeDevice(memType) && algebraicHelpers.blockedGlobalInterfaceScatter == nullptr);
-        if (needVec) {
+        if (algebraicHelpers.blockedGlobalInterfaceScatter == nullptr) {
+          PetscCall(sfBcastColumnsTransposed(algebraicHelpers.globalInterfaceScatter, algebraicHelpers.localGsize, n, petscArray, algebraicHelpers.superG));
+        }
+        else {
+          Vec gAsAVector;
           #ifdef USE_CUDA
           PetscCall(VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
           #elif defined(USE_HIP)
           PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
           #endif
+          PetscCall(sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
+          PetscCall(VecDestroy(&gAsAVector));
         }
-        PetscLogEventEnd(evWrap, 0, 0, 0, 0);
-        if (s_profileScatter()) {
-          PetscLogEventBegin(evWaitGpu, 0, 0, 0, 0);
-          s_deviceSync();
-          PetscLogEventEnd(evWaitGpu, 0, 0, 0, 0);
-          PetscLogEventBegin(evWaitRanks, 0, 0, 0, 0);
-          MPI_Barrier(PETSC_COMM_WORLD);
-          PetscLogEventEnd(evWaitRanks, 0, 0, 0, 0);
-        }
-        PetscLogEventBegin(evBcast, 0, 0, 0, 0);
-        PetscErrorCode transposedErr = PETSC_ERR_SUP;
-        if (s_blockedMode() == BlockedScatter::Transposed && PetscMemTypeDevice(memType))
-          transposedErr = sfBcastColumnsTransposed(algebraicHelpers.globalInterfaceScatter, algebraicHelpers.localGsize, n, petscArray, algebraicHelpers.superG);
-        if (transposedErr == PETSC_ERR_SUP)
-          PetscCall(s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
-        else PetscCall(transposedErr);
-        if (s_profileScatter()) s_deviceSync();
-        PetscLogEventEnd(evBcast, 0, 0, 0, 0);
-        PetscLogEventBegin(evUnwrap, 0, 0, 0, 0);
-        if (gAsAVector) PetscCall(VecDestroy(&gAsAVector));
         PetscCall(MatDenseRestoreArrayReadAndMemType(gDev, &petscArray));
         if (gDev != g) PetscCall(MatDestroy(&gDev));
-        PetscLogEventEnd(evUnwrap, 0, 0, 0, 0);
       }
       else if constexpr(useOptimized) {
         Vec gAsAVector;
         const PetscScalar *petscArray;
         PetscCall(MatDenseGetArrayRead(g, &petscArray));
         VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-        PetscCall(s_blockedScatter(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
+        PetscCall(sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
         PetscCall(VecDestroy(&gAsAVector));
         PetscCall(MatDenseRestoreArrayRead(g, &petscArray));
       }
@@ -2976,53 +2909,20 @@ namespace gmshddm
       } else {
         PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
       }
-      // Column c of the blocked scatter is the single column scatter shifted by c * localGsize on both
-      // sides : derive it instead of a VecScatterCreate over localGsize * capacity indices (seconds at 32 RHS)
       if (algebraicHelpers.globalInterfaceScatter == nullptr) {
         throw gmshfem::common::Exception("_checkRhsCapacity : the single column interface scatter is not set up");
       }
+      // CUDA + GPU backend : the iterations and the final replay send units of nRHS scalars through the single
+      // column SF (sfBcastColumnsTransposed), nothing to build. Otherwise a strided SF : column c is the single
+      // column scatter shifted by c * localGsize on both sides. On lucia (4:13000, 32 RHS) the strided SF cost
+      // 75 ms per iteration and a VecScatterCreate over all the columns 10.9 s to build, the transposed one 55 ms.
+      #ifdef USE_CUDA
+      const bool transposed = _gpuBackendType != GPUBackendType::NONE;
+      #else
+      const bool transposed = false;
+      #endif
       const PetscInt localSize = algebraicHelpers.localGsize;
-      if (s_blockedVecScatter()) {
-        IS inputIS;
-        Vec blockGdata, outvec;
-        PetscInt rstart, fullSize;
-        PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * localSize, PETSC_DETERMINE, &blockGdata));
-        PetscCall(VecGetSize(blockGdata, &fullSize));
-        PetscCall(VecDuplicate(blockGdata, &outvec));
-        PetscCall(VecGetOwnershipRange(blockGdata, &rstart, nullptr));
-        PetscCall(ISCreateStride(PETSC_COMM_WORLD, capacity * localSize, rstart, 1, &inputIS));
-        // Create data for the output IS
-        IS outputIS;
-        std::vector<PetscInt> outputISindices(capacity * localSize);
-        for(PetscInt i = 0; i < localSize; ++i) {
-          auto [local, rank] = getLocalIndexAndRank(algebraicHelpers.globalInterfaceScatterIndicesOut.at(i), algebraicHelpers.allRStarts);
-          PetscInt rstart = algebraicHelpers.allRStarts[rank] * capacity;
-          PetscInt localSizeOnThatRank = algebraicHelpers.allRStarts[rank + 1] - algebraicHelpers.allRStarts[rank];
-          for (unsigned int c = 0; c < capacity; ++c) {
-            outputISindices[c * localSize + i] = rstart + local + c * localSizeOnThatRank;
-          }
-        }
-        PetscCall(ISCreateGeneral(MPI_COMM_WORLD, localSize * capacity, outputISindices.data(), PETSC_COPY_VALUES, &outputIS));
-        PetscCall(VecScatterCreate(blockGdata, inputIS, outvec, outputIS, &algebraicHelpers.blockedGlobalInterfaceScatter));
-        PetscCall(VecDestroy(&blockGdata));
-        PetscCall(VecDestroy(&outvec));
-        PetscCall(ISDestroy(&inputIS));
-        PetscCall(ISDestroy(&outputIS));
-      }
-      else {
-        // GPU + transposed : the iterations and the final replay send units of nRHS through the single column SF,
-        // and a strided SF built here would only be set up (seconds at 32 RHS) by its first Bcast
-        #ifdef USE_CUDA
-        const bool transposed = _gpuBackendType != GPUBackendType::NONE && s_blockedMode() == BlockedScatter::Transposed;
-        #else
-        const bool transposed = false;
-        #endif
-        if (!transposed) PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
-      }
-      if (mpi::getMPIRank() == 0) {
-        static const char *names[] = {"transposed", "strided", "vecscatter"};
-        gmshfem::msg::info << "Multi-RHS interface scatter : " << (algebraicHelpers.blockedGlobalInterfaceScatter ? names[(int)s_blockedMode()] : "transposed") << gmshfem::msg::endl;
-      }
+      if (!transposed) PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
       PetscFunctionReturn(0);
     }
 
