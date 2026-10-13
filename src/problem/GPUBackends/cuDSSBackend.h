@@ -117,6 +117,9 @@ namespace gmshddm
         Mat _Gmat = nullptr;
         bool _multiProductReady = false; // _Xmat = _sparseFullMatrix * _Gmat set up (numRhs > 1 only)
         VecScatter _blockedToInterfaceScatter = nullptr; // X (m_total * numRhs) -> local block of Y (localGsize * numRhs)
+        // Same map as a device gather when the targets are the rows of Y in order : -1 not checked, 0 no, 1 yes
+        int _gatherMode = -1;
+        int *_dGatherIdx = nullptr;
         Vec _localG = nullptr;
 
         VecScatter _fromPaddedToPetsc;
