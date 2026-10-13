@@ -3090,27 +3090,51 @@ namespace gmshddm
       PetscCall(MatCreateDense(PETSC_COMM_WORLD, algebraicHelpers.localGsize, PETSC_DECIDE, PETSC_DECIDE, numRhs, nullptr, &_B));
       MatZeroEntries(_B);
 
-      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+      // The column copies touch no PETSc object : threaded between a serial creation and a serial restore
+      const size_t nMyDoms = algebraicHelpers.myDoms.size();
+      std::vector< Mat > rhsMats(nMyDoms);
+      std::vector< PetscScalar * > rhsArrays(nMyDoms);
+      std::vector< PetscInt > rhsLda(nMyDoms);
+      for(size_t incre = 0; incre < nMyDoms; ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        // Zero-initialized
+        PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &rhsMats[incre]));
+        PetscCall(MatDenseGetArrayWrite(rhsMats[incre], &rhsArrays[incre]));
+        PetscCall(MatDenseGetLDA(rhsMats[incre], &rhsLda[incre]));
+      }
+      PetscLogEventBegin(volrhs, 0, 0, 0, 0);
+      bool sizeMismatch = false;
+#ifdef HAVE_OPENMP
+#pragma omp parallel for schedule(dynamic) reduction(|| : sizeMismatch)
+#endif
+      for(size_t incre = 0; incre < nMyDoms; ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        const size_t n = _volume[idom]->getNumberOfUnknownDof();
+        for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
+          gmshfem::algebra::Vector< T_Scalar > rhs;
+          rhs.extract(&_volume[idom]->getRHSFactory(i));
+          const auto &values = rhs.getStdVector();
+          if(values.size() != n) {
+            sizeMismatch = true;
+            continue;
+          }
+          std::copy(values.begin(), values.end(), rhsArrays[incre] + (size_t)i * rhsLda[incre]);
+        }
+      }
+      PetscLogEventEnd(volrhs, 0, 0, 0, 0);
+      if(sizeMismatch) throw gmshfem::common::Exception("Right-hand side size differs from the number of unknown dofs");
+
+      for(size_t incre = 0; incre < nMyDoms; ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
         gmshfem::msg::info << " - Solving " << _volume[idom]->name() << gmshfem::msg::endl;
         if(gmshddm::common::Options::instance()->memory) {
           gmshfem::msg::info << " - Subdomain " << idom << ": estimated factorization memory : " << _volume[idom]->getEstimatedFactorizationMemoryUsage() << gmshfem::msg::endl;
         }
         gmshfem::common::Options::instance()->verbose = innerVerbosity;
-        Mat x = nullptr, b;
-        // Zero-initialized ; x only serves the CPU solves (it leaked on the GPU path)
-        PetscCall(MatCreateSeqDense(PETSC_COMM_SELF, _volume[idom]->getNumberOfUnknownDof(), numRhs, nullptr, &b));
+        Mat b = rhsMats[incre], x = nullptr;
+        PetscCall(MatDenseRestoreArrayWrite(b, &rhsArrays[incre]));
+        // x only serves the CPU solves (it leaked on the GPU path)
         if (_gpuBackendType == GPUBackendType::NONE) PetscCall(MatDuplicate(b, MAT_DO_NOT_COPY_VALUES, &x));
-        PetscLogEventBegin(volrhs, 0, 0, 0, 0);
-        for(unsigned i = 0; i < _volume[idom]->numRHS(); ++i) {
-          Vec localrhs = _volume[idom]->getRHSFactory(i).getPetsc();
-          Vec col;
-          PetscCall(MatDenseGetColumnVecWrite(b, i, &col));
-          PetscCall(VecCopy(localrhs, col));
-          PetscCall(MatDenseRestoreColumnVecWrite(b, i, &col));
-          PetscCall(VecDestroy(&localrhs));
-        }
-        PetscLogEventEnd(volrhs, 0, 0, 0, 0);
 
         if (_gpuBackendType != GPUBackendType::NONE){
           this->_volumeRHSs[idom] = b;
@@ -3297,11 +3321,19 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+      // Per-subdomain work without any PETSc call (each subdomain owns its system, the interface fields are only read) :
+      // threaded. The PETSc objects are created in the serial loop below.
+      const size_t nMyDoms = algebraicHelpers.myDoms.size();
+      std::vector< RectangularCsr * > rhsCsr(nMyDoms);
+      std::vector< std::vector< PetscInt > > interfaceIdx(nMyDoms);
+      std::vector< PetscInt > volumeSizes(nMyDoms);
+#ifdef HAVE_OPENMP
+#pragma omp parallel for schedule(dynamic)
+#endif
+      for(size_t incre = 0; incre < nMyDoms; ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
         gmshfem::algebra::MatrixCRS< T_Scalar > A;
         _volume[idom]->getLHS(A);
-
 
         std::vector<unsigned long long> interfaceDofVec;
         for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -3316,21 +3348,11 @@ namespace gmshddm
           }
         }
 
-
-
-        gmshfem::msg::debug << "Doing computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-        algebraicHelpers.rhsMatricesSparsified[idom] = getRectangularMatForRhs(A, interfaceDofVec);
-        gmshfem::msg::debug << "Done computing Rectangular sparsified matrix for RHS on idom " << idom << gmshfem::msg::endl;
-
-        if (_gpuBackendType == GPUBackendType::NONE || _gpuBackend->usesSchur == true) {
-          VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.incomingGVolume[idom]));
-          VecCreateSeq(PETSC_COMM_SELF, A.size(0), &(algebraicHelpers.outgoingGVolume[idom]));
-        }
-        
+        rhsCsr[incre] = buildRectangularCsrForRhs(A, interfaceDofVec);
+        volumeSizes[incre] = A.size(0);
         _volume[idom]->setSystemToZero();
 
-
-        std::vector< PetscInt > indices;
+        auto &indices = interfaceIdx[incre];
         // Setup Scatter
         for(auto j : _topology[idom]) {
           for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -3343,7 +3365,18 @@ namespace gmshddm
             }
           }
         }
+      }
 
+      for(size_t incre = 0; incre < nMyDoms; ++incre) {
+        auto idom = algebraicHelpers.myDoms[incre];
+        algebraicHelpers.rhsMatricesSparsified[idom] = wrapRectangularCsr(rhsCsr[incre]);
+
+        if (_gpuBackendType == GPUBackendType::NONE || _gpuBackend->usesSchur == true) {
+          VecCreateSeq(PETSC_COMM_SELF, volumeSizes[incre], &(algebraicHelpers.incomingGVolume[idom]));
+          VecCreateSeq(PETSC_COMM_SELF, volumeSizes[incre], &(algebraicHelpers.outgoingGVolume[idom]));
+        }
+
+        auto &indices = interfaceIdx[incre];
         unsigned long long interfaceSize = indices.size();
         interfaceOffsets[idom] = currentOffset;
         currentOffset += interfaceSize;
@@ -3562,18 +3595,12 @@ namespace gmshddm
 
       sendingOrder = receivingOrder; // Confusing but I need to copy the map
 
-      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
-        auto idom = algebraicHelpers.myDoms[incre];
-        for(auto j : _topology[idom]) {
-          auto jrank = mpi::rankOfSubdomain(j);
-          size_t count = 0;
-          for (auto i : sendingOrder[jrank]){
-            if (i.first.first == idom && i.first.second == j){
-              receivingOrder[jrank][i.second].second = count;
-              break;
-            }
-            count++;
-          }
+      // Every (idom, j) pair appears once in sendingOrder : one pass instead of a search per pair (quadratic in the
+      // number of interfaces of the rank)
+      for(auto &[jrank, vec] : sendingOrder) {
+        auto &recv = receivingOrder[jrank];
+        for(size_t count = 0; count < vec.size(); ++count) {
+          recv[vec[count].second].second = count;
         }
       }
 
@@ -3940,10 +3967,23 @@ namespace gmshddm
       }
       MPI_Type_free(&mpiFieldType);
 
+      // (i, j, fieldIdx) -> start, instead of a linear search per field (quadratic in the number of interfaces)
+      struct KeyHash {
+        size_t operator()(const std::array< unsigned long long, 3 > &k) const
+        {
+          return std::hash< unsigned long long >()(k[0] * 0x9E3779B97F4A7C15ULL ^ (k[1] << 20) ^ k[2]);
+        }
+      };
+      std::unordered_map< Rank, std::unordered_map< std::array< unsigned long long, 3 >, unsigned long long, KeyHash > > startOf;
+      for(const auto &[rank, keys] : offsetReceived) {
+        auto &m = startOf[rank];
+        m.reserve(keys.size());
+        for(const auto &key : keys) m.emplace(std::array< unsigned long long, 3 >{key.i, key.j, key.fieldIdx}, key.start);
+      }
+
       std::vector< PetscInt > dataIS(localSize);
       size_t k = 0;
       // Loop in proper order: idom, field, j
-      std::map< Rank, unsigned > currentFieldOfRank;
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
         unsigned fieldIdx = 0;
@@ -3952,15 +3992,13 @@ namespace gmshddm
             if(!(*it->first).isDefined(idom, j)) continue;
             auto rank = mpi::rankOfSubdomain(j);
             auto& field = (*it->first)(idom, j);
-            auto it = std::find_if(offsetReceived[rank].begin(), offsetReceived[rank].end(), [idom, j, fieldIdx](FieldKey key) {
-              return key.i == idom && key.j == j && key.fieldIdx == fieldIdx; // Note the flip
-            });
-            if (it == offsetReceived[rank].end()) {
+            auto &m = startOf[rank];
+            auto found = m.find({idom, j, fieldIdx}); // Keys already flipped
+            if (found == m.end()) {
               throw gmshfem::common::Exception("[" + std::to_string(mpi::getMPIRank()) +"] Field not found in received data. Looking for " + std::to_string(idom) + " " + std::to_string(j) + " " + std::to_string(fieldIdx) + " in out rank " + std::to_string(rank));
             }
 
-
-            size_t offset = it->start;
+            size_t offset = found->second;
             for(unsigned i = 0; i < field.numberOfUnknownDofs(); ++i) {
               dataIS[k++] = offset + i;
             }
