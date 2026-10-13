@@ -265,10 +265,6 @@ namespace gmshddm
         std::vector< PetscReal > beta(p), norm0(p), res(p), hn(p);
         PetscInt nReorth = 0;
         std::vector< char > active(p);
-        // How long each column stays active : an orthogonalization skipping the converged columns would save
-        // 1 - activeSum / (its * p) of its work
-        std::vector< PetscInt > convergedAt(p, -1);
-        double activeSum = 0.;
         std::vector< PetscInt > k(p);
         std::vector< PetscScalar > h((restart + 2) * p), h2((restart + 2) * p), s(p), tmp;
 
@@ -288,10 +284,7 @@ namespace gmshddm
         for(PetscInt c = 0; c < p; ++c) norm0[c] = res[c] = beta[c];
         auto columnTolerance = [&](PetscInt c) { return std::max(ksp->rtol * norm0[c], ksp->abstol); };
         auto noneActive = [&]() { return std::none_of(active.begin(), active.end(), [](char a) { return a; }); };
-        for(PetscInt c = 0; c < p; ++c) {
-          active[c] = beta[c] > columnTolerance(c);
-          if(!active[c]) convergedAt[c] = 0;
-        }
+        for(PetscInt c = 0; c < p; ++c) active[c] = beta[c] > columnTolerance(c);
         PetscCall(monitorAndTest(ksp, *std::max_element(res.begin(), res.end())));
         if(!ksp->reason && noneActive()) ksp->reason = KSP_CONVERGED_RTOL;
 
@@ -314,7 +307,6 @@ namespace gmshddm
             // zero) and dropped by the scaling below.
             const PetscInt n = j + 1, n1 = n + 1;
             PetscScalar *w = vPtr(j + 1);
-            activeSum += std::count(active.begin(), active.end(), 1);
             PetscCall(PetscLogEventBegin(evOrthog, 0, 0, 0, 0));
             // w is column n of each basis : projecting on n + 1 columns also gives ||w||^2
             PetscCall(ops.dots(Vbase, ldBasis, m, n1, w, m, h.data()));
@@ -372,10 +364,7 @@ namespace gmshddm
 
               res[c] = std::abs(g[c][j + 1]);
               k[c] = j + 1;
-              if(res[c] <= columnTolerance(c) || hn[c] == 0.) { // hn == 0 : exact solution in the space
-                active[c] = false;
-                convergedAt[c] = ksp->its + 1;
-              }
+              if(res[c] <= columnTolerance(c) || hn[c] == 0.) active[c] = false; // hn == 0 : exact solution in the space
             }
             PetscCall(ops.scale(w, m, s));
             PetscCall(PetscObjectStateIncrease((PetscObject)V[j + 1]));
@@ -421,21 +410,11 @@ namespace gmshddm
             if(!active[c]) continue;
             beta[c] = res[c] = hn[c];
             active[c] = beta[c] > columnTolerance(c);
-            if(!active[c]) convergedAt[c] = ksp->its;
           }
           if(noneActive()) ksp->reason = KSP_CONVERGED_RTOL;
         }
 
         PetscCall(PetscInfo(ksp, "%" PetscInt_FMT " iterations, %" PetscInt_FMT " reorthogonalized\n", ksp->its, nReorth));
-        if(p > 1 && ksp->its > 0) {
-          std::vector< PetscInt > sorted(convergedAt);
-          for(PetscInt &v : sorted) if(v < 0) v = ksp->its; // still active at the end (diverged or max_it)
-          std::sort(sorted.begin(), sorted.end());
-          std::string list;
-          for(PetscInt v : sorted) list += " " + std::to_string(v);
-          PetscCall(PetscPrintf(PetscObjectComm((PetscObject)ksp), "gpugmres : %" PetscInt_FMT " iterations, mean active columns %.1f / %" PetscInt_FMT " (%.0f %%), columns converged at iterations (sorted) :%s\n",
-                                ksp->its, activeSum / ksp->its, p, 100. * activeSum / ((double)ksp->its * p), list.c_str()));
-        }
         for(Mat &Vi : V) PetscCall(MatDestroy(&Vi));
         PetscCall(PetscDeviceFree(ops.dctx, Vbase));
         PetscCall(ops.destroy());
