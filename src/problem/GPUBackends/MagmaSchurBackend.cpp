@@ -885,35 +885,41 @@ namespace gmshddm
       magma_malloc( (magma_ptr*) &_d_B, _BSize * _numRhs * sizeof(Magma_Scalar) );
       magma_malloc( (magma_ptr*) &_d_X, _BSize * _numRhs * sizeof(Magma_Scalar) );
       
-      PetscInt currA = 0;
-      PetscInt currB = 0;
-
+      // PETSc accesses serially, the copies (sum A + sum B) x nRHS threaded
+      std::vector< const PetscScalar * > arrays(this->_numMatrices);
+      std::vector< PetscInt > rows(this->_numMatrices), cols(this->_numMatrices), ldas(this->_numMatrices);
+      std::vector< size_t > startA(this->_numMatrices), startB(this->_numMatrices);
+      size_t currA = 0;
+      size_t currB = 0;
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
-        //MatView(matrix, PETSC_VIEWER_STDOUT_WORLD);
-        PetscInt m, n, lda; // m = number of rows, n = number of columns
         // M is ldb, N is nrhs
-        MatGetSize(matrix, &m, &n);
-        MatDenseGetLDA(matrix, &lda);
+        MatGetSize(matrix, &rows[i], &cols[i]);
+        MatDenseGetLDA(matrix, &ldas[i]);
         // Direct array access : one MatGetValue per entry is (sum A + sum B) x nRHS calls, slow with many RHS
-        const PetscScalar *array;
-        MatDenseGetArrayRead(matrix, &array);
-        for (PetscInt j = 0; j < n; ++j) { // _numRhs
-          const PetscScalar *col = array + (size_t)j * lda;
-          for (PetscInt k = 0; k < _ASizes[i]; ++k) {
-            setMagma(_h_gin[currA + j*_ASizes[i] + k], col[k]);
-          }
-          for (PetscInt k = _ASizes[i]; k < m; ++k) {
-            setMagma(_h_B[currB + j*_BSize + (k - _ASizes[i])], -col[k]);
-          }
-        }
-        MatDenseRestoreArrayRead(matrix, &array);
+        MatDenseGetArrayRead(matrix, &arrays[i]);
+        startA[i] = currA;
+        startB[i] = currB;
         _hB_array[i] = _d_B + currB;
         _hX_array[i] = _d_X + currB;
         _hgin_array[i] = _d_gin + currA;
-        currA += _ASizes[i] * _numRhs;
+        currA += (size_t)_ASizes[i] * _numRhs;
         currB += _BSizes[i]; // B and X : one col-major _BSize x numRhs block, like superG
       }
+      #pragma omp parallel for schedule(dynamic, 16)
+      for (size_t i = 0; i < this->_numMatrices; ++i) {
+        const PetscInt m = rows[i], a = _ASizes[i];
+        for (PetscInt j = 0; j < cols[i]; ++j) { // _numRhs
+          const PetscScalar *col = arrays[i] + (size_t)j * ldas[i];
+          for (PetscInt k = 0; k < a; ++k) {
+            setMagma(_h_gin[startA[i] + (size_t)j*a + k], col[k]);
+          }
+          for (PetscInt k = a; k < m; ++k) {
+            setMagma(_h_B[startB[i] + (size_t)j*_BSize + (k - a)], -col[k]);
+          }
+        }
+      }
+      for (size_t i = 0; i < this->_numMatrices; ++i) MatDenseRestoreArrayRead(_rhs[_ids[i]], &arrays[i]);
 
       _h_ldBX.assign(_numMatrices + 1, std::max<magma_int_t>(1, (magma_int_t)_BSize));
       if (_d_ldBX != nullptr) magma_free(_d_ldBX);
@@ -4164,23 +4170,32 @@ namespace gmshddm
       magmaGetvectorSafe(_ASize * _numRhs, _d_gin, _h_u, _queue);
       magma_free(_d_gin);
 
+      // PETSc accesses serially, the copies threaded
+      std::vector< PetscScalar * > arrays(_numMatrices);
+      std::vector< PetscInt > cols(_numMatrices), ldas(_numMatrices);
+      std::vector< size_t > start(_numMatrices);
       for (size_t i = 0; i < _numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
-        PetscInt m, n, lda; // m = number of rows, n = number of columns
-        MatGetSize(matrix, &m, &n);
-        MatDenseGetLDA(matrix, &lda);
+        PetscInt m;
+        MatGetSize(matrix, &m, &cols[i]);
+        MatDenseGetLDA(matrix, &ldas[i]);
         // Read-write access : the interface rows [a_i, m) were already filled by getSolution
-        PetscScalar *array;
-        MatDenseGetArray(matrix, &array);
-        for (PetscInt j = 0; j < n; ++j) {
-          PetscScalar *col = array + (size_t)j * lda;
-          for (PetscInt k = 0; k < _ASizes[i]; ++k) {
-            col[k] = PetscScalar(_h_u[currPos + j*_ASizes[i] + k].x, _h_u[currPos + j*_ASizes[i] + k].y);
-          }
-        }
-        MatDenseRestoreArray(matrix, &array);
+        MatDenseGetArray(matrix, &arrays[i]);
+        start[i] = currPos;
         currPos += _ASizes[i] * (size_t)_numRhs;
       }
+      #pragma omp parallel for schedule(dynamic, 16)
+      for (size_t i = 0; i < _numMatrices; ++i) {
+        const PetscInt a = _ASizes[i];
+        for (PetscInt j = 0; j < cols[i]; ++j) {
+          PetscScalar *col = arrays[i] + (size_t)j * ldas[i];
+          const Magma_Scalar *src = _h_u + start[i] + (size_t)j * a;
+          for (PetscInt k = 0; k < a; ++k) {
+            col[k] = PetscScalar(src[k].x, src[k].y);
+          }
+        }
+      }
+      for (size_t i = 0; i < _numMatrices; ++i) MatDenseRestoreArray(_whereToPutIt[_ids[i]], &arrays[i]);
       free(_h_u);
       timer.tock();
       gmshfem::msg::info << "getFirstSolution executed in " << timer << " s" << gmshfem::msg::endl;
