@@ -36,20 +36,15 @@ namespace gmshddm
 
     namespace
     {
-      // CSR arrays of a Mat made with MatCreateSeqAIJWithArrays, freed with the Mat (PETSc does not own them)
-      struct CsrStorage {
-        std::vector< PetscInt > rows, cols;
-        std::vector< PetscScalar > vals;
-      };
-      PetscErrorCode destroyCsrStorage(PetscCtxRt ctx)
+      PetscErrorCode destroyRectangularCsr(PetscCtxRt ctx)
       {
-        delete *(CsrStorage **)ctx;
+        delete *(RectangularCsr **)ctx;
         return PETSC_SUCCESS;
       }
     } // namespace
 
     template< class T_Scalar >
-    Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector< unsigned long long > &interfaceDofs)
+    RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector< unsigned long long > &interfaceDofs)
     {
       // A * P with P selecting the interface columns, extracted directly : a MatMatMult per subdomain cost
       // ~2.3 s per rank at 3250 subdomains. Same pattern (structural zeros kept), same values (products by 1).
@@ -68,7 +63,9 @@ namespace gmshddm
         for(PetscInt k = 0; k < interfaceSize; ++k) ks[fill[interfaceDofs[k]]++] = k;
       }
 
-      auto *csr = new CsrStorage;
+      auto *csr = new RectangularCsr;
+      csr->numRows = volSize;
+      csr->numCols = interfaceSize;
       auto &rows = csr->rows;
       auto &cols = csr->cols;
       auto &vals = csr->vals;
@@ -93,14 +90,27 @@ namespace gmshddm
         cols.reserve(1);
         vals.reserve(1);
       }
+      return csr;
+    }
+
+    Mat wrapRectangularCsr(RectangularCsr *csr)
+    {
       Mat AP;
-      MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, volSize, interfaceSize, rows.data(), cols.data(), vals.data(), &AP);
-      PetscObjectContainerCompose((PetscObject)AP, "gmshddm_csr_storage", csr, destroyCsrStorage);
+      MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, csr->numRows, csr->numCols, csr->rows.data(), csr->cols.data(), csr->vals.data(), &AP);
+      PetscObjectContainerCompose((PetscObject)AP, "gmshddm_csr_storage", csr, destroyRectangularCsr);
       return AP;
+    }
+
+    template< class T_Scalar >
+    Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector< unsigned long long > &interfaceDofs)
+    {
+      return wrapRectangularCsr(buildRectangularCsrForRhs(mat, interfaceDofs));
     }
 
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< float > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
+    template RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< std::complex< float > > &mat, const std::vector< unsigned long long > &interfaceDofs);
+    template RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     
     #define USE_FULL_LU_ON_FIELDSPLIT
     PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, KSP* out, size_t& outMegaByte)
