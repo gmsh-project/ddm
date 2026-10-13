@@ -181,6 +181,40 @@ namespace
 } // namespace
 #endif
 
+PetscErrorCode gpuGatherVec(const PetscScalar *dense, size_t denseSize, const int *idx, PetscScalar *vals, size_t n)
+{
+  PetscFunctionBeginUser;
+#ifdef USE_CUDA
+  if(n == 0) PetscFunctionReturn(PETSC_SUCCESS);
+  static cusparseHandle_t handle = nullptr;
+  if(handle == nullptr) PetscCheck(cusparseCreate(&handle) == CUSPARSE_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cusparseCreate failed");
+  cudaStream_t stream;
+  PetscCall(PetscGetCurrentCUDAStream(&stream));
+  cusparseSetStream(handle, stream);
+#if defined(PETSC_USE_COMPLEX) && defined(PETSC_USE_REAL_SINGLE)
+  const cudaDataType type = CUDA_C_32F;
+#elif defined(PETSC_USE_COMPLEX)
+  const cudaDataType type = CUDA_C_64F;
+#elif defined(PETSC_USE_REAL_SINGLE)
+  const cudaDataType type = CUDA_R_32F;
+#else
+  const cudaDataType type = CUDA_R_64F;
+#endif
+  cusparseSpVecDescr_t x;
+  cusparseDnVecDescr_t y;
+  cusparseStatus_t st = cusparseCreateSpVec(&x, (int64_t)denseSize, (int64_t)n, (void *)idx, (void *)vals, CUSPARSE_INDEX_32I, CUSPARSE_INDEX_BASE_ZERO, type);
+  if(st == CUSPARSE_STATUS_SUCCESS) st = cusparseCreateDnVec(&y, (int64_t)denseSize, (void *)dense, type);
+  if(st == CUSPARSE_STATUS_SUCCESS) st = cusparseGather(handle, y, x);
+  cusparseDestroySpVec(x);
+  cusparseDestroyDnVec(y);
+  PetscCheck(st == CUSPARSE_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cusparseGather failed: %s", cusparseGetErrorString(st));
+  PetscFunctionReturn(PETSC_SUCCESS);
+#else
+  (void)dense; (void)denseSize; (void)idx; (void)vals; (void)n;
+  PetscFunctionReturn(PETSC_ERR_SUP);
+#endif
+}
+
 PetscErrorCode deviceAminusB(PetscInt m, PetscInt n, const PetscScalar *A, PetscInt lda, const PetscScalar *B, PetscInt ldb, PetscScalar *C, PetscInt ldc)
 {
   PetscFunctionBeginUser;

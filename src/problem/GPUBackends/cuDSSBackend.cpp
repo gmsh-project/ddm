@@ -184,7 +184,9 @@ namespace gmshddm
     {
       // Free memory
       #ifdef HAVE_CUDSS
-      
+      #ifdef USE_CUDA
+      if (_dGatherIdx) cudaFree(_dGatherIdx);
+      #endif
       #endif // HAVE_CUDSS
     }
 
@@ -529,6 +531,41 @@ namespace gmshddm
       if (mloc != (PetscInt)_localGsize || ncols != (PetscInt)_numRhs || lda != mloc) {
         throw gmshfem::common::Exception("cuDSSBackend::scatterToInterface : Y local block is " + std::to_string(mloc) + " x " + std::to_string(ncols) + " (lda " + std::to_string(lda) + "), expected " + std::to_string(_localGsize) + " x " + std::to_string(_numRhs));
       }
+
+      #ifdef USE_CUDA
+      // In this case we can sometime do a gather instead of a scatter, since the destination values are a subset of the values in the source vector
+      // and more importantly, follow the same order.
+      // We have somthing like this : X : 1 5 8 4 3 6 8 4 4 4 and we want Y : 1 5 8 4 3 6, so we can just gather the first 6 values of X and put them in Y, instead of scattering the 6 values of X to Y
+      // which is measurably slower in this case since it is designed for the general case 
+      if (_gatherMode < 0) {
+        bool identity = _shiftedIndices.size() == _localGsize && (double)_m_total * _numRhs < (double)std::numeric_limits<int>::max();
+        for (size_t j = 0; identity && j < _shiftedIndices.size(); ++j) identity = _shiftedIndices[j] == (PetscInt)j;
+        _gatherMode = identity ? 1 : 0;
+        if (identity) {
+          const size_t nI = _interfIndices.size();
+          std::vector<int> idx(nI * _numRhs);
+          for (unsigned c = 0; c < _numRhs; ++c)
+            for (size_t j = 0; j < nI; ++j) idx[c * nI + j] = (int)(_interfIndices[j] + (PetscInt)(c * _m_total));
+          cudaMalloc((void **)&_dGatherIdx, idx.size() * sizeof(int));
+          cudaMemcpy(_dGatherIdx, idx.data(), idx.size() * sizeof(int), cudaMemcpyHostToDevice);
+        }
+      }
+      if (_gatherMode == 1) {
+        PetscScalar *yArray;
+        PetscMemType memType;
+        MatDenseGetArrayWriteAndMemType(Y, &yArray, &memType);
+        if (PetscMemTypeDevice(memType)) {
+          const PetscScalar *xArray;
+          VecCUDAGetArrayRead(_XallVec, &xArray);
+          PetscErrorCode err = gpuGatherVec(xArray, (size_t)_m_total * _numRhs, _dGatherIdx, yArray, (size_t)mloc * ncols);
+          VecCUDARestoreArrayRead(_XallVec, &xArray);
+          MatDenseRestoreArrayWriteAndMemType(Y, &yArray);
+          if (err) throw gmshfem::common::Exception("cuDSSBackend::scatterToInterface : device gather failed");
+          return;
+        }
+        MatDenseRestoreArrayWriteAndMemType(Y, &yArray);
+      }
+      #endif
 
       if (!_blockedToInterfaceScatter) {
         // Column c : X rows shifted by c*m_total, Y rows shifted by c*localGsize
