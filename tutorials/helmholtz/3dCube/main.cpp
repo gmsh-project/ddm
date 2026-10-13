@@ -7,6 +7,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <stdexcept>
 #include <vector>
 #include <mpi.h>
 
@@ -135,17 +136,30 @@ int main(int argc, char **argv)
   //   gmsh::open(meshName + ".msh");
   // }
 
+  // -numSources N puts N point sources in the mesh (default 1: the source of the single-GPU runs).
+  // N > 1: first N points of a k x k x k lattice (k = ceil(cbrt N)), mesh named _ns<N>
+  int numSources = 1;
+  gmshDdm.userDefinedParameter(numSources, "numSources");
+  // -numRhs n keeps only the first n sources of the mesh as right-hand sides (default: all), so every n runs on the same mesh
+  int numRhs = 0;
+  gmshDdm.userDefinedParameter(numRhs, "numRhs");
+  if(numSources < 1 || numRhs < 0 || numRhs > numSources)
+    throw std::runtime_error("need 1 <= numSources and 0 <= numRhs <= numSources");
   std::vector< std::tuple< double, double, double > > sources;
-  sources.emplace_back(Lx*0.5, Ly*0.5, 0.1);
-  sources.emplace_back(Lx*0.5 - 0.1 , Ly*0.5, Lz -0.2);
-  sources.emplace_back(Lx*0.5, Ly*0.5, Lz - 0.2);
-  sources.emplace_back(Lx*0.5-0.3, Ly*0.5, Lz - 0.4);
-  sources.emplace_back(Lx*0.5, Ly*0.5, Lz - 0.4);
-  sources.emplace_back(Lx*0.5, Ly*0.5 + 0.1, Lz - 0.2);
-  sources.emplace_back(Lx*0.5 + 0.2, Ly*0.5, Lz - 0.4);
-  sources.emplace_back(Lx*0.5, Ly*0.5 + 0.1, Lz - 0.4);
-  sources.emplace_back(Lx*0.5 - 0.1, Ly*0.5, Lz - 0.4);
-  sources.emplace_back(Lx*0.5, Ly*0.5 - 0.1, Lz - 0.4);
+  if(numSources == 1)
+    sources.emplace_back(Lx*0.5, Ly*0.5, 0.1);
+  else {
+    int k = 1;
+    while(k * k * k < numSources)
+      ++k;
+    for(int i = 0; i < k && (int)sources.size() < numSources; ++i)
+      for(int j = 0; j < k && (int)sources.size() < numSources; ++j)
+        for(int l = 0; l < k && (int)sources.size() < numSources; ++l)
+          sources.emplace_back(Lx * (i + 0.5) / k, Ly * (j + 0.5) / k, Lz * (l + 0.5) / k);
+    meshName += "_ns" + std::to_string(numSources);
+  }
+  bool genMeshOnly = false;
+  gmshDdm.userDefinedParameter(genMeshOnly, "genMeshOnly");
 
   std::unique_ptr< example::AbstractMesh > mesh;
   bool mustGenerate = true;
@@ -215,14 +229,22 @@ int main(int argc, char **argv)
     example::CompleteMesh::generate(meshName, lc, std::tuple<double, double, double>(Lx, Ly, Lz), sources, nDom, order, fullMesh, false); //false -> Coarse before partition idk what it does
     std::cout << "Rank " << rank << " has finished generating mesh" << std::endl;
   }
+  if(genMeshOnly) {
+    mpi::barrier();
+    return 0;
+  }
 
-  if (rank == 0) 
-    gmshfem::msg::info << "Number of sources: " << sources.size() << gmshfem::msg::endl;
     
   mpi::barrier();
   
   
   mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, order, std::nullopt, fullMesh);
+  std::vector< gmshfem::domain::Domain > rhsSources = mesh->getAllSources();
+  if(numRhs > 0 && (size_t)numRhs < rhsSources.size())
+    rhsSources.resize(numRhs);
+  const size_t nRhs = rhsSources.size();
+  if (rank == 0)
+    gmshfem::msg::info << "Number of sources: " << nRhs << " (" << mesh->getAllSources().size() << " in the mesh)" << gmshfem::msg::endl;
 
   // Debut préprépro timer
 
@@ -316,7 +338,7 @@ int main(int argc, char **argv)
   }
 
   int srcIdx = 0;
-  for(const auto &src : mesh->getAllSources()) {
+  for(const auto &src : rhsSources) {
     for(unsigned int i = 0; i < nDom; ++i) {
       formulation(i).setCurrentRHS(srcIdx);
       formulation.physicalSourceTerm(formulation(i).integral(-1, tf(u(i)), src, gauss));
@@ -372,7 +394,7 @@ int main(int argc, char **argv)
    //MPI_Allreduce(MPI_IN_PLACE, &physDofs, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
   gmshfem::msg::info << "Number of physical DOFs: " << physDofs << gmshfem::msg::endl;
 
-  if (sources.size() > 1)
+  if (nRhs > 1)
     formulation.solveAllAlgebraically(1e-4, iterMax, true, false);
   else
     formulation.solve("gmres", 1e-4, iterMax, true);
@@ -390,14 +412,14 @@ int main(int argc, char **argv)
     auto time = std::chrono::high_resolution_clock::now();
     std::string name = iopath + "/u_" + std::to_string(mpi::getMPIRank());
     if (saveFunction){
-      for(size_t src = 0; src < sources.size(); ++src) {
-        if (sources.size() > 1)
+      for(size_t src = 0; src < nRhs; ++src) {
+        if (nRhs > 1)
           formulation.loadSolution(src); // Une colonne de _volumeSols par source
-        save(u.buildUnifiedField(), u.getLocalDomain(), sources.size() > 1 ? name + "_src" + std::to_string(src) : name);
+        save(u.buildUnifiedField(), u.getLocalDomain(), nRhs > 1 ? name + "_src" + std::to_string(src) : name);
       }
-    } else if (sources.size() > 1) {
+    } else if (nRhs > 1) {
       // Un seul fichier, une source par step
-      u.save(omega, name, sources.size(), [&](unsigned src) { formulation.loadSolution(src); });
+      u.save(omega, name, nRhs, [&](unsigned src) { formulation.loadSolution(src); });
     } else {
       u.save(omega, name);
     }
