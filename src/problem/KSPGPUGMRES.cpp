@@ -31,6 +31,7 @@
 #define GPU_STREAM_SYNC cudaStreamSynchronize
 #define GPU_H2D cudaMemcpyHostToDevice
 #define GPU_D2H cudaMemcpyDeviceToHost
+#define GPU_MEM_GET_INFO cudaMemGetInfo
 #elif defined(USE_HIP)
 #define GPUBLAS_LIB hipblas
 #define GPUBLAS_OP_N HIPBLAS_OP_N
@@ -40,6 +41,7 @@
 #define GPU_STREAM_SYNC hipStreamSynchronize
 #define GPU_H2D hipMemcpyHostToDevice
 #define GPU_D2H hipMemcpyDeviceToHost
+#define GPU_MEM_GET_INFO hipMemGetInfo
 #endif
 #if defined(PETSC_USE_COMPLEX) && defined(PETSC_USE_REAL_SINGLE)
 #define GPUBLAS_T C
@@ -259,6 +261,17 @@ namespace gmshddm
         std::vector< Mat > V(restart + 1);
         for(PetscInt i = 0; i <= restart; ++i) PetscCall(createDeviceDense(comm, m, mCols, M, p, &V[i], vPtr(i)));
 
+        // Device memory in use (all allocations, context included) : the backends print their peak before this basis exists
+        double usedAfterBasis = 0., usedPeak = 0.;
+        auto sampleUsed = [&]() {
+#if defined(GPU_MEM_GET_INFO)
+          size_t freeMem = 0, totalMem = 0;
+          if(GPU_MEM_GET_INFO(&freeMem, &totalMem) == 0) usedPeak = std::max(usedPeak, double(totalMem - freeMem));
+#endif
+        };
+        sampleUsed();
+        usedAfterBasis = usedPeak;
+
         const PetscInt ldh = restart + 1;
         std::vector< std::vector< Complex > > H(p, std::vector< Complex >(ldh * restart)), g(p, std::vector< Complex >(ldh)), sn(p, std::vector< Complex >(restart));
         std::vector< std::vector< double > > cs(p, std::vector< double >(restart));
@@ -370,6 +383,7 @@ namespace gmshddm
             PetscCall(PetscObjectStateIncrease((PetscObject)V[j + 1]));
             PetscCall(PetscLogEventEnd(evOrthog, 0, 0, 0, 0));
             ++ksp->its;
+            sampleUsed();
             PetscCall(monitorAndTest(ksp, *std::max_element(res.begin(), res.end())));
             if(!ksp->reason && noneActive()) ksp->reason = KSP_CONVERGED_RTOL;
             if(!ksp->reason && ksp->its >= ksp->max_it) ksp->reason = KSP_DIVERGED_ITS;
@@ -415,6 +429,13 @@ namespace gmshddm
         }
 
         PetscCall(PetscInfo(ksp, "%" PetscInt_FMT " iterations, %" PetscInt_FMT " reorthogonalized\n", ksp->its, nReorth));
+        {
+          double loc[2] = {usedAfterBasis, usedPeak}, mx[2], mn[2];
+          PetscCallMPI(MPIU_Allreduce(loc, mx, 2, MPI_DOUBLE, MPI_MAX, comm));
+          PetscCallMPI(MPIU_Allreduce(loc, mn, 2, MPI_DOUBLE, MPI_MIN, comm));
+          const double MiB = 1024. * 1024., basis = double(sizeof(PetscScalar)) * m * p * (restart + 1);
+          PetscCall(PetscPrintf(comm, "gpugmres : GPU memory used (MemGetInfo, max over ranks) : %.0f MiB after allocating the Krylov basis (min %.0f ; basis on rank 0 : %.0f MiB), peak %.0f MiB during the iterations (min %.0f)\n", mx[0] / MiB, mn[0] / MiB, basis / MiB, mx[1] / MiB, mn[1] / MiB));
+        }
         for(Mat &Vi : V) PetscCall(MatDestroy(&Vi));
         PetscCall(PetscDeviceFree(ops.dctx, Vbase));
         PetscCall(ops.destroy());
