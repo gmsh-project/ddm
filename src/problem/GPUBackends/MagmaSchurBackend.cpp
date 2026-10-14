@@ -10,6 +10,7 @@
 #include <iomanip>
 #include <sstream>
 #include <limits>
+#include <unordered_set>
 #include <cstdlib>
 #include <cstring>
 #include <petsc.h>
@@ -324,6 +325,64 @@ static bool useGpuScatter()
   }();
   return on;
 }
+
+// Stream-ordered pool for the large per-batch buffers (A, Mult, D, M12, E) of factAndSolve. A cudaMalloc/cudaFree of
+// several GB maps/unmaps device memory : 1.3-2.4 s per batch on lucia (A100), a third of the factorization. The pool
+// keeps the freed memory (release threshold = max) and hands it back to the next allocation of the batch.
+// GMSHDDM_SCHUR_ASYNC_ALLOC=0 goes back to magma_malloc/magma_free.
+#if defined(USE_CUDA)
+using gpuPoolStream_t = cudaStream_t;
+using gpuMemPool_t = cudaMemPool_t;
+#define GPU_POOL(x) cuda##x
+#elif defined(USE_HIP)
+using gpuPoolStream_t = hipStream_t;
+using gpuMemPool_t = hipMemPool_t;
+#define GPU_POOL(x) hip##x
+#endif
+
+static bool useBatchPool()
+{
+  static const bool on = [] {
+#if defined(USE_CUDA) || defined(USE_HIP)
+    const char *e = std::getenv("GMSHDDM_SCHUR_ASYNC_ALLOC");
+    const bool v = (e == nullptr || std::atoi(e) != 0);
+#else
+    const bool v = false;
+#endif
+    std::cout << "MagmaSchurBackend : stream-ordered pool for the batch buffers " << (v ? "on" : "off") << std::endl;
+    return v;
+  }();
+  return on;
+}
+
+#if defined(USE_CUDA) || defined(USE_HIP)
+static gpuMemPool_t batchPool()
+{
+  static gpuMemPool_t pool = [] {
+    int dev = 0;
+    GPU_POOL(GetDevice)(&dev);
+    GPU_POOL(MemPoolProps) props = {};
+    props.allocType = GPU_POOL(MemAllocationTypePinned);
+    props.location.type = GPU_POOL(MemLocationTypeDevice);
+    props.location.id = dev;
+    gpuMemPool_t p = nullptr;
+    if (GPU_POOL(MemPoolCreate)(&p, &props) != GPU_POOL(Success)) { GPU_POOL(GetLastError)(); return (gpuMemPool_t) nullptr; }
+    uint64_t keep = UINT64_MAX;
+    GPU_POOL(MemPoolSetAttribute)(p, GPU_POOL(MemPoolAttrReleaseThreshold), &keep);
+    return p;
+  }();
+  return pool;
+}
+
+static gpuPoolStream_t queueStream(magma_queue_t queue)
+{
+#if defined(USE_CUDA)
+  return magma_queue_get_cuda_stream(queue);
+#else
+  return magma_queue_get_hip_stream(queue);
+#endif
+}
+#endif
 
 template < typename T_Scalar >
 static int scalarTypeCodeOf()
@@ -2566,6 +2625,7 @@ namespace gmshddm
           return _streamComplement ? _h_stage : _h_Schur + currPos;
         };
 
+        std::unordered_set<void *> pooledPtrs; // batch buffers taken from batchPool(), freed with FreeAsync
         for (size_t batch_num = 0; batch_num < _numberOfPreproBatches; batch_num++){
           currBatchSize = _preproBatchSizes[batch_num];
           batch_end = batch_start + _preproBatchSizes[batch_num];
@@ -2622,9 +2682,47 @@ namespace gmshddm
           // pending GPU work is not counted (cudaFree would wait for it anyway)
           auto syncedNow = [&]() { magma_queue_sync(_queue); return std::chrono::steady_clock::now(); };
           auto since = [](std::chrono::steady_clock::time_point t0) { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
-          auto tMalloc = [&](void **p, size_t bytes) { const auto t0 = syncedNow(); const magma_int_t r = magma_malloc(p, bytes); allocSec += since(t0); return r; };
+          // Large buffers (>= 64 MiB) come from the stream-ordered pool, the small pointer arrays stay on magma_malloc.
+          // The queue is synced around each call, so the memory is usable by any stream right after.
+          auto tMalloc = [&](void **p, size_t bytes) {
+            const auto t0 = syncedNow();
+            magma_int_t r = MAGMA_SUCCESS;
+#if defined(USE_CUDA) || defined(USE_HIP)
+            gpuMemPool_t pool = useBatchPool() ? batchPool() : nullptr;
+            if (pool != nullptr && bytes >= (size_t(64) << 20)) {
+              const gpuPoolStream_t st = queueStream(_queue);
+              auto e = GPU_POOL(MallocFromPoolAsync)(p, bytes, pool, st);
+              if (e != GPU_POOL(Success)) { // fragmented : give everything back to the device and retry once
+                GPU_POOL(GetLastError)();
+                GPU_POOL(StreamSynchronize)(st);
+                GPU_POOL(MemPoolTrimTo)(pool, 0);
+                e = GPU_POOL(MallocFromPoolAsync)(p, bytes, pool, st);
+              }
+              if (e == GPU_POOL(Success)) {
+                GPU_POOL(StreamSynchronize)(st);
+                pooledPtrs.insert(*p);
+              }
+              else {
+                GPU_POOL(GetLastError)();
+                r = magma_malloc(p, bytes);
+              }
+            }
+            else
+#endif
+              r = magma_malloc(p, bytes);
+            allocSec += since(t0);
+            return r;
+          };
           auto tIMalloc = [&](magma_int_t **p, size_t n) { const auto t0 = syncedNow(); const magma_int_t r = magma_imalloc(p, n); allocSec += since(t0); return r; };
-          auto tFree = [&](void *p) { const auto t0 = syncedNow(); magma_free(p); allocSec += since(t0); };
+          auto tFree = [&](void *p) {
+            const auto t0 = syncedNow();
+#if defined(USE_CUDA) || defined(USE_HIP)
+            if (pooledPtrs.erase(p)) GPU_POOL(FreeAsync)(p, queueStream(_queue));
+            else
+#endif
+              magma_free(p);
+            allocSec += since(t0);
+          };
           auto phase = [&](const char *name) {
             magma_queue_sync(_queue);
             const auto t = std::chrono::steady_clock::now();
@@ -3319,24 +3417,24 @@ namespace gmshddm
                       << getrfFlops * 1e-12 / tLuA << " TFLOP/s" << std::endl;
           }
           // Free everything for the next batch
-          magma_free(_d_A);
-          magma_free(_dA_array);
-          magma_free(_dX_array);
+          tFree(_d_A);
+          tFree(_dA_array);
+          tFree(_dX_array);
           _dX_array = NULL;   // freed again after the loop otherwise -- double free
-          magma_free(_d_info_array);
-          magma_free(_d_Mult_array);
-          magma_free(_dD_array);
+          tFree(_d_info_array);
+          tFree(_d_Mult_array);
+          tFree(_dD_array);
           //magma_free(_dD_inv_array);
           //free(_h_A);
           //free(_h_D);
           //free(_h_M12);
 
           free(_hA_array);
-          magma_free(_dM12_array); // allocated again for the Schur gemm, was never released
-          magma_free(_d_a);
-          magma_free(_d_lda);
-          magma_free(_d_b);
-          magma_free(_d_ldb);
+          tFree(_dM12_array); // allocated again for the Schur gemm, was never released
+          tFree(_d_a);
+          tFree(_d_lda);
+          tFree(_d_b);
+          tFree(_d_ldb);
           free(_h_Mult_array);
           free(_hX_array);
           free(_hE_array);
@@ -3345,6 +3443,14 @@ namespace gmshddm
           currPosPPrime += _ASizesBP[batch_num] * _numRhs;
           currPosPrime += _BSizesBP[batch_num];
         }
+#if defined(USE_CUDA) || defined(USE_HIP)
+        // Give the pool memory back to the device for PETSc, MAGMA and the Krylov basis
+        if (useBatchPool() && batchPool() != nullptr) {
+          if (!pooledPtrs.empty()) std::cout << "MagmaSchurBackend : " << pooledPtrs.size() << " pooled batch buffers still live after the batches" << std::endl;
+          GPU_POOL(StreamSynchronize)(queueStream(_queue));
+          GPU_POOL(MemPoolTrimTo)(batchPool(), 0);
+        }
+#endif
         //magma_malloc( (void**) &_dX_array,    _numMatrices * sizeof(Magma_Scalar*) );
         magma_malloc( (magma_ptr*) &_d_info_array, _numMatrices*sizeof(magma_int_t) );
         magma_malloc( (void**) &_d_Mult_array,    _numMatrices * sizeof(Magma_Scalar*) );
