@@ -2578,6 +2578,7 @@ namespace gmshddm
           phaseLog << std::fixed << std::setprecision(2);
           size_t nnzBlk[6] = {0};
           double h2dSec[5] = {0}; double h2dBytes[5] = {0};
+          double allocSec = 0, emitSec = 0;
           auto timedH2D = [&](int blk, size_t n, const Magma_Scalar *src, Magma_Scalar *dst) {
             magma_queue_sync(_queue);
             const auto t0 = std::chrono::steady_clock::now();
@@ -2603,6 +2604,7 @@ namespace gmshddm
           auto clearDense = [&](auto &fill) { if (!gpuSc) fill(true); };
           auto uploadDense = [&](int blk, auto &fill, size_t n, const Magma_Scalar *h, Magma_Scalar *d) {
             if (!gpuSc) { timedH2D(blk, n, h, d); return; }
+            const auto tEmit = std::chrono::steady_clock::now();
             scMode = 1; scCnt.assign(currBatchSize, 0); fill(false);
             scOff.assign(currBatchSize + 1, 0);
             for (size_t i = 0; i < currBatchSize; i++) scOff[i + 1] = scOff[i] + scCnt[i];
@@ -2610,11 +2612,19 @@ namespace gmshddm
             scIdx.resize(nnz); scVal.resize(nnz);
             scMode = 2; scPos.assign(currBatchSize, 0); fill(false);
             scMode = 0;
+            emitSec += std::chrono::duration<double>(std::chrono::steady_clock::now() - tEmit).count();
             nnzBlk[blk] += nnz;
             gpumemset(d, 0, n * sizeof(Magma_Scalar));
             h2dSec[blk] += scatterPairsToDevice(scIdx.data(), scVal.data(), nnz, d, n, scalarTypeCodeOf<T_Scalar>(), _queue);
             h2dBytes[blk] += double(nnz) * (sizeof(int64_t) + sizeof(Magma_Scalar));
           };
+          // Driver allocations of the batch buffers (several GB each), timed apart : the queue is synced first so that
+          // pending GPU work is not counted (cudaFree would wait for it anyway)
+          auto syncedNow = [&]() { magma_queue_sync(_queue); return std::chrono::steady_clock::now(); };
+          auto since = [](std::chrono::steady_clock::time_point t0) { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+          auto tMalloc = [&](void **p, size_t bytes) { const auto t0 = syncedNow(); const magma_int_t r = magma_malloc(p, bytes); allocSec += since(t0); return r; };
+          auto tIMalloc = [&](magma_int_t **p, size_t n) { const auto t0 = syncedNow(); const magma_int_t r = magma_imalloc(p, n); allocSec += since(t0); return r; };
+          auto tFree = [&](void *p) { const auto t0 = syncedNow(); magma_free(p); allocSec += since(t0); };
           auto phase = [&](const char *name) {
             magma_queue_sync(_queue);
             const auto t = std::chrono::steady_clock::now();
@@ -2644,12 +2654,12 @@ namespace gmshddm
               + ", have " + std::to_string(schurSize) + ")");
           }
 
-          magma_malloc( (magma_ptr*) &_d_A, (size_t)_AsqrdElemsBP[batch_num]*(size_t)sizeof(Magma_Scalar) );
+          tMalloc( (magma_ptr*) &_d_A, (size_t)_AsqrdElemsBP[batch_num]*(size_t)sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-          magma_malloc( (magma_ptr*) &_d_info_array, currBatchSize*sizeof(magma_int_t) );
+          tMalloc( (magma_ptr*) &_d_info_array, currBatchSize*sizeof(magma_int_t) );
 
-          magma_malloc( (void**) &_dA_array,    currBatchSize * sizeof(Magma_Scalar*) );
-          magma_malloc( (void**) &_dX_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tMalloc( (void**) &_dA_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tMalloc( (void**) &_dX_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
           _hA_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
 
@@ -2725,11 +2735,11 @@ namespace gmshddm
           uploadDense(0, fillA, _AsqrdElemsBP[batch_num], _h_A, _d_A);
           magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
 
-          magma_imalloc(&_d_a, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
-          magma_imalloc(&_d_lda, currBatchSize + 1);
-          magma_imalloc(&_d_b, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
-          magma_imalloc(&_d_ldb, currBatchSize + 1);
-          magma_imalloc(&_d_nrhs, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+          tIMalloc(&_d_a, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+          tIMalloc(&_d_lda, currBatchSize + 1);
+          tIMalloc(&_d_b, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
+          tIMalloc(&_d_ldb, currBatchSize + 1);
+          tIMalloc(&_d_nrhs, currBatchSize + 1); // Il faut un + 1 sinon je segfault ? Weird flex magma but ok
 
           magmaSetvectorSafe(currBatchSize, _h_a + batch_start, _d_a, _queue);
           magmaSetvectorSafe(currBatchSize, _h_lda + batch_start, _d_lda, _queue);
@@ -2737,8 +2747,8 @@ namespace gmshddm
           magmaSetvectorSafe(currBatchSize, _h_ldb + batch_start, _d_ldb, _queue);
           magmaSetvectorSafe(currBatchSize, _h_nrhs + batch_start, _d_nrhs, _queue);
 
-          magma_free(_dgin_array);
-          magma_malloc( (void**) &_dgin_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tFree(_dgin_array);
+          tMalloc( (void**) &_dgin_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
           _hgin_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
           currPos2 = 0;
@@ -2771,9 +2781,9 @@ namespace gmshddm
           // computing this now lets _d_A be released before the D phase allocates, so the
           // high-water mark drops from (A^2 + B^2 + A*B) to max(A^2 + A*B, B^2 + 2*A*B).
           // _d_Mult stays live until the Schur gemm below, which is where it is consumed.
-          magma_malloc( (magma_ptr*) &_d_Mult, _ABElemsBP[batch_num] *sizeof(Magma_Scalar) );
+          tMalloc( (magma_ptr*) &_d_Mult, _ABElemsBP[batch_num] *sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-          magma_malloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tMalloc( (void**) &_d_Mult_array,    currBatchSize * sizeof(Magma_Scalar*) );
           _h_Mult = stagePtr();
           //magma_malloc_cpu( (void**) &_h_Mult, _sizeMult*sizeof(Magma_Scalar) );
 
@@ -2856,7 +2866,7 @@ namespace gmshddm
           phase("getrsMult");
           clearDense(fillMult);
           phase("memsetMult");
-          magma_free(_d_A);
+          tFree(_d_A);
 
 
           _h_D = stagePtr();
@@ -2902,9 +2912,9 @@ namespace gmshddm
           fillDense(fillD);
 
           phase("scatterD");
-          magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
+          tMalloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-          magma_malloc( (void**) &_dD_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tMalloc( (void**) &_dD_array,    currBatchSize * sizeof(Magma_Scalar*) );
           uploadDense(2, fillD, _BsqrdElemsBP[batch_num], _h_D, _d_D);
 
           _hD_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
@@ -2965,10 +2975,10 @@ namespace gmshddm
           fillDense(fillM12);
 
           phase("scatterM12");
-          magma_malloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          tMalloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           uploadDense(3, fillM12, _ABElemsBP[batch_num], _h_M12, _d_M12);
-          magma_malloc( (void**) &_dM12_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tMalloc( (void**) &_dM12_array,    currBatchSize * sizeof(Magma_Scalar*) );
           _hM12_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
           currPos2 = 0;
           for (size_t i = 0; i < currBatchSize; i++) {
@@ -2983,7 +2993,7 @@ namespace gmshddm
             magma_zgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_array, _d_ldb, _dM12_array, _d_ldb, _d_info_array, currBatchSize, _queue);
 
-            magma_free(_d_D);
+            tFree(_d_D);
             _hX_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
             currPos2 = 0;
             for (size_t i = 0; i < currBatchSize; i++) {
@@ -3007,7 +3017,7 @@ namespace gmshddm
             magma_cgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_a, _dD_array, _d_ldb, _dM12_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             
-            magma_free(_d_D);
+            tFree(_d_D);
             
             _hX_array = (Magma_Scalar **)malloc(currBatchSize * sizeof(Magma_Scalar*));
             currPos2 = 0;
@@ -3032,10 +3042,10 @@ namespace gmshddm
           } else {
             //
           }
-          magma_free(_d_M12);
-          magma_free(_dM12_array);
+          tFree(_d_M12);
+          tFree(_dM12_array);
 
-          magma_malloc( (void**) &_dE_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tMalloc( (void**) &_dE_array,    currBatchSize * sizeof(Magma_Scalar*) );
 
           phase("luD+gemmX");
           clearDense(fillM12);
@@ -3047,9 +3057,9 @@ namespace gmshddm
 
           std::cout << "Allocating : " << (_BSizesBP[batch_num]*(size_t)sizeof(magma_int_t) + _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) + 2 * _ABElemsBP[batch_num] * sizeof(Magma_Scalar)) / (1024.0 * 1024.0 * 1024.0) << " GB" << std::endl;
 
-          magma_malloc( (magma_ptr*) &_d_A, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          tMalloc( (magma_ptr*) &_d_A, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
-          magma_malloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          tMalloc( (magma_ptr*) &_d_M12, _ABElemsBP[batch_num] * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
 
           _h_M12 = stagePtr();
@@ -3081,7 +3091,7 @@ namespace gmshddm
             currPos2 += _BSizes[batch_start + i] * _BSizes[batch_start + i];
             currPos3 += _ASizes[batch_start + i] * _BSizes[batch_start + i];
           }
-          magma_malloc( (void**) &_dM12_array,    currBatchSize * sizeof(Magma_Scalar*) );
+          tMalloc( (void**) &_dM12_array,    currBatchSize * sizeof(Magma_Scalar*) );
           magmaSetvectorSafe(currBatchSize, _hA_array, _dA_array, _queue);
           magmaSetvectorSafe(currBatchSize, _hM12_array, _dM12_array, _queue);
 
@@ -3112,14 +3122,14 @@ namespace gmshddm
           phase("gemmSchur");
           clearDense(fillM12);
           phase("memsetSchur");
-          magma_free(_d_Mult);
-          magma_free(_d_M12);
+          tFree(_d_Mult);
+          tFree(_d_M12);
 
           // _dD_array is still live from the first D factorisation and is the same size, so it is
           // reused as-is; re-allocating here leaked the original handle.
           //magma_malloc( (void**) &_dD_inv_array, currBatchSize * sizeof(Magma_Scalar*) );
 
-          magma_malloc( (magma_ptr*) &_d_E, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
+          tMalloc( (magma_ptr*) &_d_E, _BsqrdElemsBP[batch_num] * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
 
           //_h_E = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _BSize * _BSize * currBatchSize);
@@ -3222,10 +3232,10 @@ namespace gmshddm
           if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
             magmablas_zgeadd_vbatched(_d_b, _d_b, MAGMA_Z_MAKE(-1.0,0.0), _dE_array, _d_b, _dA_array, _d_b, currBatchSize, _queue);
             
-            magma_free(_dE_array);
-            magma_free(_d_E);
+            tFree(_dE_array);
+            tFree(_d_E);
 
-            magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
+            tMalloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
             _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
             uploadDense(2, fillD2, _BsqrdElemsBP[batch_num], _h_D, _d_D);
 
@@ -3241,15 +3251,15 @@ namespace gmshddm
             //magma_zgetmatrix(this->_ldb, this->_ldb*currBatchSize, _d_D, this->_lddb, _h_D_inv + batch_start * this->_ldb * this->_ldb, this->_ldb, _queue); // h_A has Alu
             magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_ldb, _dA_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             magmaScalRealSafe(_BsqrdElemsBP[batch_num], -1.0, _d_A, _queue);
-            magma_free(_d_D);
+            tFree(_d_D);
             
           } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
             magmablas_cgeadd_vbatched(_d_b, _d_b, MAGMA_C_MAKE(-1.0,0.0), _dE_array, _d_b, _dA_array, _d_b, currBatchSize, _queue);
             
-            magma_free(_dE_array);
-            magma_free(_d_E);
+            tFree(_dE_array);
+            tFree(_d_E);
 
-            magma_malloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
+            tMalloc( (magma_ptr*) &_d_D, _BsqrdElemsBP[batch_num] * (size_t)sizeof(Magma_Scalar) );
             _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
             uploadDense(2, fillD2, _BsqrdElemsBP[batch_num], _h_D, _d_D);
 
@@ -3266,7 +3276,7 @@ namespace gmshddm
 
             magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, _dD_array, _d_ldb, _dA_array, _d_ldb, _d_info_array, currBatchSize, _queue);
             magmaScalRealSafe(_BsqrdElemsBP[batch_num], -1.0, _d_A, _queue);
-            magma_free(_d_D);
+            tFree(_d_D);
           } else if constexpr(std::is_same_v<T_Scalar, double>) {
             //
           } else {
@@ -3290,6 +3300,8 @@ namespace gmshddm
           { std::ostringstream h2dLog; h2dLog << std::fixed << std::setprecision(2); const char *bn[5]={"A","Mult","D","M12","E"}; for (int i=0;i<5;i++) h2dLog << " " << bn[i] << "=" << h2dSec[i] << "s/" << h2dBytes[i]/1e9 << "GB"; std::cout << "Batch " << batch_num + 1 << " H2D (time/dense volume):" << h2dLog.str() << std::endl;
             std::ostringstream nzLog; const char *nn[6]={"A","Mult","D","M12(x2)","E","D2"}; for (int i=0;i<6;i++) nzLog << " " << nn[i] << "=" << nnzBlk[i]; std::cout << "Batch " << batch_num + 1 << " nonzeros sent (x" << sizeof(Magma_Scalar) << " B):" << nzLog.str() << std::endl; }
           std::cout << "Batch " << batch_num + 1 << " phase times (s):" << phaseLog.str() << std::endl;
+          { double h2d = 0; for (double x : h2dSec) h2d += x;
+            std::cout << std::fixed << std::setprecision(2) << "Batch " << batch_num + 1 << " overhead (s): emit(CPU)=" << emitSec << " alloc/free=" << allocSec << " h2d+gpuScatter=" << h2d << std::endl; }
           {
             // Actual getrf rate over this batch's real sizes, to hold against MAGMA's testers.
             size_t maxA = 0, maxB = 0;
