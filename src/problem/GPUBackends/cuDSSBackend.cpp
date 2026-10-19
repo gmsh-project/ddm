@@ -554,15 +554,18 @@ namespace gmshddm
         PetscScalar *yArray;
         PetscMemType memType;
         MatDenseGetArrayWriteAndMemType(Y, &yArray, &memType);
-        if (PetscMemTypeDevice(memType)) {
-          const PetscScalar *xArray;
-          VecCUDAGetArrayRead(_XallVec, &xArray);
+        const PetscScalar *xArray = nullptr;
+        if (PetscMemTypeDevice(memType)) VecCUDAGetArrayRead(_XallVec, &xArray);
+        // cusparseGather needs 16-byte aligned arrays: a single-column Y of the multi-RHS path (-blockSolve) is only 8-byte aligned
+        const bool aligned = xArray && reinterpret_cast<uintptr_t>(yArray) % 16 == 0 && reinterpret_cast<uintptr_t>(xArray) % 16 == 0;
+        if (aligned) {
           PetscErrorCode err = gpuGatherVec(xArray, (size_t)_m_total * _numRhs, _dGatherIdx, yArray, (size_t)mloc * ncols);
           VecCUDARestoreArrayRead(_XallVec, &xArray);
           MatDenseRestoreArrayWriteAndMemType(Y, &yArray);
           if (err) throw gmshfem::common::Exception("cuDSSBackend::scatterToInterface : device gather failed");
           return;
         }
+        if (xArray) VecCUDARestoreArrayRead(_XallVec, &xArray);
         MatDenseRestoreArrayWriteAndMemType(Y, &yArray);
       }
       #endif
