@@ -143,6 +143,9 @@ int main(int argc, char **argv)
   // -numRhs n keeps only the first n sources of the mesh as right-hand sides (default: all), so every n runs on the same mesh
   int numRhs = 0;
   gmshDdm.userDefinedParameter(numRhs, "numRhs");
+  // -blockSolve also sends a single RHS through the multi-RHS solver (gpugmres), so n = 1 is comparable to n >= 2
+  int blockSolve = 0;
+  gmshDdm.userDefinedParameter(blockSolve, "blockSolve");
   if(numSources < 1 || numRhs < 0 || numRhs > numSources)
     throw std::runtime_error("need 1 <= numSources and 0 <= numRhs <= numSources");
   std::vector< std::tuple< double, double, double > > sources;
@@ -394,7 +397,7 @@ int main(int argc, char **argv)
    //MPI_Allreduce(MPI_IN_PLACE, &physDofs, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
   gmshfem::msg::info << "Number of physical DOFs: " << physDofs << gmshfem::msg::endl;
 
-  if (nRhs > 1)
+  if (nRhs > 1 || blockSolve)
     formulation.solveAllAlgebraically(1e-4, iterMax, true, false);
   else
     formulation.solve("gmres", 1e-4, iterMax, true);
