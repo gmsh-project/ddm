@@ -56,6 +56,8 @@ namespace gmshddm
       magma_free( _d_n );
       magma_free( _d_ldn );
       magma_free( _d_nrhs );
+      magma_free( _d_lddx );
+      magma_free( _d_X );
       magma_free_cpu( _h_n );
       magma_free_cpu( _h_ldn );
       magma_free( _dA_array );
@@ -102,7 +104,7 @@ namespace gmshddm
         _nTotal += _h_n[i];
         _AElems += (size_t)_h_n[i] * (size_t)_h_n[i];
         maxN = std::max<size_t>(maxN, _h_n[i]);
-        this->gflops += ( FLOPS_ZGETRS( _h_n[i], 1 ) ) / 1e9;
+        this->gflops += ( FLOPS_ZGETRS( _h_n[i], 1 ) ) * std::max(1u, _numRhs) / 1e9;
       }
 
       std::cout << " - max size : " << maxN << " mean size : " << (this->_numMatrices ? _nTotal / this->_numMatrices : 0) << std::endl;
@@ -207,9 +209,9 @@ namespace gmshddm
       std::cout << "Creating outgoing global volumes" << std::endl;
       // Create "Full" PetscMPIVector
       #ifdef USE_CUDA
-      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _nTotal * _numRhs, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _nTotal, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #elif defined(USE_HIP)
-      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _nTotal * _numRhs, (PetscScalar*)_d_X, &outgoingGVolumeVec);
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _nTotal, (PetscScalar*)_d_X, &outgoingGVolumeVec);
       #else
       // Should not be possible and will break itself in like 15 instructions
       throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
@@ -217,9 +219,9 @@ namespace gmshddm
       _outgoingGVolumeVec = &outgoingGVolumeVec;
       for (size_t i = 0; i < this->_numMatrices; i++){
         #ifdef USE_CUDA
-        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + _nStartPos[i] * _numRhs, &outgoingGVolumes[_ids[i]]);
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + _nStartPos[i], &outgoingGVolumes[_ids[i]]);
         #elif defined(USE_HIP)
-        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + _nStartPos[i] * _numRhs, &outgoingGVolumes[_ids[i]]);
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _vectorSize[i], (PetscScalar*)_d_X + _nStartPos[i], &outgoingGVolumes[_ids[i]]);
         #else
         // Should be even less possible
         throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
@@ -246,7 +248,7 @@ namespace gmshddm
         const PetscInt* indices;
         ISGetIndices(currentInterface, &indices);
         for (size_t j = 0; j < _interfaceSizes[_ids[i]]; j++){
-          interfIndices.push_back(indices[j] + _nStartPos[i] * _numRhs);
+          interfIndices.push_back(indices[j] + _nStartPos[i]);
         }
         ISRestoreIndices(currentInterface, &indices);
 
@@ -268,6 +270,10 @@ namespace gmshddm
 
       ISDestroy(&superInterfaceIndices);
       ISDestroy(&superShiftedIdentity);
+      VecDestroy(&localGout);
+      _interfIndices = std::move(interfIndices);
+      _shiftedIndices = std::move(shiftedIndices);
+      _localGsize = localGsize;
 
       this->freeMagmaCPUArrays(); // Free the CPU arrays as they are not needed anymore
       timer.tock();
@@ -298,35 +304,59 @@ namespace gmshddm
       magma_imalloc(&_d_nrhs, this->_numMatrices + 1);
       std::vector<magma_int_t> h_nrhs(this->_numMatrices, numRhs);
       magma_setvector(this->_numMatrices, sizeof(magma_int_t), h_nrhs.data(), 1, _d_nrhs, 1, _queue);
+      // Every matrix sees X with the same ld (_nTotal)
+      magma_imalloc(&_d_lddx, this->_numMatrices + 1);
+      std::vector<magma_int_t> h_lddx(this->_numMatrices, std::max<magma_int_t>(1, (magma_int_t)_nTotal));
+      magma_setvector(this->_numMatrices, sizeof(magma_int_t), h_lddx.data(), 1, _d_lddx, 1, _queue);
 
       gpumemset(_d_B, 0, (size_t)_lddb*numRhs*this->_numMatrices*sizeof(Magma_Scalar));
 
-      // Fill the arrays : column j of matrix i starts at _nStartPos[i] * numRhs + j * n_i
       Magma_Scalar **hX_array = (Magma_Scalar **)malloc(this->_numMatrices * sizeof(Magma_Scalar*));
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _rhs[_ids[i]]; // Make sure that the order is correct
-        PetscInt m, n; // m = number of rows, n = number of columns
+        PetscInt m, n, lda; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
-        Magma_Scalar *X = _h_X + _nStartPos[i] * numRhs;
+        MatDenseGetLDA(matrix, &lda);
+        const PetscScalar *array;
+        MatDenseGetArrayRead(matrix, &array);
         for (PetscInt j = 0; j < n; ++j) {
+          Magma_Scalar *X = _h_X + (size_t)j * _nTotal + _nStartPos[i];
           for (PetscInt k = 0; k < m; ++k) {
-            PetscScalar value;
-            MatGetValue(matrix, k, j, &value);
+            const PetscScalar value = array[(size_t)j * lda + k];
             if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-              X[j*_h_n[i] + k] = MAGMA_Z_MAKE(value.real(), value.imag());
+              X[k] = MAGMA_Z_MAKE(value.real(), value.imag());
             } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-              X[j*_h_n[i] + k] = MAGMA_C_MAKE(value.real(), value.imag());
+              X[k] = MAGMA_C_MAKE(value.real(), value.imag());
             } else {
-              X[j*_h_n[i] + k] = value;
+              X[k] = value;
             }
           }
         }
-        hX_array[i] = _d_X + _nStartPos[i] * numRhs;
+        MatDenseRestoreArrayRead(matrix, &array);
+        hX_array[i] = _d_X + _nStartPos[i];
       }
 
       magma_setvector(_sizeX, sizeof(Magma_Scalar), _h_X, 1, _d_X, 1, _queue);
       magma_setvector(this->_numMatrices, sizeof(Magma_Scalar*), hX_array, 1, _dX_array, 1, _queue);
       free(hX_array);
+
+      // Flat view of X for scatterToInterface, also used by a single RHS sent through gpugmres (-blockSolve)
+      #ifdef USE_CUDA
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, (PetscInt)_sizeX, (PetscScalar*)_d_X, &_XallVec);
+      #elif defined(USE_HIP)
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, (PetscInt)_sizeX, (PetscScalar*)_d_X, &_XallVec);
+      #endif
+      if (_numRhs > 1) {
+        // SpMM output
+        #ifdef USE_CUDA
+        MatCreateSeqDenseCUDA(PETSC_COMM_SELF, _nTotal, _numRhs, (PetscScalar*)_d_X, &_Xmat);
+        #elif defined(USE_HIP)
+        MatCreateSeqDenseHIP(PETSC_COMM_SELF, _nTotal, _numRhs, (PetscScalar*)_d_X, &_Xmat);
+        #endif
+        MatAssemblyBegin(_Xmat, MAT_FINAL_ASSEMBLY);
+        MatAssemblyEnd(_Xmat, MAT_FINAL_ASSEMBLY);
+        _multiProductReady = false;
+      }
       timer.tock();
       gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
       #endif
@@ -420,6 +450,8 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      // freeMagmaCPUArrays (end of the preprocessing) released the host copy : the final solution needs it again
+      if (_h_X == NULL) _h_X = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeX);
       // Fetch array from device
       magma_getvector(_sizeX, sizeof(Magma_Scalar), _d_X, 1, _h_X, 1, _queue);
       
@@ -431,7 +463,7 @@ namespace gmshddm
         VecGetSize(vector, &n);
         VecGetArray(vector, &petscArray);
         for (PetscInt j = 0; j < n; ++j) {
-          const Magma_Scalar &v = _h_X[_nStartPos[i] * _numRhs + j];
+          const Magma_Scalar &v = _h_X[_nStartPos[i] + j];
           petscArray[j] = PetscScalar(v.x, v.y);
         }
         VecRestoreArray(_whereToPutIt[_ids[i]], &petscArray);
@@ -445,20 +477,27 @@ namespace gmshddm
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
+      // freeMagmaCPUArrays (end of the preprocessing) released the host copy : the final solution needs it again
+      if (_h_X == NULL) _h_X = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), _sizeX);
       // Fetch array from device
       magma_getvector(_sizeX, sizeof(Magma_Scalar), _d_X, 1, _h_X, 1, _queue);
       // Deal with the padding
       for (size_t i = 0; i < this->_numMatrices; ++i) {
         auto matrix = _whereToPutIt[_ids[i]]; // Make sure that the order is correct
-        PetscInt m, n; // m = number of rows, n = number of columns
+        PetscInt m, n, lda; // m = number of rows, n = number of columns
         MatGetSize(matrix, &m, &n);
-        //std::cout << " Matrix size : " << m << " x " << n << std::endl;
+        MatDenseGetLDA(matrix, &lda);
+        m = std::min<PetscInt>(m, _h_n[i]);
+        n = std::min<PetscInt>(n, std::max(1u, _numRhs));
+        PetscScalar *array;
+        MatDenseGetArray(matrix, &array);
         for (PetscInt j = 0; j < n; ++j) {
+          const Magma_Scalar *X = _h_X + (size_t)j * _nTotal + _nStartPos[i];
           for (PetscInt k = 0; k < m; ++k) {
-            const Magma_Scalar &v = _h_X[_nStartPos[i] * _numRhs + j*_h_n[i] + k];
-            MatSetValue(matrix, k, j, PetscScalar(v.x, v.y) , INSERT_VALUES);
+            array[(size_t)j * lda + k] = PetscScalar(X[k].x, X[k].y);
           }
         }
+        MatDenseRestoreArray(matrix, &array);
       }
       #endif
     }
@@ -489,10 +528,11 @@ namespace gmshddm
       std::cout << " - lddb :  " << _lddb << std::endl;
       std::cout << " - numRhs :  " << _numRhs << std::endl;
 
-      // ONLY WORKS WITH 1 RHS (WHY IS NUMRHS = 0 HERE ????)
-      _requiredMemory += _lddb * 1 * this->_numMatrices * sizeof(Magma_Scalar); // For the multiplication
+      // _numRhs comes from setNumRhs, called before the matrices are uploaded
+      const size_t nbCols = std::max(1u, _numRhs);
+      _requiredMemory += _lddb * nbCols * this->_numMatrices * sizeof(Magma_Scalar); // For the multiplication
       std::cout << " TOTAL MEM USAGE : " << _requiredMemory / 1e9 << std::endl;
-      magma_malloc( (magma_ptr*) &_d_B, _lddb*1*this->_numMatrices*sizeof(Magma_Scalar) );
+      magma_malloc( (magma_ptr*) &_d_B, _lddb*nbCols*this->_numMatrices*sizeof(Magma_Scalar) );
 
       MatCreate(PETSC_COMM_SELF, &_sparseFullMatrix);
       #ifdef USE_CUDA
@@ -517,7 +557,7 @@ namespace gmshddm
         PetscBool done;
         MatGetRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
         for (PetscInt r = 0; r < m; ++r)
-          d_nnz[_nStartPos[i] + r] = ia[r + 1] - ia[r];
+          d_nnz[_nStartPos[i] + r] = std::max<PetscInt>(_numRhs > 1 ? 1 : 0, ia[r + 1] - ia[r]); // + explicit zero, see below
         MatRestoreRowIJ(sub, 0, PETSC_FALSE, PETSC_FALSE, &m, &ia, &ja, &done);
       }
 
@@ -542,6 +582,12 @@ namespace gmshddm
 
         for (PetscInt r = 0; r < m; ++r) {
           PetscInt nnz_r = ia[r + 1] - ia[r];
+          // Most rows are empty : PETSc would then switch to compressed rows, which its cuSPARSE SpMM (multi RHS) rejects
+          if (nnz_r == 0 && _numRhs > 1) {
+            PetscInt grow = row_offset + r;
+            PetscScalar zero = 0.;
+            MatSetValues(_sparseFullMatrix, 1, &grow, 1, &col_offset, &zero, INSERT_VALUES);
+          }
           if (nnz_r == 0) continue;
 
           // Shift column indices to global block position
@@ -560,22 +606,22 @@ namespace gmshddm
       MatAssemblyBegin(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
       MatAssemblyEnd(_sparseFullMatrix, MAT_FINAL_ASSEMBLY);
 
+      // Column 0 view, also the template of the Gread -> padded scatters
+      #ifdef USE_CUDA
+      VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+      #elif defined(USE_HIP)
+      VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
+      #else
+      throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+      #endif
       if (_numRhs > 1) {
         #ifdef USE_CUDA
         MatCreateSeqDenseCUDA(PETSC_COMM_SELF, _lddb * this->_numMatrices, _numRhs, (PetscScalar*)_d_B, &_multRHSMat);
         #elif defined(USE_HIP)
-        
-        #else
-        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
+        MatCreateSeqDenseHIP(PETSC_COMM_SELF, _lddb * this->_numMatrices, _numRhs, (PetscScalar*)_d_B, &_multRHSMat);
         #endif
-      } else {
-        #ifdef USE_CUDA
-        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
-        #elif defined(USE_HIP)
-        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, _lddb * this->_numMatrices, (PetscScalar*)_d_B, &_multRHS);
-        #else
-        throw gmshfem::common::Exception("Niether CUDA or HIP detected but I'm in GPUMRES for some reason ???");
-        #endif
+        MatAssemblyBegin(_multRHSMat, MAT_FINAL_ASSEMBLY);
+        MatAssemblyEnd(_multRHSMat, MAT_FINAL_ASSEMBLY);
       }
       
       timer.tock();
@@ -597,11 +643,52 @@ namespace gmshddm
       //   //magma_zprint_gpu(_lddb, _numRhs*this->_numMatrices, _d_B, _lddb, _queue);
       // }
 
-      VecScatterBegin(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
-      VecScatterEnd(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
-      if (_numRhs > 1) {
-        //MatMatMult(_sparseFullMatrix, _multRHSMat, *_outgoingGVolumeMat); // H M M M M
+      PetscInt readSize;
+      VecGetLocalSize(Gread, &readSize);
+      if (_numRhs > 1 && (size_t)readSize == _localGsize * _numRhs) {
+        // superG (all the columns) : each column into its padded column of _d_B, then one SpMM into X
+        const size_t ldB = (size_t)_lddb * this->_numMatrices;
+        const PetscScalar *gArray;
+        #ifdef USE_CUDA
+        VecCUDAGetArrayRead(Gread, &gArray);
+        #elif defined(USE_HIP)
+        VecHIPGetArrayRead(Gread, &gArray);
+        #endif
+        for (unsigned c = 0; c < _numRhs; ++c) {
+          #ifdef USE_CUDA
+          VecCUDAPlaceArray(_gColWrap, gArray + (size_t)c * _localGsize);
+          VecCUDAPlaceArray(_bColWrap, (PetscScalar *)_d_B + c * ldB);
+          #elif defined(USE_HIP)
+          VecHIPPlaceArray(_gColWrap, gArray + (size_t)c * _localGsize);
+          VecHIPPlaceArray(_bColWrap, (PetscScalar *)_d_B + c * ldB);
+          #endif
+          VecScatterBegin(_colToPadded, _gColWrap, _bColWrap, INSERT_VALUES, SCATTER_FORWARD);
+          VecScatterEnd(_colToPadded, _gColWrap, _bColWrap, INSERT_VALUES, SCATTER_FORWARD);
+          #ifdef USE_CUDA
+          VecCUDAResetArray(_gColWrap);
+          VecCUDAResetArray(_bColWrap);
+          #elif defined(USE_HIP)
+          VecHIPResetArray(_gColWrap);
+          VecHIPResetArray(_bColWrap);
+          #endif
+        }
+        #ifdef USE_CUDA
+        VecCUDARestoreArrayRead(Gread, &gArray);
+        #elif defined(USE_HIP)
+        VecHIPRestoreArrayRead(Gread, &gArray);
+        #endif
+        if (!_multiProductReady) {
+          // C already has the right type and size, so PETSc keeps our buffer
+          MatProductCreateWithMat(_sparseFullMatrix, _multRHSMat, nullptr, _Xmat);
+          MatProductSetType(_Xmat, MATPRODUCT_AB);
+          MatProductSetFromOptions(_Xmat);
+          MatProductSymbolic(_Xmat);
+          _multiProductReady = true;
+        }
+        MatProductNumeric(_Xmat);
       } else {
+        VecScatterBegin(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
+        VecScatterEnd(_fromPetscToPadded, Gread, _multRHS, INSERT_VALUES, SCATTER_FORWARD);
         MatMult(_sparseFullMatrix, _multRHS, *_outgoingGVolumeVec);
       }
       //VecView(*_outgoingGVolumeVec, PETSC_VIEWER_STDOUT_WORLD);
@@ -626,10 +713,10 @@ namespace gmshddm
       std::cout << " - MAGMA NUMRHS :  " << _numRhs << std::endl;
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         info = magma_zgetrf_nopiv_vbatched(_d_n, _d_n, _dA_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
-        magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         info = magma_cgetrf_nopiv_vbatched(_d_n, _d_n, _dA_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
-        magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
       } else {
         throw gmshfem::common::Exception("MagmaBackend only supports complex scalars");
       }
@@ -666,10 +753,10 @@ namespace gmshddm
       magma_int_t info;
       auto start = std::chrono::high_resolution_clock::now();
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
-        info = magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        info = magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
         magma_zdscal(_sizeX, -1.0, _d_X, 1, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        info = magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_ldn, _d_info_array, this->_numMatrices, _queue);
+        info = magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
         magma_csscal(_sizeX, -1.0, _d_X, 1, _queue);
       } else {
         throw gmshfem::common::Exception("MagmaBackend only supports complex scalars");
@@ -696,6 +783,34 @@ namespace gmshddm
       #else
       gmshfem::common::Timer timer;
       timer.tick();
+      PetscInt readSize;
+      VecGetLocalSize(Gread, &readSize);
+      if (_numRhs > 1 && (size_t)readSize == (size_t)localGSize * _numRhs) {
+        // superG : one scatter for a single column, applied column by column in updateFactRHS
+        std::vector< PetscInt > padded;
+        for (size_t i = 0; i < this->_numMatrices; ++i)
+          for (size_t j = 0; j < _localGsSize[_ids[i]]; ++j)
+            padded.push_back(i * _lddb + j);
+        if (padded.size() != (size_t)localGSize) {
+          throw gmshfem::common::Exception("MagmaBackend::allocateGread : the interface blocks (" + std::to_string(padded.size()) + ") do not add up to localGSize (" + std::to_string(localGSize) + ")");
+        }
+        IS fromIS, toIS;
+        ISCreateStride(PETSC_COMM_SELF, localGSize, 0, 1, &fromIS);
+        ISCreateGeneral(PETSC_COMM_SELF, padded.size(), padded.data(), PETSC_COPY_VALUES, &toIS);
+        #ifdef USE_CUDA
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, localGSize, nullptr, &_gColWrap);
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, (PetscInt)_lddb * this->_numMatrices, nullptr, &_bColWrap);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, localGSize, nullptr, &_gColWrap);
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, (PetscInt)_lddb * this->_numMatrices, nullptr, &_bColWrap);
+        #endif
+        VecScatterCreate(_gColWrap, fromIS, _bColWrap, toIS, &_colToPadded);
+        ISDestroy(&fromIS);
+        ISDestroy(&toIS);
+        timer.tock();
+        gmshfem::msg::info << "MagmaBackend::allocateGread executed in " << timer << " s" << gmshfem::msg::endl;
+        return;
+      }
       PetscScalar *petscArray;
       // Get array
       #ifdef USE_CUDA
@@ -736,12 +851,80 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::setNumRhs(unsigned numRhs)
+    {
+      // Needed before uploadRHSMatrix, which sizes _d_B
+      _numRhs = numRhs;
+    }
+
+    template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::scatterToInterface(Mat Y)
+    {
+      #ifndef HAVE_MAGMA
+      throw gmshfem::common::Exception("MAGMA is not available");
+      #else
+      PetscInt mloc, ncols, lda;
+      MatGetLocalSize(Y, &mloc, nullptr);
+      MatGetSize(Y, nullptr, &ncols);
+      MatDenseGetLDA(Y, &lda);
+      if ((size_t)mloc != _localGsize || (unsigned)ncols != _numRhs || lda != mloc) {
+        throw gmshfem::common::Exception("MagmaBackend::scatterToInterface : Y is " + std::to_string(mloc) + " x " + std::to_string(ncols) + " (lda " + std::to_string(lda) + "), expected " + std::to_string(_localGsize) + " x " + std::to_string(_numRhs));
+      }
+      if (!_blockedToInterfaceScatter) {
+        // Column c : X rows shifted by c*_nTotal, Y rows shifted by c*_localGsize
+        const size_t nI = _interfIndices.size();
+        std::vector<PetscInt> from(nI * _numRhs), to(nI * _numRhs);
+        for (unsigned c = 0; c < _numRhs; ++c) {
+          for (size_t j = 0; j < nI; ++j) {
+            from[c * nI + j] = _interfIndices[j] + (PetscInt)(c * _nTotal);
+            to[c * nI + j] = _shiftedIndices[j] + (PetscInt)(c * _localGsize);
+          }
+        }
+        IS isFrom, isTo;
+        Vec yTemplate;
+        ISCreateGeneral(PETSC_COMM_SELF, from.size(), from.data(), PETSC_COPY_VALUES, &isFrom);
+        ISCreateGeneral(PETSC_COMM_SELF, to.size(), to.data(), PETSC_COPY_VALUES, &isTo);
+        #ifdef USE_CUDA
+        VecCreateSeqCUDA(PETSC_COMM_SELF, (PetscInt)_localGsize * _numRhs, &yTemplate);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIP(PETSC_COMM_SELF, (PetscInt)_localGsize * _numRhs, &yTemplate);
+        #endif
+        VecScatterCreate(_XallVec, isFrom, yTemplate, isTo, &_blockedToInterfaceScatter);
+        ISDestroy(&isFrom);
+        ISDestroy(&isTo);
+        VecDestroy(&yTemplate);
+      }
+      // Y may live on the host or on the device, the scatter handles both
+      PetscScalar *yArray;
+      PetscMemType memType;
+      Vec yLocal;
+      MatDenseGetArrayAndMemType(Y, &yArray, &memType);
+      if (PetscMemTypeDevice(memType)) {
+        #ifdef USE_CUDA
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, mloc * ncols, yArray, &yLocal);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, mloc * ncols, yArray, &yLocal);
+        #endif
+      }
+      else {
+        VecCreateSeqWithArray(PETSC_COMM_SELF, 1, mloc * ncols, yArray, &yLocal);
+      }
+      VecScatterBegin(_blockedToInterfaceScatter, _XallVec, yLocal, INSERT_VALUES, SCATTER_FORWARD);
+      VecScatterEnd(_blockedToInterfaceScatter, _XallVec, yLocal, INSERT_VALUES, SCATTER_FORWARD);
+      VecDestroy(&yLocal);
+      MatDenseRestoreArrayAndMemType(Y, &yArray);
+      #endif
+    }
+
+    template< class T_Scalar >
     void MagmaBackend<T_Scalar>::freeMagmaCPUArrays(){
       #ifndef HAVE_MAGMA
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
-      magma_free_cpu(_h_X);
-      magma_free_cpu(_h_B);
+      free(_h_X); // both come from calloc
+      free(_h_B);
+      _h_X = NULL;
+      _h_B = NULL;
       #endif
     }
     

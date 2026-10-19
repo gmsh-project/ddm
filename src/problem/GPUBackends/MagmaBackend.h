@@ -74,14 +74,21 @@ namespace gmshddm
         //void setMultRHS(std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize);
         void createOutgoingGVolumes(VecScatter &fromVolumeToInterfaceScatter, std::unordered_map< unsigned, unsigned >& _interfaceSizes, std::map<unsigned, IS>& _interfaceIndices, std::map<unsigned, IS> &_shiftedIdentity, unsigned localGSize, Vec &outgoingGVolumeVec, std::unordered_map< unsigned, Vec > &outgoingGVolumes) override;
         void allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize) override;
+        void setNumRhs(unsigned numRhs) override;
+        void scatterToInterface(Mat Y) override;
         void freeMagmaCPUArrays();
 
       private:
         // vbatched layout : matrix i is n_i x n_i (ld = max(1, n_i)), stored back to back without padding
         size_t _nTotal = 0; // sum of n_i
         size_t _AElems = 0; // sum of n_i^2
-        std::vector<size_t> _nStartPos; // X block of matrix i starts at _nStartPos[i] * _numRhs
+        // X is one dense _nTotal x _numRhs (ld = _nTotal) : column c of matrix i starts at c * _nTotal + _nStartPos[i],
+        // so column 0 is the single RHS layout and the SpMM of the multi RHS path writes straight into X
+        std::vector<size_t> _nStartPos;
         std::vector<size_t> _AStartPos;
+        std::vector<PetscInt> _interfIndices; // interface rows of column 0 of X
+        std::vector<PetscInt> _shiftedIndices; // their rows in the local interface block
+        size_t _localGsize = 0;
 
         unsigned long long _sizeB, _sizeX;
         unsigned _numRhs = 0;
@@ -102,7 +109,7 @@ namespace gmshddm
         magma_int_t _ldb = 0, _lddb = 0;
         magma_int_t *_d_info_array;
         magma_int_t *_h_n = NULL, *_h_ldn = NULL;
-        magma_int_t *_d_n = NULL, *_d_ldn = NULL, *_d_nrhs = NULL;
+        magma_int_t *_d_n = NULL, *_d_ldn = NULL, *_d_nrhs = NULL, *_d_lddx = NULL;
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_dX_array = NULL;
 
@@ -113,6 +120,13 @@ namespace gmshddm
         Mat _multRHSMat;
         VecScatter _fromPaddedToPetsc;
         VecScatter _fromPetscToPadded;
+        // Multi RHS
+        Mat _Xmat = nullptr; // PETSc view of X (_nTotal x _numRhs), output of the SpMM
+        Vec _XallVec = nullptr; // same array as a flat vector
+        bool _multiProductReady = false;
+        Vec _gColWrap = nullptr, _bColWrap = nullptr; // one column of superG / of the padded _d_B
+        VecScatter _colToPadded = nullptr; // superG column -> padded _d_B column
+        VecScatter _blockedToInterfaceScatter = nullptr; // X (_nTotal * _numRhs) -> local block of Y
 
         #endif // HAVE_MAGMA
         // Ordre des opérations : sparseFullMatrix * dB = dX puis getrs(dA, dX) = dX
