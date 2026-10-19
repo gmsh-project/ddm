@@ -416,11 +416,11 @@ int main(int argc, char **argv)
     std::string name = iopath + "/u_" + std::to_string(mpi::getMPIRank());
     if (saveFunction){
       for(size_t src = 0; src < nRhs; ++src) {
-        if (nRhs > 1)
+        if (nRhs > 1 || blockSolve)
           formulation.loadSolution(src); // Une colonne de _volumeSols par source
         save(u.buildUnifiedField(), u.getLocalDomain(), nRhs > 1 ? name + "_src" + std::to_string(src) : name);
       }
-    } else if (nRhs > 1) {
+    } else if (nRhs > 1 || blockSolve) { // -blockSolve keeps the solution per source, even for one
       // Un seul fichier, une source par step
       u.save(omega, name, nRhs, [&](unsigned src) { formulation.loadSolution(src); });
     } else {
