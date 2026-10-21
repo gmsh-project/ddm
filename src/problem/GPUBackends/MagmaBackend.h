@@ -110,6 +110,12 @@ namespace gmshddm
         magma_int_t *_d_info_array;
         magma_int_t *_h_n = NULL, *_h_ldn = NULL;
         magma_int_t *_d_n = NULL, *_d_ldn = NULL, *_d_nrhs = NULL, *_d_lddx = NULL;
+        // Block LU : the local matrix is [C 0; L M] (volume rows first), so C and M are factorized apart
+        bool _blockLU = false;
+        magma_int_t *_h_a = NULL; // volume size of each matrix
+        magma_int_t *_d_a = NULL, *_d_b = NULL, *_d_ones = NULL; // _d_ones : unit increments of the gemv
+        Magma_Scalar **_dD_array = NULL, **_dL_array = NULL, **_dXb_array = NULL;
+        void solveLocal();
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_dX_array = NULL;
 

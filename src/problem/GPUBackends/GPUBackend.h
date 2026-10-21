@@ -113,6 +113,7 @@ namespace gmshddm
         int _ldda = 0;
         size_t data = 0;
         bool usesSchur = false;
+        bool needsVolumeSizes = false; // receives the volume size of each local matrix in uploadLocalSystemMatrices
         bool usesPetscMats = false;
         bool _first = true;
 
