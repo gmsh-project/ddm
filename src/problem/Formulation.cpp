@@ -1264,7 +1264,7 @@ namespace gmshddm
           }
           //_volume[idom]->removeSystem();
           _volume[idom]->removeTerms();
-          if (_gpuBackend->usesSchur){
+          if (_gpuBackend->usesSchur || _gpuBackend->needsVolumeSizes){
             std::unordered_set< PetscInt > interfacesIndices;
             for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
               for(unsigned j : _topology[idom]) {
