@@ -313,13 +313,12 @@ static double scatterPairsToDevice(const int64_t *idx, const T *val, size_t nnz,
   return h2d;
 }
 
-// Ship sparse blocks as (index, value) pairs and densify them on the device. On by default where
-// available; GMSHDDM_SCHUR_GPU_SCATTER=0 falls back to host densification + dense uploads.
+// Ship sparse blocks as (index, value) pairs and densify them on the device where available,
+// else densify on the host and upload dense blocks.
 static bool useGpuScatter()
 {
   static const bool on = [] {
-    const char *e = std::getenv("GMSHDDM_SCHUR_GPU_SCATTER");
-    const bool v = gpuScatterAvailable() && (e == nullptr || std::atoi(e) != 0);
+    const bool v = gpuScatterAvailable();
     std::cout << "MagmaSchurBackend : GPU scatter of the sparse blocks " << (v ? "on" : "off") << std::endl;
     return v;
   }();
@@ -329,7 +328,6 @@ static bool useGpuScatter()
 // Stream-ordered pool for the large per-batch buffers (A, Mult, D, M12, E) of factAndSolve. A cudaMalloc/cudaFree of
 // several GB maps/unmaps device memory : 1.3-2.4 s per batch on lucia (A100), a third of the factorization. The pool
 // keeps the freed memory (release threshold = max) and hands it back to the next allocation of the batch.
-// GMSHDDM_SCHUR_ASYNC_ALLOC=0 goes back to magma_malloc/magma_free.
 #if defined(USE_CUDA)
 using gpuPoolStream_t = cudaStream_t;
 using gpuMemPool_t = cudaMemPool_t;
@@ -339,21 +337,6 @@ using gpuPoolStream_t = hipStream_t;
 using gpuMemPool_t = hipMemPool_t;
 #define GPU_POOL(x) hip##x
 #endif
-
-static bool useBatchPool()
-{
-  static const bool on = [] {
-#if defined(USE_CUDA) || defined(USE_HIP)
-    const char *e = std::getenv("GMSHDDM_SCHUR_ASYNC_ALLOC");
-    const bool v = (e == nullptr || std::atoi(e) != 0);
-#else
-    const bool v = false;
-#endif
-    std::cout << "MagmaSchurBackend : stream-ordered pool for the batch buffers " << (v ? "on" : "off") << std::endl;
-    return v;
-  }();
-  return on;
-}
 
 #if defined(USE_CUDA) || defined(USE_HIP)
 static gpuMemPool_t batchPool()
@@ -389,7 +372,7 @@ static gpuPoolStream_t queueStream(magma_queue_t queue)
 static magma_int_t batchMalloc(void **p, size_t bytes, magma_queue_t queue, std::unordered_set<void *> &pooled)
 {
 #if defined(USE_CUDA) || defined(USE_HIP)
-  gpuMemPool_t pool = useBatchPool() ? batchPool() : nullptr;
+  gpuMemPool_t pool = batchPool();
   if (pool != nullptr && bytes >= (size_t(64) << 20)) {
     const gpuPoolStream_t st = queueStream(queue);
     auto e = GPU_POOL(MallocFromPoolAsync)(p, bytes, pool, st);
@@ -422,7 +405,7 @@ static void batchFree(void *p, magma_queue_t queue, std::unordered_set<void *> &
 static void batchPoolRelease(magma_queue_t queue, const std::unordered_set<void *> &pooled)
 {
 #if defined(USE_CUDA) || defined(USE_HIP)
-  if (!useBatchPool() || batchPool() == nullptr) return;
+  if (batchPool() == nullptr) return;
   if (!pooled.empty()) std::cout << "MagmaSchurBackend : " << pooled.size() << " pooled batch buffers still live after the batches" << std::endl;
   GPU_POOL(StreamSynchronize)(queueStream(queue));
   GPU_POOL(MemPoolTrimTo)(batchPool(), 0);
@@ -631,7 +614,7 @@ namespace gmshddm
       // Streaming buffers: normally handed off (_d_Schur -> _d_A, _h_stage freed) before we get
       // here, but free them if preprocessing threw partway through.
       if ( _d_Schur != NULL ) magma_free( _d_Schur );
-      if ( _h_stage != NULL ) { if ( _hStagePinned ) magma_free_pinned( _h_stage ); else free( _h_stage ); _h_stage = NULL; _hStagePinned = false; }
+      if ( _h_stage != NULL ) { free( _h_stage ); _h_stage = NULL; }
       magma_queue_destroy( _queue );
       magma_finalize();
       delete _ids;
@@ -1782,7 +1765,7 @@ namespace gmshddm
         //                                  (_h_Schur, streaming _h_stage, getFinalSolution)
         //   GMSHDDM_SCHUR_MINIMIZE_MEMORY  ignore both fractions and drive VRAM and host RAM down
         //                                  to their common floor instead (see below)
-        //   GMSHDDM_SCHUR_MIN_BATCH_TARGET batch count for minimize-memory mode          (default 8)
+        //   GMSHDDM_SCHUR_MIN_BATCH_TARGET batch count for minimize-memory mode          (default 16)
         //   GMSHDDM_SCHUR_STREAM_COMPLEMENT  keep the complement resident on the GPU instead of
         //                                    accumulating it in host RAM (default off)
         auto envFraction = [](const char* name, double fallback) {
@@ -1885,10 +1868,10 @@ namespace gmshddm
         const double vramSafetyFactor = envFraction("GMSHDDM_SCHUR_VRAM_FRACTION", 0.70);
         const double hostSafetyFactor = envFraction("GMSHDDM_SCHUR_HOST_FRACTION", 0.50);
 
-        // With unified memory, only one pool is used (instead of host/device pools)
+        // With unified memory, one budget covers both (instead of separate host/device budgets)
         const bool unifiedMem = schurDeviceIsUnified();
-        size_t unifiedAvailElems = 0;  // pool ceiling per rank, before the safety factor
-        size_t unifiedPoolElems  = 0;  // = unifiedAvailElems * vramSafetyFactor : the budget
+        size_t unifiedAvailElems  = 0; // shared HBM ceiling per rank, before the safety factor
+        size_t unifiedBudgetElems = 0; // = unifiedAvailElems * vramSafetyFactor : the budget
         int ranksPerDevice = 1;
         if (unifiedMem) {
           int deviceCount = 1;
@@ -1927,7 +1910,7 @@ namespace gmshddm
           }
 
           unifiedAvailElems = avail / sizeof(Magma_Scalar);
-          unifiedPoolElems  = (size_t)((double)unifiedAvailElems * vramSafetyFactor);
+          unifiedBudgetElems = (size_t)((double)unifiedAvailElems * vramSafetyFactor);
 
           const double toGiB = 1.0 / (1024.0 * 1024.0 * 1024.0);
           std::cout << "Unified memory : HBM partition " << totalMemNow * toGiB << " GB";
@@ -1938,7 +1921,7 @@ namespace gmshddm
             std::cout << " | cgroup limit " << cgroupMax * toGiB << " GB, used " << cgroupCurrent * toGiB
                       << " GB over " << ranksInCgroup << " rank(s) -> share " << cgroupAvail * toGiB << " GB";
           std::cout << " | free " << avail * toGiB << " GB";
-          std::cout << " -> pool budget " << unifiedPoolElems * sizeof(Magma_Scalar) * toGiB
+          std::cout << " -> budget " << unifiedBudgetElems * sizeof(Magma_Scalar) * toGiB
                     << " GB (" << vramSafetyFactor << ", working set + staging together)" << std::endl;
         }
 
@@ -1950,9 +1933,9 @@ namespace gmshddm
           ? (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
                      / (double)ranksOnThisNode) / sizeof(Magma_Scalar)
           : (size_t)(2.0 * 1024.0 * 1024.0 * 1024.0 / sizeof(Magma_Scalar));
-        // Unified: the staging rides the same pool as the working set (getFinalSolution
+        // Unified: the staging shares the budget of the working set (getFinalSolution
         // reads this back to size its own host staging).
-        if (unifiedMem) _hostStageBudgetElems = unifiedPoolElems;
+        if (unifiedMem) _hostStageBudgetElems = unifiedBudgetElems;
         _hostStageBudgetElems = std::max(_hostStageBudgetElems, worstSingle);
 
         size_t budgetElems  = 0; // per-batch VRAM cap
@@ -1985,7 +1968,7 @@ namespace gmshddm
             std::cout << "WARNING : GMSHDDM_SCHUR_MIN_BATCH_TARGET=" << targetBatches
                       << " implies a per-batch VRAM footprint of "
                       << budgetElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
-                      << " GB, more than the available pool ("
+                      << " GB, more than the available memory ("
                       << ceilingElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                       << " GB) : raise the target or it may not fit" << std::endl;
           }
@@ -2004,7 +1987,7 @@ namespace gmshddm
           if (ceilingElems > 0 && theoreticalFloor > ceilingElems) {
             std::cout << "WARNING : the irreducible footprint ("
                       << theoreticalFloor * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
-                      << " GB) already exceeds the available pool ("
+                      << " GB) already exceeds the available memory ("
                       << ceilingElems * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)
                       << " GB) : no batching can make this problem fit on this GPU" << std::endl;
           }
@@ -2021,7 +2004,7 @@ namespace gmshddm
           }
         } else {
           budgetElems = unifiedMem
-            ? unifiedPoolElems
+            ? unifiedBudgetElems
             : (size_t)((double)freeMemNow * vramSafetyFactor) / sizeof(Magma_Scalar);
 
           if (budgetElems == 0) { // driver reported nothing usable, fall back to the old fixed split
@@ -2039,9 +2022,9 @@ namespace gmshddm
             budgetElems = worstSingle;
           }
 
-          // Unified: no separate host pool -- the split loop charges the staging frontier
+          // Unified: no separate host budget -- the split loop charges the staging frontier
           // against budgetElems together with the working set, so an independent cap here
-          // would only double-count. Discrete: the host RAM is its own pool.
+          // would only double-count. Discrete: the host RAM is its own budget.
           hostCapElems = unifiedMem
             ? hostNoCap
             : (size_t)((double)hostAvailKB * 1024.0 * hostSafetyFactor
@@ -2149,12 +2132,12 @@ namespace gmshddm
 
             bool over;
             if (unifiedMem) {
-              // One HBM pool: working set and host staging are live together, so the
+              // One HBM budget: working set and host staging are live together, so the
               // constraint is their SUM against one budget. (In streaming mode the
               // resident _d_Schur was already carved out of budgetElems above.)
               over = (work + hostSide > budgetElems);
             } else {
-              // Discrete GPU: VRAM and host RAM are separate pools, tests independent.
+              // Discrete GPU: VRAM and host RAM are separate budgets, tests independent.
               over = (work > budgetElems) || ((prefixB2 + curA2 + a2) > hostCapElems);
             }
             if (curCount > 0 && over) {
@@ -2219,11 +2202,11 @@ namespace gmshddm
           else std::cout << hostCapElems * toGB << " GB";
           std::cout << std::endl;
         } else if (unifiedMem) {
-          std::cout << "Batch split [unified] : pool " << unifiedAvailElems * toGB << " GB free";
+          std::cout << "Batch split [unified] : shared memory " << unifiedAvailElems * toGB << " GB free";
           if (ranksPerDevice > 1) std::cout << " (per rank, " << ranksPerDevice << "/device)";
           std::cout << " -> budget " << budgetElems * toGB << " GB (" << vramSafetyFactor
                     << ", working set + staging together) | host cap ";
-          if (hostCapElems == hostNoCap) std::cout << "uncapped (bounded by the pool)";
+          if (hostCapElems == hostNoCap) std::cout << "uncapped (bounded by the shared memory)";
           else std::cout << hostCapElems * toGB << " GB";
           std::cout << std::endl;
         } else {
@@ -2241,10 +2224,10 @@ namespace gmshddm
                   << (_streamComplement ? " GB | host staging " : " GB | _h_Schur ")
                   << predHost * toGB << " GB";
         if (unifiedMem) {
-          // Both live in the same pool, so the constraint is their sum.
+          // Both live in the same memory, so the constraint is their sum.
           const size_t combined = _streamComplement ? predVram : (predVram + predHost);
           std::cout << " -> combined " << combined * toGB << " GB of the "
-                    << unifiedAvailElems * toGB << " GB pool"
+                    << unifiedAvailElems * toGB << " GB shared memory"
                     << (combined > unifiedAvailElems ? "  ** OVER **" : "");
         } else if (!_streamComplement && predHost > predVram) {
           std::cout << " (host over VRAM by " << (predHost - predVram) * toGB
@@ -2615,25 +2598,7 @@ namespace gmshddm
           magma_malloc( (magma_ptr*) &_d_Schur, _BsqrdElems * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());
           gpumemset(_d_Schur, 0, _BsqrdElems * sizeof(Magma_Scalar));
-          // Opt-in (GMSHDDM_SCHUR_PINNED_STAGE=1): pinned memory speeds the transfers up (-4.8 s at 16 GPUs) but pinning costs
-          // ~0.8 s per GB (+12.6 s for 15.6 GB), so it only pays off with many batches. It comes uninitialised: zeroed here, in parallel.
-          _h_stage = NULL;
-          _hStagePinned = false;
-          if (std::getenv("GMSHDDM_SCHUR_PINNED_STAGE")) {
-            void *pinned = NULL;
-            if (magma_malloc_pinned(&pinned, maxStageExtent * sizeof(Magma_Scalar)) == MAGMA_SUCCESS && pinned != NULL) {
-              _h_stage = (Magma_Scalar *)pinned;
-              _hStagePinned = true;
-              const size_t chunkBytes = (size_t)64 << 20, totalBytes = maxStageExtent * sizeof(Magma_Scalar);
-              const long nChunks = (long)((totalBytes + chunkBytes - 1) / chunkBytes);
-              #pragma omp parallel for
-              for (long c = 0; c < nChunks; ++c)
-                memset((char *)pinned + (size_t)c * chunkBytes, 0, std::min(chunkBytes, totalBytes - (size_t)c * chunkBytes));
-            } else {
-              std::cout << "Could not pin the host staging buffer, falling back to pageable memory" << std::endl;
-            }
-          }
-          if (_h_stage == NULL) _h_stage = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxStageExtent);
+          _h_stage = (Magma_Scalar *)calloc(sizeof(Magma_Scalar), maxStageExtent);
           if (_h_stage == NULL) {
             throw gmshfem::common::Exception("Could not allocate the host staging buffer ("
               + std::to_string(maxStageExtent * sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0)) + " GB)");
@@ -3490,9 +3455,8 @@ namespace gmshddm
           // _d_Schur was filled block-by-block through the loop -- it is the complement now.
           _d_A = _d_Schur;
           _d_Schur = NULL;
-          if (_hStagePinned) magma_free_pinned(_h_stage); else free(_h_stage);
+          free(_h_stage);
           _h_stage = NULL;
-          _hStagePinned = false;
         } else {
           magma_malloc( (magma_ptr*) &_d_A, _BsqrdElems * sizeof(Magma_Scalar) );
           _peakGPUMemBytes = std::max(_peakGPUMemBytes, getUsedGPUMemBytes());

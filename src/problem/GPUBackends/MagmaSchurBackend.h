@@ -135,7 +135,6 @@ namespace gmshddm
         Magma_Scalar *_h_A_inv = NULL;
         Magma_Scalar *_h_Schur = NULL;
         Magma_Scalar *_h_stage = NULL; // streaming mode: single reused host staging buffer
-        bool _hStagePinned = false;    // _h_stage comes from magma_malloc_pinned (PCIe-speed transfers), else from calloc
         Magma_Scalar *_h_D_inv = NULL;
         Magma_Scalar *_h_B = NULL;
         Magma_Scalar *_h_X = NULL;
