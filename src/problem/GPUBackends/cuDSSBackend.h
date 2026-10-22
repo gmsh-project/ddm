@@ -95,6 +95,22 @@ namespace gmshddm
 
         cudssMatrix_t _A, _B, _X, _SOL; // Matrices for the solve
 
+        // Block LU of [C 0; L M] : cuDSS symmetrizes the pattern, so the full matrix stores the zero block
+        bool _blockLU = false;
+        std::vector<int> _mv, _ms; // Volume and interface sizes of each subdomain
+        std::vector<std::vector<int>> _blockNnz; // nnz of each CSR batch (full, or C and M)
+        cudssMatrix_t _AC = nullptr, _AM = nullptr, _XC = nullptr, _XM = nullptr;
+        cudssData_t _solverDataM = nullptr; // _solverData holds C
+        std::vector<int> _ldXblock;
+        Cuda_Scalar ** _batch_xm_pointers_h = nullptr;
+        void ** _batch_xm_pointers_d = nullptr;
+        Mat _Lmat = nullptr; // m_total x m_total, the L blocks at (interface rows, volume columns)
+        Mat _Tmat = nullptr; // _Lmat * _Xmat
+        Vec _TallVec = nullptr;
+        void * _batch_t_values_d = nullptr;
+        bool _lProductReady = false;
+        void blockSolve();
+
         // pointers arrays are like _dA_array in magma
         // pointer 0 is used to store the contiguous data 
 
