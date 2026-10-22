@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>
+#include <memory>
 
 // Host RAM usage of this process, mirroring the accounting used in MagmaSchurBackend.
 // Kept in an anonymous namespace : MagmaSchurBackend.cpp defines the same helper and both
@@ -64,6 +65,15 @@ RAMInfo getRAMInfo() {
   info.peakGB  = peakKB / (1024.0 * 1024.0);
   return info;
 }
+
+// malloc'ed array that is not value-initialized (std::vector would zero it)
+template <class T>
+struct RawBuffer {
+  std::unique_ptr<T[], void (*)(void *)> p;
+  explicit RawBuffer(size_t n) : p(static_cast<T *>(std::malloc(std::max<size_t>(1, n) * sizeof(T))), std::free) {}
+  T *data() const { return p.get(); }
+  T &operator[](size_t i) const { return p[i]; }
+};
 
 } // anonymous namespace
 
@@ -220,171 +230,204 @@ namespace gmshddm
         position++;
       }
 
-      // Volume unknowns come first : the block LU needs the (volume, interface) block to be empty
-      _mv.assign(this->_numMatrices, 0);
-      _ms.assign(this->_numMatrices, 0);
-      size_t nnzVolItf = 0;
-      bool emptyBlock = false;
-      for (size_t i = 0; i < this->_numMatrices; i++){
+      // Raw CSR of every local matrix (PETSc calls stay serial, the loops below are threaded)
+      const size_t nMat = this->_numMatrices;
+      std::vector<const PetscInt*> IA(nMat), JA(nMat);
+      std::vector<PetscScalar*> VA(nMat);
+      double mean_fill = 0.0;
+      _mv.assign(nMat, 0);
+      _ms.assign(nMat, 0);
+      for (size_t i = 0; i < nMat; i++){
+        // Read the CSR triple straight off the PETSc Mat, which was built by gmshfem aliasing
+        // the MatrixFactory arrays (see MatrixFactory::getPetsc()) -- no MatrixCRS deep copy
+        // exists on this path.
         Mat matrixPETSC = _mats[_ids[i]];
-        PetscScalar *vals;
-        const PetscInt *ia, *ja;
-        PetscInt nrows;
+        PetscInt nrows, ncols;
         PetscBool done;
-        MatSeqAIJGetArray(matrixPETSC, &vals);
-        MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
+        MatGetSize(matrixPETSC, &nrows, &ncols);
+        MatSeqAIJGetArray(matrixPETSC, &VA[i]);
+        MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &IA[i], &JA[i], &done);
+        mean_fill += static_cast<double>(IA[i][nrows]) / static_cast<double>(nrows*ncols);
+        _m[i] = static_cast<int>(nrows);
+        _nnz[i] = static_cast<int>(IA[i][nrows]);
+        _nrhs[i] = static_cast<int>(_numRhs); // Set again in uploadLocalSystemRHS
+        // Volume unknowns come first
         auto it = indices.find(_ids[i]);
-        const PetscInt nv = it == indices.end() ? 0 : std::min<PetscInt>(nrows, it->second);
-        _mv[i] = (int)nv;
-        _ms[i] = (int)(nrows - nv);
-        emptyBlock |= _mv[i] == 0 || _ms[i] == 0;
-        for (PetscInt r = 0; r < nv; ++r)
-          for (PetscInt k = ia[r]; k < ia[r + 1]; ++k)
-            if (ja[k] >= nv && vals[k] != PetscScalar(0)) nnzVolItf++;
-        MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-        MatSeqAIJRestoreArray(matrixPETSC, &vals);
+        _mv[i] = (int)(it == indices.end() ? 0 : std::min<PetscInt>(nrows, it->second));
+        _ms[i] = _m[i] - _mv[i];
+      }
+
+      // The block LU needs the (volume, interface) block to be empty, and both blocks non-empty
+      std::vector<size_t> rowOff(nMat + 1, 0);
+      for (size_t i = 0; i < nMat; i++) rowOff[i + 1] = rowOff[i] + _m[i];
+      std::vector<int> nnzC(nMat, 0), nnzM(nMat, 0);
+      std::vector<PetscInt> lRowCount(rowOff.back(), 1); // Empty rows of L keep an explicit zero
+      size_t nnzVolItf = 0;
+      int emptyBlock = 0;
+      #pragma omp parallel for schedule(dynamic) reduction(+:nnzVolItf) reduction(|:emptyBlock)
+      for (size_t i = 0; i < nMat; i++){
+        const int nv = _mv[i], n = _m[i];
+        const PetscInt *ia = IA[i], *ja = JA[i];
+        emptyBlock |= nv == 0 || nv == n;
+        int c = 0, mm = 0;
+        for (int r = 0; r < nv; ++r)
+          for (PetscInt k = ia[r]; k < ia[r + 1]; ++k) {
+            if (ja[k] < nv) c++;
+            else if (VA[i][k] != PetscScalar(0)) nnzVolItf++;
+          }
+        for (int r = nv; r < n; ++r) {
+          PetscInt l = 0;
+          for (PetscInt k = ia[r]; k < ia[r + 1]; ++k) (ja[k] >= nv ? mm : l)++;
+          lRowCount[rowOff[i] + r] = std::max<PetscInt>(1, l);
+        }
+        nnzC[i] = c;
+        nnzM[i] = mm;
       }
       _blockLU = nnzVolItf == 0 && !emptyBlock && !(std::getenv("GMSHDDM_CUDSS_FULL_LU") && std::atoi(std::getenv("GMSHDDM_CUDSS_FULL_LU")));
       gmshfem::msg::info << "cuDSSBackend : block LU " << (_blockLU ? "on" : "off") << " (" << nnzVolItf << " nonzeros in the (volume, interface) blocks)" << gmshfem::msg::endl;
 
-      // This is arrays of device pointers on the host ; in block mode, [0] holds C and [1] holds M
-      const int nBatches = _blockLU ? 2 : 1;
-      std::vector<std::vector<int*>> batch_csr_offsets_h(nBatches, std::vector<int*>(this->_numMatrices));
-      std::vector<std::vector<int*>> batch_csr_columns_h(nBatches, std::vector<int*>(this->_numMatrices));
-      std::vector<std::vector<Cuda_Scalar*>> batch_csr_values_h(nBatches, std::vector<Cuda_Scalar*>(this->_numMatrices));
-      // cuDSS keeps the address of the nnz arrays : they must outlive this call
-      _blockNnz.assign(nBatches, std::vector<int>(this->_numMatrices));
-      double mean_fill = 0.0;
-
-      // Global rows of the L blocks (block mode), turned into _Lmat below
-      std::vector<size_t> rowOff(this->_numMatrices + 1, 0);
-      std::vector<std::vector<PetscInt>> lCols;
-      std::vector<std::vector<PetscScalar>> lVals;
-      if (_blockLU) {
-        for (size_t i = 0; i < this->_numMatrices; i++) rowOff[i + 1] = rowOff[i] + _mv[i] + _ms[i];
-        lCols.resize(rowOff.back());
-        lVals.resize(rowOff.back());
-      }
-
-      auto uploadCsr = [&](int b, size_t i, const std::vector<int>& off, const std::vector<int>& col, const Cuda_Scalar* val, int nr) {
-        const int nz = off[nr];
-        _blockNnz[b][i] = nz;
-        cudaMalloc(&batch_csr_offsets_h[b][i], (nr + 1) * sizeof(int));
-        cudaMalloc(&batch_csr_columns_h[b][i], std::max(1, nz) * sizeof(int));
-        cudaMalloc(&batch_csr_values_h[b][i], std::max(1, nz) * sizeof(Cuda_Scalar));
-        cudaMemcpy(batch_csr_offsets_h[b][i], off.data(), (nr + 1) * sizeof(int), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_columns_h[b][i], col.data(), nz * sizeof(int), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_values_h[b][i], val, nz * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
-      };
-
-      for (size_t matrix_num = 0; matrix_num < this->_numMatrices; matrix_num++){
-        auto id = _ids[matrix_num];
-        Mat matrixPETSC = _mats[id];
-
-        // Read the CSR triple straight off the PETSc Mat, which was built by gmshfem aliasing
-        // the MatrixFactory arrays (see MatrixFactory::getPetsc()) -- no MatrixCRS deep copy
-        // exists on this path.
-        PetscScalar *vals;
-        const PetscInt *ia, *ja;
-        PetscInt nrows, ncols;
-        PetscBool done;
-        MatGetSize(matrixPETSC, &nrows, &ncols);
-        MatSeqAIJGetArray(matrixPETSC, &vals);
-        MatGetRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-
-        const PetscInt nnz = ia[nrows];
-        mean_fill += static_cast<double>(nnz) / static_cast<double>(nrows*ncols);
-
-        _m[matrix_num] = static_cast<int>(nrows);
-        _nnz[matrix_num] = static_cast<int>(nnz);
-        _nrhs[matrix_num] = static_cast<int>(_numRhs); // Set again in uploadLocalSystemRHS
-
-        if (!_blockLU) {
-          std::vector<int> off(ia, ia + nrows + 1), col(ja, ja + nnz);
-          uploadCsr(0, matrix_num, off, col, reinterpret_cast<const Cuda_Scalar*>(vals), (int)nrows);
-        }
-        else {
-          // C : volume rows, volume columns (explicit zeros of the empty block dropped) ; M : interface rows and columns, shifted
-          const int nv = _mv[matrix_num], ns = _ms[matrix_num];
-          std::vector<int> offC(nv + 1, 0), colC, offM(ns + 1, 0), colM;
-          std::vector<Cuda_Scalar> valC, valM;
-          const Cuda_Scalar* v = reinterpret_cast<const Cuda_Scalar*>(vals);
-          for (int r = 0; r < nv; ++r) {
-            for (PetscInt k = ia[r]; k < ia[r + 1]; ++k)
-              if (ja[k] < nv) { colC.push_back((int)ja[k]); valC.push_back(v[k]); }
-            offC[r + 1] = (int)colC.size();
-          }
-          for (int r = 0; r < ns; ++r) {
-            const size_t grow = rowOff[matrix_num] + nv + r;
-            for (PetscInt k = ia[nv + r]; k < ia[nv + r + 1]; ++k) {
-              if (ja[k] >= nv) { colM.push_back((int)(ja[k] - nv)); valM.push_back(v[k]); }
-              else { lCols[grow].push_back((PetscInt)(rowOff[matrix_num] + ja[k])); lVals[grow].push_back(vals[k]); }
-            }
-            offM[r + 1] = (int)colM.size();
-          }
-          uploadCsr(0, matrix_num, offC, colC, valC.data(), nv);
-          uploadCsr(1, matrix_num, offM, colM, valM.data(), ns);
-        }
-
-        MatRestoreRowIJ(matrixPETSC, 0, PETSC_FALSE, PETSC_FALSE, &nrows, &ia, &ja, &done);
-        MatSeqAIJRestoreArray(matrixPETSC, &vals);
-      }
-
-      mean_fill /= static_cast<double>(this->_numMatrices);
+      mean_fill /= static_cast<double>(nMat);
       std::cout << "Mean fill of the matrices : " << mean_fill * 100 << " %" << std::endl;
 
       this->_lda = this->_lda / this->_numMatrices; // Average size of the matrices
 
+      // One contiguous CSR per batch (full matrix, or C and M), one device allocation per array
+      const int nBatches = _blockLU ? 2 : 1;
+      // cuDSS keeps the address of the nnz arrays : they must outlive this call
+      _blockNnz.assign(nBatches, std::vector<int>(nMat));
+      std::vector<int*> batchRows(nBatches);
+      std::vector<std::vector<size_t>> offPos(nBatches, std::vector<size_t>(nMat + 1, 0)), nzPos(nBatches, std::vector<size_t>(nMat + 1, 0));
+      for (int b = 0; b < nBatches; ++b) {
+        batchRows[b] = !_blockLU ? _m : (b == 0 ? _mv.data() : _ms.data());
+        for (size_t i = 0; i < nMat; i++) {
+          _blockNnz[b][i] = !_blockLU ? _nnz[i] : (b == 0 ? nnzC[i] : nnzM[i]);
+          offPos[b][i + 1] = offPos[b][i] + batchRows[b][i] + 1;
+          nzPos[b][i + 1] = nzPos[b][i] + _blockNnz[b][i];
+        }
+      }
+      // Uninitialized : zeroing them first cost more than filling them, and the threaded fill touches them first
+      std::vector<RawBuffer<int>> hOff, hCol;
+      std::vector<RawBuffer<Cuda_Scalar>> hVal;
+      std::vector<size_t> nOff(nBatches), nNz(nBatches);
+      for (int b = 0; b < nBatches; ++b) {
+        nOff[b] = offPos[b][nMat];
+        nNz[b] = std::max<size_t>(1, nzPos[b][nMat]);
+        hOff.emplace_back(nOff[b]);
+        hCol.emplace_back(nNz[b]);
+        hVal.emplace_back(nNz[b]);
+      }
+
+      // Global L (m_total x m_total) : L blocks at (interface rows, volume columns)
+      std::vector<PetscInt> lI;
+      RawBuffer<PetscInt> lJ(0);
+      RawBuffer<PetscScalar> lV(0);
+      if (_blockLU) {
+        lI.assign(rowOff.back() + 1, 0);
+        for (size_t r = 0; r < rowOff.back(); ++r) lI[r + 1] = lI[r] + lRowCount[r];
+        lJ = RawBuffer<PetscInt>(lI.back());
+        lV = RawBuffer<PetscScalar>(lI.back());
+      }
+
+      #pragma omp parallel for schedule(dynamic)
+      for (size_t i = 0; i < nMat; i++){
+        const int nv = _mv[i], n = _m[i];
+        const PetscInt *ia = IA[i], *ja = JA[i];
+        const Cuda_Scalar *v = reinterpret_cast<const Cuda_Scalar*>(VA[i]);
+        if (!_blockLU) {
+          std::copy(ia, ia + n + 1, hOff[0].data() + offPos[0][i]);
+          std::copy(ja, ja + ia[n], hCol[0].data() + nzPos[0][i]);
+          std::copy(v, v + ia[n], hVal[0].data() + nzPos[0][i]);
+          continue;
+        }
+        // C : volume rows and columns (explicit zeros of the empty block dropped)
+        int *off = hOff[0].data() + offPos[0][i], *col = hCol[0].data() + nzPos[0][i];
+        Cuda_Scalar *val = hVal[0].data() + nzPos[0][i];
+        int c = 0;
+        off[0] = 0;
+        for (int r = 0; r < nv; ++r) {
+          for (PetscInt k = ia[r]; k < ia[r + 1]; ++k)
+            if (ja[k] < nv) { col[c] = (int)ja[k]; val[c++] = v[k]; }
+          off[r + 1] = c;
+          const size_t g = rowOff[i] + r;
+          lJ[lI[g]] = (PetscInt)g;
+          lV[lI[g]] = 0.;
+        }
+        // M : interface rows and columns, shifted ; the rest of these rows goes to L
+        off = hOff[1].data() + offPos[1][i]; col = hCol[1].data() + nzPos[1][i]; val = hVal[1].data() + nzPos[1][i];
+        c = 0;
+        off[0] = 0;
+        for (int r = nv; r < n; ++r) {
+          const size_t g = rowOff[i] + r;
+          PetscInt l = lI[g];
+          for (PetscInt k = ia[r]; k < ia[r + 1]; ++k) {
+            if (ja[k] >= nv) { col[c] = (int)(ja[k] - nv); val[c++] = v[k]; }
+            else { lJ[l] = (PetscInt)(rowOff[i] + ja[k]); lV[l++] = VA[i][k]; }
+          }
+          if (l == lI[g]) { lJ[l] = (PetscInt)g; lV[l] = 0.; }
+          off[r - nv + 1] = c;
+        }
+      }
+
+      for (size_t i = 0; i < nMat; i++){
+        PetscInt nrows;
+        PetscBool done;
+        MatRestoreRowIJ(_mats[_ids[i]], 0, PETSC_FALSE, PETSC_FALSE, &nrows, &IA[i], &JA[i], &done);
+        MatSeqAIJRestoreArray(_mats[_ids[i]], &VA[i]);
+      }
+
       cudssStatus_t status;
-      
       cudssDataType_t indexType = (std::is_same_v<GmshfemPetscInt, int>) ? CUDSS_R_32I : CUDSS_R_64I;
       cudssDataType_t valueType = (std::is_same_v<T_Scalar, std::complex<double>>) ? CUDSS_C_64F : CUDSS_C_32F;
 
-      auto createBatch = [&](int b, int* rows, cudssMatrix_t* A) {
+      auto createBatch = [&](int b, cudssMatrix_t* A) {
+        int *dOff, *dCol;
+        Cuda_Scalar *dVal;
+        cudaMalloc(&dOff, nOff[b] * sizeof(int));
+        cudaMalloc(&dCol, nNz[b] * sizeof(int));
+        cudaMalloc(&dVal, nNz[b] * sizeof(Cuda_Scalar));
+        cudaMemcpy(dOff, hOff[b].data(), nOff[b] * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(dCol, hCol[b].data(), nNz[b] * sizeof(int), cudaMemcpyHostToDevice);
+        cudaMemcpy(dVal, hVal[b].data(), nNz[b] * sizeof(Cuda_Scalar), cudaMemcpyHostToDevice);
+        // Arrays of device pointers, first on the host then on the device
+        std::vector<int*> pOff(nMat), pCol(nMat);
+        std::vector<Cuda_Scalar*> pVal(nMat);
+        for (size_t i = 0; i < nMat; i++) {
+          pOff[i] = dOff + offPos[b][i];
+          pCol[i] = dCol + nzPos[b][i];
+          pVal[i] = dVal + nzPos[b][i];
+        }
         void **batch_csr_offsets_d = NULL;
         void **batch_csr_columns_d = NULL;
         void **batch_csr_values_d = NULL;
-        /* Allocate device memory for batch pointers of A, x and b */
-        cudaMalloc(&batch_csr_offsets_d, this->_numMatrices * sizeof(int*));
-        cudaMalloc(&batch_csr_columns_d, this->_numMatrices * sizeof(int*));
-        cudaMalloc(&batch_csr_values_d, this->_numMatrices * sizeof(Cuda_Scalar*));
-        /* Copy host batch pointers to device */
-        cudaMemcpy(batch_csr_offsets_d, batch_csr_offsets_h[b].data(), this->_numMatrices * sizeof(int*), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_columns_d, batch_csr_columns_h[b].data(), this->_numMatrices * sizeof(int*), cudaMemcpyHostToDevice);
-        cudaMemcpy(batch_csr_values_d, batch_csr_values_h[b].data(), this->_numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
-        status = cudssMatrixCreateBatchCsr(A, this->_numMatrices, rows, rows, _blockNnz[b].data(), batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, indexType, valueType, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
+        cudaMalloc(&batch_csr_offsets_d, nMat * sizeof(int*));
+        cudaMalloc(&batch_csr_columns_d, nMat * sizeof(int*));
+        cudaMalloc(&batch_csr_values_d, nMat * sizeof(Cuda_Scalar*));
+        cudaMemcpy(batch_csr_offsets_d, pOff.data(), nMat * sizeof(int*), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_columns_d, pCol.data(), nMat * sizeof(int*), cudaMemcpyHostToDevice);
+        cudaMemcpy(batch_csr_values_d, pVal.data(), nMat * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
+        status = cudssMatrixCreateBatchCsr(A, nMat, batchRows[b], batchRows[b], _blockNnz[b].data(), batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, indexType, valueType, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
         if (status != CUDSS_STATUS_SUCCESS) {
           throw gmshfem::common::Exception("cuDSS failed to create batch matrix A with status: " + std::to_string(status));
         }
       };
 
       if (!_blockLU) {
-        createBatch(0, _m, &_A);
+        createBatch(0, &_A);
       }
       else {
-        createBatch(0, _mv.data(), &_AC);
-        createBatch(1, _ms.data(), &_AM);
+        createBatch(0, &_AC);
+        createBatch(1, &_AM);
         status = cudssDataCreate(_cudssHandle, &_solverDataM);
         if (status != CUDSS_STATUS_SUCCESS) {
           throw gmshfem::common::Exception("cuDSS failed to create solver data with status: " + std::to_string(status));
         }
-
-        // Empty rows get an explicit zero : PETSc's cuSPARSE SpMM does not support compressed rows
+        // Explicit zeros on the empty rows : PETSc's cuSPARSE SpMM does not support compressed rows
         const PetscInt M = (PetscInt)rowOff.back();
-        std::vector<PetscInt> rnnz(M);
-        for (PetscInt r = 0; r < M; ++r) rnnz[r] = std::max<PetscInt>(1, (PetscInt)lCols[r].size());
-        MatCreateSeqAIJ(PETSC_COMM_SELF, M, M, 0, rnnz.data(), &_Lmat);
-        for (PetscInt r = 0; r < M; ++r) {
-          if (lCols[r].empty()) {
-            PetscScalar zero = 0.;
-            MatSetValues(_Lmat, 1, &r, 1, &r, &zero, INSERT_VALUES);
-          }
-          else {
-            MatSetValues(_Lmat, 1, &r, (PetscInt)lCols[r].size(), lCols[r].data(), lVals[r].data(), INSERT_VALUES);
-          }
-        }
-        MatAssemblyBegin(_Lmat, MAT_FINAL_ASSEMBLY);
-        MatAssemblyEnd(_Lmat, MAT_FINAL_ASSEMBLY);
+        // PETSc keeps the host arrays (no copy) : they live as long as the backend
+        _lI = std::move(lI);
+        _lJ = std::move(lJ.p);
+        _lV = std::move(lV.p);
+        MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, M, M, _lI.data(), _lJ.get(), _lV.get(), &_Lmat);
         MatConvert(_Lmat, MATSEQAIJCUSPARSE, MAT_INPLACE_MATRIX, &_Lmat);
       }
       
