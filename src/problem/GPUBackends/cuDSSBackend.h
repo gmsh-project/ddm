@@ -16,6 +16,8 @@
 #include <unordered_map>
 #include <map>
 #include <vector>
+#include <memory>
+#include <cstdlib>
 #include <complex>
 #include <petsc.h>
 #include <iostream>
@@ -105,6 +107,10 @@ namespace gmshddm
         Cuda_Scalar ** _batch_xm_pointers_h = nullptr;
         void ** _batch_xm_pointers_d = nullptr;
         Mat _Lmat = nullptr; // m_total x m_total, the L blocks at (interface rows, volume columns)
+        // Host CSR of _Lmat, not copied by PETSc
+        std::vector<PetscInt> _lI;
+        std::unique_ptr<PetscInt[], void (*)(void *)> _lJ{nullptr, std::free};
+        std::unique_ptr<PetscScalar[], void (*)(void *)> _lV{nullptr, std::free};
         Mat _Tmat = nullptr; // _Lmat * _Xmat
         Vec _TallVec = nullptr;
         void * _batch_t_values_d = nullptr;
