@@ -137,8 +137,14 @@ namespace gmshddm
         throw gmshfem::common::Exception("cuDSS failed to create solver data with status: " + std::to_string(status));
       }
 
-      // int _irNsteps = 10; // debug la précision en float avec cuDSS
-      // cudssConfigSet(_solverConfig, CUDSS_CONFIG_IR_N_STEPS, &_irNsteps, sizeof(_irNsteps));
+      // GMSHDDM_CUDSS_PIVOT_EPS : the default (1e-5 absolute in float) perturbs the small pivots of M.
+      if (const char *e = std::getenv("GMSHDDM_CUDSS_PIVOT_EPS")) {
+        const double eps = std::atof(e);
+        const float epsF = (float)eps;
+        const bool isFloat = std::is_same_v<T_Scalar, float> || std::is_same_v<T_Scalar, std::complex<float>>;
+        status = isFloat ? cudssConfigSet(_solverConfig, CUDSS_CONFIG_PIVOT_EPSILON, (void *)&epsF, sizeof(epsF)) : cudssConfigSet(_solverConfig, CUDSS_CONFIG_PIVOT_EPSILON, (void *)&eps, sizeof(eps));
+        std::cout << "cuDSSBackend : pivot epsilon " << eps << " (status " << status << ")" << std::endl;
+      }
 
       // GMSHDDM_CUDSS_REORDERING=amd|nd|colamd|default : the default reordering dominates the analysis.
       if (const char *e = std::getenv("GMSHDDM_CUDSS_REORDERING")) {
@@ -1013,6 +1019,22 @@ namespace gmshddm
         } else {
           std::cout << "cuDSSBackend::factAndSolve : could not query the LU nnz (status " << status << "), no FLOP count" << std::endl;
         }
+      }
+      // Perturbed pivots (pivot epsilon) change the local solves, hence the DDM operator.
+      for (cudssData_t data : {_solverData, _solverDataM}) {
+        if (!data) continue;
+        size_t sizeWritten = 0;
+        cudssDataGet(_cudssHandle, data, CUDSS_DATA_NPIVOTS, nullptr, 0, &sizeWritten);
+        std::vector<int> nPiv(std::max<size_t>(1, sizeWritten / sizeof(int)), 0);
+        if (cudssDataGet(_cudssHandle, data, CUDSS_DATA_NPIVOTS, nPiv.data(), nPiv.size() * sizeof(int), &sizeWritten) != CUDSS_STATUS_SUCCESS) continue;
+        int64_t sum = 0;
+        int nonZero = 0, maxPiv = 0;
+        for (size_t i = 0; i < sizeWritten / sizeof(int); ++i) {
+          sum += nPiv[i];
+          nonZero += nPiv[i] != 0;
+          maxPiv = std::max(maxPiv, nPiv[i]);
+        }
+        std::cout << "cuDSSBackend::factAndSolve : perturbed pivots = " << sum << " (" << nonZero << " of " << sizeWritten / sizeof(int) << " matrices, max " << maxPiv << ")" << std::endl;
       }
       if (_blockLU) {
         blockSolve();
