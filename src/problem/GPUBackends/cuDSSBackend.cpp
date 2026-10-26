@@ -137,13 +137,18 @@ namespace gmshddm
         throw gmshfem::common::Exception("cuDSS failed to create solver data with status: " + std::to_string(status));
       }
 
-      // GMSHDDM_CUDSS_PIVOT_EPS : the default (1e-5 absolute in float) perturbs the small pivots of M.
-      if (const char *e = std::getenv("GMSHDDM_CUDSS_PIVOT_EPS")) {
-        const double eps = std::atof(e);
-        const float epsF = (float)eps;
+      // cuDSS replaces pivots below an absolute epsilon (1e-5 in float), which perturbs the small (mass-like) pivots of M.
+      // GMSHDDM_CUDSS_PIVOT_EPS overrides our default (1e-12 in float, cuDSS's 1e-13 in double).
+      {
         const bool isFloat = std::is_same_v<T_Scalar, float> || std::is_same_v<T_Scalar, std::complex<float>>;
+        double eps = isFloat ? 1e-12 : 1e-13;
+        if (const char *e = std::getenv("GMSHDDM_CUDSS_PIVOT_EPS")) eps = std::atof(e);
+        const float epsF = (float)eps;
         status = isFloat ? cudssConfigSet(_solverConfig, CUDSS_CONFIG_PIVOT_EPSILON, (void *)&epsF, sizeof(epsF)) : cudssConfigSet(_solverConfig, CUDSS_CONFIG_PIVOT_EPSILON, (void *)&eps, sizeof(eps));
-        std::cout << "cuDSSBackend : pivot epsilon " << eps << " (status " << status << ")" << std::endl;
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to set the pivot epsilon with status: " + std::to_string(status));
+        }
+        std::cout << "cuDSSBackend : pivot epsilon " << eps << std::endl;
       }
 
       // GMSHDDM_CUDSS_REORDERING=amd|nd|colamd|default : the default reordering dominates the analysis.
