@@ -833,6 +833,7 @@ namespace gmshddm
 
       gmshddm::common::Options::instance()->nDom = size(); // Cursed
         gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
+        algebraicHelpers.myDoms.clear();
         for (unsigned int i = 0; i < size(); ++i) {
           if (mpi::isItMySubdomain(i)) {
             algebraicHelpers.myDoms.push_back(i);
@@ -1475,8 +1476,8 @@ namespace gmshddm
           }
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
@@ -1494,7 +1495,6 @@ namespace gmshddm
             _deactivateBilinear(idom);
           }
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
       }
       }
       PetscLogEventEnd(assemble3, 0, 0, 0, 0);
@@ -1575,12 +1575,11 @@ namespace gmshddm
         _fromPetscToAlgebraicRHS(Y);
       }
       else {
-        for (auto idom = 0ULL; idom < size(); ++idom) {
-          if (mpi::isItMySubdomain(idom)) {
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = algebraicHelpers.myDoms[incre];
             _deactivateBilinear(idom);
             _volume[idom]->assemble();
             _volume[idom]->solve();
-          }
         }
       }
 
@@ -1623,8 +1622,8 @@ namespace gmshddm
               MatDenseRestoreColumnVecRead(localPhysicalSols, 0, &localPhysicalSol);
             }
           } else {
-          for(auto idom = 0ULL; idom < size(); ++idom) {
-            if(!mpi::isItMySubdomain(idom)) continue;
+          for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+            unsigned long idom = algebraicHelpers.myDoms[incre];
             Vec X;
             Mat localPhysicalSols;
             try {
@@ -1656,8 +1655,8 @@ namespace gmshddm
         // To optimize
         // Not done
         if(!sameMatrixWithArtificialAndPhysicalSources) {
-          for(auto idom = 0ULL; idom < size(); ++idom) {
-            if(mpi::isItMySubdomain(idom)) {
+          for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+            unsigned long idom = algebraicHelpers.myDoms[incre];
               gmshfem::common::Options::instance()->verbose = innerVerbosity;
               if(!sameMatrixWithArtificialAndPhysicalSources) {
                 _activateBilinear(idom);
@@ -1678,7 +1677,6 @@ namespace gmshddm
                 togglePhysicalAndArtificialSourceTerms();
               }
               gmshfem::common::Options::instance()->verbose = outerVerbosity;
-            }
           }
         }
       }
@@ -2441,8 +2439,8 @@ namespace gmshddm
         unsigned int currentSubdomain = 0;
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = algebraicHelpers.myDoms[incre];
             edgeTags.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
             edgeTagsNeighbor.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
             faceTags.push_back(std::vector< std::vector< std::vector< unsigned long long > > >());
@@ -2520,7 +2518,6 @@ namespace gmshddm
 
             currentInterface = 0;
             currentSubdomain += 1;
-          }
         }
       }
 
@@ -2529,8 +2526,8 @@ namespace gmshddm
         unsigned int currentSubdomain = 0;
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = algebraicHelpers.myDoms[incre];
             for(unsigned j : _topology[idom]) {
               if(mpi::isItMySubdomain(j)) continue;
               for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -2559,7 +2556,6 @@ namespace gmshddm
             }
             currentInterface = 0;
             currentSubdomain += 1;
-          }
         }
       }
       // wait until we receive the data
@@ -2579,8 +2575,8 @@ namespace gmshddm
         unsigned int currentSubdomain = 0;
         unsigned int currentInterface = 0;
         unsigned int currentField = 0;
-        for(auto idom = 0ULL; idom < size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
+        for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = algebraicHelpers.myDoms[incre];
             for(unsigned j : _topology[idom]) {
               if(mpi::isItMySubdomain(j)) continue;
               for(auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
@@ -2609,7 +2605,6 @@ namespace gmshddm
             }
             currentInterface = 0;
             currentSubdomain += 1;
-          }
         }
       }
       // wait until we receive the data
@@ -2841,10 +2836,8 @@ namespace gmshddm
         _gpuBackend->updateFactRHS(algebraicHelpers.Gread);
         PetscLogEventEnd(matmult, 0, 0, 0, 0);
       } else {
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) {
-          continue;
-        }
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
           PetscLogEventBegin(offsetDomain, 0, 0, 0, 0);
           auto [shift, endIdx] = _offsets[idom];
           PetscLogEventEnd(offsetDomain, 0, 0, 0, 0);
@@ -2966,10 +2959,8 @@ namespace gmshddm
         PetscCall(MatDenseGetArray(algebraicHelpers.GMatBuffer, &petscArray));
       }
 
-      for(unsigned idom = 0; idom < size(); ++idom) {
-        if(!mpi::isItMySubdomain(idom)) {
-          continue;
-        }
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
 
         auto [shift, endIdx] = _offsets[idom];
         size_t domGSize = endIdx - shift;
@@ -3137,12 +3128,11 @@ namespace gmshddm
         }
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
     } else {
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic);
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
       }
     }
     }
@@ -3152,8 +3142,8 @@ namespace gmshddm
     {
       std::vector<unsigned long long> interfaceSizesOnThisRank;
 
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
           gmshfem::msg::info << " - Subdomain " << idom << ":" << gmshfem::msg::endl;
           unsigned long long totalInterfaceSize = 0;
             std::map< unsigned int, unsigned long long > interfaceSize;
@@ -3175,7 +3165,6 @@ namespace gmshddm
           for (auto& pair: interfaceSize) {
             gmshfem::msg::info << "   · Interface 'g(" << idom << ", " << pair.first << ")' size: " << pair.second << " dofs" << gmshfem::msg::endl;
           }
-        }
       }
 
       unsigned long long maxInterfaceSize = *std::max_element(interfaceSizesOnThisRank.begin(), interfaceSizesOnThisRank.end());
@@ -3211,8 +3200,8 @@ namespace gmshddm
         std::cout << "Assembled all volumes." << std::endl;
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
-      for(auto idom = 0ULL; idom < size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
           gmshfem::msg::info << " - Assembling " << _volume[idom]->name() << gmshfem::msg::endl;
           _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
           _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
@@ -3222,7 +3211,6 @@ namespace gmshddm
           if(gmshddm::common::Options::instance()->memory) {
             gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
           }
-        }
       }
     }
     }
@@ -3395,8 +3383,8 @@ namespace gmshddm
     template< class T_Scalar >
     void Formulation< T_Scalar >::_toggleAlgebraicSourceTerms(bool enable)
     {
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
           for (auto termPtr : *_volume[idom]) {
             if (_algebraicArtificialSourceTerms.count(termPtr->tag())) {
               if (enable) {
@@ -3418,7 +3406,6 @@ namespace gmshddm
               }
             }
           }
-        }
       }
     }
 
@@ -3426,8 +3413,8 @@ namespace gmshddm
     unsigned int Formulation< T_Scalar >::_getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const
     {
       unsigned shift = 0;
-      for (unsigned idom = 0; idom < size(); ++idom) {
-        if (mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = algebraicHelpers.myDoms[incre];
           for (auto itField = _interfaceFields.begin(); itField != _interfaceFields.end(); ++itField) {
             for (unsigned jj : _topology[idom]) {
               if (itField->first == field && i == idom && j == jj) {
@@ -3438,7 +3425,6 @@ namespace gmshddm
               }
             }
           }
-        }
       }
       return shift;
     }
@@ -4280,23 +4266,21 @@ namespace gmshddm
 
       // SolveVolumePDE
       PetscLogEventBegin(assembly, 0, 0, 0, 0);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           formulation->_volume[idom]->setRHSToZero();
           formulation->_volume[idom]->assemble(); // RHS udated here ???
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
       }
       PetscLogEventEnd(assembly, 0, 0, 0, 0);
 
       PetscLogEventBegin(solve, 0, 0, 0, 0);
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           formulation->_volume[idom]->solve(true);
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
       }
       PetscLogEventEnd(solve, 0, 0, 0, 0);
 
@@ -4304,8 +4288,8 @@ namespace gmshddm
 
       PetscLogEventBegin(communication, 0, 0, 0, 0);
       gmshfem::algebra::Vector< T_Scalar > g_local;
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
 
           for(auto itField = formulation->_interfaceFields.begin(); itField != formulation->_interfaceFields.end(); ++itField) {
             for(unsigned int j : itField->first->neighbors(idom)) {
@@ -4318,7 +4302,6 @@ namespace gmshddm
               g_local.concatenate(g_ij);
             }
           }
-        }
       }
       VecCopy(g_local.getPetsc(), Y); // Y updated -> what is g_local ?
 
@@ -4382,8 +4365,8 @@ namespace gmshddm
         formulation->_gpuBackend->solve();
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
-      for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-        if(mpi::isItMySubdomain(idom)) {
+      for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+        unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           //auto volumeRHS = localRHSs[idom];
             auto volumeRHS = formulation->algebraicHelpers.outgoingGVolume.at(idom);
@@ -4393,7 +4376,6 @@ namespace gmshddm
           sols[idom] = volumeRHS;
             
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
-        }
       }
       }
 
@@ -4417,11 +4399,10 @@ namespace gmshddm
           VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
           VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatter, formulation->algebraicHelpers.superOutgoingGVolume, Y, INSERT_VALUES, SCATTER_FORWARD);
         } else {
-        for(auto idom = 0ULL; idom < formulation->size(); ++idom) {
-          if(mpi::isItMySubdomain(idom)) {
+        for(unsigned long incre = 0; incre < formulation->algebraicHelpers.myDoms.size(); ++incre) {
+          unsigned long idom = formulation->algebraicHelpers.myDoms[incre];
           VecScatterBegin(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
           VecScatterEnd(formulation->algebraicHelpers.fromVolumeToInterfaceScatters[idom], sols[idom], local, INSERT_VALUES, SCATTER_FORWARD);
-        }
       }
       }
       } else { // Should just allocate Gread and Y on the same memory space imo
