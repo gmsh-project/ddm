@@ -1045,7 +1045,7 @@ namespace gmshddm
         s_prePhase("dof exchange", t0);
 
         // Generate the EdgeTags and FaceTags vectors
-        constexpr bool assumeMatchingTags = false;
+        constexpr bool assumeMatchingTags = true;
         std::vector< std::vector< std::vector< std::vector< unsigned long long > > > > edgeTags, edgeTagsNeighbor, faceTags, faceTagsNeighbor;
         
         // Generate the interface mapping
