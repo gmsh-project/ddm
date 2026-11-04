@@ -10,6 +10,7 @@
 #include "InterfaceField.h"
 #include "SubdomainCompoundField.h"
 #include "SubdomainField.h"
+#include "TwoLevelPreconditioner.h"
 
 #include <gmshfem/Formulation.h>
 #include <unordered_map>
@@ -39,6 +40,10 @@ namespace gmshddm
 
   namespace problem
   {
+    
+    // Forward declaration for custom RHS.
+    template< typename T_Scalar >
+    class FormulationMultiFieldPetsc;
 
     template< class T_Scalar >
     int MatVectProductA(Mat A, Vec X, Vec Y);
@@ -58,6 +63,10 @@ namespace gmshddm
     int MatMatProductA(Mat A, Mat X, Mat Y);
     template< class T_Scalar >
     int MatMatProductI_A(Mat A, Mat X, Mat Y);
+    template< class T_Scalar >
+    int ScatterMatVecProduct(Mat S, Vec x, Vec y);
+    template< class T_Scalar >
+    int ScatterMatMatProduct(Mat S, Mat X, Mat Y);
 
     template< class T_Scalar >
     class AbstractIterativeSolver;
@@ -92,6 +101,14 @@ namespace gmshddm
       std::set< unsigned int > _physicalSourceTerms;
       std::set< unsigned int > _artificialSourceTerms;
       std::set< unsigned int > _algebraicArtificialSourceTerms;
+      using RhsPreSolveCallback = std::function<void(unsigned idom, unsigned numRHS, Mat b)>;
+
+      // Ordered collection of callbacks invoked per subdomain in
+      // _solveAllVolumeAndExtractRhs, right after RHS columns are assembled
+      // into Mat b but before KSPMatSolve. Each receives (idom, numRHS, b)
+      // and may modify b in-place. Callbacks execute in registration order.
+      std::vector<RhsPreSolveCallback> _rhsPreSolveCallbacks;
+
 
       struct {
         std::unordered_map< unsigned, Vec > incomingGVolume;
@@ -100,7 +117,7 @@ namespace gmshddm
         // For multi RHS
         std::unordered_map< unsigned, Mat > incomingGVolumeMat;
         std::unordered_map< unsigned, Mat > outgoingGVolumeMat;
-        unsigned rhsCapacity = 1;
+        unsigned rhsCapacity = 0;
         unsigned numRhs = 1; // Max over all subdomains, computed in assemble()
 
         unsigned localGsize = 0; // Local size of a global G vector (sum over owned subs)
@@ -113,10 +130,6 @@ namespace gmshddm
 
         VecScatter fromVolumeToInterfaceScatter;
 
-        // For each (field, i, j) we need to map the values of g_ji to the volume dofs of g_ij
-        // For each subdomain (i) we have a map from (field, j) to the local dofs of g_ij
-        using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
-        std::vector< std::map<jgPair, std::vector<unsigned long long>> > g_ijIndices;
         std::map<field::InterfaceFieldInterface< T_Scalar > *, unsigned> fieldInterfaceIndices;
 
         VecScatter globalInterfaceScatter = nullptr;
@@ -127,7 +140,14 @@ namespace gmshddm
 
         Vec superOutgoingGVolume = nullptr;
 
-        // Custom KSP instead of gmshFEM, to customiez subdomain solver
+        // Swap operator: MatShell wrapping globalInterfaceScatter, maps g_ij -> g_ji
+        Mat swapOperator = nullptr;
+        // Scatter operator: MatShell wrapping RHS assembly + solve + vol-to-iface
+        Mat scatterOperator = nullptr;
+        // Iteration operator: A = scatter ∘ swap
+        Mat iterationOperator = nullptr;
+
+        // Custom KSP instead of gmshFEM, to customize the subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
 
         std::map<unsigned, IS> interfaceIndices;
@@ -137,6 +157,13 @@ namespace gmshddm
 
         // Only used for //ised loops but could be used instead of isItMySubDomain actually ?
         std::vector< unsigned > myDoms;
+
+        // Cached volume indices for KSP reuse (avoid recomputing every call)
+        std::unordered_map< unsigned, std::vector<PetscInt> > cachedVolumeIndices;
+
+        // Strided SF cache for fromVolumeToInterfaceScatters (multi-RHS optimization)
+        std::unordered_map< unsigned, VecScatter > stridedVolToIfaceScatters;
+        unsigned cachedVolToIfaceNumRhs = 0;
 
       } algebraicHelpers;
 
@@ -154,6 +181,10 @@ namespace gmshddm
       std::unordered_map< unsigned long long, gmshfem::algebra::MatrixCRS<T_Scalar> > _mats;
       std::unordered_map< unsigned long long, Mat > _matsPetsc;
 
+      // Optional coarse space for the two-level solve (borrowed; set via setCoarseSpace).
+      Mat _coarseSpace = nullptr;
+      TwoLevelCorrection _coarseCorrection = TwoLevelCorrection::FineThenCoarse;
+
      protected:
       void _runIterationOperations(const unsigned int iteration, const gmshfem::scalar::Precision< T_Scalar > rnorm);
       std::vector< gmshfem::scalar::Precision< T_Scalar > > _blockResidual; // Multi RHS : one norm per iteration for the whole block
@@ -161,9 +192,14 @@ namespace gmshddm
       void _fillG(const T_Scalar *array);
       void _fromPetscToInterfaceFields(Vec g);
       void _buildEdgeAndFaceTagsMap();
+      field::InterfaceFieldInterface< T_Scalar > *_reverseField(field::InterfaceFieldInterface< T_Scalar > *fwd) const;
 
       PetscErrorCode _fromPetscToAlgebraicRHS(Vec g);
       PetscErrorCode _fromPetscToAlgebraicMultiRHS(Mat g);
+      PetscErrorCode _applyRhsMatrices(Mat swappedG);
+      PetscErrorCode _scatterMultiRHS(Mat swappedG, Mat Y);
+      PetscErrorCode _scatterSingleRHS(Vec x, Vec y);
+      PetscErrorCode _invalidateGMatBuffer(PetscInt ncols); // Invalidate GMatBuffer if it cannot hold ncols columns (for multi-RHS), otherwise do nothing
       PetscErrorCode _checkRhsCapacity(const unsigned int capacity);
       void _offsetOfDomain();
       bool _isAlgebraic() const;
@@ -172,17 +208,24 @@ namespace gmshddm
       void _infoNumberOfDofs() const;
       void _assembleAllVolume();
       PetscErrorCode _solveAllVolumeAndExtractRhs();
+ 
 
       void _activateBilinear (const unsigned long long idom);
       void _deactivateBilinear (const unsigned long long idom);
 
       void _toggleAlgebraicSourceTerms(bool enable);
-      unsigned int _getShift(const field::InterfaceFieldInterface< T_Scalar > *field, const unsigned i, const unsigned j) const;
       void _preproAlgebraic();
-      void _setupG_ijIndices();
+      using jgPair = std::pair<unsigned, field::InterfaceFieldInterface< T_Scalar > *>;
+      using G_ijIndicesMap = std::vector< std::map<jgPair, std::vector<unsigned long long>> >;
+      G_ijIndicesMap _setupG_ijIndices();
       PetscErrorCode _setupGlobalInterfaceScatter();
+      PetscErrorCode _buildSwapOperator();
+      PetscErrorCode _buildScatterOperator();
+      PetscErrorCode _buildIterationOperator();
       PetscErrorCode _setupSubdomainKSP();
       PetscErrorCode _clearSubdomainKSP();
+      PetscErrorCode _rebuildStridedVolToIfaceScatters(unsigned numRhs);
+      PetscErrorCode _stridedVolToIfaceExtract(unsigned numRhs, const std::unordered_map< unsigned int, Mat > &volumeSols, Mat B);
 
      public:
       Formulation(const std::string &name, const std::vector< std::vector< unsigned int > > &topology);
@@ -229,6 +272,38 @@ namespace gmshddm
 
       void setSolutionIntoInterfaceFields(const std::vector< T_Scalar > &solution);
 
+      PetscErrorCode createBatchedInterfaceMatrix(size_t numRHS, Mat* out);
+      PetscErrorCode solveAllVolumeAndExtractRhsAPI(const FormulationMultiFieldPetsc<T_Scalar> &customRHS, Mat outputInterfaceRHS);
+      PetscErrorCode computeBatchFinalSolutionAPI(const FormulationMultiFieldPetsc<T_Scalar> &customRHS, FormulationMultiFieldPetsc<T_Scalar> &outputVolumeSol, Mat gSolved);
+      size_t getLocalGSize() const {
+        return this->algebraicHelpers.localGsize;
+      }
+      Mat getSwapOperator() const {
+        return this->algebraicHelpers.swapOperator;
+      }
+      Mat getScatterOperator() const {
+        return this->algebraicHelpers.scatterOperator;
+      }
+      Mat getIterationOperator() const {
+        return this->algebraicHelpers.iterationOperator;
+      }
+      /// Provide a coarse space (dense m x nc Mat, e.g. from ContextDtNCRS) to enable a
+      /// two-level correction in the next string-based solve("gmres", ...).
+      /// Borrowed pointer: it must remain valid until solve() returns. Pass nullptr to disable.
+      void setCoarseSpace(
+          Mat coarseSpace,
+          TwoLevelCorrection correction = TwoLevelCorrection::FineThenCoarse) {
+        _coarseSpace = coarseSpace;
+        _coarseCorrection = correction;
+      }
+      void forceUpdateMatricesInSubdomainSolvers(double* assemblyTime, double* kspSetupTime);
+
+      void addRhsPreSolveCallback(RhsPreSolveCallback cb) {
+        _rhsPreSolveCallbacks.push_back(std::move(cb));
+      }
+      void clearRhsPreSolveCallbacks() {
+        _rhsPreSolveCallbacks.clear();
+      }
 
       unsigned int numberOfIterations() const;
 
@@ -241,6 +316,8 @@ namespace gmshddm
       friend int MatVectProductImpl< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
       friend int MatVectProductImplAlgebraic< T_Scalar >(Mat A, Vec X, Vec Y, bool IA);
       friend int MatMatProductImpl< T_Scalar >(Mat A, Mat X, Mat Y, bool IA);
+      friend int ScatterMatVecProduct< T_Scalar >(Mat S, Vec x, Vec y);
+      friend int ScatterMatMatProduct< T_Scalar >(Mat S, Mat X, Mat Y);
 
 
       // T_Scalar, PetscScalar, T_Interger

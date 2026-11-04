@@ -10,6 +10,7 @@
 #cmakedefine HAVE_GMSHFEM
 #cmakedefine HAVE_OPENMP
 #cmakedefine HAVE_PETSC
+#cmakedefine HAVE_SLEPC
 #cmakedefine HAVE_MPI
 #cmakedefine HAVE_MAGMA
 #cmakedefine HAVE_ROCM

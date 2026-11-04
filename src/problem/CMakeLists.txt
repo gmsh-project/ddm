@@ -8,6 +8,10 @@ set(SRC
   KSPGPUGMRES.cpp
   Solvers.cpp
   SparseMatrixHelpers.cpp
+  FormulationAPI.cpp
+  ContextDtNCRS.cpp
+  SwapOperator.cpp
+  TwoLevelPreconditioner.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

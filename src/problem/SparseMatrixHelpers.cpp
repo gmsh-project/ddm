@@ -113,7 +113,53 @@ namespace gmshddm
     template RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     
     #define USE_FULL_LU_ON_FIELDSPLIT
-    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, KSP* out, size_t& outMegaByte)
+
+    namespace {
+      PetscErrorCode exportMatrixMarket(Mat mat, const char *label)
+      {
+        PetscFunctionBeginUser;
+        char filename[128];
+        snprintf(filename, sizeof(filename), "failed_factorization_%s.mtx", label);
+        for(char *p = filename; *p; ++p)
+          if(*p == ' ') *p = '_';
+        PetscViewer viewer;
+        PetscCall(PetscViewerASCIIOpen(PETSC_COMM_SELF, filename, &viewer));
+        PetscCall(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATRIXMARKET));
+        PetscCall(MatView(mat, viewer));
+        PetscCall(PetscViewerPopFormat(viewer));
+        PetscCall(PetscViewerDestroy(&viewer));
+        PetscFunctionReturn(0);
+      }
+
+      PetscErrorCode checkMumpsFactorization(Mat F, Mat origMat, const char *label)
+      {
+        PetscFunctionBeginUser;
+
+        MatFactorError ferr;
+        PetscCall(MatFactorGetError(F, &ferr));
+        if(ferr != MAT_FACTOR_NOERROR) {
+          PetscCall(exportMatrixMarket(origMat, label));
+          SETERRQ(PETSC_COMM_SELF, PETSC_ERR_LIB,
+                  "MUMPS factorization failed (%s): MatFactorError = %d (matrix exported to .mtx)",
+                  label, (int)ferr);
+        }
+
+        PetscInt infog1 = 0;
+        PetscCall(MatMumpsGetInfog(F, 1, &infog1));
+        if(infog1 < 0) {
+          PetscInt infog2 = 0;
+          PetscCall(MatMumpsGetInfog(F, 2, &infog2));
+          PetscCall(exportMatrixMarket(origMat, label));
+          SETERRQ(PETSC_COMM_SELF, PETSC_ERR_LIB,
+                  "MUMPS factorization failed (%s): INFOG(1) = %d, INFOG(2) = %d (matrix exported to .mtx)",
+                  label, (int)infog1, (int)infog2);
+        }
+
+        PetscFunctionReturn(0);
+      }
+    } // anonymous namespace
+
+    PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector< PetscInt > &volumeIndices, KSP* out, size_t& outMegaByte, size_t idom)
     {
       PetscFunctionBeginUser;
 
@@ -130,16 +176,30 @@ namespace gmshddm
 
       PetscCall(KSPAppendOptionsPrefix(ksp, "ddm_sub_"));
       PetscCall(KSPSetReusePreconditioner(ksp, PETSC_TRUE));
-      if (gmshddm::mpi::getMPIRank() == 0)
-        PetscCall(KSPSetFromOptions(ksp));
+      PetscCall(KSPSetFromOptions(ksp));
       PC pc;
       PetscCall(KSPGetPC(ksp, &pc));
+      {
+        PetscReal norm;
+        PetscCall(MatNorm(volumeProblem, NORM_FROBENIUS, &norm));
+        if(PetscIsNanReal(norm) || PetscIsInfReal(norm)) {
+          char nanLabel[64];
+          snprintf(nanLabel, sizeof(nanLabel), "nan_dom%zu", idom);
+          PetscCall(exportMatrixMarket(volumeProblem, nanLabel));
+          SETERRQ(PETSC_COMM_SELF, PETSC_ERR_FP,
+                  "Subdomain matrix %zu contains NaN/Inf (norm = %g, exported to .mtx)", idom, (double)norm);
+        }
+      }
       if(mode == "lu") {
         PetscCall(PCSetType(pc, PCLU));
         PetscCall(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
         PetscCall(KSPSetUp(ksp));
+        PetscCall(PCSetUp(pc));
         Mat F;
         PetscCall(PCFactorGetMatrix(pc, &F));
+        char luLabel[64];
+        snprintf(luLabel, sizeof(luLabel), "lu_dom%zu", idom);
+        PetscCall(checkMumpsFactorization(F, volumeProblem, luLabel));
         PetscInt ival = 0;
         PetscCall(MatMumpsGetInfo(F, 16, &ival));
         outMegaByte = ival;
@@ -167,6 +227,16 @@ namespace gmshddm
           PetscCall(KSPSetTolerances(subksp[i], 1e-6, PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
           PetscCall(KSPSetFromOptions(subksp[i]));
           PetscCall(KSPSetUp(subksp[i]));
+          PetscCall(PCSetUp(subpc));
+          {
+            Mat Fi;
+            PetscCall(PCFactorGetMatrix(subpc, &Fi));
+            char label[64];
+            snprintf(label, sizeof(label), "split_block_%d_dom%zu", (int)i, idom);
+            Mat subMat;
+            PetscCall(KSPGetOperators(subksp[i], &subMat, NULL));
+            PetscCall(checkMumpsFactorization(Fi, subMat, label));
+          }
         }
         PC pc0;
         PetscCall(KSPGetPC(subksp[0], &pc0));

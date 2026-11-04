@@ -8,8 +8,10 @@
 
 #include "Formulation.h"
 #include "MPIInterface.h"
+#include "TwoLevelPreconditioner.h"
 #include "resources.h"
 
+#include <algorithm>
 #include <gmshfem/Message.h>
 
 #include <regex>
@@ -126,9 +128,21 @@ namespace gmshddm
       }
       KSPSetTolerances(ksp, relTol, PETSC_DEFAULT, PETSC_DEFAULT, maxIter);
       KSPGetPC(ksp, &pc);
-      PCSetType(pc, PCNONE);
+      if(_coarseSpace) {
+        gmshfem::msg::info << "Using two-level "
+                           << twoLevelCorrectionName(_coarseCorrection)
+                           << gmshfem::msg::endl;
+        buildTwoLevelPC(pc, A, _coarseSpace, _coarseCorrection);
+      }
+      else {
+        PCSetType(pc, PCNONE);
+      }
       if(solverBase == "gmres") {
-        //KSPGMRESSetRestart(ksp, 500); -> Do it with the command line ?
+        // KSPSetFromOptions already ran above: an unconditional restart would override the command line
+        PetscBool hasRestart = PETSC_FALSE;
+        PetscOptionsHasName(nullptr, nullptr, "-ksp_gmres_restart", &hasRestart);
+        // Capped: the Hessenberg is allocated upfront in restart^2, and some tutorials pass maxIter = 1e6
+        if(!hasRestart) KSPGMRESSetRestart(ksp, std::min(maxIter, 1000));
         if(solverMod.count("mgs")) {
           KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
           gmshfem::msg::info << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;

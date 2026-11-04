@@ -1,4 +1,5 @@
 set(TUTOS
+  helmholtz/concentric_circles_dtn_cs
   helmholtz/waveguide
   maxwell/waveguide
 )
