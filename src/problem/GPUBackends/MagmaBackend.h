@@ -98,6 +98,8 @@ namespace gmshddm
         int _MPI_RANK;
         size_t _requiredMemory = 0;
 
+        void solveLocal();
+
         #ifdef HAVE_MAGMA
         magma_queue_t _queue;
         // h_A -> Matrix of the systems
@@ -116,7 +118,6 @@ namespace gmshddm
         magma_int_t *_d_a = NULL, *_d_b = NULL, *_d_ones = NULL; // _d_ones : unit increments of the gemv
         magma_int_t *_d_lda = NULL, *_d_ldb = NULL; // leading dimensions of C (a) and of L, M (b)
         Magma_Scalar **_dD_array = NULL, **_dL_array = NULL, **_dXb_array = NULL;
-        void solveLocal();
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_dX_array = NULL;
 

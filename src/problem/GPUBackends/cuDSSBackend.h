@@ -89,6 +89,8 @@ namespace gmshddm
         bool _hybridMemoryMode = false;
         long long _hybridDeviceLimitBytes = -1; // < 0 : let cuDSS use its internal heuristic
 
+        void blockSolve();
+
         #ifdef HAVE_CUDSS
         cudssHandle_t _cudssHandle;
         cudaStream_t _stream;
@@ -115,7 +117,6 @@ namespace gmshddm
         Vec _TallVec = nullptr;
         void * _batch_t_values_d = nullptr;
         bool _lProductReady = false;
-        void blockSolve();
 
         // pointers arrays are like _dA_array in magma
         // pointer 0 is used to store the contiguous data 
