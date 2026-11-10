@@ -89,6 +89,8 @@ namespace gmshddm
         gmshfem::common::BinaryCL *binaryCL = nullptr;
         binaryCL = new gmshfem::common::BinaryCL("affinity", "Choose the process/subdomain affinity (1:ABCABC type, 2:AABBCC type)", false, true, gmshfem::common::CommandLine::Parameter::Type::Integer, affinity);
         argsManager->insert(binaryCL);
+        binaryCL = new gmshfem::common::BinaryCL("dofPoolSize", "Set the number of dofs allocated at once by each subdomain/interface field (default: estimated from the mesh of each field)", false, true, gmshfem::common::CommandLine::Parameter::Type::Integer, [](gmshfem::common::ArgsManager *argsManager, const gmshfem::common::CommandLine::Parameter &parameters) { if(parameters.i > 0) gmshddm::common::Options::instance()->dofPoolSize = parameters.i; });
+        argsManager->insert(binaryCL);
 
         _gmshFem->finalizeInit(argc, argv);
       }

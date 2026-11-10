@@ -5,6 +5,8 @@
 
 #include "InterfaceField.h"
 
+#include "Options.h"
+
 #include <gmshfem/Exception.h>
 
 #include <gmsh.h>
@@ -29,14 +31,9 @@ namespace gmshddm
       _fields.resize(domains.numberOfSubdomains());
       std::vector<int> elementTypes;
       gmsh::model::mesh::getElementTypes(elementTypes);
-#ifdef DDMGPU
-#ifdef HAVE_OPENMP
-//#pragma omp parallel for // Causes issues when used with MPI -> Should be investigated further
-#endif
-#endif
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree, "", GMSHFEM_DOF_MEMORY_POOL_SIZE, elementTypes);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree, "", common::dofPoolSize(it->second, degree), elementTypes);
         }
       }
     }
@@ -50,7 +47,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i]/*, 128*/);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i], "", common::dofPoolSize(it->second, degree[i]));
         }
       }
     }
@@ -64,7 +61,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first]/*, 128*/);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first], "", common::dofPoolSize(it->second, degree[i][it->first]));
         }
       }
     }

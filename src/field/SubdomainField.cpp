@@ -5,6 +5,8 @@
 
 #include "SubdomainField.h"
 
+#include "Options.h"
+
 #include <gmshfem/Exception.h>
 #include <gmshfem/Post.h>
 #include <gmshfem/SaveFunction.h>
@@ -33,25 +35,21 @@ namespace gmshddm
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     ParrallelFieldManager< T_Scalar, T_Form >::ParrallelFieldManager(unsigned int numOfFields, std::string name, const domain::Subdomain &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) {
-#ifdef DDMGPU
       _useVector = false;
       void *raw_memory = operator new[](numOfFields * sizeof(gmshfem::field::Field< T_Scalar, T_Form >));
       _fieldArray = static_cast<gmshfem::field::Field< T_Scalar, T_Form > *>(raw_memory);
       _numOfFields = numOfFields;
       std::vector<int> elementTypes;
       gmsh::model::mesh::getElementTypes(elementTypes);
+      // estimated before the parallel loop: it calls gmsh
+      std::vector< unsigned int > poolSizes(_numOfFields);
+      for(size_t i = 0; i < _numOfFields; ++i) {
+        poolSizes[i] = common::dofPoolSize(domains(i), degree);
+      }
 #pragma omp parallel for
       for(size_t i = 0; i < _numOfFields; ++i) {
-        new (&_fieldArray[i]) gmshfem::field::Field< T_Scalar, T_Form >(name + "_" + std::to_string(i), domains(i), type, degree, "", GMSHFEM_DOF_MEMORY_POOL_SIZE, elementTypes);
+        new (&_fieldArray[i]) gmshfem::field::Field< T_Scalar, T_Form >(name + "_" + std::to_string(i), domains(i), type, degree, "", poolSizes[i], elementTypes);
       }
-#else
-      _useVector = true;
-      _numOfFields = numOfFields;
-      _fields.reserve(domains.numberOfSubdomains());
-      for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
-        _fields.emplace_back(name + "_" + std::to_string(i), domains(i), type, degree);
-      }
-#endif
 
     }
 
@@ -321,6 +319,10 @@ namespace gmshddm
           for(const auto &block : blocks[increm]) {
             // evaluate only grows its output, never shrinks it: a reused vector would keep stale values
             Values blockValues;
+// gmshfem collectif (barrier, single) : une equipe de 1 isole ce sous-domaine de la boucle externe
+#ifdef HAVE_OPENMP
+#pragma omp parallel num_threads(1)
+#endif
             _function.evaluate(blockValues, block.coord, block.nodesCoord, block.elementType, block.entity);
             valuesPerField[increm].insert(valuesPerField[increm].end(), blockValues.begin(), blockValues.begin() + block.coord.size() / 3);
           }
@@ -404,6 +406,10 @@ namespace gmshddm
             gmsh::model::mesh::preallocateElementsByType(elementTypes[typeIndex], true, false, gmshElementsTags, gmshNodesTags, itEntity->second);
   
             gmsh::model::mesh::getElementsByType(elementTypes[typeIndex], gmshElementsTags, gmshNodesTags, itEntity->second);
+// gmshfem collectif (barrier, single) : une equipe de 1 isole ce sous-domaine de la boucle externe
+#ifdef HAVE_OPENMP
+#pragma omp parallel num_threads(1)
+#endif
             _function.evaluate(values, coord, nodesCoord, elementTypes[typeIndex], *itEntity);
             valuesMap[i].insert(valuesMap[i].end(), values.begin(), values.end());
             gmshElementsTagsMap[i].insert(gmshElementsTagsMap[i].end(), gmshElementsTags.begin(), gmshElementsTags.end());
