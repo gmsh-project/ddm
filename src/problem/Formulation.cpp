@@ -72,6 +72,24 @@ namespace {
     return static_cast< int >(raw <= tagUB ? raw : raw % (tagUB + 1ULL));
   }
 
+  // GPU backends run one thread per subdomain: inside, gmshfem must stay serial (its nested teams would only spin).
+  // Restored on exit, so that user calls to gmshfem keep their threads.
+  class FemSerialScope
+  {
+   public:
+    explicit FemSerialScope(const bool serial) :
+      _saved(gmshfem::common::Options::instance()->maxThreads)
+    {
+      if(serial) gmshfem::common::Options::instance()->maxThreads = 1;
+    }
+    ~FemSerialScope() { gmshfem::common::Options::instance()->maxThreads = _saved; }
+    FemSerialScope(const FemSerialScope &) = delete;
+    FemSerialScope &operator=(const FemSerialScope &) = delete;
+
+   private:
+    const unsigned int _saved;
+  };
+
   // Every interface (i, j) of an owned subdomain i must be declared back as (j, i) by the owner of j,
   // otherwise the interface Irecv/Send of pre() have no match and the ranks deadlock (e.g. when the
   // mesh loaded on a rank does not contain the subdomains that mpi::isItMySubdomain gives it).
@@ -1004,20 +1022,16 @@ namespace gmshddm
 
       MPI_Barrier(MPI_COMM_WORLD);
 
-      // If magma -> we suppose that we have lots of small domains -> //ise on the whole set of domains instead of per domains
-      // If sparse -> We suppose that we have a few big domains -> //ise per domain
-      if(_gpuBackendType != gmshddm::problem::GPUBackendType::CUDSS && _gpuBackendType != gmshddm::problem::GPUBackendType::NONE) {
-        gmshfem::common::Options::instance()->maxThreads = 1;
-        //omp_set_max_active_levels(2);
-      } else {
+      // CPU path: the subdomains are treated one by one, gmshfem threads inside each of them
+      if(_gpuBackendType == gmshddm::problem::GPUBackendType::NONE) {
 #ifdef HAVE_OPENMP
         gmshfem::common::Options::instance()->maxThreads = omp_get_max_threads();
         std::cout << "Using " << gmshfem::common::Options::instance()->maxThreads << " threads for DDM pre-processing." << std::endl;
 #else
         gmshfem::common::Options::instance()->maxThreads = 1;
 #endif
-        //omp_set_max_active_levels(2);
       }
+      const FemSerialScope femSerial(_gpuBackendType != gmshddm::problem::GPUBackendType::NONE);
 
       gmshfem::common::Timer time;
       time.tick();
@@ -1384,6 +1398,7 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::assemble()
     {
+      const FemSerialScope femSerial(_gpuBackendType != gmshddm::problem::GPUBackendType::NONE);
       gmshfem::common::Timer time;
       time.tick();
 
@@ -1549,6 +1564,7 @@ namespace gmshddm
     template< class T_Scalar >
     gmshfem::common::Timer Formulation< T_Scalar >::solve(AbstractIterativeSolver<T_Scalar>& solver, const double tolerance, const int iterMax, const bool sameMatrixWithArtificialAndPhysicalSources, const bool skipFinalSolutionComputation)
     {
+      const FemSerialScope femSerial(_gpuBackendType != gmshddm::problem::GPUBackendType::NONE);
       // sameMatrixWithArtificialAndPhysicalSources could be automatically set
       // to true if bilinear terms of volume formulations do not use the
       // physical/artificial commutator and if there are no non-homogeneous
@@ -1655,6 +1671,10 @@ namespace gmshddm
             _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
             
             // Reassemble but on a system basis ?
+// gmshfem collectif (barrier, single) : une equipe de 1 isole ce sous-domaine de la boucle externe
+#ifdef HAVE_OPENMP
+#pragma omp parallel num_threads(1)
+#endif
             if(sameMatrixWithArtificialAndPhysicalSources) {
               _deactivateBilinear(idom); // Hope this doens't break anything when //sed
             //_volume[idom]->removeSystem();
@@ -3623,6 +3643,10 @@ namespace gmshddm
 #endif
       for(unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
+// gmshfem collectif (barrier, single) : une equipe de 1 isole ce sous-domaine de la boucle externe
+#ifdef HAVE_OPENMP
+#pragma omp parallel num_threads(1)
+#endif
         _volume[idom]->pre(gmshfem::problem::DofsSort::Algorithm::Lexicographic, _entitiesHolder);
         }
       gmshfem::common::Options::instance()->verbose = outerVerbosity;
@@ -3698,6 +3722,10 @@ namespace gmshddm
           auto idom = algebraicHelpers.myDoms[incre];
             _volume[idom]->setAttribute("ddm::physicalCommutator", _physicalCommutator);
             _volume[idom]->setAttribute("ddm::artificialCommutator", _artificialCommutator);
+// gmshfem collectif (barrier, single) : une equipe de 1 isole ce sous-domaine de la boucle externe
+#ifdef HAVE_OPENMP
+#pragma omp parallel num_threads(1)
+#endif
             _volume[idom]->assemble();
           _volume[idom]->clearWorkspace();
           }
