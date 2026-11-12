@@ -714,6 +714,13 @@ namespace gmshddm
         throw gmshfem::common::Exception("cuDSSBackend::scatterToInterface : Y local block is " + std::to_string(mloc) + " x " + std::to_string(ncols) + " (lda " + std::to_string(lda) + "), expected " + std::to_string(_localGsize) + " x " + std::to_string(_numRhs));
       }
 
+      auto logPath = [this](int path, uintptr_t x, uintptr_t y) {
+        if (path == _scatterPath) return;
+        _scatterPath = path;
+        static const char *names[] = {"VecScatter (targets not in order)", "device gather", "VecScatter (arrays not 16-byte aligned)"};
+        gmshfem::msg::info << "cuDSSBackend::scatterToInterface : " << names[path] << ", X % 16 = " << (x % 16) << ", Y % 16 = " << (y % 16) << gmshfem::msg::endl;
+      };
+      (void)logPath;
       #ifdef USE_CUDA
       // In this case we can sometime do a gather instead of a scatter, since the destination values are a subset of the values in the source vector
       // and more importantly, follow the same order.
@@ -740,6 +747,7 @@ namespace gmshddm
         if (PetscMemTypeDevice(memType)) VecCUDAGetArrayRead(_XallVec, &xArray);
         // cusparseGather needs 16-byte aligned arrays: a single-column Y of the multi-RHS path (-blockSolve) is only 8-byte aligned
         const bool aligned = xArray && reinterpret_cast<uintptr_t>(yArray) % 16 == 0 && reinterpret_cast<uintptr_t>(xArray) % 16 == 0;
+        logPath(aligned ? 1 : 2, reinterpret_cast<uintptr_t>(xArray), reinterpret_cast<uintptr_t>(yArray));
         if (aligned) {
           PetscErrorCode err = gpuGatherVec(xArray, (size_t)_m_total * _numRhs, _dGatherIdx, yArray, (size_t)mloc * ncols);
           VecCUDARestoreArrayRead(_XallVec, &xArray);
@@ -778,6 +786,7 @@ namespace gmshddm
       PetscMemType memType;
       Vec yLocal;
       MatDenseGetArrayAndMemType(Y, &yArray, &memType);
+      if (_gatherMode != 1) logPath(0, 0, reinterpret_cast<uintptr_t>(yArray));
       if (PetscMemTypeDevice(memType)) {
         VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, mloc * ncols, yArray, &yLocal);
       }

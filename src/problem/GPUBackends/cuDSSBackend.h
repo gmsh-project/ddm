@@ -143,6 +143,8 @@ namespace gmshddm
         // Same map as a device gather when the targets are the rows of Y in order : -1 not checked, 0 no, 1 yes
         int _gatherMode = -1;
         int *_dGatherIdx = nullptr;
+        // Path of the last scatterToInterface (0 VecScatter, not identity; 1 gather; 2 VecScatter, unaligned), logged when it changes
+        int _scatterPath = -1;
         Vec _localG = nullptr;
 
         VecScatter _fromPaddedToPetsc;
