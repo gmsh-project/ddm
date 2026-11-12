@@ -2070,6 +2070,27 @@ namespace gmshddm
                                  : (freeMemNow > 0) ? freeMemNow / sizeof(Magma_Scalar) : 0;
           if (freeElems > _BsqrdElems) {
             const size_t streamBudget = (size_t)((double)(freeElems - _BsqrdElems) * vramSafetyFactor);
+            // A batch holds at least one subdomain: a giant one (METIS imbalance at tens of thousands of parts) used to
+            // raise the budget silently and run out of memory minutes later (80M on 12 GPUs, 12/11)
+            if (worstSingle > streamBudget) {
+              auto cost = [&](size_t i) {
+                return batchCost(_ASizes[i] * (size_t)_ASizes[i], _BSizes[i] * (size_t)_BSizes[i], _ASizes[i] * (size_t)_BSizes[i]);
+              };
+              size_t worst = 0;
+              for (size_t i = 1; i < _numMatrices; i++)
+                if (cost(i) > cost(worst)) worst = i;
+              const double toGiB = sizeof(Magma_Scalar) / (1024.0 * 1024.0 * 1024.0);
+              std::ostringstream msg;
+              msg << "rank " << mpi::getMPIRank() << ": the largest subdomain (local " << worst << ", " << _ASizes[worst]
+                  << " volume and " << _BSizes[worst] << " interface unknowns, mean " << _ASize / std::max<size_t>(1, _numMatrices)
+                  << " and " << _BSize / std::max<size_t>(1, _numMatrices) << ") needs " << worstSingle * toGiB
+                  << " GB next to the " << _BsqrdElems * toGiB << " GB complement, with " << (freeElems - _BsqrdElems) * toGiB
+                  << " GB left";
+              if (worstSingle > freeElems - _BsqrdElems)
+                throw gmshfem::common::Exception("MagmaSchurBackend : " + msg.str() + ": it cannot fit while streaming the "
+                  "complement (more GPUs, a better balanced partition, or GMSHDDM_SCHUR_STREAM_COMPLEMENT=0)");
+              std::cout << "WARNING : " << msg.str() << ": its batch eats into the safety margin" << std::endl;
+            }
             budgetElems = std::min(budgetElems, std::max(streamBudget, worstSingle));
           } else {
             budgetElems = worstSingle; // best effort; the complement itself may not fit
