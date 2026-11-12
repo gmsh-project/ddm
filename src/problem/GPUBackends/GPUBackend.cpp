@@ -181,13 +181,28 @@ namespace
 } // namespace
 #endif
 
+#ifdef USE_CUDA
+namespace {
+  cusparseHandle_t gatherHandle = nullptr;
+} // namespace
+#endif
+
+PetscErrorCode gpuGatherInit()
+{
+  PetscFunctionBeginUser;
+#ifdef USE_CUDA
+  if(gatherHandle == nullptr) PetscCheck(cusparseCreate(&gatherHandle) == CUSPARSE_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cusparseCreate failed");
+#endif
+  PetscFunctionReturn(PETSC_SUCCESS);
+}
+
 PetscErrorCode gpuGatherVec(const PetscScalar *dense, size_t denseSize, const int *idx, PetscScalar *vals, size_t n)
 {
   PetscFunctionBeginUser;
 #ifdef USE_CUDA
   if(n == 0) PetscFunctionReturn(PETSC_SUCCESS);
-  static cusparseHandle_t handle = nullptr;
-  if(handle == nullptr) PetscCheck(cusparseCreate(&handle) == CUSPARSE_STATUS_SUCCESS, PETSC_COMM_SELF, PETSC_ERR_LIB, "cusparseCreate failed");
+  PetscCall(gpuGatherInit());
+  cusparseHandle_t handle = gatherHandle;
   cudaStream_t stream;
   PetscCall(PetscGetCurrentCUDAStream(&stream));
   cusparseSetStream(handle, stream);

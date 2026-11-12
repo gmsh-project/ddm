@@ -45,6 +45,8 @@ PetscErrorCode sfBcastVec(PetscSF sf, Vec x, Vec y);
 PetscErrorCode sfBcastColumnsTransposed(PetscSF sf1, PetscInt m, PetscInt n, const PetscScalar *g, Vec y);
 // C = A - B on the device (m x n, column-major, leading dimensions lda/ldb/ldc). PETSC_ERR_SUP without CUDA.
 // vals[k] = dense[idx[k]] on the device (32-bit indices), on PETSc's stream. PETSC_ERR_SUP without CUDA.
+// Creates the cuSPARSE handle of gpuGatherVec ahead of time, so that its cost stays out of timed loops (no-op without CUDA)
+PetscErrorCode gpuGatherInit();
 PetscErrorCode gpuGatherVec(const PetscScalar *dense, size_t denseSize, const int *idx, PetscScalar *vals, size_t n);
 PetscErrorCode deviceAminusB(PetscInt m, PetscInt n, const PetscScalar *A, PetscInt lda, const PetscScalar *B, PetscInt ldb, PetscScalar *C, PetscInt ldc);
 

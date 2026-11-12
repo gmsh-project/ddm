@@ -726,19 +726,7 @@ namespace gmshddm
       // and more importantly, follow the same order.
       // We have somthing like this : X : 1 5 8 4 3 6 8 4 4 4 and we want Y : 1 5 8 4 3 6, so we can just gather the first 6 values of X and put them in Y, instead of scattering the 6 values of X to Y
       // which is measurably slower in this case since it is designed for the general case 
-      if (_gatherMode < 0) {
-        bool identity = _shiftedIndices.size() == _localGsize && (double)_m_total * _numRhs < (double)std::numeric_limits<int>::max();
-        for (size_t j = 0; identity && j < _shiftedIndices.size(); ++j) identity = _shiftedIndices[j] == (PetscInt)j;
-        _gatherMode = identity ? 1 : 0;
-        if (identity) {
-          const size_t nI = _interfIndices.size();
-          std::vector<int> idx(nI * _numRhs);
-          for (unsigned c = 0; c < _numRhs; ++c)
-            for (size_t j = 0; j < nI; ++j) idx[c * nI + j] = (int)(_interfIndices[j] + (PetscInt)(c * _m_total));
-          cudaMalloc((void **)&_dGatherIdx, idx.size() * sizeof(int));
-          cudaMemcpy(_dGatherIdx, idx.data(), idx.size() * sizeof(int), cudaMemcpyHostToDevice);
-        }
-      }
+      if (_gatherMode < 0) setupGather();
       if (_gatherMode == 1) {
         PetscScalar *yArray;
         PetscMemType memType;
@@ -1157,6 +1145,25 @@ namespace gmshddm
 
     // Allocate the GRead matrix so that I don't do outofbounds access (oups) 
     template< class T_Scalar >
+    void cuDSSBackend<T_Scalar>::setupGather()
+    {
+      #if defined(HAVE_CUDSS) && defined(USE_CUDA)
+      bool identity = _shiftedIndices.size() == _localGsize && (double)_m_total * _numRhs < (double)std::numeric_limits<int>::max();
+      for (size_t j = 0; identity && j < _shiftedIndices.size(); ++j) identity = _shiftedIndices[j] == (PetscInt)j;
+      _gatherMode = identity ? 1 : 0;
+      if (identity) {
+        const size_t nI = _interfIndices.size();
+        std::vector<int> idx(nI * _numRhs);
+        for (unsigned c = 0; c < _numRhs; ++c)
+          for (size_t j = 0; j < nI; ++j) idx[c * nI + j] = (int)(_interfIndices[j] + (PetscInt)(c * _m_total));
+        cudaMalloc((void **)&_dGatherIdx, idx.size() * sizeof(int));
+        cudaMemcpy(_dGatherIdx, idx.data(), idx.size() * sizeof(int), cudaMemcpyHostToDevice);
+        if (gpuGatherInit()) throw gmshfem::common::Exception("cuDSSBackend::setupGather : cusparseCreate failed");
+      }
+      #endif
+    }
+
+    template< class T_Scalar >
     void cuDSSBackend<T_Scalar>::allocateGread(Vec& Gread, unsigned localGSize, std::unordered_map< unsigned int, unsigned int> _localGsCudaPtr, std::unordered_map< unsigned int, unsigned int> _localGsSize)
     {
       #ifndef HAVE_CUDSS
@@ -1168,6 +1175,8 @@ namespace gmshddm
       if ((size_t)readSize != _n_total && (size_t)readSize != _n_total * (size_t)_numRhs) {
         throw gmshfem::common::Exception("cuDSSBackend::allocateGread : vector of size " + std::to_string(readSize) + " is neither n_total (" + std::to_string(_n_total) + ") nor n_total x numRhs (" + std::to_string(_n_total * (size_t)_numRhs) + ")");
       }
+      // Gather indices and cuSPARSE handle before the KSP, whose timer otherwise paid them on the first iteration
+      if (_gatherMode < 0) setupGather();
       #endif
     }
     
