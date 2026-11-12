@@ -222,6 +222,11 @@ size_t getUsedGPUMemBytes() {
   return (totalMem > freeMem) ? (totalMem - freeMem) : 0;
 }
 
+// Highest device use seen since the last reset, sampled after each allocation of the preprocessing batches (scatter
+// buffers included): what a batch really needs, compared with the planning (batchCost) in the batch log
+static size_t s_batchPeakUsed = 0;
+static void noteBatchPeak() { s_batchPeakUsed = std::max(s_batchPeakUsed, getUsedGPUMemBytes()); }
+
 #ifdef HAVE_MAGMA
 // Clear any previous GPU error state. This is useful before a sequence of GPU calls to ensure that any error reported afterward is from the intended operation.
 static inline void magmaClearGpuError()
@@ -290,8 +295,11 @@ static double scatterPairsToDevice(const int64_t *idx, const T *val, size_t nnz,
   if (nnz == 0) return 0.0;
   const size_t chunk = std::min<size_t>(nnz, size_t(1) << 24);
   int64_t *d_idx = nullptr; T *d_val = nullptr;
-  magma_malloc((void **)&d_idx, (chunk + 1) * sizeof(int64_t));
-  magma_malloc((void **)&d_val, (chunk + 1) * sizeof(T));
+  if (magma_malloc((void **)&d_idx, (chunk + 1) * sizeof(int64_t)) != MAGMA_SUCCESS ||
+      magma_malloc((void **)&d_val, (chunk + 1) * sizeof(T)) != MAGMA_SUCCESS)
+    throw gmshfem::common::Exception("MagmaSchurBackend : out of GPU memory for the scatter buffers (" +
+      std::to_string(2 * (chunk + 1) * 8 / (1024 * 1024)) + " MiB, " + std::to_string(getUsedGPUMemBytes() >> 20) + " MiB used)");
+  noteBatchPeak();
 #ifdef USE_CUDA
   void *stream = magma_queue_get_cuda_stream(queue);
 #else
@@ -2647,6 +2655,9 @@ namespace gmshddm
           std::cout << "Processing batch " << batch_num + 1 << " / " << _numberOfPreproBatches << " (matrices " << batch_start << " to " << batch_end - 1 << ")" << std::endl;
           std::cout << "The current batch size is " << currBatchSize << " and the maximum batch size is " << _maxBatchSize << std::endl;
           std::cout << "Curr pos : " << currPos << std::endl;
+          magma_queue_sync(_queue);
+          const size_t batchBase = getUsedGPUMemBytes();
+          s_batchPeakUsed = batchBase;
           // Per-phase wall times; syncing the queue charges each phase its own GPU work.
           auto phaseT0 = std::chrono::steady_clock::now();
           std::ostringstream phaseLog;
@@ -2697,7 +2708,18 @@ namespace gmshddm
           // pending GPU work is not counted (cudaFree would wait for it anyway)
           auto syncedNow = [&]() { magma_queue_sync(_queue); return std::chrono::steady_clock::now(); };
           auto since = [](std::chrono::steady_clock::time_point t0) { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
-          auto tMalloc = [&](void **p, size_t bytes) { const auto t0 = syncedNow(); const magma_int_t r = batchMalloc(p, bytes, _queue, pooledPtrs); allocSec += since(t0); return r; };
+          auto tMalloc = [&](void **p, size_t bytes) {
+            const auto t0 = syncedNow();
+            const magma_int_t r = batchMalloc(p, bytes, _queue, pooledPtrs);
+            allocSec += since(t0);
+            // unchecked, a failure only showed up later as "CUDA memset failed"
+            if (r != MAGMA_SUCCESS || *p == nullptr)
+              throw gmshfem::common::Exception("MagmaSchurBackend : rank " + std::to_string(mpi::getMPIRank()) + ", batch " +
+                std::to_string(batch_num + 1) + " : out of GPU memory for a buffer of " + std::to_string(bytes >> 20) + " MiB (" +
+                std::to_string(getUsedGPUMemBytes() >> 20) + " MiB used, " + std::to_string(batchBase >> 20) + " MiB at the start of the batch)");
+            noteBatchPeak();
+            return r;
+          };
           auto tIMalloc = [&](magma_int_t **p, size_t n) { const auto t0 = syncedNow(); const magma_int_t r = magma_imalloc(p, n); allocSec += since(t0); return r; };
           auto tFree = [&](void *p) { const auto t0 = syncedNow(); batchFree(p, _queue, pooledPtrs); allocSec += since(t0); };
           auto phase = [&](const char *name) {
@@ -3178,7 +3200,12 @@ namespace gmshddm
             std::ostringstream nzLog; const char *nn[5]={"A","Mult","D","M12","E"}; for (int i=0;i<5;i++) nzLog << " " << nn[i] << "=" << nnzBlk[i]; std::cout << "Batch " << batch_num + 1 << " nonzeros sent (x" << sizeof(Magma_Scalar) << " B):" << nzLog.str() << std::endl; }
           std::cout << "Batch " << batch_num + 1 << " phase times (s):" << phaseLog.str() << std::endl;
           { double h2d = 0; for (double x : h2dSec) h2d += x;
-            std::cout << std::fixed << std::setprecision(2) << "Batch " << batch_num + 1 << " overhead (s): emit(CPU)=" << emitSec << " alloc/free=" << allocSec << " h2d+gpuScatter=" << h2d << std::endl; }
+            std::cout << std::fixed << std::setprecision(2) << "Batch " << batch_num + 1 << " overhead (s): emit(CPU)=" << emitSec << " alloc/free=" << allocSec << " h2d+gpuScatter=" << h2d << std::endl;
+            const double gib = 1024.0 * 1024.0 * 1024.0;
+            const size_t a2 = _AsqrdElemsBP[batch_num], b2 = _BsqrdElemsBP[batch_num], ab = _ABElemsBP[batch_num];
+            const double predicted = std::max(a2 + ab, b2 + 2 * ab) * sizeof(Magma_Scalar) / gib;
+            std::cout << "Batch " << batch_num + 1 << " VRAM (GiB), rank " << mpi::getMPIRank() << ": planned (batchCost) " << predicted
+                      << ", measured peak " << (s_batchPeakUsed - batchBase) / gib << " above the " << batchBase / gib << " used at the start" << std::endl; }
           {
             // Actual getrf rate over this batch's real sizes, to hold against MAGMA's testers.
             size_t maxA = 0, maxB = 0;
