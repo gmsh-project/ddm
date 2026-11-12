@@ -1747,15 +1747,18 @@ namespace gmshddm
         #ifdef USE_HIP
         hipMemGetInfo(&freeMemNow, &totalMemNow);
         #endif
-        // The RHS buffers (_d_gin: a x nrhs, _d_B and _d_X: b x nrhs) are allocated after this split. The safety
-        // factor absorbs them for one RHS; the extra RHS have to come out of the free VRAM first (64 RHS ~ 7 GB).
-        if (_plannedNumRhs > 1) {
+        // Allocated after this split, so taken out of the free VRAM first: the RHS buffers (_d_gin: a x nrhs, _d_B
+        // and _d_X: b x nrhs; 64 RHS ~ 7 GB) and the pair buffers of the GPU scatter. The safety factor cannot absorb
+        // them when streaming: it is 5 % of what the complement leaves, ~0.2 GB (80M on 12 GPUs, 12/11)
+        {
           size_t sumA = 0, sumB = 0;
           for (size_t i = 0; i < _numMatrices; i++) { sumA += _ASizes[i]; sumB += _BSizes[i]; }
-          const size_t rhsReserve = (sumA + 2 * sumB) * (size_t)(_plannedNumRhs - 1) * sizeof(Magma_Scalar);
-          freeMemNow = (freeMemNow > rhsReserve) ? freeMemNow - rhsReserve : 0;
-          std::cout << "Batch split : reserving " << rhsReserve / (1024.0 * 1024.0 * 1024.0) << " GB of VRAM for "
-                    << _plannedNumRhs << " right-hand sides" << std::endl;
+          const size_t rhsReserve = (sumA + 2 * sumB) * (size_t)_plannedNumRhs * sizeof(Magma_Scalar);
+          const size_t scatterReserve = useGpuScatter() ? ((size_t(1) << 24) + 1) * (sizeof(int64_t) + sizeof(Magma_Scalar)) : 0;
+          const size_t reserve = rhsReserve + scatterReserve;
+          freeMemNow = (freeMemNow > reserve) ? freeMemNow - reserve : 0;
+          std::cout << "Batch split : reserving " << reserve / (1024.0 * 1024.0 * 1024.0) << " GB of VRAM for "
+                    << _plannedNumRhs << " right-hand side(s) and the GPU scatter" << std::endl;
         }
 
         // The split is tunable without recompiling, which matters on machines where the
