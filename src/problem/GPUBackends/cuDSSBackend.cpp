@@ -443,7 +443,15 @@ namespace gmshddm
       }
       
       timer.tock();
-      
+
+      // Same line as the other backends (read by the paper's extractors)
+      size_t internalDofs = 0, interfaceDofs = 0;
+      for (size_t i = 0; i < nMat; i++){
+        internalDofs += _mv[i];
+        interfaceDofs += _ms[i];
+      }
+      gmshfem::msg::info << "Physical DOFs : "<< internalDofs - 0.5 * interfaceDofs << " Internal DOFs : " << internalDofs << " Interface DOFs : " << interfaceDofs << gmshfem::msg::endl;
+
       gmshfem::msg::info << "uploadLocalSystemMatrices executed in " << timer << " s" << gmshfem::msg::endl;
       return true;
 
