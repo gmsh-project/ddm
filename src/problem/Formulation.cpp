@@ -4679,6 +4679,7 @@ namespace gmshddm
     {
       PetscFunctionBeginUser;
 
+      size_t internalDofs = 0, interfaceDofs = 0;
       for (unsigned long incre = 0; incre < algebraicHelpers.myDoms.size(); ++incre) {
         auto idom = algebraicHelpers.myDoms[incre];
           gmshfem::algebra::MatrixCRS< T_Scalar > A;
@@ -4717,12 +4718,16 @@ namespace gmshddm
 
           KSP ksp;
           const std::vector<PetscInt>& indices = algebraicHelpers.cachedVolumeIndices[idom];
+          internalDofs += indices.size();
+          interfaceDofs += _volume[idom]->getNumberOfUnknownDof() - indices.size();
           size_t peakMem;
           PetscCall(getSubdomainSolver(subdomainMat, indices, &ksp, peakMem, idom));
           gmshfem::common::Memory mem(1000000*peakMem);
           gmshfem::msg::info << "Subdomain " << idom << " Volume memory measured: " << mem << gmshfem::msg::endl;
           algebraicHelpers.subdomainSolvers[idom] = ksp;
         }
+      // Same line as the GPU backends (read by the paper's extractors)
+      gmshfem::msg::info << "Physical DOFs : " << internalDofs - 0.5 * interfaceDofs << " Internal DOFs : " << internalDofs << " Interface DOFs : " << interfaceDofs << gmshfem::msg::endl;
 
       PetscFunctionReturn(0);
     }
