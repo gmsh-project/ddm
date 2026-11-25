@@ -271,7 +271,7 @@ namespace gmshddm
       // The block LU needs the (volume, interface) block to be empty, and both blocks non-empty
       std::vector<size_t> rowOff(nMat + 1, 0);
       for (size_t i = 0; i < nMat; i++) rowOff[i + 1] = rowOff[i] + _m[i];
-      std::vector<int> nnzC(nMat, 0), nnzM(nMat, 0);
+      std::vector<int> nnzC(nMat, 0), nnzM(nMat, 0), nnzCLow(nMat, 0), nnzMLow(nMat, 0);
       std::vector<PetscInt> lRowCount(rowOff.back(), 1); // Empty rows of L keep an explicit zero
       size_t nnzVolItf = 0;
       int emptyBlock = 0;
@@ -280,22 +280,31 @@ namespace gmshddm
         const int nv = _mv[i], n = _m[i];
         const PetscInt *ia = IA[i], *ja = JA[i];
         emptyBlock |= nv == 0 || nv == n;
-        int c = 0, mm = 0;
+        int c = 0, mm = 0, cLow = 0, mLow = 0;
         for (int r = 0; r < nv; ++r)
           for (PetscInt k = ia[r]; k < ia[r + 1]; ++k) {
-            if (ja[k] < nv) c++;
+            if (ja[k] < nv) { c++; cLow += ja[k] <= r; }
             else if (VA[i][k] != PetscScalar(0)) nnzVolItf++;
           }
         for (int r = nv; r < n; ++r) {
           PetscInt l = 0;
-          for (PetscInt k = ia[r]; k < ia[r + 1]; ++k) (ja[k] >= nv ? mm : l)++;
+          for (PetscInt k = ia[r]; k < ia[r + 1]; ++k) {
+            (ja[k] >= nv ? mm : l)++;
+            mLow += ja[k] >= nv && ja[k] <= r;
+          }
           lRowCount[rowOff[i] + r] = std::max<PetscInt>(1, l);
         }
         nnzC[i] = c;
         nnzM[i] = mm;
+        nnzCLow[i] = cLow;
+        nnzMLow[i] = mLow;
       }
       _blockLU = nnzVolItf == 0 && !emptyBlock && !(std::getenv("GMSHDDM_CUDSS_FULL_LU") && std::atoi(std::getenv("GMSHDDM_CUDSS_FULL_LU")));
       gmshfem::msg::info << "cuDSSBackend : block LU " << (_blockLU ? "on" : "off") << " (" << nnzVolItf << " nonzeros in the (volume, interface) blocks)" << gmshfem::msg::endl;
+      // GMSHDDM_CUDSS_SYMMETRIC=1 : LDL^T of C and M (complex symmetric, lower triangle only), as MUMPS SYM=2 on CPU.
+      // The full matrix [C 0; L M] is not symmetric : block LU only.
+      const bool sym = _blockLU && std::getenv("GMSHDDM_CUDSS_SYMMETRIC") && std::atoi(std::getenv("GMSHDDM_CUDSS_SYMMETRIC"));
+      gmshfem::msg::info << "cuDSSBackend : " << (sym ? "symmetric LDL^T (lower triangle)" : "general LU") << " for the subdomain blocks" << gmshfem::msg::endl;
 
       mean_fill /= static_cast<double>(nMat);
       std::cout << "Mean fill of the matrices : " << mean_fill * 100 << " %" << std::endl;
@@ -311,7 +320,7 @@ namespace gmshddm
       for (int b = 0; b < nBatches; ++b) {
         batchRows[b] = !_blockLU ? _m : (b == 0 ? _mv.data() : _ms.data());
         for (size_t i = 0; i < nMat; i++) {
-          _blockNnz[b][i] = !_blockLU ? _nnz[i] : (b == 0 ? nnzC[i] : nnzM[i]);
+          _blockNnz[b][i] = !_blockLU ? _nnz[i] : (b == 0 ? (sym ? nnzCLow[i] : nnzC[i]) : (sym ? nnzMLow[i] : nnzM[i]));
           offPos[b][i + 1] = offPos[b][i] + batchRows[b][i] + 1;
           nzPos[b][i + 1] = nzPos[b][i] + _blockNnz[b][i];
         }
@@ -357,7 +366,7 @@ namespace gmshddm
         off[0] = 0;
         for (int r = 0; r < nv; ++r) {
           for (PetscInt k = ia[r]; k < ia[r + 1]; ++k)
-            if (ja[k] < nv) { col[c] = (int)ja[k]; val[c++] = v[k]; }
+            if (ja[k] < nv && (!sym || ja[k] <= r)) { col[c] = (int)ja[k]; val[c++] = v[k]; }
           off[r + 1] = c;
           const size_t g = rowOff[i] + r;
           lJ[lI[g]] = (PetscInt)g;
@@ -371,7 +380,7 @@ namespace gmshddm
           const size_t g = rowOff[i] + r;
           PetscInt l = lI[g];
           for (PetscInt k = ia[r]; k < ia[r + 1]; ++k) {
-            if (ja[k] >= nv) { col[c] = (int)(ja[k] - nv); val[c++] = v[k]; }
+            if (ja[k] >= nv) { if (!sym || ja[k] <= r) { col[c] = (int)(ja[k] - nv); val[c++] = v[k]; } }
             else { lJ[l] = (PetscInt)(rowOff[i] + ja[k]); lV[l++] = VA[i][k]; }
           }
           if (l == lI[g]) { lJ[l] = (PetscInt)g; lV[l] = 0.; }
@@ -416,7 +425,7 @@ namespace gmshddm
         cudaMemcpy(batch_csr_offsets_d, pOff.data(), nMat * sizeof(int*), cudaMemcpyHostToDevice);
         cudaMemcpy(batch_csr_columns_d, pCol.data(), nMat * sizeof(int*), cudaMemcpyHostToDevice);
         cudaMemcpy(batch_csr_values_d, pVal.data(), nMat * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
-        status = cudssMatrixCreateBatchCsr(A, nMat, batchRows[b], batchRows[b], _blockNnz[b].data(), batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, indexType, valueType, CUDSS_MTYPE_GENERAL, CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
+        status = cudssMatrixCreateBatchCsr(A, nMat, batchRows[b], batchRows[b], _blockNnz[b].data(), batch_csr_offsets_d, NULL, batch_csr_columns_d, batch_csr_values_d, indexType, indexType, valueType, sym ? CUDSS_MTYPE_SYMMETRIC : CUDSS_MTYPE_GENERAL, sym ? CUDSS_MVIEW_LOWER : CUDSS_MVIEW_FULL, CUDSS_BASE_ZERO);
         if (status != CUDSS_STATUS_SUCCESS) {
           throw gmshfem::common::Exception("cuDSS failed to create batch matrix A with status: " + std::to_string(status));
         }
