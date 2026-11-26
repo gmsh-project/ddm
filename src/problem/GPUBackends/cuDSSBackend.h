@@ -102,6 +102,7 @@ namespace gmshddm
 
         // Block LU of [C 0; L M] : cuDSS symmetrizes the pattern, so the full matrix stores the zero block
         bool _blockLU = false;
+        bool _symmetric = false; // LDL^T of C and M (GMSHDDM_CUDSS_SYMMETRIC)
         std::vector<int> _mv, _ms; // Volume and interface sizes of each subdomain
         std::vector<std::vector<int>> _blockNnz; // nnz of each CSR batch (full, or C and M)
         cudssMatrix_t _AC = nullptr, _AM = nullptr, _XC = nullptr, _XM = nullptr;

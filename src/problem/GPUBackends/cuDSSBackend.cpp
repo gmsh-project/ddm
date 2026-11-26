@@ -304,6 +304,7 @@ namespace gmshddm
       // GMSHDDM_CUDSS_SYMMETRIC=1 : LDL^T of C and M (complex symmetric, lower triangle only), as MUMPS SYM=2 on CPU.
       // The full matrix [C 0; L M] is not symmetric : block LU only.
       const bool sym = _blockLU && std::getenv("GMSHDDM_CUDSS_SYMMETRIC") && std::atoi(std::getenv("GMSHDDM_CUDSS_SYMMETRIC"));
+      _symmetric = sym;
       gmshfem::msg::info << "cuDSSBackend : " << (sym ? "symmetric LDL^T (lower triangle)" : "general LU") << " for the subdomain blocks" << gmshfem::msg::endl;
 
       mean_fill /= static_cast<double>(nMat);
@@ -1033,8 +1034,10 @@ namespace gmshddm
             lNnz = (int64_t)info.nz_used;
           }
           const double flopsPerMulAdd = std::is_floating_point_v<T_Scalar> ? 2. : 8.;
-          this->gflops = flopsPerMulAdd * double(total + lNnz) * std::max(1u, _numRhs) / 1e9;
-          std::cout << "cuDSSBackend::factAndSolve : LU nnz = " << total << (_blockLU ? " (C and M), L nnz = " + std::to_string(lNnz) : std::string()) << std::endl;
+          // LDL^T : LU_NNZ counts L only, but the solve goes through L then L^T (diagonal counted twice, < 1 %).
+          const int64_t solveNnz = _symmetric ? 2 * total : total;
+          this->gflops = flopsPerMulAdd * double(solveNnz + lNnz) * std::max(1u, _numRhs) / 1e9;
+          std::cout << "cuDSSBackend::factAndSolve : LU nnz = " << total << (_symmetric ? " (L of LDL^T)" : "") << (_blockLU ? " (C and M), L nnz = " + std::to_string(lNnz) : std::string()) << std::endl;
         } else {
           std::cout << "cuDSSBackend::factAndSolve : could not query the LU nnz (status " << status << "), no FLOP count" << std::endl;
         }
