@@ -10,6 +10,33 @@
 #include <petsc.h>
 #include <chrono>
 
+#ifdef HAVE_MAGMA
+namespace
+{
+  // Same names for both precisions. The _max_nocheck variants avoid MAGMA's host syncs at each call.
+  magma_int_t vbGetrf(magma_int_t *m, magma_int_t *n, magmaFloatComplex **A, magma_int_t *ld, magma_int_t *info, magma_int_t bc, magma_queue_t q) { return magma_cgetrf_nopiv_vbatched(m, n, A, ld, info, bc, q); }
+  magma_int_t vbGetrf(magma_int_t *m, magma_int_t *n, magmaDoubleComplex **A, magma_int_t *ld, magma_int_t *info, magma_int_t bc, magma_queue_t q) { return magma_zgetrf_nopiv_vbatched(m, n, A, ld, info, bc, q); }
+  void vbTrsm(magma_side_t s, magma_trans_t t, magma_int_t maxM, magma_int_t maxN, magma_int_t *m, magma_int_t *n, magmaFloatComplex **A, magma_int_t *lda, magmaFloatComplex **B, magma_int_t *ldb, magma_int_t bc, magma_queue_t q) { magmablas_ctrsm_vbatched_max_nocheck(s, MagmaLower, t, MagmaNonUnit, maxM, maxN, m, n, MAGMA_C_ONE, A, lda, B, ldb, bc, q); }
+  void vbTrsm(magma_side_t s, magma_trans_t t, magma_int_t maxM, magma_int_t maxN, magma_int_t *m, magma_int_t *n, magmaDoubleComplex **A, magma_int_t *lda, magmaDoubleComplex **B, magma_int_t *ldb, magma_int_t bc, magma_queue_t q) { magmablas_ztrsm_vbatched_max_nocheck(s, MagmaLower, t, MagmaNonUnit, maxM, maxN, m, n, MAGMA_Z_ONE, A, lda, B, ldb, bc, q); }
+  // y -= op(A) x
+  void vbGemv(magma_trans_t t, magma_int_t *m, magma_int_t *n, magmaFloatComplex **A, magma_int_t *lda, magmaFloatComplex **x, magma_int_t *inc, magmaFloatComplex **y, magma_int_t bc, magma_int_t maxM, magma_int_t maxN, magma_queue_t q) { magmablas_cgemv_vbatched_max_nocheck(t, m, n, MAGMA_C_NEG_ONE, A, lda, x, inc, MAGMA_C_ONE, y, inc, bc, maxM, maxN, q); }
+  void vbGemv(magma_trans_t t, magma_int_t *m, magma_int_t *n, magmaDoubleComplex **A, magma_int_t *lda, magmaDoubleComplex **x, magma_int_t *inc, magmaDoubleComplex **y, magma_int_t bc, magma_int_t maxM, magma_int_t maxN, magma_queue_t q) { magmablas_zgemv_vbatched_max_nocheck(t, m, n, MAGMA_Z_NEG_ONE, A, lda, x, inc, MAGMA_Z_ONE, y, inc, bc, maxM, maxN, q); }
+  // C -= op(A) op(B). _core : gemm_vbatched_max_nocheck has not the same argument order in MAGMA's header and source
+  void vbGemm(magma_trans_t ta, magma_trans_t tb, magma_int_t maxM, magma_int_t maxN, magma_int_t maxK, magma_int_t *m, magma_int_t *n, magma_int_t *k, magmaFloatComplex **A, magma_int_t *lda, magmaFloatComplex **B, magma_int_t *ldb, magmaFloatComplex **C, magma_int_t *ldc, magma_int_t bc, magma_queue_t q) { magmablas_cgemm_vbatched_core(ta, tb, maxM, maxN, maxK, m, n, k, MAGMA_C_NEG_ONE, A, 0, 0, lda, B, 0, 0, ldb, MAGMA_C_ONE, C, 0, 0, ldc, bc, q); }
+  void vbGemm(magma_trans_t ta, magma_trans_t tb, magma_int_t maxM, magma_int_t maxN, magma_int_t maxK, magma_int_t *m, magma_int_t *n, magma_int_t *k, magmaDoubleComplex **A, magma_int_t *lda, magmaDoubleComplex **B, magma_int_t *ldb, magmaDoubleComplex **C, magma_int_t *ldc, magma_int_t bc, magma_queue_t q) { magmablas_zgemm_vbatched_core(ta, tb, maxM, maxN, maxK, m, n, k, MAGMA_Z_NEG_ONE, A, 0, 0, lda, B, 0, 0, ldb, MAGMA_Z_ONE, C, 0, 0, ldc, bc, q); }
+  void gpuCopy(magma_int_t n, magmaFloatComplex *x, magma_int_t incx, magmaFloatComplex *y, magma_int_t incy, magma_queue_t q) { magma_ccopy(n, x, incx, y, incy, q); }
+  void gpuCopy(magma_int_t n, magmaDoubleComplex *x, magma_int_t incx, magmaDoubleComplex *y, magma_int_t incy, magma_queue_t q) { magma_zcopy(n, x, incx, y, incy, q); }
+  // A <- A diag(d), n x n
+  #ifdef USE_CUDA
+  void scaleColumns(magma_int_t n, magmaFloatComplex *A, magma_int_t ld, magmaFloatComplex *d, magma_queue_t q) { cublasCdgmm(magma_queue_get_cublas_handle(q), CUBLAS_SIDE_RIGHT, n, n, A, ld, d, 1, A, ld); }
+  void scaleColumns(magma_int_t n, magmaDoubleComplex *A, magma_int_t ld, magmaDoubleComplex *d, magma_queue_t q) { cublasZdgmm(magma_queue_get_cublas_handle(q), CUBLAS_SIDE_RIGHT, n, n, A, ld, d, 1, A, ld); }
+  #elif defined(USE_HIP)
+  void scaleColumns(magma_int_t n, magmaFloatComplex *A, magma_int_t ld, magmaFloatComplex *d, magma_queue_t q) { hipblasCdgmm(magma_queue_get_hipblas_handle(q), HIPBLAS_SIDE_RIGHT, n, n, (hipblasComplex *)A, ld, (hipblasComplex *)d, 1, (hipblasComplex *)A, ld); }
+  void scaleColumns(magma_int_t n, magmaDoubleComplex *A, magma_int_t ld, magmaDoubleComplex *d, magma_queue_t q) { hipblasZdgmm(magma_queue_get_hipblas_handle(q), HIPBLAS_SIDE_RIGHT, n, n, (hipblasDoubleComplex *)A, ld, (hipblasDoubleComplex *)d, 1, (hipblasDoubleComplex *)A, ld); }
+  #endif
+} // namespace
+#endif // HAVE_MAGMA
+
 namespace gmshddm 
 {
   namespace problem 
@@ -59,6 +86,9 @@ namespace gmshddm
       magma_free( _d_nrhs );
       magma_free( _d_lddx );
       magma_free( _d_X );
+      magma_free( _d_T );
+      _symC.free();
+      _symM.free();
       magma_free_cpu( _h_n );
       magma_free_cpu( _h_ldn );
       magma_free( _dA_array );
@@ -125,15 +155,62 @@ namespace gmshddm
             if ((magma_int_t)matrix.aj().at(j) >= _h_a[m] && matrix.a().at(j) != T_Scalar(0)) nnzVolItf++;
       }
       _blockLU = nnzVolItf == 0 && !getenv("GMSHDDM_MAGMA_FULL_LU");
+      // The coupling block L is never factorized : sparse, unless GMSHDDM_MAGMA_DENSE_L=1
+      if (_blockLU) {
+        _lI.assign(_nTotal + 1, 0);
+        for (size_t m = 0; m < this->_numMatrices; m++){
+          auto &matrix = _mats[_ids[m]];
+          for (size_t i = _h_a[m]; i < (size_t)_h_n[m]; ++i)
+            for (size_t j = matrix.ai().at(i); j < (size_t)matrix.ai().at(i + 1); ++j)
+              if ((magma_int_t)matrix.aj().at(j) < _h_a[m]) {
+                _lI[_nStartPos[m] + i + 1]++;
+                _nnzL++;
+              }
+        }
+      }
+      _sparseL = _blockLU && _nnzL + _nTotal < (size_t)std::numeric_limits<PetscInt>::max() && !(getenv("GMSHDDM_MAGMA_DENSE_L") && std::atoi(getenv("GMSHDDM_MAGMA_DENSE_L")));
+      if (_sparseL) {
+        for (size_t r = 0; r < _nTotal; ++r) {
+          // Explicit zero on the empty rows : PETSc's cuSPARSE SpMM rejects compressed rows
+          if (_numRhs > 1 && _lI[r + 1] == 0) _lI[r + 1] = 1;
+          _lI[r + 1] += _lI[r];
+        }
+        _lJ.resize(_lI.back());
+        _lV.resize(_lI.back());
+      } else {
+        std::vector<PetscInt>().swap(_lI);
+      }
+      _symmetric = _sparseL && getenv("GMSHDDM_MAGMA_SYMMETRIC") && std::atoi(getenv("GMSHDDM_MAGMA_SYMMETRIC"));
+      if (_symmetric) {
+        if (getenv("GMSHDDM_MAGMA_SYMMETRIC_P")) _symP = std::max(1, std::atoi(getenv("GMSHDDM_MAGMA_SYMMETRIC_P")));
+        double asym = 0.;
+        for (size_t i = 0; i < this->_numMatrices; i++) asym = std::max(asym, asymmetry(_mats[_ids[i]], _h_a[i]));
+        const double tol = std::is_same_v<T_Scalar, std::complex<float>> ? 1e-5 : 1e-10;
+        gmshfem::msg::info << "MagmaBackend : LL^T with " << _symP << " block columns, max |A - A^T| / |A| of C and M = " << asym << gmshfem::msg::endl;
+        if (!(asym <= tol)) {
+          gmshfem::msg::warning << "MagmaBackend : C or M is not symmetric, back to LU" << gmshfem::msg::endl;
+          _symmetric = false;
+        }
+      }
+      if (_symmetric) {
+        std::vector<magma_int_t> na(_h_a, _h_a + this->_numMatrices), nb(this->_numMatrices);
+        for (size_t i = 0; i < this->_numMatrices; i++) nb[i] = _h_n[i] - _h_a[i];
+        _symC.layout(na, _symP, 0);
+        _symM.layout(nb, _symP, _symC.elems);
+      }
       gmshfem::msg::info << "MagmaBackend : block LU " << (_blockLU ? "on" : "off") << " (" << nnzVolItf << " nonzeros in the (volume, interface) blocks)" << gmshfem::msg::endl;
       // Block LU stores C (a x a), L (b x a) and M (b x b) back to back, without the zero block
       for (size_t i = 0; i < this->_numMatrices; i++){
         const size_t a = _h_a[i], b = _h_n[i] - _h_a[i];
         _AStartPos.push_back(_AElems);
-        _AElems += _blockLU ? a * a + b * a + b * b : (size_t)_h_n[i] * (size_t)_h_n[i];
+        if (!_symmetric) _AElems += _blockLU ? a * a + (_sparseL ? 0 : b * a) + b * b : (size_t)_h_n[i] * (size_t)_h_n[i];
         // complex gemm : 8 flops per multiply-add
-        this->gflops += (_blockLU ? FLOPS_ZGETRS((double)a, 1) + 8. * a * b + FLOPS_ZGETRS((double)b, 1) : FLOPS_ZGETRS(_h_n[i], 1)) * std::max(1u, _numRhs) / 1e9;
+        this->gflops += (_blockLU ? FLOPS_ZGETRS((double)a, 1) + (_sparseL ? 0. : 8. * a * b) + FLOPS_ZGETRS((double)b, 1) : FLOPS_ZGETRS(_h_n[i], 1)) * std::max(1u, _numRhs) / 1e9;
       }
+
+      if (_symmetric) _AElems = _symC.elems + _symM.elems;
+      if (_sparseL) this->gflops += 8. * _nnzL * std::max(1u, _numRhs) / 1e9;
+      gmshfem::msg::info << "MagmaBackend : " << (_sparseL ? "sparse" : "dense") << " coupling block L (" << _nnzL << " nonzeros)" << gmshfem::msg::endl;
 
       std::cout << " - max size : " << maxN << " mean size : " << (this->_numMatrices ? _nTotal / this->_numMatrices : 0) << std::endl;
 
@@ -143,6 +220,7 @@ namespace gmshddm
 
       // I consider only 1 rhs per matrix as a initial estimation
       size_t requiredMemory = _AElems * sizeof(Magma_Scalar) + _nTotal * sizeof(Magma_Scalar);
+      if (_sparseL) requiredMemory += _lJ.size() * (sizeof(Magma_Scalar) + sizeof(PetscInt)) + _lI.size() * sizeof(PetscInt);
       this->data = requiredMemory;
       std::cout << " - Required memory : " << requiredMemory / 1e9 << " (padded would be " << (double)this->_ldda * maxN * this->_numMatrices * sizeof(Magma_Scalar) / 1e9 << ")" << std::endl;
       _requiredMemory += requiredMemory;
@@ -172,13 +250,29 @@ namespace gmshddm
         Magma_Scalar *A = _h_A + _AStartPos[matrix_num];
         const size_t ld = _h_n[matrix_num];
         const size_t a = _h_a[matrix_num], b = ld - a, lda = std::max<size_t>(1, a), ldb = std::max<size_t>(1, b);
-        Magma_Scalar *L = A + a * a, *M = L + b * a;
+        Magma_Scalar *L = A + a * a, *M = _sparseL ? L : L + b * a;
         for(long long unsigned i = 0; i < matrix.size(0); ++i) {
+          size_t l = _sparseL ? (size_t)_lI[_nStartPos[matrix_num] + i] : 0;
+          if (_sparseL && (size_t)_lI[_nStartPos[matrix_num] + i + 1] > l) _lJ[l] = (PetscInt)(_nStartPos[matrix_num] + i); // overwritten unless the row is empty
           for(long long unsigned j = matrix_ai.at(i); j < matrix_ai.at(i + 1); ++j) {
             // Ligne i Colonne aj[j] Valeur a[j]
             const size_t col = matrix_aj.at(j);
             Magma_Scalar *dst;
             if (!_blockLU) dst = &A[col*ld + i];
+            else if (_sparseL && i >= a && col < a) {
+              _lJ[l] = (PetscInt)(_nStartPos[matrix_num] + col);
+              _lV[l++] = PetscScalar(matrix_a.at(j));
+              continue;
+            }
+            else if (_symmetric) {
+              if ((i < a) != (col < a)) continue; // explicit zero of the (volume, interface) block
+              const SymFactor &f = i < a ? _symC : _symM;
+              const size_t row = i < a ? i : i - a, c = i < a ? col : col - a;
+              const int k = f.blockOf(matrix_num, c);
+              const size_t o = f.h_o[k][matrix_num];
+              if (row < o) continue;
+              dst = &_h_A[f.start + f.pos[k][matrix_num] + (c - o) * f.ld(k, matrix_num) + (row - o)];
+            }
             else if (col < a) dst = i < a ? &A[col*lda + i] : &L[col*ldb + (i - a)];
             else if (i >= a) dst = &M[(col - a)*ldb + (i - a)];
             else continue; // explicit zero of the (volume, interface) block
@@ -219,7 +313,7 @@ namespace gmshddm
           h_lda[i] = std::max<magma_int_t>(1, _h_a[i]);
           h_ldb[i] = std::max<magma_int_t>(1, h_b[i]);
           hL_array[i] = hA_array[i] + a * a;
-          hD_array[i] = hL_array[i] + (size_t)h_b[i] * a;
+          hD_array[i] = hL_array[i] + (_sparseL ? 0 : (size_t)h_b[i] * a);
         }
         magma_imalloc(&_d_lda, this->_numMatrices + 1);
         magma_imalloc(&_d_ldb, this->_numMatrices + 1);
@@ -240,6 +334,18 @@ namespace gmshddm
         free(hL_array);
       }
       free(hA_array);
+      if (_symmetric) {
+        uploadSym(_symC);
+        uploadSym(_symM);
+      }
+      if (_sparseL) {
+        MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, (PetscInt)_nTotal, (PetscInt)_nTotal, _lI.data(), _lJ.data(), _lV.data(), &_Lmat);
+        #ifdef USE_CUDA
+        MatConvert(_Lmat, MATSEQAIJCUSPARSE, MAT_INPLACE_MATRIX, &_Lmat);
+        #elif defined(USE_HIP)
+        MatConvert(_Lmat, MATSEQAIJHIPSPARSE, MAT_INPLACE_MATRIX, &_Lmat);
+        #endif
+      }
       std::cout << "convertMatrixCrsVectorToBatchedDenseMatrix end" <<std::endl;
 
       // h_A will never be used again ! -> we can free it now
@@ -410,6 +516,12 @@ namespace gmshddm
         magma_setvector(this->_numMatrices, sizeof(Magma_Scalar*), hX_array, 1, _dXb_array, 1, _queue);
       }
       free(hX_array);
+      if (_symmetric) {
+        std::vector<size_t> rowC(_nStartPos), rowM(_nStartPos);
+        for (size_t i = 0; i < this->_numMatrices; ++i) rowM[i] += _h_a[i];
+        setSymX(_symC, rowC);
+        setSymX(_symM, rowM);
+      }
 
       // Flat view of X for scatterToInterface, also used by a single RHS sent through gpugmres (-blockSolve)
       #ifdef USE_CUDA
@@ -427,6 +539,22 @@ namespace gmshddm
         MatAssemblyBegin(_Xmat, MAT_FINAL_ASSEMBLY);
         MatAssemblyEnd(_Xmat, MAT_FINAL_ASSEMBLY);
         _multiProductReady = false;
+      }
+      if (_sparseL) {
+        _requiredMemory += _sizeX * sizeof(Magma_Scalar);
+        magma_malloc( (magma_ptr*) &_d_T, _sizeX*sizeof(Magma_Scalar) );
+        #ifdef USE_CUDA
+        VecCreateSeqCUDAWithArray(PETSC_COMM_SELF, 1, (PetscInt)_sizeX, (PetscScalar*)_d_T, &_TallVec);
+        if (_numRhs > 1) MatCreateSeqDenseCUDA(PETSC_COMM_SELF, _nTotal, _numRhs, (PetscScalar*)_d_T, &_Tmat);
+        #elif defined(USE_HIP)
+        VecCreateSeqHIPWithArray(PETSC_COMM_SELF, 1, (PetscInt)_sizeX, (PetscScalar*)_d_T, &_TallVec);
+        if (_numRhs > 1) MatCreateSeqDenseHIP(PETSC_COMM_SELF, _nTotal, _numRhs, (PetscScalar*)_d_T, &_Tmat);
+        #endif
+        if (_numRhs > 1) {
+          MatAssemblyBegin(_Tmat, MAT_FINAL_ASSEMBLY);
+          MatAssemblyEnd(_Tmat, MAT_FINAL_ASSEMBLY);
+        }
+        _lProductReady = false;
       }
       timer.tock();
       gmshfem::msg::info << "uploadLocalSystemRHS executed in " << timer << " s" << gmshfem::msg::endl;
@@ -782,7 +910,11 @@ namespace gmshddm
       magma_int_t info = 0;
       // No gesv_nopiv_vbatched in MAGMA : getrf then our trsm based getrs (from MagmaSchurBackend)
       std::cout << " - MAGMA NUMRHS :  " << _numRhs << std::endl;
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      if (_symmetric) {
+        factSym(_symC);
+        factSym(_symM);
+      }
+      else if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         if (_blockLU) {
           info = magma_zgetrf_nopiv_vbatched(_d_a, _d_a, _dA_array, _d_lda, _d_info_array, this->_numMatrices, _queue);
           if (info == 0) info = magma_zgetrf_nopiv_vbatched(_d_b, _d_b, _dD_array, _d_ldb, _d_info_array, this->_numMatrices, _queue);
@@ -822,6 +954,204 @@ namespace gmshddm
       #endif
     }
 
+    #ifdef HAVE_MAGMA
+    template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::SymFactor::layout(const std::vector<magma_int_t> &sizes, int nBlocks, size_t first)
+    {
+      n = sizes;
+      p = nBlocks;
+      start = first;
+      elems = 0;
+      h_o.assign(p + 1, std::vector<magma_int_t>(n.size()));
+      pos.assign(p, std::vector<size_t>(n.size()));
+      maxW.assign(p, 0);
+      maxRem.assign(p, 0);
+      for (int k = 0; k <= p; ++k)
+        for (size_t i = 0; i < n.size(); ++i) h_o[k][i] = (magma_int_t)((long long)n[i] * k / p);
+      for (int k = 0; k < p; ++k) {
+        for (size_t i = 0; i < n.size(); ++i) {
+          pos[k][i] = elems;
+          elems += (size_t)(n[i] - h_o[k][i]) * w(k, i);
+          maxW[k] = std::max<magma_int_t>(maxW[k], w(k, i));
+          maxRem[k] = std::max<magma_int_t>(maxRem[k], n[i] - h_o[k + 1][i]);
+        }
+      }
+    }
+
+    template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::SymFactor::free()
+    {
+      for (auto *v : {&d_w, &d_rem, &d_ld}) {
+        for (auto ptr : *v) magma_free(ptr);
+        v->clear();
+      }
+      for (auto *v : {&d_diag, &d_panel, &d_X, &d_Xrest}) {
+        for (auto ptr : *v) magma_free(ptr);
+        v->clear();
+      }
+    }
+
+    template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::uploadSym(SymFactor &f)
+    {
+      const magma_int_t nMat = this->_numMatrices;
+      auto uploadInt = [&](const std::vector<magma_int_t> &h) {
+        magma_int_t *d = NULL;
+        magma_imalloc(&d, nMat + 1); // vbatched routines write the max in the last slot
+        magma_setvector(nMat, sizeof(magma_int_t), h.data(), 1, d, 1, _queue);
+        return d;
+      };
+      auto uploadPtr = [&](const std::vector<Magma_Scalar *> &h) {
+        Magma_Scalar **d = NULL;
+        magma_malloc( (void**) &d, std::max<magma_int_t>(1, nMat) * sizeof(Magma_Scalar*) );
+        magma_setvector(nMat, sizeof(Magma_Scalar*), h.data(), 1, d, 1, _queue);
+        return d;
+      };
+      for (int k = 0; k < f.p; ++k) {
+        std::vector<magma_int_t> w(nMat), rem(nMat), ld(nMat);
+        std::vector<Magma_Scalar *> diag(nMat), panel(nMat);
+        for (magma_int_t i = 0; i < nMat; ++i) {
+          w[i] = f.w(k, i);
+          rem[i] = f.n[i] - f.h_o[k + 1][i];
+          ld[i] = f.ld(k, i);
+          diag[i] = _d_A + f.start + f.pos[k][i];
+          panel[i] = diag[i] + w[i];
+        }
+        f.d_w.push_back(uploadInt(w));
+        f.d_rem.push_back(uploadInt(rem));
+        f.d_ld.push_back(uploadInt(ld));
+        f.d_diag.push_back(uploadPtr(diag));
+        f.d_panel.push_back(uploadPtr(panel));
+      }
+    }
+
+    template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::setSymX(SymFactor &f, const std::vector<size_t> &firstRow)
+    {
+      const magma_int_t nMat = this->_numMatrices;
+      for (int k = 0; k < f.p; ++k) {
+        for (int rest = 0; rest < 2; ++rest) {
+          std::vector<Magma_Scalar *> h(nMat);
+          for (magma_int_t i = 0; i < nMat; ++i) h[i] = _d_X + firstRow[i] + f.h_o[k + rest][i];
+          Magma_Scalar **d = NULL;
+          magma_malloc( (void**) &d, std::max<magma_int_t>(1, nMat) * sizeof(Magma_Scalar*) );
+          magma_setvector(nMat, sizeof(Magma_Scalar*), h.data(), 1, d, 1, _queue);
+          (rest ? f.d_Xrest : f.d_X).push_back(d);
+        }
+      }
+    }
+
+    // Largest |A - A^T|_F / |A|_F of the two diagonal blocks, a : size of the first one
+    template< class T_Scalar >
+    double MagmaBackend<T_Scalar>::asymmetry(gmshfem::algebra::MatrixCRS<T_Scalar> &matrix, size_t a)
+    {
+      auto &ai = matrix.ai();
+      auto &aj = matrix.aj();
+      auto &va = matrix.a();
+      const size_t n = matrix.size(0);
+      double diff[2] = {0., 0.}, norm[2] = {0., 0.};
+      for (size_t r = 0; r < n; ++r) {
+        for (size_t j = ai.at(r); j < (size_t)ai.at(r + 1); ++j) {
+          const size_t c = aj.at(j);
+          if ((r < a) != (c < a)) continue;
+          T_Scalar t = T_Scalar(0);
+          for (size_t l = ai.at(c); l < (size_t)ai.at(c + 1); ++l)
+            if ((size_t)aj.at(l) == r) { t = va.at(l); break; }
+          diff[r >= a] += std::norm(va.at(j) - t);
+          norm[r >= a] += std::norm(va.at(j));
+        }
+      }
+      double res = 0.;
+      for (int b = 0; b < 2; ++b)
+        if (norm[b] > 0.) res = std::max(res, std::sqrt(diff[b] / norm[b]));
+      return res;
+    }
+
+    // Right-looking A = L L^T by block columns. The diagonal tile is L U with U = D L^T : its lower part is scaled by sqrt(D).
+    template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::factSym(SymFactor &f)
+    {
+      using Real = typename T_Scalar::value_type;
+      const magma_int_t nMat = this->_numMatrices;
+      size_t badPivots = 0;
+      std::vector<Magma_Scalar *> h(nMat);
+      Magma_Scalar **dA = NULL;
+      magma_malloc( (void**) &dA, std::max<magma_int_t>(1, nMat) * sizeof(Magma_Scalar*) );
+      magma_int_t *dRows = NULL;
+      magma_imalloc(&dRows, nMat + 1);
+      for (int k = 0; k < f.p; ++k) {
+        if (f.maxW[k] == 0) continue;
+        const magma_int_t info = vbGetrf(f.d_w[k], f.d_w[k], f.d_diag[k], f.d_ld[k], _d_info_array, nMat, _queue);
+        if (info != 0) throw gmshfem::common::Exception("MagmaBackend : getrf_nopiv_vbatched failed on a diagonal tile (" + std::to_string(info) + ")");
+
+        std::vector<size_t> off(nMat + 1, 0);
+        for (magma_int_t i = 0; i < nMat; ++i) off[i + 1] = off[i] + f.w(k, i);
+        std::vector<T_Scalar> d(off[nMat]);
+        Magma_Scalar *dBuf = NULL;
+        magma_malloc( (magma_ptr*) &dBuf, d.size() * sizeof(Magma_Scalar) );
+        auto tile = [&](magma_int_t i) { return _d_A + f.start + f.pos[k][i]; };
+        for (magma_int_t i = 0; i < nMat; ++i)
+          if (f.w(k, i)) gpuCopy(f.w(k, i), tile(i), f.ld(k, i) + 1, dBuf + off[i], 1, _queue);
+        magma_getvector(d.size(), sizeof(Magma_Scalar), dBuf, 1, d.data(), 1, _queue);
+        for (auto &x : d) {
+          badPivots += !(std::isfinite(x.real()) && std::isfinite(x.imag())) || std::abs(x) == Real(0);
+          x = std::sqrt(x);
+        }
+        magma_setvector(d.size(), sizeof(Magma_Scalar), d.data(), 1, dBuf, 1, _queue);
+        for (magma_int_t i = 0; i < nMat; ++i) {
+          if (!f.w(k, i)) continue;
+          scaleColumns(f.w(k, i), tile(i), f.ld(k, i), dBuf + off[i], _queue);
+          gpuCopy(f.w(k, i), dBuf + off[i], 1, tile(i), f.ld(k, i) + 1, _queue);
+        }
+        magma_queue_sync(_queue);
+        magma_free(dBuf);
+
+        if (f.maxRem[k] == 0) continue;
+        vbTrsm(MagmaRight, MagmaTrans, f.maxRem[k], f.maxW[k], f.d_rem[k], f.d_w[k], f.d_diag[k], f.d_ld[k], f.d_panel[k], f.d_ld[k], nMat, _queue);
+
+        // A(j:, j) -= L(j:, k) L(j, k)^T
+        for (int j = k + 1; j < f.p; ++j) {
+          if (f.maxW[j] == 0) continue;
+          std::vector<magma_int_t> rows(nMat);
+          for (magma_int_t i = 0; i < nMat; ++i) {
+            rows[i] = f.n[i] - f.h_o[j][i];
+            h[i] = tile(i) + (f.h_o[j][i] - f.h_o[k][i]);
+          }
+          magma_setvector(nMat, sizeof(Magma_Scalar*), h.data(), 1, dA, 1, _queue);
+          magma_setvector(nMat, sizeof(magma_int_t), rows.data(), 1, dRows, 1, _queue);
+          vbGemm(MagmaNoTrans, MagmaTrans, f.maxRem[j - 1], f.maxW[j], f.maxW[k], dRows, f.d_w[j], f.d_w[k], dA, f.d_ld[k], dA, f.d_ld[k], f.d_diag[j], f.d_ld[j], nMat, _queue);
+          magma_queue_sync(_queue); // dA and dRows are reused
+        }
+      }
+      magma_queue_sync(_queue);
+      magma_free(dA);
+      magma_free(dRows);
+      if (badPivots) gmshfem::msg::warning << "MagmaBackend : " << badPivots << " zero or non finite pivots in the LL^T" << gmshfem::msg::endl;
+    }
+
+    template< class T_Scalar >
+    void MagmaBackend<T_Scalar>::solveSym(SymFactor &f)
+    {
+      const magma_int_t nMat = this->_numMatrices;
+      const magma_int_t nrhs = std::max(1u, _numRhs);
+      for (int k = 0; k < f.p; ++k) {
+        if (f.maxW[k] == 0) continue;
+        vbTrsm(MagmaLeft, MagmaNoTrans, f.maxW[k], nrhs, f.d_w[k], _d_nrhs, f.d_diag[k], f.d_ld[k], f.d_X[k], _d_lddx, nMat, _queue);
+        if (f.maxRem[k] == 0) continue;
+        if (nrhs == 1) vbGemv(MagmaNoTrans, f.d_rem[k], f.d_w[k], f.d_panel[k], f.d_ld[k], f.d_X[k], _d_ones, f.d_Xrest[k], nMat, f.maxRem[k], f.maxW[k], _queue);
+        else vbGemm(MagmaNoTrans, MagmaNoTrans, f.maxRem[k], nrhs, f.maxW[k], f.d_rem[k], _d_nrhs, f.d_w[k], f.d_panel[k], f.d_ld[k], f.d_X[k], _d_lddx, f.d_Xrest[k], _d_lddx, nMat, _queue);
+      }
+      for (int k = f.p - 1; k >= 0; --k) {
+        if (f.maxW[k] == 0) continue;
+        if (f.maxRem[k] > 0) {
+          if (nrhs == 1) vbGemv(MagmaTrans, f.d_rem[k], f.d_w[k], f.d_panel[k], f.d_ld[k], f.d_Xrest[k], _d_ones, f.d_X[k], nMat, f.maxRem[k], f.maxW[k], _queue);
+          else vbGemm(MagmaTrans, MagmaNoTrans, f.maxW[k], nrhs, f.maxRem[k], f.d_w[k], _d_nrhs, f.d_rem[k], f.d_panel[k], f.d_ld[k], f.d_Xrest[k], _d_lddx, f.d_X[k], _d_lddx, nMat, _queue);
+        }
+        vbTrsm(MagmaLeft, MagmaTrans, f.maxW[k], nrhs, f.d_w[k], _d_nrhs, f.d_diag[k], f.d_ld[k], f.d_X[k], _d_lddx, nMat, _queue);
+      }
+    }
+    #endif // HAVE_MAGMA
+
     template< class T_Scalar >
     void MagmaBackend<T_Scalar>::solveLocal()
     {
@@ -834,16 +1164,39 @@ namespace gmshddm
           magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_n, _d_nrhs, _dA_array, _d_ldn, _dX_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
         return;
       }
+      // x_s -= L x_v. No explicit sync : PETSc is on the default stream, ordered with the MAGMA queue
+      auto applySparseL = [&]() {
+        if (_numRhs <= 1) {
+          MatMult(_Lmat, _XallVec, _TallVec);
+        } else {
+          if (!_lProductReady) {
+            MatProductCreateWithMat(_Lmat, _Xmat, nullptr, _Tmat);
+            MatProductSetType(_Tmat, MATPRODUCT_AB);
+            MatProductSetFromOptions(_Tmat);
+            MatProductSymbolic(_Tmat);
+            _lProductReady = true;
+          }
+          MatProductNumeric(_Tmat);
+        }
+        VecAXPY(_XallVec, PetscScalar(-1.0), _TallVec);
+      };
       // x_v = C^-1 b_v, then x_s = M^-1 (b_s - L x_v)
-      if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
+      if (_symmetric) {
+        solveSym(_symC);
+        applySparseL();
+        solveSym(_symM);
+      }
+      else if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_lda, _dX_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
         // a gemm with a single column is much slower than the gemv
-        if (_numRhs <= 1) magmablas_zgemv_vbatched(MagmaNoTrans, _d_b, _d_a, MAGMA_Z_NEG_ONE, _dL_array, _d_ldb, _dX_array, _d_ones, MAGMA_Z_ONE, _dXb_array, _d_ones, this->_numMatrices, _queue);
+        if (_sparseL) applySparseL();
+        else if (_numRhs <= 1) magmablas_zgemv_vbatched(MagmaNoTrans, _d_b, _d_a, MAGMA_Z_NEG_ONE, _dL_array, _d_ldb, _dX_array, _d_ones, MAGMA_Z_ONE, _dXb_array, _d_ones, this->_numMatrices, _queue);
         else magmablas_zgemm_vbatched(MagmaNoTrans, MagmaNoTrans, _d_b, _d_nrhs, _d_a, MAGMA_Z_NEG_ONE, _dL_array, _d_ldb, _dX_array, _d_lddx, MAGMA_Z_ONE, _dXb_array, _d_lddx, this->_numMatrices, _queue);
         magma_zgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_nrhs, _dD_array, _d_ldb, _dXb_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
         magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_a, _d_nrhs, _dA_array, _d_lda, _dX_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
-        if (_numRhs <= 1) magmablas_cgemv_vbatched(MagmaNoTrans, _d_b, _d_a, MAGMA_C_NEG_ONE, _dL_array, _d_ldb, _dX_array, _d_ones, MAGMA_C_ONE, _dXb_array, _d_ones, this->_numMatrices, _queue);
+        if (_sparseL) applySparseL();
+        else if (_numRhs <= 1) magmablas_cgemv_vbatched(MagmaNoTrans, _d_b, _d_a, MAGMA_C_NEG_ONE, _dL_array, _d_ldb, _dX_array, _d_ones, MAGMA_C_ONE, _dXb_array, _d_ones, this->_numMatrices, _queue);
         else magmablas_cgemm_vbatched(MagmaNoTrans, MagmaNoTrans, _d_b, _d_nrhs, _d_a, MAGMA_C_NEG_ONE, _dL_array, _d_ldb, _dX_array, _d_lddx, MAGMA_C_ONE, _dXb_array, _d_lddx, this->_numMatrices, _queue);
         magma_cgetrs_nopiv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_nrhs, _dD_array, _d_ldb, _dXb_array, _d_lddx, _d_info_array, this->_numMatrices, _queue);
       }

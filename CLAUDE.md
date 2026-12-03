@@ -17,7 +17,7 @@ Skills du dépôt (`.claude/skills/`) : `gpu-backends` (internes Schur / cuDSS /
 - `Function::evaluate` agrandit `values` mais ne le réduit jamais : un vecteur neuf par appel, ou ne garder que `points.size() / 3` valeurs.
 - GMRES single-RHS : `-ksp_gmres_restart` si passé, sinon `min(maxIter, 1000)` (`Solvers.cpp`).
 - Multi-RHS : `numRhs` est calculé dans `assemble()` et passé par `setNumRhs` avant l'upload (cuDSS dimensionne ses buffers dans `uploadRHSMatrix`). Pas d'aliasing `Gread`/`superG` : cuDSS et MagmaSchur les lisent sur place (`MatDenseCUDAPlaceArray`, `_borrowGread`), `allocateGread` ne fait que vérifier les tailles ; `_dB_array` n'est reconstruit que si le pointeur change (`_dBArrayBase` à remettre à `nullptr` si `_dB_array` est réécrit ailleurs). Sans HPDDM, `KSPMatSolve` résout colonne par colonne : le backend doit reconnaître une colonne seule à sa taille dans `updateFactRHS` (`readSize`, `_columnGread`), sinon Y = X − X.
-- `gpumemcpy`/`gpumemcpy2D` synchronisent tout le device (PETSc a son propre stream). Le premier `KSPMatSolve` paie ~20 ms de chargement paresseux des noyaux (`CUDA_MODULE_LOADING=EAGER` le déplace).
+- `gpumemcpy`/`gpumemcpy2D` synchronisent tout le device. PETSc tourne sur le stream CUDA par défaut (NULL, `PETSC_STREAM_DEFAULT`, vérifié) : ordre implicite côté GPU avec les streams de `cudaStreamCreate` (file MAGMA), pas de sync hôte nécessaire entre les deux (sauf stream `NonBlocking`). Le premier `KSPMatSolve` paie ~20 ms de chargement paresseux des noyaux (`CUDA_MODULE_LOADING=EAGER` le déplace).
 - `MatRestoreRow` remet `ncols` à 0 : le lire avant.
 - `cuDSSSchurBackend` et `RocSchurBackend` sont dépréciés : ne pas les faire évoluer.
 

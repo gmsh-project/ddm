@@ -120,6 +120,43 @@ namespace gmshddm
         Magma_Scalar **_dD_array = NULL, **_dL_array = NULL, **_dXb_array = NULL;
         Magma_Scalar **_dA_array = NULL;
         Magma_Scalar **_dX_array = NULL;
+        // GMSHDDM_MAGMA_SYMMETRIC=1 : C and M as A = L L^T (complex symmetric, no conjugate, no pivoting : LDL^T with sqrt(D) in L),
+        // only the lower block columns are stored. Each matrix is cut in _symP block columns (GMSHDDM_MAGMA_SYMMETRIC_P).
+        struct SymFactor
+        {
+          int p = 0;
+          size_t start = 0, elems = 0; // position and size in _d_A
+          std::vector<magma_int_t> n;
+          std::vector<std::vector<magma_int_t>> h_o; // h_o[k][i] : first row of block column k (k = p : n)
+          std::vector<std::vector<size_t>> pos; // pos[k][i] : block column k of matrix i, from start (ld = max(1, n - h_o[k]))
+          std::vector<magma_int_t> maxW, maxRem;
+          std::vector<magma_int_t *> d_w, d_rem, d_ld;
+          std::vector<Magma_Scalar **> d_diag, d_panel, d_X, d_Xrest;
+          size_t ld(int k, size_t i) const { return std::max<magma_int_t>(1, n[i] - h_o[k][i]); }
+          size_t w(int k, size_t i) const { return h_o[k + 1][i] - h_o[k][i]; }
+          int blockOf(size_t i, size_t col) const { int k = 0; while (col >= (size_t)h_o[k + 1][i]) k++; return k; }
+          void layout(const std::vector<magma_int_t> &sizes, int nBlocks, size_t first);
+          void free();
+        };
+        bool _symmetric = false;
+        int _symP = 8;
+        SymFactor _symC, _symM;
+        void uploadSym(SymFactor &f); // pointers into _d_A
+        void setSymX(SymFactor &f, const std::vector<size_t> &firstRow);
+        void factSym(SymFactor &f);
+        void solveSym(SymFactor &f);
+        double asymmetry(gmshfem::algebra::MatrixCRS<T_Scalar> &matrix, size_t a);
+
+        // Sparse coupling : all the L blocks in one _nTotal x _nTotal matrix (interface rows, volume columns), T = L X
+        bool _sparseL = false;
+        size_t _nnzL = 0;
+        Mat _Lmat = nullptr;
+        std::vector<PetscInt> _lI, _lJ; // host CSR of _Lmat, not copied by PETSc
+        std::vector<PetscScalar> _lV;
+        Magma_Pointer _d_T = NULL; // same layout as X
+        Mat _Tmat = nullptr;
+        Vec _TallVec = nullptr;
+        bool _lProductReady = false;
 
         Mat _sparseFullMatrix;
         Vec* _outgoingGVolumeVec;
