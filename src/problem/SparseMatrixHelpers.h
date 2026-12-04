@@ -37,6 +37,17 @@ namespace gmshddm
     template< class T_Scalar >
     Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector<unsigned long long>& interfaceDofs);
 
+    // Same, in two steps : the CSR build touches no PETSc object (callable from OpenMP threads), the wrap must be serial.
+    // The Mat owns the arrays and frees them when destroyed.
+    struct RectangularCsr {
+      PetscInt numRows = 0, numCols = 0;
+      std::vector< PetscInt > rows, cols;
+      std::vector< PetscScalar > vals;
+    };
+    template< class T_Scalar >
+    RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector< unsigned long long > &interfaceDofs);
+    Mat wrapRectangularCsr(RectangularCsr *csr);
+
 
     // Get the KSP object for the input matrix and build the preconditioner.
     PetscErrorCode getSubdomainSolver(Mat volumeProblem, const std::vector<PetscInt>& volumeIndices, KSP* out, size_t& mb, size_t idom);

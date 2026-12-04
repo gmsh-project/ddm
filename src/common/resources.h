@@ -15,6 +15,7 @@ namespace gmshddm
 
     void getResources(double &cpuTime, double &peakRSS, double &currentRSS);
     void s_printResources(const std::string& step, bool first = false);
+    void s_printPeakRAM(const std::string& step);
 
   }
 

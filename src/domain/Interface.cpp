@@ -5,10 +5,19 @@
 
 #include "Interface.h"
 
+#include "MPIInterface.h"
+#include "Options.h"
 #include "Subdomain.h"
+#include "gmshddmDefines.h"
 
+#include <algorithm>
 #include <gmsh.h>
 #include <gmshfem/Message.h>
+#include <set>
+
+#ifdef HAVE_MPI
+#include <mpi.h>
+#endif
 
 namespace gmshddm
 {
@@ -21,6 +30,8 @@ namespace gmshddm
     Interface::Interface(const unsigned int nDom) :
       _domains(nDom), _emptyDomain()
     {
+      // Same as Subdomain(nDom)
+      if(nDom != 0 && common::Options::instance()->nDom == 0) common::Options::instance()->nDom = nDom;
     }
 
     Interface::Interface(const Interface &other) :
@@ -140,6 +151,8 @@ namespace gmshddm
       topology.resize(numPart);
       std::vector< std::pair< int, int > > entities;
       gmsh::model::getEntities(entities);
+      std::set< std::pair< int, int > > pairs;
+      std::vector< std::pair< std::pair< int, int >, std::pair< int, int > > > interfaceEntities;
       for(auto i = 0ULL; i < entities.size(); ++i) {
         if(entities[i].first == modelDim - 1) {
           std::vector< int > part;
@@ -151,18 +164,47 @@ namespace gmshddm
             if(part[1] < 1 || part[1] > numPart) {
               throw gmshfem::common::Exception("Invalid Gmsh partition " + std::to_string(part[1]));
             }
-            interfaces(part[0] - 1, part[1] - 1).addEntity(entities[i].first, entities[i].second);
-            interfaces(part[1] - 1, part[0] - 1).addEntity(entities[i].first, entities[i].second);
-            auto it = std::find(topology[part[0] - 1].begin(), topology[part[0] - 1].end(), part[1] - 1);
-            if(it == topology[part[0] - 1].end()) {
-              topology[part[0] - 1].push_back(part[1] - 1);
-            }
-            auto it2 = std::find(topology[part[1] - 1].begin(), topology[part[1] - 1].end(), part[0] - 1);
-            if(it2 == topology[part[1] - 1].end()) {
-              topology[part[1] - 1].push_back(part[0] - 1);
-            }
+            const std::pair< int, int > p(std::min(part[0], part[1]) - 1, std::max(part[0], part[1]) - 1);
+            pairs.insert(p);
+            interfaceEntities.push_back({p, entities[i]});
           }
         }
+      }
+
+#ifdef HAVE_MPI
+      // With Mesh.PartitionSplitLocalBrep, each rank only reads the interfaces touching its own subdomains.
+      // Every rank must still create the same interface fields in the same order: field tags come from a global
+      // counter and are used as MPI tags and DOF offsets in the exchanges between ranks.
+      if(mpi::getMPISize() > 1) {
+        std::vector< int > local;
+        for(const auto &p : pairs) {
+          local.push_back(p.first);
+          local.push_back(p.second);
+        }
+        int localSize = local.size();
+        std::vector< int > sizes(mpi::getMPISize()), offsets(mpi::getMPISize(), 0);
+        MPI_Allgather(&localSize, 1, MPI_INT, sizes.data(), 1, MPI_INT, MPI_COMM_WORLD);
+        for(auto r = 1ULL; r < sizes.size(); ++r) {
+          offsets[r] = offsets[r - 1] + sizes[r - 1];
+        }
+        std::vector< int > all(offsets.back() + sizes.back());
+        MPI_Allgatherv(local.data(), localSize, MPI_INT, all.data(), sizes.data(), offsets.data(), MPI_INT, MPI_COMM_WORLD);
+        for(auto k = 0ULL; k < all.size(); k += 2) {
+          pairs.insert({all[k], all[k + 1]});
+        }
+      }
+#endif
+
+      // Keys inserted in the same (sorted) order on every rank, so that the unordered_map iteration order matches too
+      for(const auto &p : pairs) {
+        interfaces(p.first, p.second);
+        interfaces(p.second, p.first);
+        topology[p.first].push_back(p.second);
+        topology[p.second].push_back(p.first);
+      }
+      for(const auto &[p, entity] : interfaceEntities) {
+        interfaces(p.first, p.second).addEntity(entity.first, entity.second);
+        interfaces(p.second, p.first).addEntity(entity.first, entity.second);
       }
 
       return interfaces;

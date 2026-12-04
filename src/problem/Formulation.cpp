@@ -36,17 +36,36 @@
 #endif
 
 namespace {
-  // Bound a DDM interface MPI tag to MPI_TAG_UB. The natural (a*nDom + b)*nFields + f
-  // encoding is O(nDom^2) and overflows the OFI/Slingshot tag space (MPI_TAG_UB, well
-  // under 2^31) at large nDom, silently corrupting the interface DOF-key exchanges
-  // (zeroed receive buffers -> "no corresponding dof / Looking for 0 0"). Compute in
-  // 64-bit and reduce modulo (MPI_TAG_UB+1) only when it would overflow. Collision-free
-  // for one subdomain per rank (a rank pair then exchanges exactly one interface =
-  // nFields consecutive tags); callers that may own several subdomains per rank must
-  // guard against the rare modulo collision (see seenRecvTags in pre()).
-  inline int ddmBoundedTag(unsigned long long a, unsigned long long b,
-                           unsigned long long nDom, unsigned long long nFields,
-                           unsigned long long f) {
+  // MPI tags of the interface exchanges. A tag only has to be unique between two given ranks, so each interface (lo, hi)
+  // is numbered among the interfaces joining the ranks of lo and hi, in (lo, hi) order: both ranks find the same number
+  // since the topology is symmetric. The former (a*nDom + b)*nFields + f encoding is O(nDom^2) and its reduction modulo
+  // MPI_TAG_UB collided as soon as a rank owned a few thousand subdomains (lucia, 12/11).
+  using DdmInterfaceIndex = std::unordered_map< unsigned long long, unsigned long long >;
+
+  DdmInterfaceIndex ddmInterfaceIndex(const std::vector< std::set< unsigned int > > &topology, const unsigned long long nDom)
+  {
+    std::map< std::pair< unsigned int, unsigned int >, std::vector< unsigned long long > > byRanks;
+    for(unsigned int idom = 0; idom < topology.size(); ++idom) {
+      if(!gmshddm::mpi::isItMySubdomain(idom)) continue;
+      for(unsigned int j : topology[idom]) {
+        const unsigned int lo = std::min(idom, j), hi = std::max(idom, j);
+        const unsigned int rlo = gmshddm::mpi::rankOfSubdomain(lo), rhi = gmshddm::mpi::rankOfSubdomain(hi);
+        byRanks[{std::min(rlo, rhi), std::max(rlo, rhi)}].push_back(lo * nDom + hi);
+      }
+    }
+    DdmInterfaceIndex index;
+    for(auto &[ranks, keys] : byRanks) {
+      std::sort(keys.begin(), keys.end());
+      keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+      for(unsigned long long k = 0; k < keys.size(); ++k) index[keys[k]] = k;
+    }
+    return index;
+  }
+
+  // Tag of the message from subdomain a to subdomain b for field f
+  int ddmInterfaceTag(const DdmInterfaceIndex &index, unsigned long long a, unsigned long long b,
+                      unsigned long long nDom, unsigned long long nFields, unsigned long long f)
+  {
     static const unsigned long long tagUB = [] {
       unsigned long long ub = 32767ULL;
 #ifdef HAVE_MPI
@@ -56,8 +75,11 @@ namespace {
 #endif
       return ub;
     }();
-    const unsigned long long raw = (a * nDom + b) * nFields + f;
-    return static_cast< int >(raw <= tagUB ? raw : raw % (tagUB + 1ULL));
+    const auto it = index.find(std::min(a, b) * nDom + std::max(a, b));
+    if(it == index.end()) throw gmshfem::common::Exception("DDM interface tag: interface (" + std::to_string(a) + ", " + std::to_string(b) + ") is not in the topology");
+    const unsigned long long tag = (2 * it->second + (a < b ? 0 : 1)) * nFields + f;
+    if(tag > tagUB) throw gmshfem::common::Exception("DDM interface tag " + std::to_string(tag) + " exceeds MPI_TAG_UB (" + std::to_string(tagUB) + "): too many interfaces between two ranks");
+    return static_cast< int >(tag);
   }
 
   // Every interface (i, j) of an owned subdomain i must be declared back as (j, i) by the owner of j,
@@ -841,6 +863,19 @@ namespace gmshddm
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
 
+      // GROUPED ownership depends on nDom: it must be the one the fields were built with
+      auto &nDom = gmshddm::common::Options::instance()->nDom;
+      if(nDom != 0 && nDom != size() && MPI_Size > 1 && gmshddm::common::Options::instance()->processAffinity == problem::ProcessAffinity::GROUPED) {
+        throw gmshfem::common::Exception("Options::nDom = " + std::to_string(nDom) + " (from the first domain::Subdomain built) but the formulation has " + std::to_string(size()) + " subdomains: set Options::nDom before building the fields, or use -affinity 1");
+      }
+      nDom = size();
+        algebraicHelpers.myDoms.clear();
+        for (unsigned int i = 0; i < size(); ++i) {
+          if (mpi::isItMySubdomain(i)) {
+            algebraicHelpers.myDoms.push_back(i);
+          }
+        }
+
       MPI_Barrier(MPI_COMM_WORLD);
 
       gmshfem::common::Timer time;
@@ -945,10 +980,8 @@ namespace gmshddm
         std::vector< MPI_Status > status;
         std::vector< std::vector< std::vector< std::vector< gmshfem::dofs::RawDofKey > * > > > dofKeys;
 
-        // Interface MPI tags are bounded to MPI_TAG_UB via ddmBoundedTag (the raw
-        // (idom,j,field) encoding is O(nDom^2) and overflows at large nDom). seenRecvTags
-        // catches the only unsafe case of the modulo reduction: a tag collision when a
-        // rank owns multiple subdomains.
+        // Tags numbered per pair of ranks (ddmInterfaceTag); seenRecvTags only guards the scheme
+        const DdmInterfaceIndex tagIndex = ddmInterfaceIndex(_topology, size());
         std::set< std::pair< int, int > > seenRecvTags; // (sourceRank, recvTag) uniqueness guard
 
         for(auto recv : {true, false}) {
@@ -978,13 +1011,13 @@ namespace gmshddm
                   // get dofs
                   (*fieldPtr)(idom, j).getUnknownDofVector(dofs);
                   // MPI tags encode (idom, j, fieldIdx); bounded to MPI_TAG_UB (see above).
-                  int sendTag = ddmBoundedTag(idom, j, size(), sortedFields.size(), fieldIdx);
-                  int recvTag = ddmBoundedTag(j, idom, size(), sortedFields.size(), fieldIdx);
+                  int sendTag = ddmInterfaceTag(tagIndex, idom, j, size(), sortedFields.size(), fieldIdx);
+                  int recvTag = ddmInterfaceTag(tagIndex, j, idom, size(), sortedFields.size(), fieldIdx);
                   if(recv) {
                     dofKeys[currentSubdomain][currentInterface][currentField]->resize(dofs.size());
                     if(dofs.size()) {
                       if(!seenRecvTags.insert({static_cast< int >(mpi::rankOfSubdomain(j)), recvTag}).second) {
-                        throw gmshfem::common::Exception("DDM DOF-exchange MPI tag collision after MPI_TAG_UB reduction: a rank owns multiple subdomains whose interfaces collide under the bounded tag. Use one subdomain per rank, or extend the tag scheme.");
+                        throw gmshfem::common::Exception("DDM DOF-exchange MPI tag collision: two interfaces got the same tag (bug in ddmInterfaceTag)");
                       }
                       gmshfem::msg::debug << "MPI_Irecv dofs rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << recvTag << " size=" << dofs.size() << gmshfem::msg::endl;
                       MPI_Request req;
@@ -2210,6 +2243,7 @@ namespace gmshddm
     void Formulation< T_Scalar >::_buildEdgeAndFaceTagsMap()
     {
       auto MPI_Rank = mpi::getMPIRank();
+      const DdmInterfaceIndex tagIndex = ddmInterfaceIndex(_topology, this->size());
       std::vector< MPI_Request > requests;
       std::vector< MPI_Status > status;
       std::vector< std::vector< std::vector< std::vector< unsigned long long > > > > edgeTags, edgeTagsNeighbor, faceTags, faceTagsNeighbor;
@@ -2336,8 +2370,8 @@ namespace gmshddm
                 auto size = edgeTags[currentSubdomain][currentInterface][currentField].size();
                 if(size) {
                   // MPI tags encode (idom, j, fieldIdx) to avoid collisions when a rank owns multiple subdomains
-                  int sendTag = ddmBoundedTag(idom, j, this->size(), sortedFields.size(), fieldIdx);
-                  int recvTag = ddmBoundedTag(j, idom, this->size(), sortedFields.size(), fieldIdx);
+                  int sendTag = ddmInterfaceTag(tagIndex, idom, j, this->size(), sortedFields.size(), fieldIdx);
+                  int recvTag = ddmInterfaceTag(tagIndex, j, idom, this->size(), sortedFields.size(), fieldIdx);
                   if(recv) {
                     gmshfem::msg::debug << "MPI_Irecv edges rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << recvTag << " size=" << size << gmshfem::msg::endl;
                     MPI_Request req;
@@ -2390,8 +2424,8 @@ namespace gmshddm
                 auto size = faceTags[currentSubdomain][currentInterface][currentField].size();
                 if(size) {
                   // MPI tags encode (idom, j, fieldIdx) to avoid collisions when a rank owns multiple subdomains
-                  int sendTag = ddmBoundedTag(idom, j, this->size(), sortedFields.size(), fieldIdx);
-                  int recvTag = ddmBoundedTag(j, idom, this->size(), sortedFields.size(), fieldIdx);
+                  int sendTag = ddmInterfaceTag(tagIndex, idom, j, this->size(), sortedFields.size(), fieldIdx);
+                  int recvTag = ddmInterfaceTag(tagIndex, j, idom, this->size(), sortedFields.size(), fieldIdx);
                   if(recv) {
                     gmshfem::msg::debug << "MPI_Irecv faces rank=" << MPI_Rank << " source=" << mpi::rankOfSubdomain(j) << " tag=" << recvTag << " size=" << size << gmshfem::msg::endl;
                     MPI_Request req;
@@ -3326,6 +3360,7 @@ namespace gmshddm
     template< class T_Scalar >
     auto Formulation< T_Scalar >::_setupG_ijIndices() -> G_ijIndicesMap
     {
+      const DdmInterfaceIndex tagIndex = ddmInterfaceIndex(_topology, this->size());
       // Setup g_ijIndices:
       // g_ijIndices[i][{j, fieldPtr}] gives the the list of local dofs IDs (0-based, in formulation(i))
       // corresponding to the interface field "fieldPtr" with neighbor j.
@@ -3403,8 +3438,8 @@ namespace gmshddm
                 sendReq[jrank].push_back({});
                 recvReq[jrank].push_back({});
                 // Tags encode (idom, j, fieldIdx) so multiple fields on the same (idom, j) pair don't collide
-                int sendTag = ddmBoundedTag(idom, j, this->size(), _interfaceFields.size(), fieldIdx);
-                int recvTag = ddmBoundedTag(j, idom, this->size(), _interfaceFields.size(), fieldIdx);
+                int sendTag = ddmInterfaceTag(tagIndex, idom, j, this->size(), _interfaceFields.size(), fieldIdx);
+                int recvTag = ddmInterfaceTag(tagIndex, j, idom, this->size(), _interfaceFields.size(), fieldIdx);
                 MPI_Isend(sendTab.data(), sendTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, sendTag, MPI_COMM_WORLD, &sendReq[jrank].back());
                 MPI_Irecv(outTab.data(), outTab.size(), MPI_UNSIGNED_LONG_LONG, jrank, recvTag, MPI_COMM_WORLD, &recvReq[jrank].back());
               }

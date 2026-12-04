@@ -95,6 +95,8 @@ namespace gmshddm
 #ifndef HAVE_PETSC
       gmshfem::msg::error << "PETSc is required for KSP iterative solvers." << gmshfem::msg::endl;
 #endif
+      gmshfem::common::Timer time;
+      time.tick();
       std::string solverBase = _solverName;
       std::set< std::string > solverMod;
       {
@@ -135,7 +137,10 @@ namespace gmshddm
         PCSetType(pc, PCNONE);
       }
       if(solverBase == "gmres") {
-        KSPGMRESSetRestart(ksp, maxIter);
+        // KSPSetFromOptions already ran above: an unconditional restart would override the command line
+        PetscBool hasRestart = PETSC_FALSE;
+        PetscOptionsHasName(nullptr, nullptr, "-ksp_gmres_restart", &hasRestart);
+        if(!hasRestart) KSPGMRESSetRestart(ksp, maxIter);
         if(solverMod.count("mgs")) {
           KSPGMRESSetOrthogonalization(ksp, KSPGMRESModifiedGramSchmidtOrthogonalization);
           gmshfem::msg::info << "Using modified Gram-Schmidt in GMRES" << gmshfem::msg::endl;
@@ -143,7 +148,41 @@ namespace gmshddm
       }
       else if(solverBase == "bcgsl")
         KSPBCGSLSetEll(ksp, 6);
+      time.tock();
+      gmshfem::msg::info << "KSP solver setup done in " << time << " s" << gmshfem::msg::endl;
+      gmshfem::common::Timer solveTime;
+      solveTime.tick();
       KSPSolve(ksp, RHS, Y);
+      solveTime.tock();
+
+      // A "converged in N iterations" report is meaningless if PETSc actually exited on a
+      // divergence (e.g. KSP_DIVERGED_NANORINF from a NaN/Inf in the operator or RHS) rather
+      // than on the requested tolerance -- print the real reason so a suspiciously fast solve
+      // can be told apart from a genuine one.
+      KSPConvergedReason reason;
+      KSPGetConvergedReason(ksp, &reason);
+      if(reason < 0) {
+        gmshfem::msg::warning << "KSP did NOT converge: reason = " << KSPConvergedReasons[reason]
+                              << " -- the reported iteration count/residual below reflects an "
+                              << "aborted solve, not a converged one." << gmshfem::msg::endl;
+      } else {
+        gmshfem::msg::info << "KSP converged: reason = " << KSPConvergedReasons[reason] << gmshfem::msg::endl;
+      }
+
+      gmshfem::msg::info << "KSP solver converged in " << solveTime << " s" << gmshfem::msg::endl;
+      PetscInt counter;
+      PetscInt restart;
+      KSPGMRESGetRestart(ksp, &restart);
+      KSPGetTotalIterations(ksp, &counter);
+      if(this->_absoluteResidual.empty()) {
+        // Don't crash if monitor never called for some reason
+        gmshfem::msg::warning << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart
+                              << " ) iterations, but the monitor never recorded a residual -- treat this solution as suspect."
+                              << gmshfem::msg::endl;
+      } else {
+        gmshfem::msg::info << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart << " ) iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
+      }
+      gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast<double>(counter + counter/restart) << " s" << gmshfem::msg::endl;
       KSPDestroy(&ksp);
     }
 

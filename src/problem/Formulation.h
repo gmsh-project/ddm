@@ -135,6 +135,9 @@ namespace gmshddm
         // Custom KSP instead of gmshFEM, to customize the subdomain solver
         std::unordered_map< unsigned, KSP > subdomainSolvers;
 
+        // Subdomains owned by this rank, filled in pre()
+        std::vector< unsigned > myDoms;
+
         // Cached volume indices for KSP reuse (avoid recomputing every call)
         std::unordered_map< unsigned, std::vector<PetscInt> > cachedVolumeIndices;
 

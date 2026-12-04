@@ -34,57 +34,83 @@ namespace gmshddm
   namespace problem
   {
 
+    namespace
+    {
+      PetscErrorCode destroyRectangularCsr(PetscCtxRt ctx)
+      {
+        delete *(RectangularCsr **)ctx;
+        return PETSC_SUCCESS;
+      }
+    } // namespace
+
+    template< class T_Scalar >
+    RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector< unsigned long long > &interfaceDofs)
+    {
+      // A * P with P selecting the interface columns, extracted directly : a MatMatMult per subdomain cost
+      // ~2.3 s per rank at 3250 subdomains. Same pattern (structural zeros kept), same values (products by 1).
+      const auto &ai = mat.ai();
+      const auto &aj = mat.aj();
+      const auto &av = mat.a();
+      const PetscInt volSize = ai.size() - 1;
+      const PetscInt interfaceSize = interfaceDofs.size();
+
+      // Column of A -> interface positions k (in increasing k)
+      std::vector< PetscInt > start(volSize + 1, 0), ks(interfaceSize);
+      for(PetscInt k = 0; k < interfaceSize; ++k) start[interfaceDofs[k] + 1]++;
+      for(PetscInt c = 0; c < volSize; ++c) start[c + 1] += start[c];
+      {
+        std::vector< PetscInt > fill(start.begin(), start.end() - 1);
+        for(PetscInt k = 0; k < interfaceSize; ++k) ks[fill[interfaceDofs[k]]++] = k;
+      }
+
+      auto *csr = new RectangularCsr;
+      csr->numRows = volSize;
+      csr->numCols = interfaceSize;
+      auto &rows = csr->rows;
+      auto &cols = csr->cols;
+      auto &vals = csr->vals;
+      rows.assign(volSize + 1, 0);
+      std::vector< std::pair< PetscInt, PetscScalar > > row;
+      for(PetscInt r = 0; r < volSize; ++r) {
+        row.clear();
+        for(auto p = ai[r]; p < ai[r + 1]; ++p) {
+          const PetscInt c = aj[p];
+          for(PetscInt q = start[c]; q < start[c + 1]; ++q) row.emplace_back(ks[q], PetscScalar(av[p]));
+        }
+        std::sort(row.begin(), row.end(), [](const auto &x, const auto &y) { return x.first < y.first; });
+        for(const auto &[k, v] : row) {
+          cols.push_back(k);
+          vals.push_back(v);
+      }
+        rows[r + 1] = cols.size();
+        }
+
+      // Not empty, so that data() is a valid pointer even without any interface column
+      if(cols.empty()) {
+        cols.reserve(1);
+        vals.reserve(1);
+      }
+      return csr;
+    }
+
+    Mat wrapRectangularCsr(RectangularCsr *csr)
+    {
+      Mat AP;
+      MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, csr->numRows, csr->numCols, csr->rows.data(), csr->cols.data(), csr->vals.data(), &AP);
+      PetscObjectContainerCompose((PetscObject)AP, "gmshddm_csr_storage", csr, destroyRectangularCsr);
+      return AP;
+    }
+
     template< class T_Scalar >
     Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< T_Scalar > &mat, const std::vector< unsigned long long > &interfaceDofs)
     {
-
-      gmshfem::msg::debug << "Received interfaceDofs of size " << interfaceDofs.size() << gmshfem::msg::endl;
-      Mat P;
-      PetscInt volSize = mat.ai().size() - 1;
-      PetscInt interfaceSize = interfaceDofs.size();
-
-      using Position = std::pair< PetscInt, PetscInt >;
-      std::vector< Position > positions;
-      for(size_t k = 0; k < interfaceDofs.size(); ++k) {
-        PetscInt i = interfaceDofs[k];
-        positions.push_back(std::make_pair(i, k));
-      }
-
-      std::sort(positions.begin(), positions.end(), [](const Position &a, const Position &b) { return a.first < b.first; });
-      gmshfem::msg::debug << "Positions.size() is " << positions.size() << gmshfem::msg::endl;
-      std::vector< PetscInt > rows{0}, cols;
-      std::vector< PetscScalar > vals;
-      PetscInt row = 0;
-      for(Position pos : positions) {
-        while(row != pos.first) {
-          rows.push_back(rows.back());
-          row++;
-        }
-        rows.push_back(rows.back() + 1);
-        cols.push_back(pos.second);
-        vals.push_back(1);
-        row++;
-      }
-      // Complete rows
-        while(row != volSize) {
-            rows.push_back(rows.back());
-            //cols.push_back(0);
-            //vals.push_back(0);
-            row++;
-        }
-
-
-      auto err = MatCreateSeqAIJWithArrays(PETSC_COMM_SELF, volSize, interfaceSize, rows.data(), cols.data(), vals.data(), &P);
-      Mat femPetsc = mat.getPetsc();
-      Mat AP;
-      err = MatMatMult(femPetsc, P, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &AP);
-      MatDestroy(&P);
-      mat.removePetsc();
-      return AP;
+      return wrapRectangularCsr(buildRectangularCsrForRhs(mat, interfaceDofs));
     }
 
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< float > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     template Mat getRectangularMatForRhs(gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
+    template RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< std::complex< float > > &mat, const std::vector< unsigned long long > &interfaceDofs);
+    template RectangularCsr *buildRectangularCsrForRhs(const gmshfem::algebra::MatrixCRS< std::complex< double > > &mat, const std::vector< unsigned long long > &interfaceDofs);
     
     #define USE_FULL_LU_ON_FIELDSPLIT
 

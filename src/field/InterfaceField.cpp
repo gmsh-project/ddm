@@ -5,7 +5,11 @@
 
 #include "InterfaceField.h"
 
+#include "Options.h"
+
 #include <gmshfem/Exception.h>
+
+#include <gmsh.h>
 
 namespace gmshddm
 {
@@ -13,7 +17,6 @@ namespace gmshddm
 
   namespace field
   {
-
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField() :
@@ -23,11 +26,14 @@ namespace gmshddm
 
     template< class T_Scalar, gmshfem::field::Form T_Form >
     InterfaceField< T_Scalar, T_Form >::InterfaceField(const std::string &name, const domain::Interface &domains, const gmshfem::field::FunctionSpaceOfForm< T_Form > &type, const unsigned int degree) :
-      InterfaceFieldInterface< T_Scalar >(name), _fields(domains.numberOfSubdomains())
+      InterfaceFieldInterface< T_Scalar >(name), _fields()
     {
+      _fields.resize(domains.numberOfSubdomains());
+      std::vector<int> elementTypes;
+      gmsh::model::mesh::getElementTypes(elementTypes);
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].insert(std::make_pair(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree)));
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree, "", common::dofPoolSize(it->second, degree), elementTypes);
         }
       }
     }
@@ -41,7 +47,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].emplace(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i]));
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i], "", common::dofPoolSize(it->second, degree[i]));
         }
       }
     }
@@ -55,7 +61,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].emplace(it->first, gmshfem::field::Field< T_Scalar, T_Form >(this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first]));
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first], "", common::dofPoolSize(it->second, degree[i][it->first]));
         }
       }
     }

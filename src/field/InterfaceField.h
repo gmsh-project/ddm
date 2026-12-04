@@ -22,7 +22,6 @@ namespace gmshddm
   namespace field
   {
 
-
     template< class T_Scalar, gmshfem::field::Form T_Form >
     class InterfaceField : public InterfaceFieldInterface< T_Scalar >
     {

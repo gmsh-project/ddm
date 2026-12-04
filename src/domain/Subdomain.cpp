@@ -6,6 +6,7 @@
 #include "Subdomain.h"
 
 #include "Interface.h"
+#include "Options.h"
 
 #include <gmsh.h>
 #include <gmshfem/Message.h>
@@ -21,6 +22,8 @@ namespace gmshddm
     Subdomain::Subdomain(const unsigned int nDom) :
       _domains(nDom)
     {
+      // First decomposition built: ProcessAffinity::GROUPED needs nDom before Formulation::pre()
+      if(nDom != 0 && common::Options::instance()->nDom == 0) common::Options::instance()->nDom = nDom;
     }
 
     Subdomain::Subdomain(const Subdomain &other) :

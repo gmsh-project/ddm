@@ -119,6 +119,26 @@ namespace gmshddm
     }
 
 
+    void s_printPeakRAM(const std::string &step)
+    {
+      double cpuTime, peakRSS, currentRSS;
+      getResources(cpuTime, peakRSS, currentRSS);
+
+      double peak = peakRSS;
+      if(mpi::getMPISize() > 1) {
+        MPI_Reduce(&peakRSS, &peak, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+      }
+
+      if(mpi::getMPIRank() == 0) {
+        gmshfem::msg::info << "Peak RAM usage @ " << step << " (all ranks) : " << peak / 1024. << " GB" << gmshfem::msg::endl;
+      }
+
+      if(mpi::getMPISize() > 1) {
+        MPI_Barrier(MPI_COMM_WORLD);
+      }
+    }
+
+
   } // namespace common
 
 

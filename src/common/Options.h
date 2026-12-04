@@ -11,6 +11,11 @@
 
 #include <string>
 
+namespace gmshfem::domain
+{
+  class GeometricObject;
+}
+
 namespace gmshddm
 {
 
@@ -39,11 +44,16 @@ namespace gmshddm
      public:
       bool memory;
       problem::ProcessAffinity processAffinity;
+      unsigned int nDom;
+      unsigned int dofPoolSize; // dofs allocated at once by each subdomain / interface field (0: estimated per field)
 
      public:
       static Options *instance();
       static void destroy();
     };
+
+    // Pool size of a field of order 'degree' on 'domain': Options::dofPoolSize if set, otherwise a rough dof count
+    unsigned int dofPoolSize(const gmshfem::domain::GeometricObject &domain, const unsigned int degree);
 
 
   } // namespace common
