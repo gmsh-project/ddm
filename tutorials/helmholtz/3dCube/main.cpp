@@ -305,7 +305,7 @@ int main(int argc, char **argv)
   // Tell to the formulation that g is field that have to be exchanged between subdomains
   formulation.addInterfaceField(g);
 
-  auto alphaS = ScalarType(0.7, 0.0);
+  auto alphaS = ScalarType(cos(M_PI / 4), 0.0); // 1/sqrt(2), as in section 5 of the GPU paper (was 0.7)
   auto alphadS = ScalarType(cos(M_PI / 4), -sin(M_PI / 4));
 
   // k is a double; mixed complex<float> * double arithmetic is ill-formed,
