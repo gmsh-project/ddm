@@ -21,6 +21,8 @@ void gpumemcpy2D(void* dst, size_t dpitch, const void* src, size_t spitch, size_
 // gpuScatterAvailable() is false otherwise and callers must densify on the host.
 bool gpuScatterAvailable();
 void gpuScatter(void* dense, size_t denseSize, const int64_t* idx, const void* vals, size_t nnz, int valueType, void* stream);
+// vals[k] = dense[idx[k]], same conventions as gpuScatter
+void gpuGather(const void* dense, size_t denseSize, const int64_t* idx, void* vals, size_t nnz, int valueType, void* stream);
 
 #include <gmshfem/Formulation.h>
 #include <unordered_map>

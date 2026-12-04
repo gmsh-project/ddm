@@ -317,25 +317,42 @@ bool gpuScatterAvailable() {
   #endif
 }
 
+#ifdef USE_CUDA
+namespace {
+  // gather = false : dense[idx[k]] = vals[k], gather = true : vals[k] = dense[idx[k]]
+  void gpuScatterGather(bool gather, void* dense, size_t denseSize, const int64_t* idx, const void* vals, size_t nnz, int valueType, void* stream) {
+    if (nnz == 0) return;
+    static cusparseHandle_t handle = nullptr;
+    if (handle == nullptr && cusparseCreate(&handle) != CUSPARSE_STATUS_SUCCESS)
+      throw gmshfem::common::Exception("cusparseCreate failed");
+    cusparseSetStream(handle, (cudaStream_t)stream);
+    static const cudaDataType types[4] = {CUDA_C_32F, CUDA_C_64F, CUDA_R_32F, CUDA_R_64F};
+    cusparseSpVecDescr_t x;
+    cusparseDnVecDescr_t y;
+    cusparseStatus_t st = cusparseCreateSpVec(&x, (int64_t)denseSize, (int64_t)nnz, (void*)idx, (void*)vals, CUSPARSE_INDEX_64I, CUSPARSE_INDEX_BASE_ZERO, types[valueType]);
+    if (st == CUSPARSE_STATUS_SUCCESS) st = cusparseCreateDnVec(&y, (int64_t)denseSize, dense, types[valueType]);
+    if (st == CUSPARSE_STATUS_SUCCESS) st = gather ? cusparseGather(handle, y, x) : cusparseScatter(handle, x, y);
+    cusparseDestroySpVec(x);
+    cusparseDestroyDnVec(y);
+    if (st != CUSPARSE_STATUS_SUCCESS)
+      throw gmshfem::common::Exception(std::string(gather ? "cusparseGather" : "cusparseScatter") + " failed: " + cusparseGetErrorString(st));
+  }
+} // namespace
+#endif
+
 void gpuScatter(void* dense, size_t denseSize, const int64_t* idx, const void* vals, size_t nnz, int valueType, void* stream) {
   #ifdef USE_CUDA
-  if (nnz == 0) return;
-  static cusparseHandle_t handle = nullptr;
-  if (handle == nullptr && cusparseCreate(&handle) != CUSPARSE_STATUS_SUCCESS)
-    throw gmshfem::common::Exception("cusparseCreate failed");
-  cusparseSetStream(handle, (cudaStream_t)stream);
-  static const cudaDataType types[4] = {CUDA_C_32F, CUDA_C_64F, CUDA_R_32F, CUDA_R_64F};
-  cusparseSpVecDescr_t x;
-  cusparseDnVecDescr_t y;
-  cusparseStatus_t st = cusparseCreateSpVec(&x, (int64_t)denseSize, (int64_t)nnz, (void*)idx, (void*)vals, CUSPARSE_INDEX_64I, CUSPARSE_INDEX_BASE_ZERO, types[valueType]);
-  if (st == CUSPARSE_STATUS_SUCCESS) st = cusparseCreateDnVec(&y, (int64_t)denseSize, dense, types[valueType]);
-  if (st == CUSPARSE_STATUS_SUCCESS) st = cusparseScatter(handle, x, y);
-  cusparseDestroySpVec(x);
-  cusparseDestroyDnVec(y);
-  if (st != CUSPARSE_STATUS_SUCCESS)
-    throw gmshfem::common::Exception("cusparseScatter failed: " + std::string(cusparseGetErrorString(st)));
+  gpuScatterGather(false, dense, denseSize, idx, vals, nnz, valueType, stream);
   #else
   throw gmshfem::common::Exception("gpuScatter needs CUDA");
+  #endif
+}
+
+void gpuGather(const void* dense, size_t denseSize, const int64_t* idx, void* vals, size_t nnz, int valueType, void* stream) {
+  #ifdef USE_CUDA
+  gpuScatterGather(true, (void*)dense, denseSize, idx, vals, nnz, valueType, stream);
+  #else
+  throw gmshfem::common::Exception("gpuGather needs CUDA");
   #endif
 }
 
