@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <memory>
+#include <algorithm>
 
 // Host RAM usage of this process, mirroring the accounting used in MagmaSchurBackend.
 // Kept in an anonymous namespace : MagmaSchurBackend.cpp defines the same helper and both
@@ -164,6 +165,53 @@ namespace gmshddm
           throw gmshfem::common::Exception("cuDSS failed to set the reordering algorithm with status: " + std::to_string(status));
         }
         std::cout << "cuDSSBackend : reordering algorithm " << r << std::endl;
+      }
+
+      // Accuracy tests (tracker #0031) : iterative refinement, pivoting strategy, matching
+      {
+        // Real-valued parameters : double in the docs, float tried if cuDSS refuses the size
+        auto setReal = [&](cudssConfigParam_t p, double v, const char *what) {
+          const float vf = (float)v;
+          if (cudssConfigSet(_solverConfig, p, &v, sizeof(v)) != CUDSS_STATUS_SUCCESS &&
+              cudssConfigSet(_solverConfig, p, (void *)&vf, sizeof(vf)) != CUDSS_STATUS_SUCCESS)
+            throw gmshfem::common::Exception(std::string("cuDSS refused ") + what);
+          std::cout << "cuDSSBackend : " << what << " " << v << std::endl;
+        };
+        auto setInt = [&](cudssConfigParam_t p, int v, const char *what) {
+          if (cudssConfigSet(_solverConfig, p, &v, sizeof(v)) != CUDSS_STATUS_SUCCESS)
+            throw gmshfem::common::Exception(std::string("cuDSS refused ") + what + " = " + std::to_string(v));
+          std::cout << "cuDSSBackend : " << what << " " << v << std::endl;
+        };
+        if (const char *e = std::getenv("GMSHDDM_CUDSS_IR_STEPS")) {
+          _irSteps = std::atoi(e);
+          setInt(CUDSS_CONFIG_IR_N_STEPS, _irSteps, "iterative refinement steps");
+        }
+        if (const char *e = std::getenv("GMSHDDM_CUDSS_IR_TOL")) setReal(CUDSS_CONFIG_IR_TOL, std::atof(e), "iterative refinement tolerance");
+        // auto|none|col|row|diagonal|block|bk (col/row : COLAMD reorderings only, diagonal/bk : symmetric, block : general)
+        if (const char *e = std::getenv("GMSHDDM_CUDSS_PIVOT_TYPE")) {
+          const std::string s(e);
+          const std::vector<std::pair<std::string, cudssPivotType_t>> types = {{"auto", CUDSS_PIVOT_AUTO}, {"none", CUDSS_PIVOT_NONE}, {"col", CUDSS_PIVOT_GLOBAL_COL}, {"row", CUDSS_PIVOT_GLOBAL_ROW}, {"diagonal", CUDSS_PIVOT_DIAGONAL}, {"block", CUDSS_PIVOT_LOCAL_BLOCK}, {"bk", CUDSS_PIVOT_BUNCH_KAUFMAN}};
+          auto it = std::find_if(types.begin(), types.end(), [&](const auto &t) { return t.first == s; });
+          if (it == types.end()) throw gmshfem::common::Exception("GMSHDDM_CUDSS_PIVOT_TYPE must be auto, none, col, row, diagonal, block or bk, got " + s);
+          cudssPivotType_t t = it->second;
+          if (cudssConfigSet(_solverConfig, CUDSS_CONFIG_PIVOT_TYPE, &t, sizeof(t)) != CUDSS_STATUS_SUCCESS)
+            throw gmshfem::common::Exception("cuDSS refused pivot type " + s);
+          std::cout << "cuDSSBackend : pivot type " << s << std::endl;
+        }
+        if (const char *e = std::getenv("GMSHDDM_CUDSS_PIVOT_THRESHOLD")) setReal(CUDSS_CONFIG_PIVOT_THRESHOLD, std::atof(e), "pivot threshold");
+        // default|scaled|static
+        if (const char *e = std::getenv("GMSHDDM_CUDSS_PIVOT_EPS_ALG")) {
+          const std::string s(e);
+          cudssPivotEpsilonAlg_t a = CUDSS_PIVOT_EPSILON_ALG_DEFAULT;
+          if (s == "scaled") a = CUDSS_PIVOT_EPSILON_ALG_SCALED;
+          else if (s == "static") a = CUDSS_PIVOT_EPSILON_ALG_STATIC;
+          else if (s != "default") throw gmshfem::common::Exception("GMSHDDM_CUDSS_PIVOT_EPS_ALG must be default, scaled or static, got " + s);
+          if (cudssConfigSet(_solverConfig, CUDSS_CONFIG_PIVOT_EPSILON_ALG, &a, sizeof(a)) != CUDSS_STATUS_SUCCESS)
+            throw gmshfem::common::Exception("cuDSS refused pivot epsilon algorithm " + s);
+          std::cout << "cuDSSBackend : pivot epsilon algorithm " << s << std::endl;
+        }
+        // cudssMatchingAlg_t value : 0 none, 1-5 explicit algorithm, 6 auto
+        if (const char *e = std::getenv("GMSHDDM_CUDSS_MATCHING")) setInt(CUDSS_CONFIG_MATCHING_ALG, std::atoi(e), "matching algorithm");
       }
 
       // Enable hybrid memory mode if the environment variable GMSHDDM_CUDSS_HYBRID is set to a non-zero value. This allows cuDSS to use both device and host memory, which can be useful for larger problems that exceed the device memory limit.
@@ -608,6 +656,34 @@ namespace gmshddm
           throw gmshfem::common::Exception("cuDSS failed to create batch matrix XM with status: " + std::to_string(status));
         }
       }
+      _rhsFull = _X;
+      _rhsC = _XC;
+      _rhsM = _XM;
+      if (_irSteps > 0) {
+        // Same layout as X, in its own buffer
+        const size_t total = (size_t)_m_total * (size_t)_numRhs;
+        if (!_batch_b_values_d) cudaMalloc(&_batch_b_values_d, total * sizeof(Cuda_Scalar));
+        std::vector<Cuda_Scalar*> bPtr(this->_numMatrices), bmPtr(this->_numMatrices);
+        for (size_t i = 0; i < this->_numMatrices; ++i) {
+          bPtr[i] = (Cuda_Scalar*)_batch_b_values_d + _rowOffsets[i];
+          bmPtr[i] = bPtr[i] + (_blockLU ? _mv[i] : 0);
+        }
+        if (!_batch_b_pointers_d) cudaMalloc(&_batch_b_pointers_d, this->_numMatrices * sizeof(Cuda_Scalar*));
+        if (!_batch_bm_pointers_d) cudaMalloc(&_batch_bm_pointers_d, this->_numMatrices * sizeof(Cuda_Scalar*));
+        cudaMemcpy(_batch_b_pointers_d, bPtr.data(), this->_numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
+        cudaMemcpy(_batch_bm_pointers_d, bmPtr.data(), this->_numMatrices * sizeof(Cuda_Scalar*), cudaMemcpyHostToDevice);
+        for (cudssMatrix_t *b : {&_Bfull, &_BC, &_BM}) if (*b) { cudssMatrixDestroy(*b); *b = nullptr; }
+        status = cudssMatrixCreateBatchDn(&_Bfull, this->_numMatrices, _m, _nrhs, _ldX.data(), _batch_b_pointers_d, CUDSS_R_32I, valueType, CUDSS_LAYOUT_COL_MAJOR);
+        if (status == CUDSS_STATUS_SUCCESS && _blockLU) status = cudssMatrixCreateBatchDn(&_BC, this->_numMatrices, _mv.data(), _nrhs, _ldX.data(), _batch_b_pointers_d, CUDSS_R_32I, valueType, CUDSS_LAYOUT_COL_MAJOR);
+        if (status == CUDSS_STATUS_SUCCESS && _blockLU) status = cudssMatrixCreateBatchDn(&_BM, this->_numMatrices, _ms.data(), _nrhs, _ldX.data(), _batch_bm_pointers_d, CUDSS_R_32I, valueType, CUDSS_LAYOUT_COL_MAJOR);
+        if (status != CUDSS_STATUS_SUCCESS) {
+          throw gmshfem::common::Exception("cuDSS failed to create the refinement RHS matrices with status: " + std::to_string(status));
+        }
+        _rhsFull = _Bfull;
+        _rhsC = _BC;
+        _rhsM = _BM;
+        std::cout << "cuDSSBackend : out-of-place solves for iterative refinement (" << total * sizeof(Cuda_Scalar) / (1024.0 * 1024.0) << " MiB)" << std::endl;
+      }
 
       // PETSc views on the whole of X (SpMM output, scaling, blocked scatter)
       if (_Xmat) {
@@ -966,10 +1042,10 @@ namespace gmshddm
       cudssStatus_t status;
       // In block mode every phase runs on C then on M, each with its own data
       auto execute = [&](cudssPhase_t phase) {
-        if (!_blockLU) return cudssExecute(_cudssHandle, phase, _solverConfig, _solverData, _A, _X, _X);
-        cudssStatus_t st = cudssExecute(_cudssHandle, phase, _solverConfig, _solverData, _AC, _XC, _XC);
+        if (!_blockLU) return cudssExecute(_cudssHandle, phase, _solverConfig, _solverData, _A, _X, _rhsFull);
+        cudssStatus_t st = cudssExecute(_cudssHandle, phase, _solverConfig, _solverData, _AC, _XC, _rhsC);
         if (st != CUDSS_STATUS_SUCCESS) return st;
-        return cudssExecute(_cudssHandle, phase, _solverConfig, _solverDataM, _AM, _XM, _XM);
+        return cudssExecute(_cudssHandle, phase, _solverConfig, _solverDataM, _AM, _XM, _rhsM);
       };
       status = execute(CUDSS_PHASE_ANALYSIS);
       if (status != CUDSS_STATUS_SUCCESS) {
@@ -1062,7 +1138,8 @@ namespace gmshddm
         blockSolve();
       }
       else {
-        status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
+        copyRhsForRefinement();
+        status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _rhsFull);
         if (status != CUDSS_STATUS_SUCCESS) {
           throw gmshfem::common::Exception("cuDSS failed to execute analysis phase with status: " + std::to_string(status));
         }
@@ -1111,7 +1188,8 @@ namespace gmshddm
         blockSolve();
       }
       else {
-        status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _X);
+        copyRhsForRefinement();
+        status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _A, _X, _rhsFull);
         if (status != CUDSS_STATUS_SUCCESS) {
           throw gmshfem::common::Exception("cuDSS failed to execute solve phase with status: " + std::to_string(status));
         }
@@ -1133,12 +1211,23 @@ namespace gmshddm
       #endif
     }
 
+    // With refinement cuDSS solves out of place : B takes the current right-hand side held in X
+    template< class T_Scalar >
+    void cuDSSBackend<T_Scalar>::copyRhsForRefinement()
+    {
+      #ifdef HAVE_CUDSS
+      if (_irSteps <= 0) return;
+      cudaMemcpyAsync(_batch_b_values_d, _batch_x_values_d, (size_t)_m_total * (size_t)_numRhs * sizeof(Cuda_Scalar), cudaMemcpyDeviceToDevice, _stream);
+      #endif
+    }
+
     // x_v = C^-1 b_v, then x_s = M^-1 (b_s - L x_v), in place in X
     template< class T_Scalar >
     void cuDSSBackend<T_Scalar>::blockSolve()
     {
       #ifdef HAVE_CUDSS
-      cudssStatus_t status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _AC, _XC, _XC);
+      copyRhsForRefinement();
+      cudssStatus_t status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverData, _AC, _XC, _rhsC);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute the solve phase on C with status: " + std::to_string(status));
       }
@@ -1156,7 +1245,8 @@ namespace gmshddm
       PetscDeviceContext dctx;
       PetscDeviceContextGetCurrentContext(&dctx);
       PetscDeviceContextSynchronize(dctx);
-      status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverDataM, _AM, _XM, _XM);
+      copyRhsForRefinement();
+      status = cudssExecute(_cudssHandle, CUDSS_PHASE_SOLVE, _solverConfig, _solverDataM, _AM, _XM, _rhsM);
       if (status != CUDSS_STATUS_SUCCESS) {
         throw gmshfem::common::Exception("cuDSS failed to execute the solve phase on M with status: " + std::to_string(status));
       }

@@ -90,6 +90,7 @@ namespace gmshddm
         long long _hybridDeviceLimitBytes = -1; // < 0 : let cuDSS use its internal heuristic
 
         void blockSolve();
+        void copyRhsForRefinement();
         void setupGather();
 
         #ifdef HAVE_CUDSS
@@ -106,6 +107,13 @@ namespace gmshddm
         std::vector<int> _mv, _ms; // Volume and interface sizes of each subdomain
         std::vector<std::vector<int>> _blockNnz; // nnz of each CSR batch (full, or C and M)
         cudssMatrix_t _AC = nullptr, _AM = nullptr, _XC = nullptr, _XM = nullptr;
+        // Iterative refinement (GMSHDDM_CUDSS_IR_STEPS) : out-of-place solve, B = copy of X before each solve
+        int _irSteps = 0;
+        void * _batch_b_values_d = nullptr;
+        void ** _batch_b_pointers_d = nullptr;
+        void ** _batch_bm_pointers_d = nullptr;
+        cudssMatrix_t _Bfull = nullptr, _BC = nullptr, _BM = nullptr;
+        cudssMatrix_t _rhsFull = nullptr, _rhsC = nullptr, _rhsM = nullptr; // _X* or _B*
         cudssData_t _solverDataM = nullptr; // _solverData holds C
         std::vector<int> _ldXblock;
         Cuda_Scalar ** _batch_xm_pointers_h = nullptr;
