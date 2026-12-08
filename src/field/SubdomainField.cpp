@@ -442,10 +442,10 @@ namespace gmshddm
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form2 >;
     template class SubdomainField< std::complex< double >, gmshfem::field::Form::Form3 >;
 
-    // template class SubdomainField< double, gmshfem::field::Form::Form0 >;
-    // template class SubdomainField< double, gmshfem::field::Form::Form1 >;
-    // template class SubdomainField< double, gmshfem::field::Form::Form2 >;
-    // template class SubdomainField< double, gmshfem::field::Form::Form3 >;
+    template class SubdomainField< double, gmshfem::field::Form::Form0 >;
+    template class SubdomainField< double, gmshfem::field::Form::Form1 >;
+    template class SubdomainField< double, gmshfem::field::Form::Form2 >;
+    template class SubdomainField< double, gmshfem::field::Form::Form3 >;
 
 
     template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form0 >;
@@ -453,10 +453,10 @@ namespace gmshddm
     template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form2 >;
     template class SubdomainField< std::complex< float >, gmshfem::field::Form::Form3 >;
 
-    // template class SubdomainField< float, gmshfem::field::Form::Form0 >;
-    // template class SubdomainField< float, gmshfem::field::Form::Form1 >;
-    // template class SubdomainField< float, gmshfem::field::Form::Form2 >;
-    // template class SubdomainField< float, gmshfem::field::Form::Form3 >;
+    template class SubdomainField< float, gmshfem::field::Form::Form0 >;
+    template class SubdomainField< float, gmshfem::field::Form::Form1 >;
+    template class SubdomainField< float, gmshfem::field::Form::Form2 >;
+    template class SubdomainField< float, gmshfem::field::Form::Form3 >;
 
 
   } // namespace field
