@@ -5,7 +5,7 @@
 
 #include "SubdomainField.h"
 
-#include "Options.h"
+#include "DofPool.h"
 
 #include <gmshfem/Exception.h>
 #include <gmshfem/Post.h>
@@ -44,7 +44,7 @@ namespace gmshddm
       // estimated before the parallel loop: it calls gmsh
       std::vector< unsigned int > poolSizes(_numOfFields);
       for(size_t i = 0; i < _numOfFields; ++i) {
-        poolSizes[i] = common::dofPoolSize(domains(i), degree);
+        poolSizes[i] = dofPoolSize(domains(i), degree);
       }
 #pragma omp parallel for
       for(size_t i = 0; i < _numOfFields; ++i) {

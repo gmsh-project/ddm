@@ -4,6 +4,7 @@
 ## issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
 set(SRC
+  DofPool.cpp
   InterfaceCompoundField.cpp
   InterfaceField.cpp
   InterfaceFieldInterface.cpp

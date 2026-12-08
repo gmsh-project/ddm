@@ -5,7 +5,7 @@
 
 #include "InterfaceField.h"
 
-#include "Options.h"
+#include "DofPool.h"
 
 #include <gmshfem/Exception.h>
 
@@ -33,7 +33,7 @@ namespace gmshddm
       gmsh::model::mesh::getElementTypes(elementTypes);
       for(auto i = 0U; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree, "", common::dofPoolSize(it->second, degree), elementTypes);
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree, "", dofPoolSize(it->second, degree), elementTypes);
         }
       }
     }
@@ -47,7 +47,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i], "", common::dofPoolSize(it->second, degree[i]));
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i], "", dofPoolSize(it->second, degree[i]));
         }
       }
     }
@@ -61,7 +61,7 @@ namespace gmshddm
       }
       for(unsigned int i = 0; i < domains.numberOfSubdomains(); ++i) {
         for(auto it = domains[i].begin(); it != domains[i].end(); ++it) {
-          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first], "", common::dofPoolSize(it->second, degree[i][it->first]));
+          _fields[i].try_emplace(it->first, this->_name + "_" + std::to_string(i) + "_" + std::to_string(it->first), it->second, type, degree[i][it->first], "", dofPoolSize(it->second, degree[i][it->first]));
         }
       }
     }
