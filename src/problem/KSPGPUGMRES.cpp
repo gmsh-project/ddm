@@ -118,7 +118,7 @@ namespace gmshddm
           PetscCall(PetscGetCurrentHIPStream(&stream));
           PetscCheck(hipblasSetPointerMode(handle, GPUBLAS_POINTER_MODE_HOST) == 0, comm, PETSC_ERR_LIB, "hipblasSetPointerMode failed");
 #endif
-          PetscCall(PetscDeviceMalloc(dctx, PETSC_MEMTYPE_DEVICE, (size_t)maxN * p, &dCoef));
+          PetscCall(PetscDeviceMalloc(dctx, PETSC_MEMTYPE_DEVICE, (size_t)maxN * p, PETSC_DECIDE, &dCoef));
           PetscFunctionReturn(PETSC_SUCCESS);
         }
 
@@ -255,7 +255,7 @@ namespace gmshddm
         // starts at Vbase + c m with ld m p, which is what the strided batched gemv takes.
         // Zeroed so that the columns scaled by 0 never meet a NaN.
         PetscScalar *Vbase;
-        PetscCall(PetscDeviceCalloc(ops.dctx, PETSC_MEMTYPE_DEVICE, (size_t)m * p * (restart + 1), &Vbase));
+        PetscCall(PetscDeviceCalloc(ops.dctx, PETSC_MEMTYPE_DEVICE, (size_t)m * p * (restart + 1), PETSC_DECIDE, &Vbase));
         auto vPtr = [&](PetscInt i) { return Vbase + (size_t)i * m * p; };
         const PetscInt ldBasis = m * p;
         std::vector< Mat > V(restart + 1);
