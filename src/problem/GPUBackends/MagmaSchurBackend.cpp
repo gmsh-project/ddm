@@ -1101,13 +1101,13 @@ namespace gmshddm
 
     // Device pointer on Gread's local block. Read only : the output goes back through the X -> Gread scatter
     template< class T_Scalar >
-    const typename MagmaSchurBackend<T_Scalar>::Magma_Scalar* MagmaSchurBackend<T_Scalar>::_borrowGread()
+    const typename MagmaSchurBackend<T_Scalar>::Magma_Scalar* MagmaSchurBackend<T_Scalar>::_borrowGread(Vec* g)
     {
       const PetscScalar *gArray = nullptr;
       #ifdef USE_CUDA
-      VecCUDAGetArrayRead(*_Gread, &gArray);
+      VecCUDAGetArrayRead(g ? *g : *_Gread, &gArray);
       #elif defined(USE_HIP)
-      VecHIPGetArrayRead(*_Gread, &gArray);
+      VecHIPGetArrayRead(g ? *g : *_Gread, &gArray);
       #endif
       auto base = reinterpret_cast< const Magma_Scalar* >(gArray);
       _setBArray(base);
@@ -1115,13 +1115,13 @@ namespace gmshddm
     }
 
     template< class T_Scalar >
-    void MagmaSchurBackend<T_Scalar>::_returnGread(const Magma_Scalar* gArray)
+    void MagmaSchurBackend<T_Scalar>::_returnGread(const Magma_Scalar* gArray, Vec* g)
     {
       auto petscArray = reinterpret_cast< const PetscScalar* >(gArray);
       #ifdef USE_CUDA
-      VecCUDARestoreArrayRead(*_Gread, &petscArray);
+      VecCUDARestoreArrayRead(g ? *g : *_Gread, &petscArray);
       #elif defined(USE_HIP)
-      VecHIPRestoreArrayRead(*_Gread, &petscArray);
+      VecHIPRestoreArrayRead(g ? *g : *_Gread, &petscArray);
       #endif
     }
 
@@ -2382,6 +2382,10 @@ namespace gmshddm
       throw gmshfem::common::Exception("MAGMA is not available");
       #else
       // GRead is GIN -> I will link it with _d_B
+      // Column 0 of superG has the layout of a single column, so solve() can work on Gread in place
+      PetscInt n;
+      VecGetLocalSize(Gread, &n);
+      _columnGread = (_numRhs > 1 && (size_t)n == _localGsize) ? &Gread : nullptr;
       #endif
     }
 
@@ -3412,17 +3416,18 @@ namespace gmshddm
       //VecView(*_Gread, PETSC_VIEWER_STDOUT_WORLD);
 
       auto start = std::chrono::high_resolution_clock::now();
-      const Magma_Scalar *gArray = _borrowGread();
+      const bool oneColumn = _numRhs == 1 || _columnGread;
+      const Magma_Scalar *gArray = _borrowGread(_columnGread);
       if constexpr(std::is_same_v<T_Scalar, std::complex<double>>) {
         //magma_zprint_gpu(this->_lddb, _ldb*_numMatrices, _d_D, this->_lddb, _queue);
-        if (_numRhs == 1) {
+        if (oneColumn) {
           magmablas_zgemv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, MAGMA_Z_MAKE(-1.0, 0.0), _dA_array, _d_b, _dB_array, d_incx, MAGMA_Z_MAKE(0.0, 0.0), _dX_array, d_incx, _numMatrices, _queue);
         } else {
           magmablas_zgemm_vbatched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _d_b, _d_nrhs, _d_b, MAGMA_Z_MAKE(-1.0, 0.0), _dA_array, _d_b, _dB_array, _d_ldBX, MAGMA_Z_MAKE(0.0, 0.0), _dX_array, _d_ldBX, _numMatrices, _queue);
         }
 
       } else if constexpr(std::is_same_v<T_Scalar, std::complex<float>>) {
-        if (_numRhs == 1) {
+        if (oneColumn) {
           magmablas_cgemv_vbatched(magma_trans_t::MagmaNoTrans, _d_b, _d_b, MAGMA_C_MAKE(-1.0, 0.0), _dA_array, _d_b, _dB_array, d_incx, MAGMA_C_MAKE(0.0, 0.0), _dX_array, d_incx, _numMatrices, _queue);
         } else {
           magmablas_cgemm_vbatched(magma_trans_t::MagmaNoTrans, magma_trans_t::MagmaNoTrans, _d_b, _d_nrhs, _d_b, MAGMA_C_MAKE(-1.0, 0.0), _dA_array, _d_b, _dB_array, _d_ldBX, MAGMA_C_MAKE(0.0, 0.0), _dX_array, _d_ldBX, _numMatrices, _queue);
@@ -3434,7 +3439,7 @@ namespace gmshddm
       }
       magma_queue_sync(_queue); // Hope it dosn't destroy perfs ... (Shouldn't)
       // Before the scatter below writes Gread
-      _returnGread(gArray);
+      _returnGread(gArray, _columnGread);
       auto end = std::chrono::high_resolution_clock::now();
       std::chrono::duration<double> elapsed = end - start;
       auto time = elapsed.count();
@@ -3451,6 +3456,28 @@ namespace gmshddm
       if (_numRhs == 1) {
         VecScatterBegin(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
         VecScatterEnd(_fromPaddedToPetsc, _d_X_Petsc, *_Gread, INSERT_VALUES, SCATTER_FORWARD);
+      } else if (_columnGread) {
+        PetscScalar *g;
+        #ifdef USE_CUDA
+        VecCUDAGetArray(*_columnGread, &g);
+        VecCUDAPlaceArray(_xColWrap, (PetscScalar *)_d_X);
+        VecCUDAPlaceArray(_gColWrap, g);
+        #else
+        VecHIPGetArray(*_columnGread, &g);
+        VecHIPPlaceArray(_xColWrap, (PetscScalar *)_d_X);
+        VecHIPPlaceArray(_gColWrap, g);
+        #endif
+        VecScatterBegin(_fromPaddedToPetsc, _xColWrap, _gColWrap, INSERT_VALUES, SCATTER_FORWARD);
+        VecScatterEnd(_fromPaddedToPetsc, _xColWrap, _gColWrap, INSERT_VALUES, SCATTER_FORWARD);
+        #ifdef USE_CUDA
+        VecCUDAResetArray(_xColWrap);
+        VecCUDAResetArray(_gColWrap);
+        VecCUDARestoreArray(*_columnGread, &g);
+        #else
+        VecHIPResetArray(_xColWrap);
+        VecHIPResetArray(_gColWrap);
+        VecHIPRestoreArray(*_columnGread, &g);
+        #endif
       } else {
         // A scatter over all the columns at once (VecScatterCreate on nI x nRHS indices) took 5 s
         // to build, and one derived with PetscSFCreateStridedSF was 50 % slower per iteration

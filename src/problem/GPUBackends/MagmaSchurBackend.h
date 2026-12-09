@@ -225,8 +225,10 @@ namespace gmshddm
         std::vector<magma_int_t> _h_ldBX;
         magma_int_t* _ldBXForSubBatch();
         // B is read in place from Gread's storage, borrowed for the duration of each call
-        const Magma_Scalar* _borrowGread();
-        void _returnGread(const Magma_Scalar* gArray);
+        const Magma_Scalar* _borrowGread(Vec* g = nullptr);
+        void _returnGread(const Magma_Scalar* gArray, Vec* g = nullptr);
+        // Single column handed to updateFactRHS while _numRhs > 1 (column by column KSPMatSolve)
+        Vec* _columnGread = nullptr;
         void _setBArray(const Magma_Scalar* base);
         const Magma_Scalar* _dBArrayBase = nullptr; // base _dB_array currently points into
 
