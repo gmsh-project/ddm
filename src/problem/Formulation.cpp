@@ -1978,6 +1978,9 @@ namespace gmshddm
       MatCreateShell(MPI_COMM_WORLD, locSize, locSize, PETSC_DETERMINE, PETSC_DETERMINE, this, &A);
       MatShellSetOperation(A, MATOP_MULT, (void (*)(void)) & MatVectProductI_AAlgebraic< T_Scalar >);
       MatShellSetMatProductOperation(A, MATPRODUCT_AB, nullptr, [](Mat a, Mat b, Mat c, void* ctx){return MatMatProductI_A<T_Scalar>(a, b, c);}, nullptr, MATDENSE, MATDENSE);
+      // Device blocks (KSPHPDDM CUDA GMRES) : the composed name holds the exact type, MATDENSE does not match them
+      MatShellSetMatProductOperation(A, MATPRODUCT_AB, nullptr, [](Mat a, Mat b, Mat c, void* ctx){return MatMatProductI_A<T_Scalar>(a, b, c);}, nullptr, MATDENSECUDA, MATDENSECUDA);
+      MatShellSetMatProductOperation(A, MATPRODUCT_AB, nullptr, [](Mat a, Mat b, Mat c, void* ctx){return MatMatProductI_A<T_Scalar>(a, b, c);}, nullptr, MATDENSEHIP, MATDENSEHIP);
 
       _physicalCommutator = false;
       _artificialCommutator = true;
@@ -2060,9 +2063,28 @@ namespace gmshddm
       }
 
       solvePhase("KSP setup + RHS norms");
+      // KSPHPDDM only takes its device GMRES path when B and X are device matrices
+      PetscBool isHpddm = PETSC_FALSE;
+      PetscObjectTypeCompare((PetscObject)ksp, KSPHPDDM, &isHpddm);
+      const bool deviceSolve = isHpddm && _gpuBackendType != GPUBackendType::NONE;
+      auto matSolve = [&]() {
+        if(!deviceSolve) {
+          KSPMatSolve(ksp, _B, SOL);
+          return;
+        }
+        Mat Bd, SOLd;
+        PetscCallAbort(MPI_COMM_WORLD, deviceDenseLike(_B, &Bd));
+        PetscCallAbort(MPI_COMM_WORLD, deviceDenseLike(SOL, &SOLd));
+        PetscCallAbort(MPI_COMM_WORLD, copyDense(_B, Bd));
+        MatZeroEntries(SOLd);
+        KSPMatSolve(ksp, Bd, SOLd);
+        PetscCallAbort(MPI_COMM_WORLD, copyDense(SOLd, SOL));
+        MatDestroy(&SOLd);
+        MatDestroy(&Bd);
+      };
       gmshfem::common::Timer solveTime;
       solveTime.tick();
-      KSPMatSolve(ksp, _B, SOL);
+      matSolve();
       solveTime.tock();
       KSPConvergedReason reason;
       KSPGetConvergedReason(ksp, &reason);
@@ -2070,7 +2092,7 @@ namespace gmshddm
         gmshfem::msg::warning << "The iterative solver diverged. Trying with a scaled RHS" << gmshfem::msg::endl;
         MatScale(_B, 1024);
         solveTime.tick();
-        KSPMatSolve(ksp, _B, SOL);
+        matSolve();
         solveTime.tock();
         MatScale(_B, 1. / 1024);
         MatScale(SOL, 1. / 1024);
