@@ -6,13 +6,7 @@
 #ifndef H_GMSHDDM_KSPGPUGMRES
 #define H_GMSHDDM_KSPGPUGMRES
 
-#include "gmshddmDefines.h"
-#include <petscksp.h>
-
-// Needs the device side of PETSc (cuBLAS / hipBLAS handles, device contexts)
-#if (defined(USE_CUDA) && defined(PETSC_HAVE_CUDA)) || (defined(USE_HIP) && defined(PETSC_HAVE_HIP))
-#define GMSHDDM_HAVE_GPUGMRES
-#endif
+#include "KSPGPUBlockOperator.h"
 
 namespace gmshddm
 {
@@ -24,10 +18,8 @@ namespace gmshddm
     // (or -ksp_gmres_restart, like the single RHS solver). No-op without GMSHDDM_HAVE_GPUGMRES.
     PetscErrorCode KSPGPUGMRESRegister();
 
-    // Y = A X for a whole block of columns (X and Y are GPU dense matrices). Without it, the
-    // operator is applied one column at a time with MatMult.
-    using KSPGPUGMRESBlockOperator = int (*)(Mat A, Mat X, Mat Y);
-    PetscErrorCode KSPGPUGMRESSetBlockOperator(KSP ksp, KSPGPUGMRESBlockOperator op);
+    // Block product used instead of column by column MatMult, see KSPGPUBlockOperator.h
+    PetscErrorCode KSPGPUGMRESSetBlockOperator(KSP ksp, KSPGPUBlockOperator op);
 
   } // namespace problem
 } // namespace gmshddm

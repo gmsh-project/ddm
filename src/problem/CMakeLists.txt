@@ -5,6 +5,7 @@
 
 set(SRC
   Formulation.cpp
+  KSPGPUBCGS.cpp
   KSPGPUGMRES.cpp
   Solvers.cpp
   SparseMatrixHelpers.cpp

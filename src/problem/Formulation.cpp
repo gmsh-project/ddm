@@ -19,6 +19,7 @@
 #include "RocBlasBackend.h"
 #include "RocSchurBackend.h"
 #include "cuDSSSchurBackend.h"
+#include "KSPGPUBCGS.h"
 #include "KSPGPUGMRES.h"
 
 #include <gmshfem/CSVio.h>
@@ -2021,10 +2022,11 @@ namespace gmshddm
       KSPSetTolerances(ksp, tolerance, PETSC_DEFAULT, PETSC_DEFAULT, iterMax);
 
       PetscCallAbort(MPI_COMM_WORLD, KSPGPUGMRESRegister());
+      PetscCallAbort(MPI_COMM_WORLD, KSPGPUBCGSRegister());
 #ifdef GMSHDDM_HAVE_GPUGMRES
       if (_gpuBackendType != GPUBackendType::NONE) {
         // Keeps the Krylov basis on the GPU, where HPDDM would bring it back to the host
-        // every iteration. -ddm_ksp_type hpddm restores the previous behaviour.
+        // every iteration. -ddm_ksp_type hpddm restores the previous behaviour, gpubcgs needs no basis at all.
         KSPSetType(ksp, "gpugmres");
       }
       else
@@ -2041,6 +2043,7 @@ namespace gmshddm
 
       KSPSetFromOptions(ksp);
       PetscCallAbort(MPI_COMM_WORLD, KSPGPUGMRESSetBlockOperator(ksp, MatMatProductI_A< T_Scalar >));
+      PetscCallAbort(MPI_COMM_WORLD, KSPGPUBCGSSetBlockOperator(ksp, MatMatProductI_A< T_Scalar >));
 
       // Same reporting as the single RHS path (see Solvers.cpp). PETSc's own per-iteration
       // output is still available with -ddm_ksp_monitor.
@@ -2100,7 +2103,10 @@ namespace gmshddm
       if(isGmres) { // HPDDM has no restart to query
         KSPGMRESGetRestart(ksp, &restart);
       }
-      const PetscInt realCounter = (restart > 0 ? counter + counter / restart : counter);
+      // Operator products : one per GMRES iteration plus one per restart, two per BiCGStab iteration
+      PetscBool isBcgs;
+      PetscObjectTypeCompareAny((PetscObject)ksp, &isBcgs, "gpubcgs", KSPBCGS, KSPBCGSL, "");
+      const PetscInt realCounter = (isBcgs ? 2 * counter : restart > 0 ? counter + counter / restart : counter);
       _numberOfIterations = counter;
       if(_blockResidual.empty()) {
         // Don't crash if monitor never called for some reason

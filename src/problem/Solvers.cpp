@@ -173,18 +173,28 @@ namespace gmshddm
 
       gmshfem::msg::info << "KSP solver converged in " << solveTime << " s" << gmshfem::msg::endl;
       PetscInt counter;
-      PetscInt restart;
-      KSPGMRESGetRestart(ksp, &restart);
       KSPGetTotalIterations(ksp, &counter);
+      // Operator products : one per GMRES iteration plus one per restart, two per BiCGStab iteration
+      PetscInt realCounter = counter;
+      PetscBool isGmres, isBcgs;
+      PetscObjectTypeCompareAny((PetscObject)ksp, &isGmres, KSPGMRES, KSPFGMRES, KSPLGMRES, ""); // the others have no restart to query
+      PetscObjectTypeCompareAny((PetscObject)ksp, &isBcgs, KSPBCGS, KSPBCGSL, "");
+      if(isGmres) {
+        PetscInt restart;
+        KSPGMRESGetRestart(ksp, &restart);
+        realCounter += counter / restart;
+      }
+      else if(isBcgs)
+        realCounter *= 2;
       if(this->_absoluteResidual.empty()) {
         // Don't crash if monitor never called for some reason
-        gmshfem::msg::warning << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart
+        gmshfem::msg::warning << "KSP solver converged in " << counter << " (but in reality " << realCounter
                               << " ) iterations, but the monitor never recorded a residual -- treat this solution as suspect."
                               << gmshfem::msg::endl;
       } else {
-        gmshfem::msg::info << "KSP solver converged in " << counter << " (but in reality " << counter + counter/restart << " ) iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
+        gmshfem::msg::info << "KSP solver converged in " << counter << " (but in reality " << realCounter << " ) iterations with absolute residual = " << this->_absoluteResidual.back() << ", relative residual = " << this->_relativeResidual.back() << gmshfem::msg::endl;
       }
-      gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast<double>(counter + counter/restart) << " s" << gmshfem::msg::endl;
+      gmshfem::msg::info << "Average iteration time : " << solveTime.time() / static_cast<double>(realCounter) << " s" << gmshfem::msg::endl;
       KSPDestroy(&ksp);
     }
 
