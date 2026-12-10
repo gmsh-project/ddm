@@ -1028,8 +1028,12 @@ namespace gmshddm
       const unsigned int MPI_Rank = mpi::getMPIRank();
       const unsigned int MPI_Size = mpi::getMPISize();
 
-      gmshddm::common::Options::instance()->nDom = size(); // Cursed
-        gmshddm::common::Options::instance()->processAffinity = problem::ProcessAffinity::GROUPED;
+      // GROUPED ownership depends on nDom: it must be the one the fields were built with
+      auto &nDom = gmshddm::common::Options::instance()->nDom;
+      if(nDom != 0 && nDom != size() && MPI_Size > 1 && gmshddm::common::Options::instance()->processAffinity == problem::ProcessAffinity::GROUPED) {
+        throw gmshfem::common::Exception("Options::nDom = " + std::to_string(nDom) + " (from the first domain::Subdomain built) but the formulation has " + std::to_string(size()) + " subdomains: set Options::nDom before building the fields, or use -affinity 1");
+      }
+      nDom = size();
         algebraicHelpers.myDoms.clear();
         for (unsigned int i = 0; i < size(); ++i) {
           if (mpi::isItMySubdomain(i)) {

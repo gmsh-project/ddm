@@ -48,36 +48,34 @@ namespace gmshddm
 #endif
     }
 
+    namespace
+    {
+      // GROUPED: contiguous blocks, the first nDom % size ranks own one more subdomain
+      unsigned int s_groupedNumberOfSubdomains(const unsigned int nDom)
+      {
+        if(nDom == 0) {
+          throw gmshfem::common::Exception("ProcessAffinity::GROUPED needs the number of subdomains: build the domain::Subdomain (or domain::Interface) first, set gmshddm::common::Options::instance()->nDom, or use -affinity 1");
+        }
+        return nDom;
+      }
+    } // namespace
+
     bool isItMySubdomain(const unsigned int iDom)
     {
-      if(common::Options::instance()->processAffinity == problem::ProcessAffinity::ABCABC) {
-        return iDom % getMPISize() == getMPIRank();
-      }
-      else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::AABBCC) {
-        return iDom / 2 % getMPISize() == getMPIRank();
-      }
-      else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::GROUPED) {
-        if (getMPISize() == 1)
-          return true; // Only one process, so all subdomains are mine
-        
-        unsigned int domPerRank = common::Options::instance()->nDom / getMPISize();
-        unsigned int rest = common::Options::instance()->nDom % getMPISize();
+      return isItMySubdomain(iDom, common::Options::instance()->nDom);
+    }
 
-        unsigned int start, end;
-        if (getMPIRank() < rest) {
-          start = getMPIRank() * (domPerRank + 1);
-          end = start + domPerRank + 1;
-        }
-        else {
-          start = getMPIRank() * domPerRank + rest;
-          end = start + domPerRank;
-        }
-        return (iDom >= start) && (iDom < end);
-      }
-      return false;
+    bool isItMySubdomain(const unsigned int iDom, const unsigned int nDom)
+    {
+      return rankOfSubdomain(iDom, nDom) == getMPIRank();
     }
 
     unsigned int rankOfSubdomain(const unsigned int iDom)
+    {
+      return rankOfSubdomain(iDom, common::Options::instance()->nDom);
+    }
+
+    unsigned int rankOfSubdomain(const unsigned int iDom, const unsigned int nDom)
     {
       if(common::Options::instance()->processAffinity == problem::ProcessAffinity::ABCABC) {
         return iDom % getMPISize();
@@ -86,15 +84,17 @@ namespace gmshddm
         return iDom / 2 % getMPISize();
       }
       else if(common::Options::instance()->processAffinity == problem::ProcessAffinity::GROUPED) {
-        unsigned int domPerRank = common::Options::instance()->nDom / getMPISize();
-        unsigned int rest = common::Options::instance()->nDom % getMPISize();
-
-        if (iDom < (domPerRank + 1) * rest) {
+        if(getMPISize() == 1) return 0;
+        const unsigned int n = s_groupedNumberOfSubdomains(nDom);
+        if(iDom >= n) {
+          throw gmshfem::common::Exception("Subdomain " + std::to_string(iDom) + " does not exist (" + std::to_string(n) + " subdomains)");
+        }
+        const unsigned int domPerRank = n / getMPISize();
+        const unsigned int rest = n % getMPISize();
+        if(iDom < (domPerRank + 1) * rest) {
           return iDom / (domPerRank + 1);
         }
-        else {
-          return (iDom - (rest * (domPerRank + 1))) / domPerRank + rest;
-        }
+        return (iDom - rest * (domPerRank + 1)) / domPerRank + rest;
       }
       return 0;
     }

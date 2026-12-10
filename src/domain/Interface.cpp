@@ -6,6 +6,7 @@
 #include "Interface.h"
 
 #include "MPIInterface.h"
+#include "Options.h"
 #include "Subdomain.h"
 #include "gmshddmDefines.h"
 
@@ -29,6 +30,8 @@ namespace gmshddm
     Interface::Interface(const unsigned int nDom) :
       _domains(nDom), _emptyDomain()
     {
+      // Same as Subdomain(nDom)
+      if(nDom != 0 && common::Options::instance()->nDom == 0) common::Options::instance()->nDom = nDom;
     }
 
     Interface::Interface(const Interface &other) :
