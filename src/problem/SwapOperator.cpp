@@ -4,6 +4,8 @@
 // issues on https://gitlab.onelab.info/gmsh/ddm/issues
 
 #include "SwapOperator.h"
+#include "GPUBackend.h"
+#include "gmshddmDefines.h"
 
 namespace {
   struct SwapCtx {
@@ -37,6 +39,20 @@ namespace {
     PetscFunctionReturn(0);
   }
 
+  // Rebuilt only when the number of columns changes
+  static PetscErrorCode stridedScatterFor(SwapCtx *ctx, PetscInt ncols)
+  {
+    PetscFunctionBeginUser;
+    if(ncols != ctx->cachedNcols) {
+      if(ctx->stridedScatter) {
+        PetscCall(VecScatterDestroy(&ctx->stridedScatter));
+      }
+      PetscCall(PetscSFCreateStridedSF(ctx->scatter, ncols, ctx->localSize, ctx->localSize, &ctx->stridedScatter));
+      ctx->cachedNcols = ncols;
+    }
+    PetscFunctionReturn(0);
+  }
+
   static PetscErrorCode swapMatMatMultNumeric(Mat S, Mat X, Mat Y, void *)
   {
     PetscFunctionBeginUser;
@@ -45,15 +61,7 @@ namespace {
 
     PetscInt ncols;
     PetscCall(MatGetSize(X, NULL, &ncols));
-
-    // Rebuild strided SF if number of columns changed
-    if(ncols != ctx->cachedNcols) {
-      if(ctx->stridedScatter) {
-        PetscCall(VecScatterDestroy(&ctx->stridedScatter));
-      }
-      PetscCall(PetscSFCreateStridedSF(ctx->scatter, ncols, ctx->localSize, ctx->localSize, &ctx->stridedScatter));
-      ctx->cachedNcols = ncols;
-    }
+    PetscCall(stridedScatterFor(ctx, ncols));
 
     const PetscScalar *xArray;
     PetscScalar *yArray;
@@ -92,5 +100,40 @@ PetscErrorCode gmshddm::problem::buildSwapOperator(VecScatter scatter, PetscInt 
   PetscCall(MatShellSetOperation(*out, MATOP_DESTROY,
                                  (void (*)(void))&swapMatDestroy));
 
+  PetscFunctionReturn(0);
+}
+
+PetscErrorCode gmshddm::problem::swapColumnsInto(Mat S, Mat g, Vec y)
+{
+  PetscFunctionBeginUser;
+  SwapCtx *ctx;
+  PetscCall(MatShellGetContext(S, (void **)&ctx));
+  PetscInt ncols;
+  PetscCall(MatGetSize(g, NULL, &ncols));
+#ifdef USE_CUDA
+  // The strided SF cost 75 ms per iteration on lucia (4:13000, 32 RHS), the transposed exchange 55 ms
+  Mat gDev = g;
+  if(!isDeviceDense(g)) {
+    PetscCall(deviceDenseLike(g, &gDev));
+    PetscCall(copyDense(g, gDev));
+  }
+  const PetscScalar *ga;
+  PetscMemType gm;
+  PetscCall(MatDenseGetArrayReadAndMemType(gDev, &ga, &gm));
+  PetscCall(sfBcastColumnsTransposed(ctx->scatter, ctx->localSize, ncols, ga, y));
+  PetscCall(MatDenseRestoreArrayReadAndMemType(gDev, &ga));
+  if(gDev != g) PetscCall(MatDestroy(&gDev));
+#else
+  PetscCall(stridedScatterFor(ctx, ncols));
+  const PetscScalar *ga;
+  PetscScalar *ya;
+  PetscMemType gm, ym;
+  PetscCall(MatDenseGetArrayReadAndMemType(g, &ga, &gm));
+  PetscCall(VecGetArrayAndMemType(y, &ya, &ym));
+  PetscCall(PetscSFBcastWithMemTypeBegin(ctx->stridedScatter, MPIU_SCALAR, gm, ga, ym, ya, MPI_REPLACE));
+  PetscCall(PetscSFBcastEnd(ctx->stridedScatter, MPIU_SCALAR, ga, ya, MPI_REPLACE));
+  PetscCall(VecRestoreArrayAndMemType(y, &ya));
+  PetscCall(MatDenseRestoreArrayReadAndMemType(g, &ga));
+#endif
   PetscFunctionReturn(0);
 }

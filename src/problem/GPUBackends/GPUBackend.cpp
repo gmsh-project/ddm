@@ -128,21 +128,6 @@ PetscErrorCode copyDense(Mat src, Mat dst)
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
-PetscErrorCode sfBcastVec(PetscSF sf, Vec x, Vec y)
-{
-  PetscFunctionBeginUser;
-  const PetscScalar *xa;
-  PetscScalar *ya;
-  PetscMemType xm, ym;
-  PetscCall(VecGetArrayReadAndMemType(x, &xa, &xm));
-  PetscCall(VecGetArrayAndMemType(y, &ya, &ym));
-  PetscCall(PetscSFBcastWithMemTypeBegin(sf, MPIU_SCALAR, xm, xa, ym, ya, MPI_REPLACE));
-  PetscCall(PetscSFBcastEnd(sf, MPIU_SCALAR, xa, ya, MPI_REPLACE));
-  PetscCall(VecRestoreArrayAndMemType(y, &ya));
-  PetscCall(VecRestoreArrayReadAndMemType(x, &xa));
-  PetscFunctionReturn(PETSC_SUCCESS);
-}
-
 #ifdef USE_CUDA
 namespace
 {

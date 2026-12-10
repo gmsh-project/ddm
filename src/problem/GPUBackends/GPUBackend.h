@@ -38,9 +38,6 @@ bool isDeviceDense(Mat A);
 PetscErrorCode createDeviceDense(MPI_Comm comm, PetscInt m, PetscInt n, PetscInt M, PetscInt N, Mat *A, PetscScalar *data = nullptr);
 PetscErrorCode deviceDenseLike(Mat like, Mat *dev);
 PetscErrorCode copyDense(Mat src, Mat dst);
-// Forward INSERT scatter x -> y through a plain PetscSF (roots in x, leaves in y), for SFs built by
-// PetscSFCreateStridedSF, which VecScatterBegin cannot use (no vscat setup)
-PetscErrorCode sfBcastVec(PetscSF sf, Vec x, Vec y);
 // Multi-RHS forward scatter through the single column SF : g (m x n, ld m, device) is transposed so that the n
 // values of a row are contiguous, sent as one MPI unit of n scalars, and transposed back into y (m x n, ld m).
 // Returns PETSC_ERR_SUP without CUDA, so that the caller falls back to another scatter.

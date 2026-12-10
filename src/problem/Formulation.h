@@ -135,7 +135,6 @@ namespace gmshddm
         VecScatter globalInterfaceScatter = nullptr;
         // Data to rebuild the global interface scatter
         std::vector<PetscInt> globalInterfaceScatterIndicesOut; // In is a strided vector
-        VecScatter blockedGlobalInterfaceScatter = nullptr;
         Vec superG = nullptr;
 
         Vec superOutgoingGVolume = nullptr;

@@ -229,8 +229,6 @@ namespace {
 // Compile-time flags for scatter optimizations.
 // Set to false to revert to legacy column-by-column VecScatter paths.
 static constexpr bool k_useSwapOperatorSingleRHS = false;  // _fromPetscToAlgebraicRHS: use MatShell swap instead of raw VecScatter
-static constexpr bool k_useSwapOperatorMultiRHS  = true;   // _fromPetscToAlgebraicMultiRHS: use MatMatMult with swap operator
-static constexpr bool k_useOptimizedMultiRHS     = true;   // _fromPetscToAlgebraicMultiRHS: use blockedGlobalInterfaceScatter (only when swap=false)
 static constexpr bool k_useStridedVolToIface     = true;   // vol-to-iface extraction: use PetscSFCreateStridedSF instead of column loop
 
 namespace gmshddm
@@ -462,9 +460,6 @@ namespace gmshddm
       _clearSubdomainKSP();
       if(algebraicHelpers.GMatBuffer) {
         MatDestroy(&algebraicHelpers.GMatBuffer);
-      }
-      if(algebraicHelpers.blockedGlobalInterfaceScatter) {
-        VecScatterDestroy(&algebraicHelpers.blockedGlobalInterfaceScatter);
       }
       if(algebraicHelpers.superG) {
         VecDestroy(&algebraicHelpers.superG);
@@ -2152,33 +2147,7 @@ namespace gmshddm
             // exchange so getFinalSolution rebuilds the interior from the converged values.
             // NOTE : only the scatter is replayed, not the whole _fromPetscToAlgebraicMultiRHS,
             // whose multiplication would write over outgoingGVolumeMat.
-            if (algebraicHelpers.blockedGlobalInterfaceScatter == nullptr) {
-              // Transposed mode : no blocked SF exists, send a device copy of SOL the same way as the iterations
-              PetscInt nCols;
-              MatGetSize(SOL, NULL, &nCols);
-              Mat solDev = SOL;
-              if (!isDeviceDense(SOL)) {
-                PetscCallAbort(MPI_COMM_WORLD, deviceDenseLike(SOL, &solDev));
-                PetscCallAbort(MPI_COMM_WORLD, copyDense(SOL, solDev));
-              }
-              const PetscScalar *petscArray;
-              PetscMemType memType;
-              PetscCallAbort(MPI_COMM_WORLD, MatDenseGetArrayReadAndMemType(solDev, &petscArray, &memType));
-              PetscCallAbort(MPI_COMM_WORLD, sfBcastColumnsTransposed(algebraicHelpers.globalInterfaceScatter, algebraicHelpers.localGsize, nCols, petscArray, algebraicHelpers.superG));
-              PetscCallAbort(MPI_COMM_WORLD, MatDenseRestoreArrayReadAndMemType(solDev, &petscArray));
-              if (solDev != SOL) MatDestroy(&solDev);
-            }
-            else {
-              PetscInt nCols;
-              MatGetSize(SOL, NULL, &nCols);
-              Vec gAsAVector;
-              const PetscScalar *petscArray;
-              MatDenseGetArrayRead(SOL, &petscArray);
-              VecCreateMPIWithArray(PETSC_COMM_WORLD, 1, nCols * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector);
-              sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG);
-              VecDestroy(&gAsAVector);
-              MatDenseRestoreArrayRead(SOL, &petscArray);
-            }
+            PetscCallAbort(MPI_COMM_WORLD, swapColumnsInto(algebraicHelpers.swapOperator, SOL, algebraicHelpers.superG));
             solvePhase("final: replay interface scatter");
             _gpuBackend->getFinalSolution(algebraicHelpers.outgoingGVolumeMat);
           }
@@ -3338,30 +3307,7 @@ namespace gmshddm
         gmshfem::msg::debug << "m = " << m << ", n = " << n << gmshfem::msg::endl;
 
         PetscLogEventBegin(g_logEvents.algScatter, 0, 0, 0, 0);
-        // Host g (HPDDM, final solution) : temporary GPU copy for the scatter
-        Mat gDev = g;
-        if (!isDeviceDense(g)) {
-          PetscCall(deviceDenseLike(g, &gDev));
-          PetscCall(copyDense(g, gDev));
-        }
-        const PetscScalar *petscArray;
-        PetscMemType memType;
-        PetscCall(MatDenseGetArrayReadAndMemType(gDev, &petscArray, &memType));
-        if (algebraicHelpers.blockedGlobalInterfaceScatter == nullptr) {
-          PetscCall(sfBcastColumnsTransposed(algebraicHelpers.globalInterfaceScatter, algebraicHelpers.localGsize, n, petscArray, algebraicHelpers.superG));
-        }
-        else {
-          Vec gAsAVector;
-        #ifdef USE_CUDA
-        PetscCall(VecCreateMPICUDAWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
-        #elif defined(USE_HIP)
-        PetscCall(VecCreateMPIHIPWithArray(PETSC_COMM_WORLD, 1, n * algebraicHelpers.localGsize, PETSC_DECIDE, petscArray, &gAsAVector));
-        #endif
-          PetscCall(sfBcastVec(algebraicHelpers.blockedGlobalInterfaceScatter, gAsAVector, algebraicHelpers.superG));
-          PetscCall(VecDestroy(&gAsAVector));
-        }
-        PetscCall(MatDenseRestoreArrayReadAndMemType(gDev, &petscArray));
-        if (gDev != g) PetscCall(MatDestroy(&gDev));
+        PetscCall(swapColumnsInto(algebraicHelpers.swapOperator, g, algebraicHelpers.superG));
         PetscLogEventEnd(g_logEvents.algScatter, 0, 0, 0, 0);
 
         _gpuBackend->updateFactRHS(algebraicHelpers.superG);
@@ -3564,10 +3510,6 @@ namespace gmshddm
       // The CPU path stops here : GMatBuffer comes from the MatMatMult of the swap operator
       if (_gpuBackendType == GPUBackendType::NONE) PetscFunctionReturn(0);
 
-      // For blocked scattering, create a scatter for supervectors with k columns
-      if (algebraicHelpers.blockedGlobalInterfaceScatter != nullptr) {
-        PetscCall(VecScatterDestroy(&algebraicHelpers.blockedGlobalInterfaceScatter));
-      }
       if (algebraicHelpers.superG) {
         PetscCall(VecDestroy(&algebraicHelpers.superG));
       }
@@ -3575,33 +3517,16 @@ namespace gmshddm
       const size_t capacityLarge = capacity * algebraicHelpers.localGsize;
       const size_t numRanks = mpi::getMPISize();
       if (capacityLarge * numRanks > maxIntSize) {
-        gmshfem::msg::warning << "The estimted size of the global vector is too large for a PetscInt. The blocked scatter could fail. Estimation: " << capacityLarge * numRanks  << gmshfem::msg::endl;
+        gmshfem::msg::warning << "The estimted size of the global vector is too large for a PetscInt. The multi RHS scatter could fail. Estimation: " << capacityLarge * numRanks  << gmshfem::msg::endl;
       }
-      if (_gpuBackendType != GPUBackendType::NONE){
-        #ifdef USE_CUDA
-        VecCreateMPICUDA(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG);
-        #elif defined(USE_HIP)
-        VecCreateMPIHIP(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG);
-        #else
-        VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG);
-        #endif
-      } else {
+      // Filled by swapColumnsInto (SwapOperator.cpp)
+      #ifdef USE_CUDA
+      PetscCall(VecCreateMPICUDA(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
+      #elif defined(USE_HIP)
+      PetscCall(VecCreateMPIHIP(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
+      #else
       PetscCall(VecCreateMPI(PETSC_COMM_WORLD, capacity * algebraicHelpers.localGsize, PETSC_DETERMINE, &algebraicHelpers.superG));
-      }
-      if (algebraicHelpers.globalInterfaceScatter == nullptr) {
-        throw gmshfem::common::Exception("_checkRhsCapacity : the single column interface scatter is not set up");
-        }
-      // CUDA + GPU backend : the iterations and the final replay send units of nRHS scalars through the single
-      // column SF (sfBcastColumnsTransposed), nothing to build. Otherwise a strided SF : column c is the single
-      // column scatter shifted by c * localGsize on both sides. On lucia (4:13000, 32 RHS) the strided SF cost
-      // 75 ms per iteration and a VecScatterCreate over all the columns 10.9 s to build, the transposed one 55 ms.
-        #ifdef USE_CUDA
-      const bool transposed = _gpuBackendType != GPUBackendType::NONE;
-        #else
-        const bool transposed = false;
-        #endif
-      const PetscInt localSize = algebraicHelpers.localGsize;
-        if (!transposed) PetscCall(PetscSFCreateStridedSF(algebraicHelpers.globalInterfaceScatter, capacity, localSize, localSize, &algebraicHelpers.blockedGlobalInterfaceScatter));
+      #endif
       PetscFunctionReturn(0);
     }
 
