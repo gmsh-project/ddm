@@ -74,7 +74,7 @@ namespace gmshddm
         // starts at Vbase + c m with ld m p, which is what the strided batched gemv takes.
         // Zeroed so that the columns scaled by 0 never meet a NaN.
         PetscScalar *Vbase;
-        PetscCall(PetscDeviceCalloc(ops.dctx, PETSC_MEMTYPE_DEVICE, (size_t)m * p * (restart + 1), &Vbase));
+        PetscCall(deviceAllocate(ops.dctx, PETSC_TRUE, (size_t)m * p * (restart + 1), &Vbase));
         auto vPtr = [&](PetscInt i) { return Vbase + (size_t)i * m * p; };
         const PetscInt ldBasis = m * p;
         std::vector< Mat > V(restart + 1);

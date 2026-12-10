@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <type_traits>
 #include <vector>
 
 // BLAS(op) : the cuBLAS / hipBLAS routine for PetscScalar, e.g. cublasCgemvStridedBatched
@@ -67,6 +68,18 @@ namespace gmshddm
   {
     namespace gpuksp
     {
+      // PetscDeviceMalloc/Calloc gained an alignment argument in PETSc 0f360c28cd4 without a version bump :
+      // call the function behind them with the arity it has (F dependent, so the other branch is not compiled)
+      template< class T, class F = decltype(&PetscDeviceAllocate_Private) >
+      PetscErrorCode deviceAllocate(PetscDeviceContext dctx, PetscBool zero, size_t n, T **ptr)
+      {
+        F alloc = &PetscDeviceAllocate_Private;
+        if constexpr(std::is_invocable_v< F, PetscDeviceContext, PetscBool, PetscMemType, size_t, size_t, size_t, void ** >)
+          return alloc(dctx, zero, PETSC_MEMTYPE_DEVICE, n * sizeof(T), (size_t)PETSC_DECIDE, alignof(T), (void **)ptr);
+        else
+          return alloc(dctx, zero, PETSC_MEMTYPE_DEVICE, n * sizeof(T), alignof(T), (void **)ptr);
+      }
+
       // Converts to the library's scalar pointer type (cuComplex*, hipblasComplex*, ...), same layout as PetscScalar
       struct BlasPtr {
         const void *p;
@@ -109,7 +122,7 @@ namespace gmshddm
           PetscCall(PetscGetCurrentHIPStream(&stream));
           PetscCheck(hipblasSetPointerMode(handle, GPUBLAS_POINTER_MODE_HOST) == 0, comm, PETSC_ERR_LIB, "hipblasSetPointerMode failed");
 #endif
-          PetscCall(PetscDeviceMalloc(dctx, PETSC_MEMTYPE_DEVICE, (size_t)maxN * p, &dCoef));
+          PetscCall(deviceAllocate(dctx, PETSC_FALSE, (size_t)maxN * p, &dCoef));
           PetscFunctionReturn(PETSC_SUCCESS);
         }
 

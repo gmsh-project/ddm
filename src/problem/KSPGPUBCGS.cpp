@@ -68,7 +68,7 @@ namespace gmshddm
         // S has no block : it overwrites R.
         enum { P, RHAT, R, T, V, XBEST, NBLOCKS }; // XBEST : iterate of the smallest true residual
         PetscScalar *base;
-        PetscCall(PetscDeviceCalloc(ops.dctx, PETSC_MEMTYPE_DEVICE, (size_t)m * p * NBLOCKS, &base));
+        PetscCall(deviceAllocate(ops.dctx, PETSC_TRUE, (size_t)m * p * NBLOCKS, &base));
         auto ptr = [&](int i) { return base + (size_t)i * m * p; };
         const PetscInt ldBlock = m * p;
         Mat W[NBLOCKS];
