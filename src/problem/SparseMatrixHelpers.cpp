@@ -36,7 +36,9 @@ namespace gmshddm
 
     namespace
     {
-      PetscErrorCode destroyRectangularCsr(PetscCtxRt ctx)
+      // PetscCtxDestroyFn takes a void ** in PETSc 3.22, a PetscCtxRt (void *) later : deduced from the target type
+      template< class CtxRt >
+      PetscErrorCode destroyRectangularCsr(CtxRt ctx)
       {
         delete *(RectangularCsr **)ctx;
         return PETSC_SUCCESS;
