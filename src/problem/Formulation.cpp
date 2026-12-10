@@ -2073,6 +2073,7 @@ namespace gmshddm
         KSPMatSolve(ksp, _B, SOL);
         solveTime.tock();
         MatScale(_B, 1. / 1024);
+        MatScale(SOL, 1. / 1024);
         KSPGetConvergedReason(ksp, &reason);
         if (reason == KSP_DIVERGED_BREAKDOWN) {
           throw gmshfem::common::Exception("The iterative solver diverged twice.");
