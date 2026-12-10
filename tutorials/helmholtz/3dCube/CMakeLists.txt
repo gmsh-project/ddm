@@ -57,7 +57,6 @@ if(PETSC_VARIABLES)
 
   find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib NO_DEFAULT_PATH)
 
-
   list(APPEND EXTRA_LIBS ${PETSC_LIBS})
 
   string(REGEX MATCH "PACKAGES_LIBS = [^\n\r]*" PLIBS ${PETSC_VARIABLES})
@@ -97,14 +96,7 @@ else()
   endif()
 endif()
 
-#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fsanitize=thread")
-
-#SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fsanitize=thread") 
-#SET(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fsanitize=thread")
-
 include_directories(${EXTRA_INCS})
-
-
 
 add_executable(tuto main.cpp CompleteMesh.cpp ${EXTRA_INCS})
 target_link_libraries(tuto ${EXTRA_LIBS})
