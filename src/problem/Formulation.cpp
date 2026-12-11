@@ -176,6 +176,16 @@ namespace {
     }
   }
 
+  void throwIfAnyRankFailed(const std::string &what, const std::string &localError)
+  {
+    int localFailed = !localError.empty(), anyFailed = 0;
+    MPI_Allreduce(&localFailed, &anyFailed, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    if(anyFailed) {
+      const std::string where = localFailed ? "on rank " + std::to_string(gmshddm::mpi::getMPIRank()) + ": " + localError : std::string("on another rank");
+      throw gmshfem::common::Exception(what + " failed " + where);
+    }
+  }
+
   struct DDMLogEvents {
     PetscLogEvent commSetup = 0;
     PetscLogEvent assembly = 0;
@@ -1530,8 +1540,7 @@ namespace gmshddm
       } else {
         gmshfem::common::Timer timeSubsetup;
         timeSubsetup.tick();
-        _clearSubdomainKSP();
-        _setupSubdomainKSP(); // Construct Direct solvers
+        _rebuildSubdomainKSP(); // Construct Direct solvers
         timeSubsetup.tock();
         if (MPI_Rank == 0) {
           gmshfem::msg::info << "  Subdomain KSP setup done in " << timeSubsetup << "s" << gmshfem::msg::endl;
@@ -2756,8 +2765,7 @@ namespace gmshddm
 
       gmshfem::common::Timer timeSubsetup;
       timeSubsetup.tick();
-      _clearSubdomainKSP();
-      _setupSubdomainKSP();
+      _rebuildSubdomainKSP();
       timeSubsetup.tock();
       if (kspSetupTime)
         *kspSetupTime = timeSubsetup.time();
@@ -3692,6 +3700,7 @@ namespace gmshddm
 
       const int outerVerbosity = gmshfem::common::Options::instance()->verbose;
       const int innerVerbosity = (outerVerbosity != 0 ? outerVerbosity - 1 : 0);
+      std::string localError;
       if (_gpuBackendType != GPUBackendType::NONE){
         gmshfem::common::Options::instance()->verbose = 0;
       // This is where the shared pointer breaks openmp
@@ -3709,6 +3718,12 @@ namespace gmshddm
             _volume[idom]->assemble();
           _volume[idom]->clearWorkspace();
           }
+        // assemblyError() relu en série : la boucle ci-dessus est parallèle
+        for(auto idom : algebraicHelpers.myDoms) {
+          if(localError.empty() && _volume[idom]->assemblyError()) {
+            localError = "subdomain " + std::to_string(idom) + ": " + *_volume[idom]->assemblyError();
+          }
+        }
         std::cout << "Assembled all volumes." << std::endl;
         gmshfem::common::Options::instance()->verbose = outerVerbosity;
       } else {
@@ -3720,11 +3735,16 @@ namespace gmshddm
           gmshfem::common::Options::instance()->verbose = innerVerbosity;
           _volume[idom]->assemble();
           gmshfem::common::Options::instance()->verbose = outerVerbosity;
+          // assemble() zeroes the system and reports through assemblyError() instead of throwing.
+          if(localError.empty() && _volume[idom]->assemblyError()) {
+            localError = "subdomain " + std::to_string(idom) + ": " + *_volume[idom]->assemblyError();
+          }
           if(gmshddm::common::Options::instance()->memory) {
             gmshfem::msg::info << " - Subdomain " << idom << ": number of non zeros : " << _volume[idom]->getNumberOfNonZeros() << gmshfem::msg::endl;
           }
       }
-    }
+      }
+      throwIfAnyRankFailed("Volume assembly", localError);
     }
 
 
@@ -4702,6 +4722,21 @@ namespace gmshddm
       algebraicHelpers.subdomainSolvers.clear();
       // Note: cachedVolumeIndices not cleared - indices remain valid when only matrix values change
       PetscFunctionReturn(0);
+    }
+
+    template< class T_Scalar >
+    void Formulation< T_Scalar >::_rebuildSubdomainKSP()
+    {
+      std::string localError;
+      try {
+        PetscErrorCode error = _clearSubdomainKSP();
+        if(!error) error = _setupSubdomainKSP();
+        if(error) localError = "PETSc error " + std::to_string(static_cast< int >(error)) + " (see the traceback above)";
+      }
+      catch(const std::exception &e) {
+        localError = e.what();
+      }
+      throwIfAnyRankFailed("Subdomain solver setup", localError);
     }
 
 

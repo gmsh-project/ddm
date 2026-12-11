@@ -223,6 +223,7 @@ namespace gmshddm
       PetscErrorCode _buildIterationOperator();
       PetscErrorCode _setupSubdomainKSP();
       PetscErrorCode _clearSubdomainKSP();
+      void _rebuildSubdomainKSP();
       PetscErrorCode _rebuildStridedVolToIfaceScatters(unsigned numRhs);
       PetscErrorCode _stridedVolToIfaceExtract(unsigned numRhs, const std::unordered_map< unsigned int, Mat > &volumeSols, Mat B);
 
