@@ -1518,13 +1518,14 @@ namespace gmshddm
         }
         PetscLogEventEnd(uploadLocalSystemMatrices, 0, 0, 0, 0);
         PetscLogEventBegin(uploadRHSMatrix, 0, 0, 0, 0);
-        if (mem) {
-          _gpuBackend->uploadRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
-        } else {
-          // Should probably throw instead of silently switching to CPU ...
-          _gpuBackendType = GPUBackendType::NONE;
-          gmshfem::msg::warning << "Not enough VRAM available to use Magma. Switching to CPU PETSc for direct solving." << gmshfem::msg::endl;
+        // Collective: a rank that throws alone would leave the others in the barrier below
+        int memOk = mem ? 1 : 0, allMemOk = 0;
+        MPI_Allreduce(&memOk, &allMemOk, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+        if(!allMemOk) {
+          if(!mem) gmshfem::msg::error << "Rank " << MPI_Rank << ": not enough VRAM for the local system matrices of the GPU backend" << gmshfem::msg::endl;
+          throw gmshfem::common::Exception("GPU backend: not enough VRAM on at least one rank (use more ranks or -backend none)");
         }
+        _gpuBackend->uploadRHSMatrix(algebraicHelpers.rhsMatricesSparsified);
         PetscLogEventEnd(uploadRHSMatrix, 0, 0, 0, 0);
       } else {
         gmshfem::common::Timer timeSubsetup;
