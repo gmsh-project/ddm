@@ -6,6 +6,7 @@
 set(SRC
   Subdomain.cpp
   Interface.cpp
+  RankPartition.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

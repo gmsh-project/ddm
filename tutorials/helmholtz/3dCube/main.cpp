@@ -87,7 +87,7 @@ int main(int argc, char **argv)
   if (iopath != "." && stat(iopath.c_str(), &sb) != 0)
     iopath = ".";
 
-  // Mesh files are named <iopath>/crustal_<Lx>[_ns<N>][_rb][_np<ranks>]_<nDom>_<order>[_rank<r>].msh
+  // Mesh files are named <iopath>/crustal_<Lx>[_ns<N>][_rb][_2lvl][_np<ranks>]_<nDom>_<order>[_rank<r>].msh
   std::string meshName = iopath + "/crustal_" + std::to_string(Lx);
 
   // -numSources N puts N point sources in the mesh (default 1: the source of the single-GPU runs).
@@ -128,6 +128,13 @@ int main(int argc, char **argv)
   // Keep K-way meshes under their old name, never reload one partitioned with the other algorithm
   if(metisAlgorithm == 1)
     meshName += "_rb";
+  // -twoLevel 1: rank 0 splits the mesh into one part per rank, each rank splits its part into its subdomains
+  int twoLevel = 0;
+  gmshDdm.userDefinedParameter(twoLevel, "twoLevel");
+  if(twoLevel)
+    meshName += "_2lvl";
+  // Also used by the ranks for the second level
+  gmsh::option::setNumber("Mesh.MetisAlgorithm", metisAlgorithm);
 
   auto rank = mpi::getMPIRank();
 
@@ -178,8 +185,7 @@ int main(int argc, char **argv)
   gmshddm::common::Options::instance()->nDom = nDom;
 
   if(mustGenerate && rank == 0) {
-    gmsh::option::setNumber("Mesh.MetisAlgorithm", metisAlgorithm);
-    example::CompleteMesh::generate(meshName, lc, std::tuple< double, double, double >(Lx, Ly, Lz), sources, nDom, order, fullMesh);
+    example::CompleteMesh::generate(meshName, lc, std::tuple< double, double, double >(Lx, Ly, Lz), sources, nDom, order, fullMesh, twoLevel);
     gmshfem::msg::info << "Mesh generated" << gmshfem::msg::endl;
   }
   if(genMeshOnly) {
@@ -188,7 +194,7 @@ int main(int argc, char **argv)
   }
   mpi::barrier();
 
-  auto mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, order, std::nullopt, fullMesh);
+  auto mesh = std::make_unique< example::CompleteMesh >(meshName, nDom, order, std::nullopt, fullMesh, twoLevel);
   std::vector< gmshfem::domain::Domain > rhsSources = mesh->getAllSources();
   if(numRhs > 0 && (size_t)numRhs < rhsSources.size())
     rhsSources.resize(numRhs);

@@ -11,12 +11,13 @@
 
 namespace example
 {
-  // Box mesh partitioned by METIS: one subdomain per partition
+  // Box mesh partitioned by METIS: one subdomain per partition.
+  // twoLevel: the file of each rank holds one METIS part per rank, which the rank splits itself into its subdomains
   class CompleteMesh : public AbstractMesh
   {
    public:
-    CompleteMesh(std::string name, unsigned ndom, unsigned order, std::optional<int> rank = std::nullopt, bool fullMesh = false);
-    static void generate(std::string name, double lc, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned ndom, unsigned order, bool fullMesh = false);
+    CompleteMesh(std::string name, unsigned ndom, unsigned order, std::optional<int> rank = std::nullopt, bool fullMesh = false, bool twoLevel = false);
+    static void generate(std::string name, double lc, std::tuple< double, double, double > size, std::vector< std::tuple< double, double, double > > sourcePosition, unsigned ndom, unsigned order, bool fullMesh = false, bool twoLevel = false);
 
     virtual std::vector< gmshfem::domain::Domain > getAllSources() const override;
     virtual unsigned nDom() const override
