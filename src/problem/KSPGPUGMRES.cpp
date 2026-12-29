@@ -102,6 +102,7 @@ namespace gmshddm
 
         // HPDDM does the same : KSPConvergedDefault cannot handle several initial norms
         if(ksp->converged == KSPConvergedDefault) PetscCall(KSPConvergedDefaultSetUIRNorm(ksp));
+        const bool defaultTest = ksp->converged == KSPConvergedDefault;
 
         ksp->its = 0;
         ksp->reason = KSP_CONVERGED_ITERATING;
@@ -118,6 +119,12 @@ namespace gmshddm
         auto noneActive = [&]() { return std::none_of(active.begin(), active.end(), [](char a) { return a; }); };
         for(PetscInt c = 0; c < p; ++c) active[c] = beta[c] > columnTolerance(c);
         PetscCall(monitorAndTest(ksp, *std::max_element(res.begin(), res.end())));
+        // The default test compares max_c ||r_c|| to rtol max_c ||b_c|| : it would stop before the
+        // columns with a small RHS reach their own tolerance, so only the per column test converges
+        auto keepColumnCriterion = [&]() {
+          if(defaultTest && ksp->reason > 0) ksp->reason = KSP_CONVERGED_ITERATING;
+        };
+        keepColumnCriterion();
         if(!ksp->reason && noneActive()) ksp->reason = KSP_CONVERGED_RTOL;
 
         while(!ksp->reason) {
@@ -204,6 +211,7 @@ namespace gmshddm
             ++ksp->its;
             sampleUsed();
             PetscCall(monitorAndTest(ksp, *std::max_element(res.begin(), res.end())));
+            keepColumnCriterion();
             if(!ksp->reason && noneActive()) ksp->reason = KSP_CONVERGED_RTOL;
             if(!ksp->reason && ksp->its >= ksp->max_it) ksp->reason = KSP_DIVERGED_ITS;
           }
